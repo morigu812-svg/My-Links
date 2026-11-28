@@ -1214,22 +1214,10 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
   </header>
   <div class="finder-layout">
     <aside class="sidebar" aria-label="サイドバー">
-      <button class="side-item side-primary" type="button" id="sideAdd"><span>＋</span> リンクを追加</button>
-
-      <div class="side-label">ライブラリ</div>
-      
-      <button class="side-item selected" type="button" data-view="all"><span>▦</span> すべてのリンク</button>
-      <button class="side-item" type="button" data-view="recent"><span>◷</span> 最近追加した項目</button>
-      <button class="side-item" type="button" data-view="official"><span>✦</span> 公式リンク</button>
-
-
-
-      
-
-      
-
-      <div class="side-label">連絡</div>
-      <details class="sidebar-log-folder" id="sidebarChatFolder">
+<button class="side-item side-primary" type="button" id="sideAdd"><span>＋</span> リンクを追加</button>
+<button class="side-item selected" type="button" data-view="all"><span>▦</span> すべてのリンク</button>
+<button class="side-item" type="button" data-view="official"><span>✦</span> 公式リンク</button>
+<details class="sidebar-log-folder" id="sidebarChatFolder">
         <summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52" aria-hidden="true"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/><path d="M4 22h56" stroke="#fff" stroke-opacity=".35" stroke-width="2"/></svg></span> チャット <span class="log-folder-chevron" aria-hidden="true">›</span></summary>
         <div class="sidebar-log-items">
           <button class="side-item" type="button" id="sideStaffChat"><span>✉</span> 管理者専用チャット <span id="staffUnreadCount" class="new-badge" hidden></span></button>
@@ -1237,9 +1225,16 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
           <button class="side-item" type="button" id="sideChat"><span>✉</span> 利用者チャット <span class="new-badge" id="chatUnreadBadge" hidden></span></button>
         </div>
       </details>
-      <button class="side-item" type="button" id="sideMemos"><span>▤</span> メモ帳</button>
-
-      <details class="sidebar-log-folder" id="sidebarManagementFolder"><summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/></svg></span> 管理 <span class="log-folder-chevron" aria-hidden="true">›</span></summary><div class="sidebar-log-items">
+<a class="side-item" id="sideVirtualGame" href="./virtual/"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10l4 8a3 3 0 0 1-5 3l-2-2h-4l-2 2a3 3 0 0 1-5-3l4-8Z"/><path d="M7 10v4m-2-2h4m7-1h.01M18 13h.01"/></svg></span> LINK BASE GAMES</a>
+<button class="side-item" type="button" id="sideAdminMusic"><span aria-hidden="true">♫</span> 曲</button>
+<details class="sidebar-log-folder" id="sidebarLogsFolder"><summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/></svg></span> ログ <span class="log-folder-chevron" aria-hidden="true">›</span></summary><div class="sidebar-log-items">
+<button class="side-item" type="button" id="sideLogDashboard"><span aria-hidden="true">▥</span> ログ分析</button>
+<button class="side-item" type="button" id="sideClickLogs"><span>◷</span> クリック履歴</button>
+<button class="side-item" type="button" id="sideVisitorLogins"><span>◷</span> 利用者ログイン履歴</button>
+<button class="side-item" type="button" id="sideSecurityEvents"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5c0 4.5 3 8 7.5 10 4.5-2 7.5-5.5 7.5-10V6L12 3Z"/><path d="m9 12 2 2 4-5"/></svg></span> セキュリティ検知</button>
+<button class="side-item" type="button" id="sideLinkOperations"><span>◷</span> リンク操作履歴</button>
+</div></details>
+<details class="sidebar-log-folder" id="sidebarManagementFolder"><summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/></svg></span> 管理 <span class="log-folder-chevron" aria-hidden="true">›</span></summary><div class="sidebar-log-items">
 <button class="side-item" type="button" id="sideFilterAccess"><span aria-hidden="true">▥</span> フィルター別アクセス状況</button>
 <button class="side-item" type="button" id="sideSchoolAccess"><span aria-hidden="true">▥</span> 学校別アクセス状況</button>
 <button class="side-item" type="button" id="sideVisitorDirectory"><span aria-hidden="true">▤</span> 利用者一覧</button>
@@ -1254,14 +1249,6 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
 <button class="side-item" type="button" id="sideBanAppeals" hidden><span aria-hidden="true">⚑</span> 異議申し立て</button>
 <button class="side-item" type="button" id="sideLinkReports"><span>⚑</span> リンク報告 <span id="linkReportBadge" class="new-badge" hidden></span></button>
 </div></details>
-<details class="sidebar-log-folder" id="sidebarLogsFolder"><summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/></svg></span> ログ <span class="log-folder-chevron" aria-hidden="true">›</span></summary><div class="sidebar-log-items">
-<button class="side-item" type="button" id="sideLogDashboard"><span aria-hidden="true">▥</span> ログ分析</button>
-<button class="side-item" type="button" id="sideClickLogs"><span>◷</span> クリック履歴</button>
-<button class="side-item" type="button" id="sideVisitorLogins"><span>◷</span> 利用者ログイン履歴</button>
-<button class="side-item" type="button" id="sideSecurityEvents"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5c0 4.5 3 8 7.5 10 4.5-2 7.5-5.5 7.5-10V6L12 3Z"/><path d="m9 12 2 2 4-5"/></svg></span> セキュリティ検知</button>
-<button class="side-item" type="button" id="sideLinkOperations"><span>◷</span> リンク操作履歴</button>
-</div></details>
-<button class="side-item" type="button" id="sideAdminMusic"><span aria-hidden="true">♫</span> 曲</button>
 <details class="sidebar-log-folder">
         <summary class="side-item"><span aria-hidden="true">⌁</span> リンクの保守 <span class="log-folder-chevron" aria-hidden="true">›</span></summary>
         <div class="sidebar-log-items">
@@ -1269,8 +1256,8 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
           <button class="side-item" type="button" id="sideDiagnosis"><span>🩺</span> リンク診断</button>
         </div>
       </details>
-
-      <a class="side-item" id="sideVirtualGame" href="./virtual/"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10l4 8a3 3 0 0 1-5 3l-2-2h-4l-2 2a3 3 0 0 1-5-3l4-8Z"/><path d="M7 10v4m-2-2h4m7-1h.01M18 13h.01"/></svg></span> LINK BASE GAMES</a><details class="sidebar-section "><summary>設定・ヘルプ</summary><div class="sidebar-section-items"><button class="side-item" type="button" id="staffBrowserSettings" aria-haspopup="dialog"><span aria-hidden="true">▣</span> サブブラウザを設定</button><button class="side-item" type="button" id="openAdminHelp" aria-haspopup="dialog"><span aria-hidden="true">?</span> 管理者機能の使い方</button><button class="side-item" type="button" id="sidePageGuide"><span aria-hidden="true">ⓘ</span> このページの仕組み</button><button class="side-item" type="button" id="sideShare"><span>⤴</span> このページを共有</button></div></details><div class="side-label sidebar-account">アカウント</div>
+<button class="side-item" type="button" id="sideMemos"><span>▤</span> メモ帳</button>
+<details class="sidebar-section "><summary>設定・ヘルプ</summary><div class="sidebar-section-items"><button class="side-item" type="button" id="staffBrowserSettings" aria-haspopup="dialog"><span aria-hidden="true">▣</span> サブブラウザを設定</button><button class="side-item" type="button" id="openAdminHelp" aria-haspopup="dialog"><span aria-hidden="true">?</span> 管理者機能の使い方</button><button class="side-item" type="button" id="sidePageGuide"><span aria-hidden="true">ⓘ</span> このページの仕組み</button><button class="side-item" type="button" id="sideShare"><span>⤴</span> このページを共有</button></div></details>
       <button class="side-item" type="button" id="adminLogout"><span aria-hidden="true">⎋</span> ログアウト</button>
       <details class="sidebar-log-folder sidebar-danger-group" id="sidebarAccountActions">
         <summary class="side-item"><span aria-hidden="true">⚠</span> 一括ログアウト <span class="log-folder-chevron" aria-hidden="true">›</span></summary>
