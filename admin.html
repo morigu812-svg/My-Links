@@ -1239,33 +1239,30 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
       </details>
       <button class="side-item" type="button" id="sideMemos"><span>▤</span> メモ帳</button>
 
-      <div class="side-label">利用者管理</div>
-      <details class="sidebar-log-folder">
-        <summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52" aria-hidden="true"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/><path d="M4 22h56" stroke="#fff" stroke-opacity=".35" stroke-width="2"/></svg></span> 利用者と報告 <span class="log-folder-chevron" aria-hidden="true">›</span></summary>
-        <div class="sidebar-log-items">
-          <button class="side-item" type="button" id="sideFilterAccess"><span aria-hidden="true">▥</span> フィルター別アクセス状況</button>
-          <button class="side-item" type="button" id="sideSchoolAccess"><span aria-hidden="true">▥</span> 学校別アクセス状況</button>
-          <button class="side-item" type="button" id="sideVisitorWarning"><span aria-hidden="true">⚠️</span> 警告</button>
-          <button class="side-item" type="button" id="sideVisitorDowntime"><span aria-hidden="true">⌛</span> 休止時間</button>
-          <button class="side-item" type="button" id="sideVisitorDirectory"><span aria-hidden="true">▤</span> 利用者一覧</button>
-          <button class="side-item" type="button" id="sideBanAppeals" hidden><span aria-hidden="true">⚑</span> 異議申し立て</button>
-          <button class="side-item" type="button" id="sideLinkReports"><span>⚑</span> リンク報告 <span id="linkReportBadge" class="new-badge" hidden></span></button>
-        </div>
-      </details>
-      <details class="sidebar-log-folder">
-        <summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52" aria-hidden="true"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/><path d="M4 22h56" stroke="#fff" stroke-opacity=".35" stroke-width="2"/></svg></span> 履歴と分析 <span class="log-folder-chevron" aria-hidden="true">›</span></summary>
-        <div class="sidebar-log-items">
-          <button class="side-item" type="button" id="sideClickLogs"><span>◷</span> クリック履歴</button>
-          <button class="side-item" type="button" id="sideVisitorLogins"><span>◷</span> 利用者ログイン履歴</button>
-          <button class="side-item" type="button" id="sideAdminMusic"><span aria-hidden="true">♫</span> 曲</button><button class="side-item" type="button" id="sidePageGroups"><span aria-hidden="true">▦</span> 同じページの集計設定</button>
-          <button class="side-item" type="button" id="linkViewsSettings"><span aria-hidden="true">◉</span> 閲覧数・公開設定</button>
-          <button class="side-item" type="button" id="sideLogDashboard"><span aria-hidden="true">▥</span> ログ分析</button>
-          <button class="side-item" type="button" id="sideSecurityEvents"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5c0 4.5 3 8 7.5 10 4.5-2 7.5-5.5 7.5-10V6L12 3Z"/><path d="m9 12 2 2 4-5"/></svg></span> セキュリティ検知</button>
-          <button class="side-item" type="button" id="sideLinkOperations"><span>◷</span> リンク操作履歴</button>
-          <button class="side-item" type="button" id="sideVisitorCounter"><span>▥</span> 来客数カウンター</button>
-        </div>
-      </details>
-      <details class="sidebar-log-folder">
+      <details class="sidebar-log-folder" id="sidebarManagementFolder"><summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/></svg></span> 管理 <span class="log-folder-chevron" aria-hidden="true">›</span></summary><div class="sidebar-log-items">
+<button class="side-item" type="button" id="sideFilterAccess"><span aria-hidden="true">▥</span> フィルター別アクセス状況</button>
+<button class="side-item" type="button" id="sideSchoolAccess"><span aria-hidden="true">▥</span> 学校別アクセス状況</button>
+<button class="side-item" type="button" id="sideVisitorDirectory"><span aria-hidden="true">▤</span> 利用者一覧</button>
+</div></details>
+<details class="sidebar-log-folder" id="sidebarOperationsFolder"><summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/></svg></span> 操作 <span class="log-folder-chevron" aria-hidden="true">›</span></summary><div class="sidebar-log-items">
+<button class="side-item" type="button" id="sideVisitorWarning"><span aria-hidden="true">⚠️</span> 警告</button>
+<button class="side-item" type="button" id="sideVisitorDowntime"><span aria-hidden="true">⌛</span> 休止時間</button>
+<button class="side-item" type="button" id="sidePageGroups"><span aria-hidden="true">▦</span> 同じページの集計設定</button>
+<button class="side-item" type="button" id="linkViewsSettings"><span aria-hidden="true">◉</span> 閲覧数・公開設定</button>
+</div></details>
+<details class="sidebar-log-folder" id="sidebarReportsFolder"><summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/></svg></span> 報告 <span class="log-folder-chevron" aria-hidden="true">›</span></summary><div class="sidebar-log-items">
+<button class="side-item" type="button" id="sideBanAppeals" hidden><span aria-hidden="true">⚑</span> 異議申し立て</button>
+<button class="side-item" type="button" id="sideLinkReports"><span>⚑</span> リンク報告 <span id="linkReportBadge" class="new-badge" hidden></span></button>
+</div></details>
+<details class="sidebar-log-folder" id="sidebarLogsFolder"><summary class="side-item"><span class="side-folder-mini" aria-hidden="true"><svg class="folder-icon" viewBox="0 0 64 52"><path d="M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z" fill="currentColor" opacity=".72"/><path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/></svg></span> ログ <span class="log-folder-chevron" aria-hidden="true">›</span></summary><div class="sidebar-log-items">
+<button class="side-item" type="button" id="sideLogDashboard"><span aria-hidden="true">▥</span> ログ分析</button>
+<button class="side-item" type="button" id="sideClickLogs"><span>◷</span> クリック履歴</button>
+<button class="side-item" type="button" id="sideVisitorLogins"><span>◷</span> 利用者ログイン履歴</button>
+<button class="side-item" type="button" id="sideSecurityEvents"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5c0 4.5 3 8 7.5 10 4.5-2 7.5-5.5 7.5-10V6L12 3Z"/><path d="m9 12 2 2 4-5"/></svg></span> セキュリティ検知</button>
+<button class="side-item" type="button" id="sideLinkOperations"><span>◷</span> リンク操作履歴</button>
+</div></details>
+<button class="side-item" type="button" id="sideAdminMusic"><span aria-hidden="true">♫</span> 曲</button>
+<details class="sidebar-log-folder">
         <summary class="side-item"><span aria-hidden="true">⌁</span> リンクの保守 <span class="log-folder-chevron" aria-hidden="true">›</span></summary>
         <div class="sidebar-log-items">
           <button class="side-item" type="button" id="sideTrash"><span>🗑</span> ゴミ箱</button>
@@ -1299,12 +1296,7 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
   <p>このページを絶対にバレないようにする方法がこちら↓↓↓</p>
   <a href="https://drive.google.com/file/d/1fAZYVmHeEtuCliQZAqE3PGiA2X2a_0oF/view?usp=sharing" target="_blank" rel="noopener noreferrer">https://drive.google.com/file/d/1fAZYVmHeEtuCliQZAqE3PGiA2X2a_0oF/view?usp=sharing</a>
 </div>
-    <div class="visitor-counter-strip" id="adminVisitorCounterStrip" role="status" aria-live="polite">
-      <span>今日の来客 <strong id="adminVisitorToday">—</strong></span>
-      <span>総来客 <strong id="adminVisitorTotal">—</strong></span>
-      <button id="adminVisitorCounterRefresh" type="button" class="btn">↻ 更新</button>
-      <span id="adminVisitorCounterStatus" class="visitor-counter-detail">日付別は「ログ → 来客数カウンター」</span>
-    </div>
+    
     <div id="status" role="status" aria-live="polite"></div><button id="retryLoadButton" type="button" style="display:none;margin:8px 0;padding:9px 13px;border:1px solid #286b8c;border-radius:8px;background:#10283b;color:#9beaff;cursor:pointer"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:5px"><path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 1-2.3-5.7L20 9"/></svg>再試行</button>
     <div id="list" class="list loading-skeleton" role="status" aria-label="リンクを読み込み中"><div class="loading-card"><div class="loading-line short"></div><div class="loading-line long"></div><div class="loading-line"></div></div><div class="loading-card"><div class="loading-line short"></div><div class="loading-line long"></div><div class="loading-line"></div></div><div class="loading-card"><div class="loading-line short"></div><div class="loading-line long"></div><div class="loading-line"></div></div></div>
   </section>
@@ -1858,7 +1850,7 @@ function watchSessionExpiry(deadline, onExpired) {
     stopAdminExpiry = watchSessionExpiry(savedExpiry, reloadAfterAdminLogout);
     document.body.classList.remove('auth-locked');
     if (authGate) authGate.classList.add('is-hidden');
-    void refreshAdminVisitorCounter();
+
   }
 
 
@@ -2198,7 +2190,7 @@ function watchSessionExpiry(deadline, onExpired) {
     startAdminChatRealtime();
     void refreshAdminChat();
     void refreshStaffPresence();
-    void refreshAdminVisitorCounter();
+
     setBusy(true);
     setStatus('認証完了。リンクを読み込んでいます…', '');
 
@@ -3078,30 +3070,6 @@ document.getElementById('authSubmit').disabled = false;
     if (!other && (!clickLogsLoaded || clickLogsCursor)) void refreshClickLogs(clickLogsLoaded);
   }
   $('sideClickLogs').addEventListener('click',openClickLogs);
-  async function refreshAdminVisitorCounter() {
-    const token = adminSession.getItem(ADMIN_TOKEN_KEY);
-    if (!token) return;
-    const button = $('adminVisitorCounterRefresh');
-    button.disabled = true;
-    $('adminVisitorCounterStatus').textContent = '来客数を集計中…';
-    try {
-      const stats = await serverCall('getVisitorCounterStats');
-      if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
-      if (!stats || !Number.isFinite(Number(stats.today)) || !Number.isFinite(Number(stats.total))) {
-        throw new Error('来客数のデータが不正です。');
-      }
-      $('adminVisitorToday').textContent = Number(stats.today).toLocaleString('ja-JP') + '人';
-      $('adminVisitorTotal').textContent = Number(stats.total).toLocaleString('ja-JP') + '人';
-      $('adminVisitorCounterStatus').textContent = '1ブラウザにつき1日1回・JST（日付別はログから）';
-    } catch (error) {
-      if (token === adminSession.getItem(ADMIN_TOKEN_KEY)) {
-        $('adminVisitorCounterStatus').textContent = '取得失敗（GASの再デプロイが必要な可能性があります）。';
-      }
-    } finally {
-      button.disabled = false;
-    }
-  }
-  $('adminVisitorCounterRefresh').addEventListener('click', () => { void refreshAdminVisitorCounter(); });
   let filterAccessPanel = null;
   document.addEventListener('click', event => {
     const target = event.target.closest('button, a');
@@ -3180,14 +3148,6 @@ document.getElementById('authSubmit').disabled = false;
       "BAN状態",
       "操作"
     ]
-  },
-  {
-    "key": "visitorCounter",
-    "side": "sideVisitorCounter",
-    "api": "getVisitorCounterStats",
-    "title": "来客数カウンター",
-    "description": "2026年11月14日から集計（日本時間・1ブラウザにつき1日1回）。総来客数には11月13日以前を含めません。",
-    "columns": ["日付（JST）", "来客数"]
   }
 ];
   let activeHistory = null;
