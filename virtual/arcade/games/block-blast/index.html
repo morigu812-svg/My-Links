@@ -1,0 +1,926 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head><script src="../../../entry-guard.js?v=2"></script><script src="../../score-bridge.js?v=1"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BLOCK BLAST!</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:18px 12px 30px;min-height:100vh;
+ background:radial-gradient(ellipse at top,#49318f,#211b58 55%,#101b3c);
+ color:white;font-family:system-ui,sans-serif;text-align:center
+}
+main{max-width:480px;margin:auto}
+h1{font-size:clamp(28px,7vw,42px);margin:5px;text-shadow:0 0 20px #48cfff}
+.subtitle,.help{color:#cbd7fa;font-size:13px;line-height:1.7}
+.stats{display:flex;gap:12px;justify-content:center;margin:15px 0;flex-wrap:wrap}
+.stat{min-width:100px;padding:8px 15px;border:1px solid #ffffff30;border-radius:14px;background:#ffffff12}
+.stat small{display:block;color:#cbd7fa}
+.stat strong{font-size:27px}
+
+#board{
+ display:grid;
+ grid-template-columns:repeat(8,minmax(0,1fr));
+ grid-template-rows:repeat(8,minmax(0,1fr));
+ gap:4px;padding:7px;width:100%;
+ aspect-ratio:1 / 1;height:auto;
+ background:#0b1230;border-radius:16px;
+ box-shadow:0 12px 35px #0007;
+ touch-action:none;user-select:none
+}
+.cell{
+ padding:0;border:0;border-radius:5px;
+ background:#ffffff12;min-width:0;min-height:0;
+ position:relative;touch-action:none;overflow:visible
+}
+.cell.filled{box-shadow:inset 0 2px 3px #ffffff55,inset 0 -2px 3px #0003}
+.gem-mark{
+ position:absolute;inset:0;display:grid;place-items:center;
+ font-size:clamp(12px,2.5vw,22px);
+ filter:drop-shadow(0 0 5px #63eaff);
+ pointer-events:none;z-index:2
+}
+.cell.preview{background:var(--piece)!important;opacity:.7;outline:2px solid white}
+.cell.invalid{background:#ff476e66!important;outline:2px solid #ff708a}
+.cell.line-preview{filter:brightness(1.7)}
+.cell.placed{animation:place .3s cubic-bezier(.2,1.7,.4,1)}
+@keyframes place{
+ 0%{transform:scale(.3);filter:brightness(3)}
+ 70%{transform:scale(1.18)}
+ 100%{transform:scale(1)}
+}
+.cell.clearing{z-index:3}
+.cell.clearing:before{
+ content:"";position:absolute;inset:0;border-radius:5px;
+ background:var(--clear-color);pointer-events:none;
+ animation:clear-overlay .75s ease-in forwards
+}
+.cell.clearing:after{
+ content:"✦";position:absolute;inset:0;display:grid;
+ place-items:center;color:white;font-size:22px;
+ pointer-events:none;animation:star .65s ease-out
+}
+@keyframes clear-overlay{
+ 0%{transform:scale(1);opacity:1}
+ 20%{transform:scale(1.2);filter:brightness(3);box-shadow:0 0 25px white}
+ 55%{transform:scale(.9) rotate(12deg)}
+ 100%{transform:scale(.05) rotate(100deg);opacity:0}
+}
+@keyframes star{
+ 0%{transform:scale(.2);opacity:0}
+ 35%{transform:scale(1.8) rotate(90deg);opacity:1}
+ 100%{transform:scale(.1) rotate(180deg);opacity:0}
+}
+#board.impact{animation:impact .38s ease-out}
+@keyframes impact{
+ 30%{filter:brightness(1.7);transform:scale(1.012)}
+ 100%{filter:brightness(1);transform:scale(1)}
+}
+
+#message{
+ min-height:46px;display:grid;place-items:center;
+ margin:8px 0;color:#ffe58a;font-size:14px
+}
+#pieces{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0 14px}
+.piece{
+ height:105px;display:flex;align-items:center;justify-content:center;
+ padding:5px;border:2px solid #ffffff30;border-radius:14px;
+ background:#ffffff10;touch-action:none;user-select:none;cursor:grab
+}
+.piece.selected{border-color:#a4eeff;background:#b1eaff25;box-shadow:0 0 16px #7edfff66}
+.piece.used{opacity:.18}
+.shape{display:grid;gap:3px;pointer-events:none}
+.mini{border-radius:4px;pointer-events:none}
+
+.hold-panel{
+ padding:10px;border:1px solid #ffffff30;border-radius:14px;
+ background:#ffffff10;margin-top:8px
+}
+.hold-heading{font-weight:800;margin-bottom:8px}
+#holdSlots{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.hold-slot{
+ min-height:76px;border:2px dashed #ffffff55;border-radius:10px;
+ background:#101b3c88;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;gap:5px;touch-action:none
+}
+.hold-slot.occupied{border-style:solid;border-color:#8ddcff;background:#ffffff16}
+.hold-slot.selected{outline:2px solid #ffe45e}
+.hold-slot .shape{gap:2px}
+.hold-slot .mini{width:13px!important;height:13px!important}
+.return-btn{
+ border:0;border-radius:7px;background:#398bdc;color:white;
+ font-size:10px;padding:4px 7px;cursor:pointer
+}
+.hold-caption{font-size:11px;color:#cbd7fa;margin-top:7px}
+.controls{display:flex;gap:10px;margin:14px 0}
+.controls button{
+ flex:1;border:0;border-radius:12px;padding:13px 8px;color:white;
+ background:linear-gradient(100deg,#2689ff,#8a5cff);
+ font-size:15px;font-weight:700
+}
+#menuButton{background:linear-gradient(100deg,#59677d,#39445d)!important}
+#dragGhost{
+ position:fixed;z-index:20;pointer-events:none;opacity:.9;
+ filter:drop-shadow(0 5px 10px #0009)
+}
+#dragGhost[hidden]{display:none}
+button:disabled{opacity:.35}
+.help{margin:10px 0}
+
+.menu{
+ max-width:480px;margin:22px auto;padding:22px;
+ border:1px solid #ffffff35;border-radius:20px;
+ background:#ffffff12;box-shadow:0 12px 35px #0005
+}
+.menu h2{margin:0 0 8px;font-size:25px}
+.menu p{color:#d8dcff;font-size:13px}
+.mode-button{
+ display:block;width:100%;margin:12px 0;padding:17px;
+ border:2px solid #ffffff35;border-radius:14px;
+ background:#ffffff14;color:white;font-size:18px;font-weight:800
+}
+.mode-button small{
+ display:block;font-size:12px;font-weight:500;
+ margin-top:5px;color:#dce5ff
+}
+#gemStat,.stage-info{display:none}
+.stage-info{color:#8ff4ff;font-weight:800;margin:-5px 0 8px}
+
+@media(max-width:380px){
+ #board{gap:3px;padding:6px}
+ .piece{height:92px}
+ #pieces{gap:7px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*:after{animation-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+<main>
+
+<section id="modeMenu" class="menu">
+ <h2>🧱 BLOCK BLAST!</h2>
+ <p>遊ぶモードを選んでね！</p>
+ <button class="mode-button" id="classicMode">
+  🎮 通常モード
+  <small>いつものスコアアタック</small>
+ </button>
+ <button class="mode-button" id="gemMode">
+  💎 宝石集めモード
+  <small>宝石を集めてステージクリア！</small>
+ </button>
+</section>
+
+<div id="gameArea" style="display:none">
+<h1>🧱 BLOCK BLAST!</h1>
+<div class="subtitle" id="modeSubtitle">ブロックをドラッグして配置しよう！</div>
+<div class="stage-info" id="stageInfo"></div>
+
+<div class="stats">
+ <div class="stat"><small>SCORE</small><strong id="score">0</strong></div>
+ <div class="stat"><small>BEST</small><strong id="best">0</strong></div>
+ <div class="stat" id="gemStat">
+  <small>💎 宝石</small><strong id="gemCount">0 / 5</strong>
+ </div>
+</div>
+
+<div id="board"></div>
+<div id="message" role="status">ブロックを置こう！</div>
+<div id="pieces"></div>
+
+<div class="hold-panel">
+ <div class="hold-heading">📦 保留スペース　<span id="slotCount">1枠</span></div>
+ <div id="holdSlots"></div>
+ <div class="hold-caption">3000点ごとに保留枠が1つ増えるよ！</div>
+</div>
+
+<div class="controls">
+ <button id="restartButton">🔄 もう一度遊ぶ</button>
+ <button id="menuButton">🏠 モード選択</button>
+</div>
+
+<p class="help">
+ブロックを盤面にドラッグして配置！<br>
+保留枠へドラッグすると保管できるよ。<br>
+「手元に戻す」で手持ちに戻せるよ！<br>
+縦・横の列をそろえて消そう！
+</p>
+<div id="dragGhost" hidden></div>
+</div>
+</main>
+
+<script>
+"use strict";
+
+const $=id=>document.getElementById(id);
+const COLORS=["#ff5277","#ffae42","#41d9ad","#42a5ff","#bd75ff","#ffe45e"];
+
+const SHAPES=[
+ [[0,0]],
+ [[0,0],[0,1]],
+ [[0,0],[0,1],[0,2]],
+ [[0,0],[1,0],[1,1]],
+ [[0,0],[1,0],[2,0],[2,1]],
+ [[0,0],[1,0],[0,1],[1,1]],
+ [[0,0],[0,1],[0,2],[1,1]],
+ [[0,0],[1,0],[2,0]],
+ [[0,0],[1,0],[2,0],[3,0]],
+ [[0,0],[0,1],[0,2],[0,3]],
+ [[0,0],[1,0],[2,0],[1,1],[1,2]],
+ [[0,0],[1,0],[2,0],[2,1],[2,2]]
+];
+
+const emptyBoard=()=>Array.from({length:8},()=>Array(8).fill(null));
+
+const randomPiece=()=>({
+ shape:SHAPES[Math.floor(Math.random()*SHAPES.length)].map(p=>[...p]),
+ color:COLORS[Math.floor(Math.random()*COLORS.length)]
+});
+
+const canPlace=(board,p,r,c)=>!!p&&p.shape.every(([y,x])=>
+ r+y>=0&&r+y<8&&c+x>=0&&c+x<8&&!board[r+y][c+x]
+);
+
+const hasMove=(board,p)=>{
+ if(!p)return false;
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++)
+  if(canPlace(board,p,r,c))return true;
+ return false;
+};
+
+let best=0;
+try{best=Number(localStorage.getItem("blockBlastBest"))||0}catch(e){}
+
+let state;
+let selected=null;
+let drag=null;
+let turnTimer=null;
+let gameVersion=0;
+
+let currentMode="classic";
+let stage=1;
+let collectedGems=0;
+let gemGoal=5;
+
+const boardEl=$("board");
+const piecesEl=$("pieces");
+const slotsEl=$("holdSlots");
+const ghost=$("dragGhost");
+
+const cells=Array.from({length:64},(_,i)=>{
+ const el=document.createElement("button");
+ el.type="button";
+ el.className="cell";
+ el.dataset.index=i;
+ boardEl.append(el);
+ return el;
+});
+
+function maxSlots(){
+ return Math.min(12,1+Math.floor(state.score/3000));
+}
+
+function message(t){
+ $("message").textContent=t;
+}
+
+function makeShape(piece,size,gap=3){
+ const grid=document.createElement("div");
+ grid.className="shape";
+
+ const h=Math.max(...piece.shape.map(p=>p[0]))+1;
+ const w=Math.max(...piece.shape.map(p=>p[1]))+1;
+
+ grid.style.gridTemplateColumns=`repeat(${w},${size}px)`;
+ grid.style.gap=gap+"px";
+
+ for(let r=0;r<h;r++)for(let c=0;c<w;c++){
+  const el=document.createElement("div");
+  const active=piece.shape.some(([y,x])=>y===r&&x===c);
+  el.className="mini";
+  el.style.width=size+"px";
+  el.style.height=size+"px";
+  if(active)el.style.background=piece.color;
+  grid.append(el);
+ }
+ return grid;
+}
+
+function renderBoard(){
+ cells.forEach((el,i)=>{
+  const r=Math.floor(i/8),c=i%8;
+  const color=state.board[r][c];
+
+  el.className="cell"+(color?" filled":"");
+  el.style.background=color||"";
+  el.style.removeProperty("--clear-color");
+  el.replaceChildren();
+
+  if(currentMode==="gems"&&state.gems?.[r]?.[c]){
+   const mark=document.createElement("span");
+   mark.className="gem-mark";
+   mark.textContent="💎";
+   el.append(mark);
+  }
+ });
+ updateGemDisplay();
+}
+
+function updateGemDisplay(){
+ const stat=$("gemStat");
+ const info=$("stageInfo");
+
+ if(currentMode==="gems"){
+  stat.style.display="block";
+  info.style.display="block";
+  $("gemCount").textContent=collectedGems+" / "+gemGoal;
+  info.textContent="💎 STAGE "+stage+"　あと "+(gemGoal-collectedGems)+" 個でクリア！";
+ }else{
+  stat.style.display="none";
+  info.style.display="none";
+ }
+}
+
+function spawnGems(amount){
+ const spots=[];
+
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  if(!state.board[r][c])spots.push([r,c]);
+ }
+
+ for(let i=spots.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [spots[i],spots[j]]=[spots[j],spots[i]];
+ }
+
+ spots.slice(0,Math.min(amount,spots.length)).forEach(([r,c])=>{
+  state.gems[r][c]=true;
+ });
+}
+
+function collectGems(clearing){
+ if(currentMode!=="gems")return 0;
+
+ let found=0;
+
+ clearing.forEach(i=>{
+  const r=Math.floor(i/8),c=i%8;
+
+  if(state.gems[r][c]){
+   state.gems[r][c]=false;
+   found++;
+   burst(i,"#72f4ff");
+  }
+ });
+
+ if(found){
+  collectedGems+=found;
+
+  while(collectedGems>=gemGoal){
+   collectedGems-=gemGoal;
+   stage++;
+   gemGoal=5+(stage-1)*2;
+   spawnGems(gemGoal);
+   message("🎉 STAGE "+(stage-1)+" クリア！次のステージへ！");
+  }
+
+  updateGemDisplay();
+ }
+
+ return found;
+}
+
+function updateStats(){
+ $("score").textContent=state.score;
+ $("best").textContent=best;
+ $("slotCount").textContent=maxSlots()+"枠";
+}
+
+function render(){
+ renderBoard();
+ updateStats();
+ piecesEl.replaceChildren();
+
+ state.hand.forEach((p,i)=>{
+  const el=document.createElement("button");
+  el.type="button";
+
+  el.className="piece"+
+   (selected?.type==="hand"&&selected.index===i?" selected":"")+
+   (!p?" used":"");
+
+  el.disabled=!p||state.busy||state.over;
+
+  if(p){
+   el.append(makeShape(p,Math.min(19,Math.floor((piecesEl.clientWidth/3-24)/4))));
+  }
+
+  el.addEventListener("pointerdown",e=>startDrag(e,{type:"hand",index:i}));
+
+  el.addEventListener("click",()=>{
+   if(!p||state.busy||state.over)return;
+   selected={type:"hand",index:i};
+   render();
+   message("盤面に置くか、保留枠へドラッグしてね！");
+  });
+
+  piecesEl.append(el);
+ });
+
+ renderHolds();
+}
+
+function renderHolds(){
+ slotsEl.replaceChildren();
+
+ for(let i=0;i<maxSlots();i++){
+  const p=state.holds[i]||null;
+  const el=document.createElement("div");
+
+  el.className="hold-slot"+(p?" occupied":"")+
+   (selected?.type==="hold"&&selected.index===i?" selected":"");
+
+  el.dataset.slot=i;
+
+  if(p){
+   const holder=document.createElement("div");
+   holder.append(makeShape(p,13,2));
+   holder.addEventListener("pointerdown",e=>startDrag(e,{type:"hold",index:i}));
+   el.append(holder);
+
+   const back=document.createElement("button");
+   back.type="button";
+   back.className="return-btn";
+   back.textContent="↩ 手元に戻す";
+   back.disabled=state.busy||state.over||!state.hand.some(x=>!x);
+
+   back.addEventListener("pointerdown",e=>e.stopPropagation());
+   back.addEventListener("click",e=>{
+    e.stopPropagation();
+    returnToHand(i);
+   });
+
+   el.append(back);
+  }else{
+   el.textContent="＋";
+   el.style.color="#91b8ed";
+  }
+
+  slotsEl.append(el);
+ }
+}
+
+function addScore(n){
+ const before=maxSlots();
+ state.score+=n;
+ const after=maxSlots();
+
+ updateStats();
+
+ if(after>before){
+  message("🎉 保留スペースが "+after+"枠に増えた！");
+ }
+
+ if(state.score>best){
+  best=state.score;
+  try{localStorage.setItem("blockBlastBest",String(best))}catch(e){}
+ }
+
+ updateStats();
+}
+
+function getPiece(source){
+ return source.type==="hand"?
+  state.hand[source.index]:state.holds[source.index];
+}
+
+function removePiece(source){
+ if(source.type==="hand")state.hand[source.index]=null;
+ else state.holds[source.index]=null;
+}
+
+function findLines(board){
+ return {
+  rows:Array.from({length:8},(_,r)=>r).filter(r=>board[r].every(Boolean)),
+  cols:Array.from({length:8},(_,c)=>c).filter(c=>board.every(row=>row[c]))
+ };
+}
+
+function lineCells(lines){
+ return new Set([
+  ...lines.rows.flatMap(r=>Array.from({length:8},(_,c)=>r*8+c)),
+  ...lines.cols.flatMap(c=>Array.from({length:8},(_,r)=>r*8+c))
+ ]);
+}
+
+function showPreview(r,c,p){
+ renderBoard();
+
+ const valid=canPlace(state.board,p,r,c);
+
+ p.shape.forEach(([dy,dx])=>{
+  const y=r+dy,x=c+dx;
+
+  if(y>=0&&y<8&&x>=0&&x<8){
+   const el=cells[y*8+x];
+   el.classList.add(valid?"preview":"invalid");
+   el.style.setProperty("--piece",p.color);
+  }
+ });
+
+ if(valid){
+  const copy=state.board.map(row=>[...row]);
+
+  p.shape.forEach(([dy,dx])=>copy[r+dy][c+dx]=p.color);
+
+  lineCells(findLines(copy)).forEach(i=>
+   cells[i].classList.add("line-preview")
+  );
+ }
+}
+
+function clearPreview(){
+ renderBoard();
+}
+
+function burst(index,color){
+ const rect=cells[index].getBoundingClientRect();
+
+ for(let n=0;n<7;n++){
+  const particle=document.createElement("div");
+  particle.textContent=n%2?"✦":"•";
+
+  particle.style.cssText=
+   `position:fixed;left:${rect.left+rect.width/2}px;top:${rect.top+rect.height/2}px;z-index:30;pointer-events:none;color:${color||"#fff"};font-size:${12+Math.random()*13}px;text-shadow:0 0 12px white`;
+
+  document.body.append(particle);
+
+  const angle=Math.PI*2*n/7;
+  const distance=25+Math.random()*45;
+  const x=Math.cos(angle)*distance;
+  const y=Math.sin(angle)*distance;
+
+  const animation=particle.animate([
+   {transform:"translate(-50%,-50%) scale(.3)",opacity:1},
+   {transform:`translate(calc(-50% + ${x}px),calc(-50% + ${y}px)) scale(1.5)`,opacity:0}
+  ],{duration:650,easing:"cubic-bezier(.15,.7,.3,1)"});
+
+  animation.onfinish=()=>particle.remove();
+ }
+}
+
+function putInHold(piece,index,source){
+ const old=state.holds[index]||null;
+
+ if(source)removePiece(source);
+
+ state.holds[index]=piece;
+
+ if(old){
+  if(source?.type==="hand"){
+   state.hand[source.index]=old;
+  }else if(source?.type==="hold"){
+   state.holds[source.index]=old;
+  }else{
+   const empty=state.hand.findIndex(x=>!x);
+   if(empty>=0)state.hand[empty]=old;
+  }
+ }else if(source?.type==="hand"){
+  state.hand[source.index]=randomPiece();
+ }
+
+ selected=null;
+ render();
+ message("📦 保留に入れたよ！新しいブロックが出たよ！");
+}
+
+function returnToHand(index){
+ if(state.busy||state.over)return;
+
+ const empty=state.hand.findIndex(x=>!x);
+
+ if(empty<0){
+  message("手持ちがいっぱい！先にブロックを置いてね。");
+  return;
+ }
+
+ state.hand[empty]=state.holds[index];
+ state.holds[index]=null;
+
+ selected=null;
+ render();
+ message("↩ ブロックを手元に戻したよ！");
+}
+
+function place(r,c,source){
+ if(state.busy||state.over)return false;
+
+ const p=getPiece(source);
+
+ if(!p||!canPlace(state.board,p,r,c)){
+  message("そこには置けないよ！");
+  clearPreview();
+  return false;
+ }
+
+ removePiece(source);
+ selected=null;
+ state.busy=true;
+
+ const placed=p.shape.map(([dy,dx])=>(r+dy)*8+c+dx);
+
+ p.shape.forEach(([dy,dx])=>{
+  state.board[r+dy][c+dx]=p.color;
+ });
+
+ addScore(p.shape.length);
+
+ const lines=findLines(state.board);
+ const clearing=lineCells(lines);
+ const count=lines.rows.length+lines.cols.length;
+ const oldBoard=state.board.map(row=>[...row]);
+
+ const gemsFound=collectGems(clearing);
+
+ clearing.forEach(i=>{
+  state.board[Math.floor(i/8)][i%8]=null;
+ });
+
+ renderBoard();
+
+ placed.forEach(i=>{
+  cells[i].style.background=p.color;
+  cells[i].classList.add("filled","placed");
+ });
+
+ clearing.forEach(i=>{
+  const color=oldBoard[Math.floor(i/8)][i%8];
+  cells[i].style.background=color;
+  cells[i].style.setProperty("--clear-color",color);
+  cells[i].classList.add("filled","clearing");
+  burst(i,color);
+ });
+
+ if(count){
+  boardEl.classList.remove("impact");
+  void boardEl.offsetWidth;
+  boardEl.classList.add("impact");
+
+  addScore(count*80);
+  message("✨ "+count+"ライン消去！ +"+(p.shape.length+count*80)+"点"+(gemsFound?"　💎 +"+gemsFound:""));
+ }else{
+  message("✨ ナイス！");
+ }
+
+ const thisVersion=gameVersion;
+
+ turnTimer=setTimeout(()=>{
+  if(thisVersion!==gameVersion)return;
+
+  turnTimer=null;
+  boardEl.classList.remove("impact");
+  finishTurn();
+ },count?800:280);
+
+ return true;
+}
+
+function finishTurn(){
+ if(state.hand.every(p=>!p)){
+  state.hand=[randomPiece(),randomPiece(),randomPiece()];
+ }
+
+ state.busy=false;
+
+ state.over=
+  !state.hand.some(p=>hasMove(state.board,p))&&
+  !state.holds.slice(0,maxSlots()).some(p=>hasMove(state.board,p));
+
+ render();
+
+ if(state.over){globalThis.ArcadeScore?.finish(state.score);message("ゲームオーバー！もう一度遊ぼう！");}
+ else message("次のブロックを置こう！");
+}
+
+function startDrag(e,source){
+ if(e.button!==0||state.busy||state.over||drag)return;
+
+ const p=getPiece(source);
+ if(!p)return;
+
+ e.preventDefault();
+
+ selected=source;
+
+ drag={
+  source,
+  piece:p,
+  id:e.pointerId,
+  moved:false,
+  startX:e.clientX,
+  startY:e.clientY
+ };
+}
+
+function boardPosition(x,y,p){
+ const first=cells[0].getBoundingClientRect();
+ const second=cells[1].getBoundingClientRect();
+ const pitch=second.left-first.left;
+
+ const h=Math.max(...p.shape.map(a=>a[0]))+1;
+ const w=Math.max(...p.shape.map(a=>a[1]))+1;
+
+ const width=w*pitch-(pitch-first.width);
+ const height=h*pitch-(pitch-first.height);
+
+ const left=x-width/2;
+ const top=y-height/2;
+
+ return {
+  r:Math.round((top-first.top)/pitch),
+  c:Math.round((left-first.left)/pitch),
+  left,top,width,height
+ };
+}
+
+function moveDrag(e){
+ if(!drag||e.pointerId!==drag.id)return;
+
+ e.preventDefault();
+
+ const distance=Math.hypot(
+  e.clientX-drag.startX,
+  e.clientY-drag.startY
+ );
+
+ if(distance<6)return;
+
+ drag.moved=true;
+
+ const p=drag.piece;
+ const pos=boardPosition(e.clientX,e.clientY,p);
+
+ const first=cells[0].getBoundingClientRect();
+ const second=cells[1].getBoundingClientRect();
+ const pitch=second.left-first.left;
+
+ ghost.replaceChildren(makeShape(p,first.width,pitch-first.width));
+ ghost.style.left=pos.left+"px";
+ ghost.style.top=pos.top+"px";
+ ghost.hidden=false;
+
+ const rect=boardEl.getBoundingClientRect();
+
+ if(e.clientX>=rect.left&&e.clientX<=rect.right&&
+    e.clientY>=rect.top&&e.clientY<=rect.bottom){
+  showPreview(pos.r,pos.c,p);
+ }else{
+  clearPreview();
+ }
+}
+
+function endDrag(e){
+ if(!drag||e.pointerId!==drag.id)return;
+
+ const current=drag;
+ const source=current.source;
+ const p=current.piece;
+ const moved=current.moved;
+ const x=e.clientX,y=e.clientY;
+
+ ghost.hidden=true;
+ drag=null;
+ clearPreview();
+
+ if(!moved){
+  selected=source;
+  render();
+  return;
+ }
+
+ const slots=[...slotsEl.querySelectorAll(".hold-slot")];
+
+ const slot=slots.find(el=>{
+  const r=el.getBoundingClientRect();
+  return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+ });
+
+ if(slot){
+  const index=Number(slot.dataset.slot);
+  putInHold(p,index,source);
+  return;
+ }
+
+ const rect=boardEl.getBoundingClientRect();
+
+ if(x>=rect.left&&x<=rect.right&&
+    y>=rect.top&&y<=rect.bottom){
+  const pos=boardPosition(x,y,p);
+  place(pos.r,pos.c,source);
+  return;
+ }
+
+ selected=source;
+ render();
+ message("盤面か保留枠の上で指を離してね！");
+}
+
+window.addEventListener("pointermove",moveDrag,{passive:false});
+window.addEventListener("pointerup",endDrag);
+
+window.addEventListener("pointercancel",()=>{
+ if(drag){
+  drag=null;
+  ghost.hidden=true;
+  clearPreview();
+  render();
+ }
+});
+
+window.addEventListener("blur",()=>{
+ if(drag){
+  drag=null;
+  ghost.hidden=true;
+  clearPreview();
+  render();
+ }
+});
+
+boardEl.addEventListener("click",e=>{
+ if(state.busy||state.over)return;
+
+ const cell=e.target.closest(".cell");
+ if(!cell)return;
+
+ if(!selected){
+  message("先にブロックを選んでね！");
+  return;
+ }
+
+ const i=Number(cell.dataset.index);
+ place(Math.floor(i/8),i%8,selected);
+});
+
+function restart(){globalThis.ArcadeScore?.start(currentMode);
+ gameVersion++;
+ clearTimeout(turnTimer);
+ turnTimer=null;
+ ghost.hidden=true;
+ drag=null;
+ selected=null;
+
+ state={
+  board:emptyBoard(),
+  gems:Array.from({length:8},()=>Array(8).fill(false)),
+  score:0,
+  hand:[randomPiece(),randomPiece(),randomPiece()],
+  holds:Array(12).fill(null),
+  busy:false,
+  over:false
+ };
+
+ if(currentMode==="gems")spawnGems(gemGoal);
+
+ render();
+
+ message(currentMode==="gems"
+  ?"💎 宝石を含む列を消して集めよう！"
+  :"ブロックをドラッグして遊ぼう！");
+}
+
+function startMode(mode){
+ currentMode=mode;
+ stage=1;
+ collectedGems=0;
+ gemGoal=5;
+
+ $("modeMenu").style.display="none";
+ $("gameArea").style.display="block";
+
+ $("modeSubtitle").textContent=mode==="gems"
+  ?"💎 宝石のある列を消して集めよう！"
+  :"ブロックをドラッグして配置しよう！";
+
+ restart();
+}
+
+function showModeMenu(){
+ gameVersion++;
+ clearTimeout(turnTimer);
+ turnTimer=null;
+ $("gameArea").style.display="none";
+ $("modeMenu").style.display="block";
+}
+
+$("classicMode").addEventListener("click",()=>startMode("classic"));
+$("gemMode").addEventListener("click",()=>startMode("gems"));
+$("restartButton").addEventListener("click",restart);
+$("menuButton").addEventListener("click",showModeMenu);
+</script>
+</body>
+</html>
+
+
