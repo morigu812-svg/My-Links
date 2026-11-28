@@ -42,7 +42,7 @@
 
 <script src="./filter-access.js?v=10"></script>
 <meta name="referrer" content="no-referrer">
-<script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./blocked-links.js?v=1"></script><script src="./admin-visitor-session.js?v=1"></script><script src="./broadcasts.js?v=2"></script><script src="./link-card-click.js?v=1" defer></script><link rel="stylesheet" href="./workspace.css?v=2"><script src="./workspace.js?v=2" defer></script></head>
+<script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./blocked-links.js?v=1"></script><script src="./admin-visitor-session.js?v=1"></script><script src="./broadcasts.js?v=3"></script><script src="./link-card-click.js?v=1" defer></script><link rel="stylesheet" href="./workspace.css?v=2"><script src="./workspace.js?v=2" defer></script><link rel="stylesheet" href="./bgm.css?v=2"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=2"></script></head>
 <body>
 <main class="wrap">
 <div class="click-log-notice" id="clickLogNotice" role="status" aria-live="polite"></div>
@@ -216,6 +216,7 @@ function showClickLogNotice(message,isError){
 
 let links=[],categories=[],view='all',selectedCategory='',visitorToken='';
 window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
+window.setupLinkBaseMusic({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
 
 
 const visitorWarningDialog=document.createElement('dialog');visitorWarningDialog.id='visitorWarningScreen';visitorWarningDialog.innerHTML='<div class="visitor-warning-symbol" aria-hidden="true">⚠️</div><h2>管理者からの警告</h2><p id="visitorWarningText"></p><button type="button" id="visitorWarningAcknowledge">確認しました</button>';document.body.append(visitorWarningDialog);
@@ -413,6 +414,7 @@ const browserBlockedLinks=window.createBrowserBlockedLinks(()=>{renderedSidebarL
 window.addEventListener('link-base-filter-report',event=>{const {id,result,filter}=event.detail||{};if(visitorToken&&id){browserBlockedLinks.configure(getNoticeBrowserId(),filter);browserBlockedLinks.update(id,result,filter);}});
 window.setupVisitorFilterAccess($('list'),async(method,...args)=>{const token=visitorToken;const response=await call(method,...args,token);if(token!==visitorToken)throw new Error('ログイン情報が変わりました。');return response;});
 function render({preservePanels=false}={}){
+ if(!preservePanels)window.closeLinkBaseVisitorPanels?.();
  if(!preservePanels){
  document.getElementById('chatOverlay')?.classList.remove('open');
  document.querySelector('#linksPanel .workspace').hidden = false;
@@ -902,6 +904,7 @@ async function ensureVisitorChatProfileImpl(edit=false,mandatory=false){
  }catch(error){if(token===visitorToken)alert('利用者情報を取得できませんでした：'+(error.message||'通信エラー'));return false;}
 }
 async function openChat(){
+ window.closeLinkBaseVisitorPanels?.();
  const personalPanel = document.querySelector('#linksPanel .visitor-dm-main');
  if (personalPanel?.open) { personalPanel.classList.remove('open'); personalPanel.close(); }
  document.querySelector('#linksPanel .workspace').hidden = false;
