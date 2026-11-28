@@ -9,16 +9,19 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-compact-games-ux-v3';
+var CACHE_VERSION = 'link-core-native-games-music-v4';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+  './admin-bgm.js?v=1',
+  './virtual/arcade/core.mjs',
+  './virtual/arcade/fullscreen.mjs',
   './virtual/arcade/catalog.mjs',
-  './virtual/arcade/app.mjs?v=1',
+  './virtual/arcade/app.mjs?v=native1',
   './virtual/arcade/index.html',
-  './virtual/arcade/style.css?v=1',
+  './virtual/arcade/style.css?v=native1',
   './virtual/arcade/rankings.mjs',
   './virtual/arcade/hub.mjs?v=1',
   './admin-visitor-session.js?v=1',
@@ -108,6 +111,8 @@ self.addEventListener('fetch', function (event) {
   if (request.method !== 'GET') return;
 
   var url = new URL(request.url);
+
+  if(url.origin===self.location.origin && url.pathname.includes('/audio/bgm/')){event.respondWith(fetch(request,{cache:'no-store'}));return;}
 
   // Authenticated GAS responses always require the network.
   if ((url.origin === self.location.origin && url.pathname.startsWith('/chat-api/')) || isGasUrl(url)) {
