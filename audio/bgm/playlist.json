@@ -1,5 +1,42 @@
 [
-  {"title":"曲 1","src":"track-1.mp3"},
-  {"title":"曲 2","src":"track-2.mp3"},
-  {"title":"曲 3","src":"track-3.mp3"}
+  {
+    "title": "曲 1",
+    "src": "track-1.mp3"
+  },
+  {
+    "title": "曲 2",
+    "src": "track-2.mp3"
+  },
+  {
+    "title": "曲 3",
+    "src": "track-3.mp3"
+  },
+  {
+    "title": "曲 4",
+    "src": "track-4.mp3"
+  },
+  {
+    "title": "曲 5",
+    "src": "track-5.mp3"
+  },
+  {
+    "title": "曲 6",
+    "src": "track-6.mp3"
+  },
+  {
+    "title": "曲 7",
+    "src": "track-7.mp3"
+  },
+  {
+    "title": "曲 8",
+    "src": "track-8.mp3"
+  },
+  {
+    "title": "曲 9",
+    "src": "track-9.mp3"
+  },
+  {
+    "title": "曲 10",
+    "src": "track-10.mp3"
+  }
 ]

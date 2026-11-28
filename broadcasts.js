@@ -20,6 +20,9 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  const close=()=>dialog.close();
  function open(title){dialog.replaceChildren(button('閉じる',close),el('h2',title),status);status.textContent='';if(!dialog.open)dialog.showModal();}
  function fail(e){status.textContent=e.message||String(e);}
+ const announcementPanel=!admin?el('section'):null;
+ const announcementStatus=!admin?el('p','','lb-broadcast-status'):null;
+ if(announcementPanel){announcementPanel.id='visitorAnnouncementsPanel';window.mountLinkBaseVisitorPanel(announcementPanel,'お知らせ一覧','visitorAnnouncementsTab');}
  const region=el('section',undefined,'lb-announcements');region.hidden=true;region.setAttribute('aria-label','管理者からのお知らせ');
  const strip=document.getElementById('visitorCounterStrip');if(!admin&&strip)strip.after(region);
  const notices=el('div',undefined,'lb-survey-notifications');notices.setAttribute('aria-label','アンケート通知');document.body.append(notices);
@@ -30,12 +33,12 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   for(const item of items.filter(i=>i.active)){
    if(item.kind==='notice'){
     if(latestNoticeShown)continue;latestNoticeShown=true;
-    region.hidden=false;const card=el('article',undefined,'lb-broadcast-card');card.append(el('small','管理者からのお知らせ'),el('h3',item.title),el('p',item.body));card.append(button('お知らせ一覧を見る',showAnnouncements));region.append(card);
+    region.hidden=false;const title=button(item.title,()=>showAnnouncements(item.id));title.classList.add('lb-notice-title-link');region.append(title);
    }else if(!item.answered){notices.append(button('管理者からアンケートが届いています［'+item.title+'］',()=>answer(item)));}
   }
  }
  async function refresh(){
-  if(busy)return;const token=getToken();if(!token){items=[];last='';session=null;render();if(dialog.open)dialog.close();return;}
+  if(busy)return;const token=getToken();if(!token){items=[];last='';session=null;render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();return;}
   busy=true;
   try{const data=await rpc('list');if(token!==getToken())return;const json=JSON.stringify(data);if(json!==last){items=data;last=json;if(!admin)render();}}
   catch(e){if(admin&&dialog.open)fail(e);}
@@ -51,13 +54,17 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   const send=el('button','回答を送信','btn primary');send.type='submit';form.append(send);dialog.append(form);
   form.onsubmit=async e=>{e.preventDefault();if(send.disabled)return;send.disabled=true;status.textContent='送信中…';try{await rpc('answer',{id:item.id,answers:item.questions.map((_,i)=>form.elements['q'+i].value.trim())});item.answered=true;render();open('回答ありがとうございました');dialog.append(el('p','回答を保存しました。'));last='';void refresh();}catch(error){fail(error);}finally{send.disabled=false;}};
  }
- async function showAnnouncements(){
-  open('お知らせ一覧');status.textContent='読み込み中…';
-  try{const token=getToken(),data=await rpc('list');if(token!==getToken())return;items=data;last=JSON.stringify(data);render();status.textContent='';
-   const announcements=items.filter(i=>i.kind==='notice'&&i.active);
-   if(!announcements.length)dialog.append(el('p','現在、お知らせはありません。'));
-   for(const item of announcements){const card=el('article',undefined,'lb-broadcast-card');card.append(el('h3',item.title),el('small',new Date(item.created_at).toLocaleString('ja-JP')),el('p',item.body));dialog.append(card);}
-  }catch(e){fail(e);}
+ async function showAnnouncements(focusId){
+  if(!announcementPanel)return;
+  announcementPanel.replaceChildren();
+  const heading=el('div',undefined,'lb-music-heading');heading.append(el('h2','お知らせ一覧'),button('リンク一覧に戻る',()=>announcementPanel.close()));
+  announcementPanel.append(heading,announcementStatus);announcementStatus.textContent='読み込み中…';announcementPanel.showModal();
+  try{const token=getToken(),data=await rpc('list');if(token!==getToken()||!announcementPanel.open)return;items=data;last=JSON.stringify(data);render();announcementStatus.textContent='';
+   const announcements=items.filter(i=>i.kind==='notice'&&i.active);let target;
+   if(!announcements.length)announcementPanel.append(el('p','現在、お知らせはありません。'));
+   for(const item of announcements){const card=el('article',undefined,'lb-broadcast-card lb-notice-list-card');card.tabIndex=-1;card.dataset.noticeId=item.id;card.append(el('h3',item.title),el('small',new Date(item.created_at).toLocaleString('ja-JP')),el('p',item.body));announcementPanel.append(card);if(item.id===focusId)target=card;}
+   if(target)requestAnimationFrame(()=>{if(!announcementPanel.open)return;target.focus({preventScroll:true});target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});});
+  }catch(e){announcementStatus.textContent=e.message||'読み込めませんでした。';}
  }
  async function manage(){open(reviewer?'お知らせ・アンケートの承認':'お知らせ・アンケートの配信申請');status.textContent='読み込み中…';try{items=await rpc('list');status.textContent='';}catch(e){fail(e);return;}
   dialog.append(el('p',reviewer?'内容を確認して承認すると利用者へ配信されます。':'最高管理者の承認後に利用者へ配信されます。'));const tabs=el('div',undefined,'lb-broadcast-actions');tabs.append(button('お知らせを作成',()=>compose('notice')),button('アンケートを作成',()=>compose('survey')),button('更新',manage));dialog.append(tabs);
@@ -86,12 +93,13 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   item.questions.forEach((q,i)=>{if(q.type==='choice'){const box=el('article',undefined,'lb-broadcast-card');box.append(el('h3',q.title));q.options.forEach(o=>box.append(el('p',o+'：'+rows.filter(r=>r.answers[i]===o).length+'件')));dialog.append(box);}});
   rows.forEach(r=>{const card=el('article',undefined,'lb-broadcast-card');card.append(el('small',new Date(r.created_at).toLocaleString('ja-JP')));item.questions.forEach((q,i)=>card.append(el('h4',q.title),el('p',r.answers[i])));dialog.append(card);});
  }catch(e){fail(e);}}
- if(!admin){const sidebar=document.querySelector('#linksPanel .sidebar');const b=button('お知らせ',showAnnouncements);b.classList.add('side-item');b.id='visitorAnnouncementsTab';const anchor=sidebar?.querySelector('.sidebar-section');if(anchor)anchor.before(b);else sidebar?.append(b);}
+ if(!admin){const sidebar=document.querySelector('#linksPanel .sidebar');const b=button('お知らせ',()=>showAnnouncements());b.classList.add('side-item');b.id='visitorAnnouncementsTab';const anchor=sidebar?.querySelector('.sidebar-section');if(anchor)anchor.before(b);else sidebar?.append(b);}
  if(admin){const sidebar=document.querySelector('#finderWindow .sidebar')||document.querySelector('.sidebar');const b=button('お知らせ・アンケート',manage);b.classList.add('side-item');b.id='broadcastManagementTab';sidebar?.append(b);}
  setInterval(()=>{if(!document.hidden)void refresh();},20000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
  // Login changes are observed without starting any unauthenticated network request.
- setInterval(()=>{const t=getToken();if(t!==pending){pending=t;generation++;items=[];last='';session=null;render();if(dialog.open)dialog.close();void refresh();}},1500);
+ setInterval(()=>{const t=getToken();if(t!==pending){pending=t;generation++;items=[];last='';session=null;render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();void refresh();}},1500);
  void refresh();
 };
+
 
