@@ -9,12 +9,18 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-workspace-v2';
+var CACHE_VERSION = 'link-core-arcade-rankings-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+  './virtual/arcade/catalog.mjs',
+  './virtual/arcade/app.mjs?v=1',
+  './virtual/arcade/index.html',
+  './virtual/arcade/style.css?v=1',
+  './virtual/arcade/rankings.mjs',
+  './virtual/arcade/hub.mjs?v=1',
   './workspace.css?v=2',
   './workspace.js?v=2',
   './admin-visitor-session.js?v=1',
