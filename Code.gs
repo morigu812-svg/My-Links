@@ -925,7 +925,9 @@ function getLinkReports(options, adminToken) {
   return {bannedCount, unread,
     reports:rows.slice(-200).reverse().filter(row=>row[0]).map(row=>({id:String(row[0]), date:toIso_(row[1]), url:String(row[2]), browserId:String(row[3]), checked:!!row[4]}))};
 }
-function markLinkReportChecked(id, adminToken) {
+function markLinkReportChecked(id, checkedOrToken, adminToken) {
+  const checked = typeof checkedOrToken === 'boolean' ? checkedOrToken : true;
+  if (typeof checkedOrToken !== 'boolean') adminToken = checkedOrToken;
   requireAdmin_(adminToken, 'markLinkReportChecked');
   if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) throw new Error('報告IDが不正です。');
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
@@ -934,7 +936,7 @@ function markLinkReportChecked(id, adminToken) {
     if (!sheet) throw new Error('報告が見つかりません。');
     const found = sheet.getRange(2, 1, Math.max(1, sheet.getLastRow()-1), 1).createTextFinder(id).matchEntireCell(true).findNext();
     if (!found) throw new Error('報告が見つかりません。');
-    sheet.getRange(found.getRow(), 5).setValue(new Date());
+    sheet.getRange(found.getRow(), 5).setValue(checked ? new Date() : '');
     return {ok:true};
   } finally { lock.releaseLock(); }
 }
@@ -4570,7 +4572,7 @@ function getSecurityEvents(adminToken) {
 /** Aggregates only anonymous totals. Reads at most the last 50,000 rows per source. */
 function getLogDashboard(adminToken) {
   requireAdmin_(adminToken);
-  const cacheKey = 'LINK_BASE_LOG_DASHBOARD_V3_' + (PropertiesService.getScriptProperties().getProperty('LINK_BASE_PAGE_GROUP_VERSION')||'0');
+  const cacheKey = 'LINK_BASE_LOG_DASHBOARD_V4_' + (PropertiesService.getScriptProperties().getProperty('LINK_BASE_PAGE_GROUP_VERSION')||'0');
   const cached = readChunkedJsonCache_(cacheKey);
   if (cached) return cached;
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
@@ -4631,10 +4633,10 @@ function getLogDashboard(adminToken) {
   rows('LinkOperationLogs',4,row=>{const day=byDay[dateKey(row[0])];if(day){day.operations++;add(operations,row[1]);}});
   rows('LinkReports',5,row=>{const day=byDay[dateKey(row[1])];if(day)day.reports++;});
   rows('BAN異議申し立て',3,row=>{const day=byDay[dateKey(row[0])];if(day)day.appeals++;});
-  const ranks=map=>Array.from(map,([label,count])=>({label:label,count:count})).sort((a,b)=>b.count-a.count).slice(0,10);
+  const ranks=map=>Array.from(map,([label,count])=>({label:label,count:count})).sort((a,b)=>b.count-a.count);
   const totals=days.reduce((sum,day)=>{['logins','clicks','visitors','security','operations','reports','appeals'].forEach(key=>sum[key]+=day[key]);return sum;},{logins:0,clicks:0,visitors:0,security:0,operations:0,reports:0,appeals:0});
   const result={days:days,totals:totals,pageCount:links.size,pageGrouping:true,
-    topLinks:Array.from(links.values()).sort((a,b)=>b.count-a.count).slice(0,10),
+    topLinks:Array.from(links.values()).sort((a,b)=>b.count-a.count),
     securityTypes:Array.from(events,([label,count])=>({label:label,count:count})).sort((a,b)=>b.count-a.count),
     schoolActivity:ranks(schools),filterActivity:ranks(filters),hourlyActivity:hours,operationTypes:ranks(operations),securityLevels:ranks(severities),
     missing:missing,truncated:truncated,generatedAt:new Date().toISOString()};

@@ -25,3 +25,4 @@ addEventListener('message',e=>{
 });
 try{identity=await identityStore();$('nickname').value=identity.nickname;}catch(_){$('nameForm').hidden=true;}
 route();addEventListener('hashchange',route);
+

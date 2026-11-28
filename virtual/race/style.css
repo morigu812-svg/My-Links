@@ -16,3 +16,5 @@ body.racing #boost,body.racing #pause,body.racing #sound,body.racing #fullscreen
 #raceTutorial[hidden]{display:none}#raceTutorial small{color:#80eaf4}#raceTutorial h2{font-size:22px;margin:9px 0}#raceTutorial p{font-size:14px;line-height:1.6;margin:8px 0}.tutorial-track{height:5px;background:#203752;border-radius:5px;overflow:hidden}.tutorial-track i{display:block;height:100%;width:0;background:#6dffdc}#tutorialFinish{pointer-events:auto;margin-top:12px}
 body:has(#overlay:not([hidden])) #raceTutorial{display:none}
 @media(max-height:550px){#raceTutorial{top:22%;padding:10px 18px}#raceTutorial h2{font-size:18px}}
+
+@media(max-height:550px){#startPanel,#pausePanel,#resultPanel{overflow-y:auto;align-items:start;max-height:100dvh}.card{margin:auto;padding:16px}header{top:8px}h1{font-size:clamp(24px,5vw,42px)}}
