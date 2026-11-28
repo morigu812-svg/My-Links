@@ -40,7 +40,7 @@
 
 <script src="./filter-access.js?v=10"></script>
 <meta name="referrer" content="no-referrer">
-<script src="./log-dashboard.js?v=5"></script><script src="./admin-activity.js?v=2"></script><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./admin-visitor-session.js?v=1"></script><script src="./broadcasts.js?v=2"></script><script src="./link-card-click.js?v=1" defer></script><link rel="stylesheet" href="./workspace.css?v=2"><script src="./workspace.js?v=2" defer></script></head>
+<script src="./log-dashboard.js?v=6"></script><script src="./admin-activity.js?v=2"></script><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./admin-visitor-session.js?v=1"></script><script src="./broadcasts.js?v=2"></script><script src="./link-card-click.js?v=1" defer></script><link rel="stylesheet" href="./workspace.css?v=2"><script src="./workspace.js?v=2" defer></script><link rel="stylesheet" href="./admin-ux.css?v=1"></head>
 <body>
 <section id="authGate" class="auth-gate" aria-labelledby="authTitle">
   <form id="authForm" onsubmit="return false" class="auth-card">
@@ -738,15 +738,16 @@ function watchSessionExpiry(deadline, onExpired) {
 
 
   const pageGroupsPanel=document.createElement('section');pageGroupsPanel.id='pageGroupsPanel';
-  pageGroupsPanel.innerHTML='<h2>同じページの集計設定</h2><p>URLが違っても同じページを開くリンクを選び、共通の集計ページ名を設定します。過去のログ分析にも適用します。</p><p>例：リンクAが3回、Bが5回なら、同じページとして8回に合算します。クリック履歴やリンク先URLは変更しません。</p><div class="page-group-toolbar"><label>リンクを検索<input id="pageGroupSearch" type="search" placeholder="タイトル・URL・集計ページ名"></label><button id="pageGroupsReload" type="button">再読み込み</button></div><div class="page-group-editor"><label>集計ページ名<input id="pageGroupName" maxlength="80" list="pageGroupNames" placeholder="例：いつものゲーム"><datalist id="pageGroupNames"></datalist></label><button id="pageGroupSave" type="button">選択したリンクをまとめる</button><button id="pageGroupRemove" type="button">選択したリンクの設定を解除</button><button id="pageGroupClear" type="button">選択をクリア</button></div><p id="pageGroupStatus" role="status"></p><p id="pageGroupSelected"></p><div class="page-group-table-wrap"><table><thead><tr><th><input id="pageGroupSelectVisible" type="checkbox" aria-label="検索結果のリンクを選択"></th><th>リンク</th><th>集計ページ名</th><th>個別の閲覧数</th></tr></thead><tbody id="pageGroupRows"></tbody></table></div><h3>ページごとの累計閲覧数</h3><p>下の件数は保存済みの閲覧数の合計です。ログ分析のランキングは直近30日のクリックで集計します。</p><div id="pageGroupTotals"></div>';
+  pageGroupsPanel.innerHTML='<h2>同じページの集計設定</h2><p>URLが違っても同じページを開くリンクを選び、共通の集計ページ名を設定します。過去のログ分析にも適用します。</p><p>例：リンクAが3回、Bが5回なら、同じページとして8回に合算します。クリック履歴やリンク先URLは変更しません。</p><div class="page-group-toolbar"><label>リンクを検索<input id="pageGroupSearch" type="search" placeholder="タイトル・URL・集計ページ名"></label><button id="pageGroupsReload" type="button">再読み込み</button></div><div id="pageGroupFilters"><button type="button" data-group-filter="all" aria-pressed="true">すべて</button><button type="button" data-group-filter="ungrouped" aria-pressed="false">未設定</button><button type="button" data-group-filter="grouped" aria-pressed="false">設定済み</button><button type="button" data-group-filter="selected" aria-pressed="false">選択中だけ</button></div><div class="page-group-editor"><label>集計ページ名<input id="pageGroupName" maxlength="80" list="pageGroupNames" placeholder="例：いつものゲーム"><datalist id="pageGroupNames"></datalist></label><button id="pageGroupSave" type="button">選択したリンクをまとめる</button><button id="pageGroupRemove" type="button">選択したリンクの設定を解除</button><button id="pageGroupClear" type="button">選択をクリア</button></div><p id="pageGroupStatus" role="status"></p><p id="pageGroupSelected"></p><div class="page-group-table-wrap"><table><thead><tr><th><input id="pageGroupSelectVisible" type="checkbox" aria-label="検索結果のリンクを選択"></th><th>リンク</th><th>集計ページ名</th><th>個別の閲覧数</th></tr></thead><tbody id="pageGroupRows"></tbody></table></div><h3>ページごとの累計閲覧数</h3><p>下の件数は保存済みの閲覧数の合計です。ログ分析のランキングは直近30日のクリックで集計します。</p><div id="pageGroupTotals"></div>';
   mountAdminSettingsPanel(pageGroupsPanel,'同じページの集計設定','sidePageGroups');
-  let pageGroupLinks=[],pageGroupSelected=new Set(),pageGroupBusy=false,pageGroupLoad=0;
+  let pageGroupLinks=[],pageGroupSelected=new Set(),pageGroupBusy=false,pageGroupLoad=0,pageGroupFilter='all';
+  document.querySelectorAll('[data-group-filter]').forEach(button=>button.onclick=()=>{pageGroupFilter=button.dataset.groupFilter;document.querySelectorAll('[data-group-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));paintPageGroups();});
   function filteredPageGroupLinks(){
     const q=$('pageGroupSearch').value.trim().toLowerCase();
-    return pageGroupLinks.filter(link=>[link.title,link.url,link.group,link.id].join(' ').toLowerCase().includes(q));
+    return pageGroupLinks.filter(link=>[link.title,link.url,link.group,link.id].join(' ').toLowerCase().includes(q)&&(pageGroupFilter==='all'||pageGroupFilter==='ungrouped'&&!link.group||pageGroupFilter==='grouped'&&!!link.group||pageGroupFilter==='selected'&&pageGroupSelected.has(link.id))).sort((a,b)=>String(a.group||'').localeCompare(String(b.group||''),'ja')||String(a.title).localeCompare(String(b.title),'ja'));
   }
   function syncPageGroupSelection(){
-    $('pageGroupSelected').textContent='選択中：'+pageGroupSelected.size+'件（1回につき200件まで）';
+    $('pageGroupSelected').textContent='選択中：'+pageGroupSelected.size+'件（1回につき200件まで）'+(pageGroupSelected.size?' — '+pageGroupLinks.filter(link=>pageGroupSelected.has(link.id)).slice(0,5).map(link=>link.title).join('・')+(pageGroupSelected.size>5?' ほか':'' ):'');
     const visible=filteredPageGroupLinks(),selected=visible.filter(link=>pageGroupSelected.has(link.id)).length;
     $('pageGroupSelectVisible').checked=visible.length>0&&selected===visible.length;
     $('pageGroupSelectVisible').indeterminate=selected>0&&selected<visible.length;
@@ -758,7 +759,7 @@ function watchSessionExpiry(deadline, onExpired) {
       const row=document.createElement('tr'),select=document.createElement('td'),check=document.createElement('input');
       check.type='checkbox';check.checked=pageGroupSelected.has(link.id);check.disabled=pageGroupBusy;check.setAttribute('aria-label',link.title+'を選択');
       check.onchange=()=>{if(check.checked&&pageGroupSelected.size>=200){check.checked=false;$('pageGroupStatus').textContent='一度に選択できるのは200件までです。';return;}if(check.checked)pageGroupSelected.add(link.id);else pageGroupSelected.delete(link.id);syncPageGroupSelection();};
-      select.append(check);
+      select.append(check);row.onclick=e=>{if(e.target.closest('input,button,a')||pageGroupBusy)return;check.checked=!check.checked;check.dispatchEvent(new Event('change'));};
       const title=document.createElement('td'),name=document.createElement('strong'),url=document.createElement('small');name.textContent=link.title||'名称未設定';url.textContent=link.url||'元のリンクは削除されています';title.append(name,url);
       const group=document.createElement('td');group.textContent=link.group||'個別に集計';
       const count=document.createElement('td');count.textContent=Number(link.count||0).toLocaleString('ja-JP')+'回';row.append(select,title,group,count);host.append(row);
@@ -768,13 +769,13 @@ function watchSessionExpiry(deadline, onExpired) {
     const totals=new Map();
     for(const link of pageGroupLinks){
       const key=link.group?'group:'+link.group:'link:'+link.id;
-      const item=totals.get(key)||{name:link.group||link.title,count:0,members:0};
+      const item=totals.get(key)||{key,name:link.group||link.title,count:0,members:0};
       item.count+=Number(link.count)||0;item.members++;totals.set(key,item);
     }
     const totalHost=$('pageGroupTotals');totalHost.replaceChildren();
     for(const item of Array.from(totals.values()).sort((a,b)=>b.count-a.count)){
       const row=document.createElement('div');row.className='page-group-total';
-      const name=document.createElement('span');name.textContent=item.name+'（'+item.members+'リンク）';
+      const name=document.createElement('button');name.type='button';name.textContent=item.name+'（'+item.members+'リンク）';name.title='この集計ページのリンクを選択';name.onclick=()=>{if(pageGroupBusy)return;pageGroupSelected.clear();for(const link of pageGroupLinks.filter(link=>(link.group?'group:'+link.group:'link:'+link.id)===item.key).slice(0,200))pageGroupSelected.add(link.id);$('pageGroupName').value=item.name;pageGroupFilter='all';document.querySelectorAll('[data-group-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.groupFilter==='all')));$('pageGroupSearch').value='';paintPageGroups();$('pageGroupName').focus();};
       const count=document.createElement('strong');count.textContent=item.count.toLocaleString('ja-JP')+'回';row.append(name,count);totalHost.append(row);
     }
   }
@@ -892,19 +893,20 @@ function watchSessionExpiry(deadline, onExpired) {
     finally{if(current())button.disabled=false;}
   };
 
-  const viewsDialog=document.createElement('section');viewsDialog.id='linkViewsDialog';viewsDialog.innerHTML='<div class="views-heading"><h2>サイト別の閲覧数</h2><button type="button" data-close>閉じる</button></div><p>利用者がリンクを開いた回数です。公開をOFFにすると、利用者には件数を返しません。</p><label>サイトを検索 <input type="search" id="linkViewsSearch" placeholder="サイト名"></label><p id="linkViewsStatus" role="status"></p><div id="linkViewsRows"></div>';mountAdminSettingsPanel(viewsDialog,'閲覧数・公開設定','linkViewsSettings');
+  const viewsDialog=document.createElement('section');viewsDialog.id='linkViewsDialog';viewsDialog.innerHTML='<div class="views-heading"><h2>閲覧数・公開設定</h2><button type="button" data-close>閉じる</button></div><p>利用者がリンクを開いた回数です。公開をOFFにすると、利用者には件数を返しません。</p><div id="linkViewsSummary" class="views-overview"></div><p>閲覧数が多い順に表示しています。ここでの公開設定は「閲覧数」の表示だけを変更します。</p><label>サイトを検索 <input type="search" id="linkViewsSearch" placeholder="サイト名"></label><p id="linkViewsStatus" role="status"></p><div class="views-table-head"><span>サイト</span><span>閲覧数 ↓</span><span>閲覧数の公開</span></div><div id="linkViewsRows"></div>';mountAdminSettingsPanel(viewsDialog,'閲覧数・公開設定','linkViewsSettings');
   viewsDialog.querySelector('[data-close]').onclick=()=>viewsDialog.close();
   let adminViewItems=[];
   function paintAdminViews(){
     const host=$('linkViewsRows'),q=$('linkViewsSearch').value.trim().toLowerCase();host.replaceChildren();
-    const items=adminViewItems.filter(item=>String(item.title).toLowerCase().includes(q));
+    const items=adminViewItems.filter(item=>[item.title,item.url].join(' ').toLowerCase().includes(q)).sort((a,b)=>Number(b.count||0)-Number(a.count||0)||String(a.title).localeCompare(String(b.title),'ja'));
+    const summary=$('linkViewsSummary');summary.replaceChildren();for(const [value,label] of [[adminViewItems.length,'登録サイト'],[adminViewItems.reduce((sum,item)=>sum+Number(item.count||0),0),'合計閲覧数'],[adminViewItems.filter(item=>item.public).length,'閲覧数を公開中']]){const box=document.createElement('span'),num=document.createElement('b');num.textContent=value.toLocaleString('ja-JP');box.append(num,document.createTextNode(label));summary.append(box);}
     if(!items.length){host.textContent='該当するサイトがありません。';return;}
     for(const item of items){
       const row=document.createElement('div');row.className='link-view-row';
-      const title=document.createElement('strong');title.textContent=item.title;
+      const title=document.createElement('strong');title.textContent=item.title;const url=document.createElement('small');url.textContent=item.url||'';title.append(url);
       const count=document.createElement('span');count.textContent=item.count.toLocaleString('ja-JP')+'回';
       const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=item.public;check.setAttribute('aria-label',item.title+'の閲覧数を公開');label.append(check,document.createTextNode(' 利用者に公開'));
-      check.onchange=async()=>{const previous=item.public;check.disabled=true;$('linkViewsStatus').textContent='公開設定を保存中…';try{const result=await serverCall('setLinkViewVisibility',item.id,check.checked);if(!result?.ok)throw new Error('保存を確認できませんでした。');item.public=result.public;$('linkViewsStatus').textContent='保存しました。';}catch(error){check.checked=previous;$('linkViewsStatus').textContent=error.message||'保存できませんでした。';}finally{check.disabled=false;}};
+      check.onchange=async()=>{const previous=item.public;check.disabled=true;$('linkViewsStatus').textContent='公開設定を保存中…';try{const result=await serverCall('setLinkViewVisibility',item.id,check.checked);if(!result?.ok)throw new Error('保存を確認できませんでした。');item.public=result.public;paintAdminViews();$('linkViewsStatus').textContent='保存しました。';}catch(error){check.checked=previous;$('linkViewsStatus').textContent=error.message||'保存できませんでした。';}finally{check.disabled=false;}};
       row.append(title,count,label);host.append(row);
     }
   }
@@ -1997,7 +1999,7 @@ document.getElementById('authSubmit').disabled = false;
     {key:'securityEvents',side:'sideSecurityEvents',api:'getSecurityEvents',title:'セキュリティ検知',description:'認証失敗・試行制限・権限のない操作・識別情報の不一致を表示します。期限切れや入力ミスも含むため、不正アクセスの確定を示すものではありません。同じ種類・対象・匿名識別子の記録は10分間隔にまとめます。直近200件。',columns:['日時','重要度','対象','検知内容','匿名識別子','失敗回数']},
     {key:'visitorDirectory',side:'sideVisitorDirectory',api:'getVisitorDirectory',title:'利用者一覧',description:'ブラウザIDごとに表示します。ログイン日数は保存されている履歴を日本時間で集計します。',columns:['利用者・登録情報','状態・最終ログイン','操作・詳細']},
   {key:'banAppeals', side:'sideBanAppeals', api:'getBanAppeals', title:'異議申し立て', description:'利用停止の見直しを希望する利用者から届いた申し立てです（直近200件）。', columns:['受信日時','ブラウザID','理由','現在の状態','操作']},
-  {key:'linkReports', side:'sideLinkReports', api:'getLinkReports', title:'リンク報告', description:'利用者から届いたリンクです。確認すると通知件数が減ります。', columns:['日時','URL','ブラウザID','状態']},
+  {key:'linkReports', side:'sideLinkReports', api:'getLinkReports', title:'リンク報告', description:'利用者から届いたリンクです。対応済みにチェックすると通知件数が減ります。チェックを外すと未対応に戻せます。', columns:['日時','URL','ブラウザID','状態']},
   {
     "key": "linkOperations",
     "side": "sideLinkOperations",
@@ -2364,7 +2366,7 @@ document.getElementById('authSubmit').disabled = false;
         cells.forEach(value => { row.insertCell().textContent = value; });
         if (history.key === 'banAppeals') addHistoryBanButton(row.insertCell(), log, history);
         if (history.key === 'linkReports') {
-          const button=document.createElement('button');button.className='btn';button.type='button';button.textContent=log.checked?'確認済み':'確認する';button.disabled=!!log.checked;button.addEventListener('click',async()=>{button.disabled=true;try{await serverCall('markLinkReportChecked',log.id);await refreshOtherHistory();void refreshLinkReportBadge();}catch(error){$('otherHistoryStatus').textContent='確認に失敗しました：'+error.message;button.disabled=false;}});row.insertCell().append(button);
+          const label=document.createElement('label'),check=document.createElement('input'),caption=document.createElement('span');label.className='report-check';check.type='checkbox';check.checked=!!log.checked;check.setAttribute('aria-label','このリンク報告を対応済みにする');caption.textContent=check.checked?'対応済み':'未対応';check.onchange=async()=>{const previous=!!log.checked;check.disabled=true;try{await serverCall('markLinkReportChecked',log.id,check.checked);log.checked=check.checked;caption.textContent=check.checked?'対応済み':'未対応';void refreshLinkReportBadge();}catch(error){check.checked=previous;$('otherHistoryStatus').textContent='対応状況を保存できませんでした：'+error.message;}finally{check.disabled=false;}};label.append(check,caption);row.insertCell().append(label);
         }
         if (history.key === 'visitorLogins') {
           const browserCell = historyBrowserCell(log, '未記録', 'otherHistoryStatus', 'otherHistoryView', refreshOtherHistory);

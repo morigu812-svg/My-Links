@@ -62,10 +62,10 @@
       const section=make('section',undefined,'log-dashboard-chart');section.dataset.group=group;section.append(make('h3',title));
       if(!items.length)section.append(make('p','集計対象の記録がありません。'));
       const max=Math.max(1,...items.map(x=>x.count));
-      items.forEach(item=>{const row=make('div',undefined,'log-dashboard-rank');row.append(make('span',item.label),make('b',item.count.toLocaleString('ja-JP')+'件'));const meter=make('div',undefined,'log-dashboard-meter');const fill=make('span');fill.style.width=(item.count/max*100)+'%';meter.append(fill);row.append(meter);section.append(row);});
+      let shown=0;const more=make('button','もっと見る（次の10件）','btn');more.type='button';const rows=make('div');section.append(rows,more);const append=()=>{items.slice(shown,shown+10).forEach(item=>{const row=make('div',undefined,'log-dashboard-rank');row.append(make('span',item.label),make('b',item.count.toLocaleString('ja-JP')+'件'));const meter=make('div',undefined,'log-dashboard-meter');const fill=make('span');fill.style.width=(item.count/max*100)+'%';meter.append(fill);row.append(meter);rows.append(row);});shown+=10;more.hidden=shown>=items.length;more.textContent='もっと見る（残り'+Math.max(0,items.length-shown)+'件）';};more.onclick=append;append();
       grid.append(section);
     }
-    ranking(data.pageGrouping?'クリックの多いページ TOP 10（同じページを合算）':'クリックの多いリンク TOP 10',data.topLinks);
+    ranking(data.pageGrouping?'クリックの多いページ ランキング（同じページを合算）':'クリックの多いリンク ランキング',data.topLinks);
     ranking('学校別の操作数（現在の登録情報）',data.schoolActivity);
     ranking('フィルター別の操作数（現在の登録情報）',data.filterActivity);
     ranking('時間帯別の操作数（日本時間）',data.hourlyActivity);
@@ -79,3 +79,4 @@
     container.append(root);
   };
 })();
+
