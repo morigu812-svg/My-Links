@@ -93,7 +93,7 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   item.questions.forEach((q,i)=>{if(q.type==='choice'){const box=el('article',undefined,'lb-broadcast-card');box.append(el('h3',q.title));q.options.forEach(o=>box.append(el('p',o+'：'+rows.filter(r=>r.answers[i]===o).length+'件')));dialog.append(box);}});
   rows.forEach(r=>{const card=el('article',undefined,'lb-broadcast-card');card.append(el('small',new Date(r.created_at).toLocaleString('ja-JP')));item.questions.forEach((q,i)=>card.append(el('h4',q.title),el('p',r.answers[i])));dialog.append(card);});
  }catch(e){fail(e);}}
- if(!admin){const sidebar=document.querySelector('#linksPanel .sidebar');const b=button('お知らせ',()=>showAnnouncements());b.classList.add('side-item');b.id='visitorAnnouncementsTab';const anchor=sidebar?.querySelector('.sidebar-section');if(anchor)anchor.before(b);else sidebar?.append(b);}
+ if(!admin){const sidebar=document.querySelector('#linksPanel .sidebar');let b=document.getElementById('visitorAnnouncementsTab');if(b){b.onclick=()=>showAnnouncements();}else{b=button('お知らせ',()=>showAnnouncements());b.classList.add('side-item');b.id='visitorAnnouncementsTab';const anchor=sidebar?.querySelector('.sidebar-section');if(anchor)anchor.before(b);else sidebar?.append(b);}}
  if(admin){const sidebar=document.querySelector('#finderWindow .sidebar')||document.querySelector('.sidebar');const b=button('お知らせ・アンケート',manage);b.classList.add('side-item');b.id='broadcastManagementTab';sidebar?.append(b);}
  setInterval(()=>{if(!document.hidden)void refresh();},20000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});

@@ -13,7 +13,7 @@
   });
   if(sidebar){
    const toolbar=main.querySelector('.finder-toolbar');
-   const adminLink=document.querySelector('#linksPanel')&&document.querySelector('a[href="./admin.html"],a[href="admin.html"]');if(adminLink&&!sidebar.contains(adminLink)){adminLink.classList.add('side-item','workspace-admin-link');sidebar.append(adminLink);}
+
    sidebar.id=sidebar.id||'workspaceNavigation';
    const toggle=document.createElement('button');toggle.type='button';toggle.className='toolbar-menu';toggle.textContent='メニュー';toggle.setAttribute('aria-controls',sidebar.id);toggle.setAttribute('aria-expanded','false');
    const setOpen=open=>{document.body.classList.toggle('workspace-menu-open',open);toggle.setAttribute('aria-expanded',String(open));};
