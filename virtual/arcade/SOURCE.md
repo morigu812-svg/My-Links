@@ -1,15 +1,13 @@
-# Imported Mini-games
+# LINK BASE GAMES native implementation
 
-Source: https://github.com/Hibiki2026/Mini-games at fbb106deba5bf5a2005739d193e6c0f610ebc307 (2026-11-28).
+The eleven mini-games use LINK BASE GAMES game modules mounted directly into the page. There are no game iframes, embedded HTML documents, document loaders, srcdoc or game postMessage bridges. Tile mechanics, block placement, falling pieces, fruit collision/merging, maze/ghost movement and flight mechanics are implemented in `engines/` with a shared native UI and lifecycle.
 
-All 11 listed games are copied locally: Shogi, Othello, Chess, Suika, Garden Gnome, Pacman, Floppy 2048, Floppy Bird, Tetris and Block Blast and 2048. The three board games share one rules/UI implementation.
+The Shogi/Othello pure rules and twenty-level CPU worker remain from the site's own prior implementation. Chess uses the bundled chess.js 0.10.3 rules library and retains its copyright/license header. It is a rules library, not a game page. Artwork is retained from Hibiki2026/Mini-games.
 
-The game rules, controls, browser saves, transfer-code screens, 3D board effects and result animations are retained. The integration adds start/completion hooks and same-origin game-host messages; gameplay does not depend on the leaderboard service. Existing Mini-games browser saves remain on their original origin and are not automatically transferred. Existing per-game transfer features remain available.
+Rankings keep the existing game IDs and mode IDs. New completed games report through the direct controller. Undo and imported/resumed state disqualify that run. A finish is sent only once and retries remain idempotent. Existing public nickname/score privacy boundaries are unchanged.
 
-Ranking identities use IndexedDB with a random ID and secret. Only the chosen nickname, score and record date are returned by the public leaderboard; school names, LINK BASE browser IDs and login tokens are not sent. Modes/difficulties have separate rankings. Board-game records count wins at the selected CPU level; Garden Gnome records distance; other games record their best completed score. A run can only be completed once; retries do not count a second win. Restores and board undo disqualify that run. Rankings have input limits and rate limiting, but browser-reported scores are not an authoritative anti-cheat system.
+Legacy best-score keys are preserved. 2048 reads its former saved board. Suika SUIKA5/6 and Pacman v3/v4 codes can be consumed from the batch-import queue or the native game's code input. New Suika/Pacman progress uses versioned native snapshots; old game pages do not need to run. Different physics can settle the imported fruit arrangement after resuming. Original source-site migration opens https://mini-games-jhpr.onrender.com/ .
 
-CPU search uses a worker, iterative deepening, alpha-beta pruning, move ordering and increasing thinking budgets across the original 20 levels. Chess uses negamax and tactical continuation search with a consistent color perspective. Othello evaluates both players' position, mobility, frontier and corners, then searches endgames. Shogi evaluates board and hand material, advancement and king shelter. These are independent game difficulty levels, not certified Elo/dan ratings.
+Fullscreen uses the browser API when available, with a viewport-sized in-page fallback on missing or rejected APIs. The fallback has an explicit restore button and Escape support. Mobile visual viewport and safe-area changes update the available height.
 
-The bundled chess.js 0.10.3 retains its original copyright/license header. Original: https://github.com/jhlywa/chess.js/tree/v0.10.3 . Suika retains its existing HTTPS Matter.js dependency.
-
-Checks: `node --test virtual/arcade/integration.test.mjs virtual/arcade/games/board-games/cpu.test.cjs` and `node virtual/arcade/games/board-games/regression.cjs`.
+Run `node --test virtual/arcade/integration.test.mjs virtual/arcade/games/board-games/cpu.test.cjs admin-bgm.test.cjs` from the repository root.

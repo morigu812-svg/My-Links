@@ -1,5 +1,5 @@
 (() => {
- const keys=['rainbowTetrisBest','floppyBest','floppyViews','gnomeBest','gnomePlays','gnomeSound','floppy2048_best','floppy2048_plays','floppy2048_history','floppy2048_level_plays','blockBlastBest','2048_game_save_v3','2048_game_best_v3','2048_theme_v3','suikaBest','suikaPlays'];
+ const keys=['lb-native-suika','lb-native-pacman','rainbowTetrisBest','floppyBest','floppyViews','gnomeBest','gnomePlays','gnomeSound','floppy2048_best','floppy2048_plays','floppy2048_history','floppy2048_level_plays','blockBlastBest','2048_game_save_v3','2048_game_best_v3','2048_theme_v3','suikaBest','suikaPlays'];
  const $=id=>document.getElementById(id), exportMode=document.body.dataset.transfer==='export';let pending=null;
  const status=t=>$('status').textContent=t;
  function bundle(){const storage={};for(const key of keys){const value=localStorage.getItem(key);if(value!==null)storage[key]=value;}const codes={};for(const name of ['suika','pacman']){const value=$(name+'Code')?.value.trim()||localStorage.getItem('lb-import-code:'+name);if(value)codes[name]=value;}return {format:'link-base-mini-games',version:1,createdAt:new Date().toISOString(),storage,codes};}
