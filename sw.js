@@ -9,16 +9,16 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-admin-sidebar-order-v8';
+var CACHE_VERSION = 'link-core-visitor-sidebar-order-v9';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
-  './bgm.js?v=2',
+  './bgm.js?v=3',
   './bgm.css?v=2',
   './visitor-main-panels.js?v=1',
-  './broadcasts.js?v=3',
+  './broadcasts.js?v=4',
   './virtual/arcade/core.mjs',
   './virtual/arcade/fullscreen.mjs',
   './virtual/arcade/catalog.mjs',
