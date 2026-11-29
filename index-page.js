@@ -291,7 +291,6 @@ function render({preservePanels=false}={}){
  const folderButton=(name,key,count)=>'<button type="button" class="folder-card" data-open-folder="'+esc(key)+'">'+folderIcon+'<span class="folder-card-name">'+esc(name)+'</span>'+'<span class="folder-card-count">'+count+' 個のリンク</span></button>';
  const visible=links.filter(x=>!browserBlockedLinks.has(x.id));
  if (renderedSidebarLinks !== links || renderedCategories !== categories || renderedCategory !== selectedCategory || renderedNewLinkCount !== readNewLinkIds.size) {
-  $('sideCats').innerHTML=window.LinkBaseSidebar.renderCategories({categories:visible.map(x=>x.category).filter(Boolean),links:visible,selected:selectedCategory,attribute:'data-category',normalize:folderPath,parts:folderParts,icon:folderIcon});
   renderedSidebarLinks = links;
   renderedCategories = categories;
   renderedCategory = selectedCategory;
@@ -451,7 +450,6 @@ function showVisitorLogin(message){
   favoritesReady=false;
   $('favoriteStatus').textContent='';
   $('list').replaceChildren();
-  $('sideCats').replaceChildren();
   chatMessages.replaceChildren();
   viewerMessagesKey='';
   viewerChatPreviews.clear();
@@ -851,7 +849,6 @@ $('search').addEventListener('input', () => {
  if (!searchFrame) searchFrame = requestAnimationFrame(() => { searchFrame = 0; render(); });
 });
 
-$('sideCats').addEventListener('click',event=>{const btn=event.target.closest('[data-category]');if(!btn)return;$('search').value='';selectedCategory=btn.dataset.category;view='all';render()});
 $('list').addEventListener('click',event=>{const folder=event.target.closest('[data-open-folder]');if(folder){$('search').value='';const blocked=folder.dataset.openFolder==='__blocked__';selectedCategory=blocked?'':folder.dataset.openFolder;view=blocked?'blocked':'all';render();return;}if(event.target.closest('[data-folder-back]')){$('search').value='';selectedCategory=selectedCategory==='__uncategorized__'?'':folderParent(selectedCategory);view='all';render();}});
 document.querySelector('.sidebar').addEventListener('click',event=>{const btn=event.target.closest('[data-view]');if(!btn)return;$('search').value='';selectedCategory='';view=btn.dataset.view;render()});
 $('list').addEventListener('click',async event=>{
@@ -992,7 +989,6 @@ async function finishVisitorLogin(auth, expiresAt) {
   links = [];
   categories = [];
   renderedSidebarLinks = null;
-  $('sideCats').replaceChildren();
   list.replaceChildren(loading);
   $('linksPanel').inert = true;
   $('loginPanel').classList.add('hidden');

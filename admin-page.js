@@ -805,7 +805,6 @@ document.getElementById('authSubmit').disabled = false;
     const folderIcon = "<svg class=\"folder-icon\" viewBox=\"0 0 64 52\" aria-hidden=\"true\"><path d=\"M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z\" fill=\"currentColor\" opacity=\".72\"/><path d=\"M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z\" fill=\"currentColor\"/><path d=\"M4 22h56\" stroke=\"#fff\" stroke-opacity=\".35\" stroke-width=\"2\"/></svg>";
     const folderButton = (name, key, count) => `<button type="button" class="folder-card" data-open-folder="${esc(key)}">${folderIcon}<span class="folder-card-name">${esc(name)}</span><span class="folder-card-count">${count} 個のリンク</span></button>`;
     if (renderedLinks !== state.links || renderedCategories !== state.categories || renderedCategory !== state.category) {
-      $('sideCats').innerHTML = window.LinkBaseSidebar.renderCategories({categories:state.categories,links:state.links,selected:state.category,attribute:'data-side-cat',normalize:folderPath,parts:folderParts,icon:folderIcon});
       $('catList').innerHTML = state.categories.map(c => `<option value="${esc(c)}">`).join('');
       renderedLinks = state.links;
       renderedCategories = state.categories;
@@ -966,28 +965,6 @@ document.getElementById('authSubmit').disabled = false;
   $('search').addEventListener('input', event => {
     state.query = event.target.value;
     if (!searchFrame) searchFrame = requestAnimationFrame(() => { searchFrame = 0; render(); });
-  });
-
-  $('sideCats').addEventListener('click', event => {
-    const button = event.target.closest('[data-side-cat]');
-    if (!button) return;
-    hideMainChats();
-    state.query = ''; $('search').value = '';
-    state.category = button.dataset.sideCat;
-    state.view = 'all';
-    document.querySelector('.workspace').hidden = false;
-    $('clickLogPanel').hidden = true;
-    $('trashPanel').hidden = true;
-    $('diagnosisPanel').hidden = true;
-    $('officialPanel').classList.remove('active');
-    document.querySelector('.finder-toolbar').classList.remove('official-toolbar');
-    $('addBtn').style.display = '';
-    $('sideAdd').disabled = false;
-    $('search').disabled = false;
-    $('search').placeholder = '検索';
-    $('viewTitle').textContent = state.category === '__uncategorized__' ? '未分類' : state.category;
-    updateSidebar();
-    render();
   });
 
   function updateSidebar() {
