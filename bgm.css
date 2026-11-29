@@ -20,3 +20,33 @@
 #visitorMusicPanel .lb-music-track button{min-height:40px;min-width:66px;white-space:nowrap}
 #visitorMusicPanel .lb-music-empty{margin:0;padding:20px;font-size:14px;color:var(--muted,#8daec2)}
 @media(max-width:600px){#visitorMusicPanel .lb-music-track{padding:10px;gap:8px;grid-template-columns:22px minmax(0,1fr) auto}#visitorMusicPanel .lb-music-player label{flex-basis:100%;min-width:0}#visitorMusicPanel .lb-music-heading{gap:8px}}
+/* Music-library layout is scoped to the visitor panel. */
+#visitorMusicPanel .lb-player{padding:18px;border:1px solid #68899a55;border-radius:12px;background:var(--panel-2,#10283d);margin:16px 0}
+#visitorMusicPanel .lb-player-now{display:grid;gap:6px;margin-bottom:14px}
+#visitorMusicPanel .lb-player-now small{color:var(--muted,#8eafc2);font-size:12px}
+#visitorMusicPanel .lb-player-now strong{font-size:20px;line-height:1.5;overflow-wrap:anywhere}
+#visitorMusicPanel .lb-player-controls,#visitorMusicPanel .lb-library-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+#visitorMusicPanel .lb-player-controls button{min-height:40px}
+#visitorMusicPanel .lb-player-progress{display:grid;grid-template-columns:minmax(100px,1fr) auto;align-items:center;gap:12px;margin-top:14px}
+#visitorMusicPanel input[type=range]{width:100%;min-height:36px;accent-color:var(--accent,#35d9ff)}
+#visitorMusicPanel .lb-player-progress label{grid-column:1/-1;display:flex;align-items:center;gap:12px;font-size:12px}
+#visitorMusicPanel .lb-player-progress label input{max-width:180px}
+#visitorMusicPanel output{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#visitorMusicPanel input[type=search],#visitorMusicPanel .lb-library-toolbar input,#visitorMusicPanel .lb-music-content select{box-sizing:border-box;font:inherit;font-size:14px;color:var(--ink,#e3edf4);background:var(--panel,#102237);border:1px solid #68899a66;border-radius:8px;padding:10px;min-width:0;max-width:100%}
+#visitorMusicPanel input[type=search]{width:100%;margin:6px 0}
+#visitorMusicPanel .lb-music-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+#visitorMusicPanel .lb-music-content{display:grid;gap:8px;min-width:0}
+#visitorMusicPanel .lb-music-content>p{font-size:13px;color:var(--muted,#8eafc2);line-height:1.7}
+#visitorMusicPanel .lb-library-track{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:12px;border:1px solid #68899a44;border-radius:9px;background:var(--panel,#102237)}
+#visitorMusicPanel .lb-library-track strong{font-size:14px;overflow-wrap:anywhere;line-height:1.5}
+#visitorMusicPanel .lb-track-number{font-size:11px;color:var(--muted,#8eafc2);font-variant-numeric:tabular-nums}
+#visitorMusicPanel .lb-library-track.is-playing{border-color:var(--accent,#35d9ff);box-shadow:inset 3px 0 var(--accent,#35d9ff)}
+#visitorMusicPanel .lb-track-menu{display:contents}
+#visitorMusicPanel .lb-track-menu summary{grid-column:4;grid-row:1;padding:8px;cursor:pointer;font-size:12px;list-style:none;border:1px solid #68899a55;border-radius:8px}
+#visitorMusicPanel .lb-track-menu summary::-webkit-details-marker{display:none}
+#visitorMusicPanel .lb-track-menu[open]{display:flex;grid-column:1/-1;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid #68899a44}
+#visitorMusicPanel .lb-track-menu[open] summary{flex-basis:100%}
+#visitorMusicPanel .lb-track-menu label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+#visitorMusicPanel .lb-library-toolbar input{flex:1;min-width:140px}
+#visitorMusicPanel .lb-library-toolbar h3{font-size:15px;margin:0 auto 0 0}
+@media(max-width:600px){#visitorMusicPanel .lb-player{padding:12px}#visitorMusicPanel .lb-player-now strong{font-size:17px}#visitorMusicPanel .lb-library-track{gap:6px;padding:10px;grid-template-columns:18px minmax(0,1fr) auto auto}#visitorMusicPanel .lb-library-track button{padding:7px 8px!important}#visitorMusicPanel .lb-player-progress{grid-template-columns:minmax(0,1fr)}#visitorMusicPanel .lb-player-progress label{grid-column:1}#visitorMusicPanel .lb-music-tabs button{flex:1;min-width:0}}
