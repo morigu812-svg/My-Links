@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-bgm-1g-v27';
+var CACHE_VERSION = 'link-core-visitor-footer-auth-v28';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -20,7 +20,7 @@ var STATIC_ASSETS = [
  './buttons.css?v=1',
  './admin-page.css?v=1',
  './admin-page.js?v=1',
- './index-page.css?v=2',
+ './index-page.css?v=3',
  './index-page.js?v=1',
  './memos-page.css?v=1',
  './memos-page.js?v=1',

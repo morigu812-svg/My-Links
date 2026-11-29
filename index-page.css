@@ -316,7 +316,8 @@ a.admin{color:#68ddff!important}
 
 /* Visitor footer: same understated external links as administrator footer. */
 .visitor-site-footer{display:flex;justify-content:flex-end;align-items:center;gap:18px;flex-wrap:wrap;max-width:1180px;margin-inline:auto!important;padding:12px 5px;color:#8390a4!important;font-size:10px;font-weight:750;letter-spacing:.12em}
-.visitor-site-footer .site-footer-links{display:inline-flex;align-items:center;justify-content:flex-end;gap:16px;flex-wrap:wrap}
+.visitor-site-footer .site-footer-links{display:none;align-items:center;justify-content:flex-end;gap:16px;flex-wrap:wrap}
+#linksPanel:not(.hidden):not([hidden]) ~ .visitor-site-footer .site-footer-links{display:inline-flex}
 .visitor-site-footer .site-footer-links a{color:inherit!important;text-decoration:none;font:inherit;letter-spacing:inherit;transition:color .15s ease}
 .visitor-site-footer .site-footer-links a:hover:where(html[data-lc-hover="true"] *),.visitor-site-footer .site-footer-links a:focus-visible{color:var(--accent,#35d9ff)!important;text-decoration:underline;text-underline-offset:3px}
 .visitor-site-footer .site-footer-links a:focus-visible{outline:2px solid var(--accent,#35d9ff);outline-offset:4px;border-radius:2px}
