@@ -78,3 +78,10 @@
 :is(#visitorMusicPanel,#adminListeningPanel,#adminMusicPanel) .lb-playback-mode select{font:inherit;font-size:13px;max-width:100%;padding:9px;color:var(--ink,#e3edf4);background:var(--panel,#102237);border:1px solid #68899a55;border-radius:8px}
 :is(#visitorMusicPanel,#adminListeningPanel,#adminMusicPanel) .lb-playback-mode p{font-size:12px;font-weight:400;line-height:1.7;margin:8px 0;color:var(--muted,#94b4c6)}
 :is(#visitorMusicPanel,#adminListeningPanel,#adminMusicPanel) .lb-playback-mode summary{font-size:12px;padding:5px 0;cursor:pointer}
+
+#adminMusicPanel .lb-music-order-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+#adminMusicPanel .lb-music-order-tools p{flex-basis:100%;font-size:12px;line-height:1.7;margin:0}
+#adminMusicPanel .lb-music-order-controls{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#adminMusicPanel .lb-music-order-controls span{margin-right:auto;font-size:12px;color:var(--muted,#8eafc2)}
+#adminMusicPanel .lb-music-order-controls button{min-height:40px}
+:is(#visitorMusicPanel,#adminListeningPanel) .lb-track-menu summary{min-width:40px;min-height:40px;box-sizing:border-box;text-align:center;font-size:22px;line-height:22px;font-weight:700}

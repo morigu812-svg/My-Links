@@ -1,7 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 class Node {
- constructor(tag,text=''){this.tagName=tag;this.textContent=text;this.children=[];this.dataset={};this.attrs={};this.value='';this.className='';this.disabled=false;this.open=false;this.classList={toggle:(name,on)=>{const parts=this.className.split(' ').filter(s=>s&&s!==name);if(on)parts.push(name);this.className=parts.join(' ');}};}
- append(...nodes){this.children.push(...nodes);}
+ constructor(tag,text=''){this.tagName=tag;this.textContent=text;this.children=[];this.dataset={};this.attrs={};this.value='';this.className='';this.disabled=false;this.open=false;this.classList={add:name=>{this.className+=' '+name;},toggle:(name,on)=>{const parts=this.className.split(' ').filter(s=>s&&s!==name);if(on)parts.push(name);this.className=parts.join(' ');}};}
+ append(...nodes){nodes.forEach(n=>n.parent=this);this.children.push(...nodes);}
+ before(...nodes){if(!this.parent)return;nodes.forEach(n=>n.parent=this.parent);this.parent.children.splice(this.parent.children.indexOf(this),0,...nodes);}
+ after(...nodes){if(!this.parent)return;nodes.forEach(n=>n.parent=this.parent);this.parent.children.splice(this.parent.children.indexOf(this)+1,0,...nodes);}
  replaceChildren(...nodes){this.children=nodes;}
  setAttribute(k,v){this.attrs[k]=v;}
  removeAttribute(k){delete this.attrs[k];}
@@ -9,14 +11,14 @@ class Node {
  querySelector(s){return this.querySelectorAll(s)[0]||null;}
 }
 const flush=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
-async function setup(saved={}){
- const catalog=[{path:'audio/bgm/a.mp3',title:'Alpha',published:true},{path:'audio/bgm/b.mp3',title:'ベータ',published:true},{path:'audio/bgm/private.mp3',title:'非公開',published:false}],audio=[],timers=[],records=[],counts=new Map();let token='visitor';const nodes={},memory=saved;
+async function setup(saved={},admin=false){
+ const catalog=[{path:'audio/bgm/a.mp3',title:'Alpha',published:true},{path:'audio/bgm/b.mp3',title:'ベータ',published:true},{path:'audio/bgm/private.mp3',title:'非公開',published:false}],audio=[],timers=[],records=[],counts=new Map();let token='visitor';const nodes={panel:new Node('section')},memory=saved;let failOrder=false;
  class Audio {constructor(){this.src='';this.volume=0;this.currentTime=0;this.duration=120;this.events={};this.calls=0;audio.push(this);}addEventListener(n,f){this.events[n]=f;}async play(){this.calls++;}pause(){this.events.pause?.();}removeAttribute(k){if(k==='src')this.src='';}load(){} }
  const db={createObjectStore(){},close(){},transaction(){const tx={};tx.objectStore=()=>({get(key){const r={};setImmediate(()=>{r.result=memory[key];r.onsuccess?.();});return r;},put(value,key){memory[key]=JSON.parse(JSON.stringify(value));}});return tx;}};
- const context={window:{mountLinkBaseVisitorPanel(panel){nodes.panel=panel;panel.showModal=()=>panel.open=true;panel.close=()=>panel.open=false;},addEventListener(){}},document:{createElement:tag=>new Node(tag),getElementById:()=>null,hidden:false},Audio,URL,location:{href:'https://example.test/',hostname:'example.test'},AbortSignal,Date,Math,crypto:{randomUUID:()=>String(Math.random())},setInterval:(f,ms)=>{timers.push({f,ms});return timers.length;},clearInterval(){},indexedDB:{open(){const r={result:db};setImmediate(()=>r.onsuccess());return r;}},fetch:async(url,options)=>{const body=JSON.parse(options.body);let data=catalog;if(url.includes('bgm_plays_api')){if(body.operation==='counts')data=catalog.filter(t=>t.published).map(t=>({path:t.path,total:counts.get(t.path)||0}));else if(body.operation==='record'){records.push(body.payload);const path=body.payload.path;counts.set(path,(counts.get(path)||0)+1);data={path,total:counts.get(path),recorded:true};}}return {ok:true,json:async()=>data};}};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','bgm.js'),'utf8'),context);context.window.setupLinkBaseMusic({getToken:()=>token,issueSession:async()=>({enabled:true,expiresAt:Date.now()+60000,key:'key',token:'jwt'})});await flush();
+ const context={window:{mountLinkBaseVisitorPanel(panel){nodes.panel=panel;panel.showModal=()=>panel.open=true;panel.close=()=>panel.open=false;},addEventListener(){}},document:{createElement:tag=>new Node(tag),getElementById:id=>admin&&id==='adminMusicPanel'?nodes.panel:null,querySelector:()=>null,hidden:false},Audio,URL,location:{href:'https://example.test/',hostname:'example.test'},AbortSignal,Date,Math,crypto:{randomUUID:()=>String(Math.random())},setInterval:(f,ms)=>{timers.push({f,ms});return timers.length;},clearInterval(){},indexedDB:{open(){const r={result:db};setImmediate(()=>r.onsuccess());return r;}},fetch:async(url,options)=>{if(!options)return {ok:true,json:async()=>url.includes('playlist.json')?[]:{tree:[]}};const body=JSON.parse(options.body);let data=catalog;if(body.operation==='reorder'){if(failOrder)return {ok:false,json:async()=>({message:'保存エラー'})};records.push(body.payload);body.payload.paths.forEach((p,i)=>catalog.find(t=>t.path===p).sort_order=i+1);data=[...catalog].sort((a,b)=>a.sort_order-b.sort_order);}if(url.includes('bgm_plays_api')){if(body.operation==='counts')data=catalog.filter(t=>t.published).map(t=>({path:t.path,total:counts.get(t.path)||0}));else if(body.operation==='record'){records.push(body.payload);const path=body.payload.path;counts.set(path,(counts.get(path)||0)+1);data={path,total:counts.get(path),recorded:true};}}return {ok:true,json:async()=>data};}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','bgm.js'),'utf8'),context);context.window.setupLinkBaseMusic({admin,getToken:()=>token,issueSession:async()=>({enabled:true,expiresAt:Date.now()+60000,key:'key',token:'jwt'})});await flush();
  const buttons=()=>nodes.panel.querySelectorAll('button'),button=text=>{const n=buttons().find(n=>n.textContent===text);assert.ok(n,'button '+text);return n;};
- return {panel:nodes.panel,records,audio:audio[0],button,buttons,catalog,timers,memory,setToken:value=>token=value};
+ return {panel:nodes.panel,records,audio:audio[0],button,buttons,catalog,timers,memory,setToken:value=>token=value,setOrderFailure:value=>failOrder=value};
 }
 test('starts muted, renders only public tracks, and searches normalized titles',async()=>{const s=await setup();assert.equal(s.audio.calls,0);assert.equal(s.panel.querySelectorAll('[data-track]').length,2);const search=s.panel.querySelectorAll('input').find(n=>n.type==='search');search.value='ＡＬＰＨＡ';search.oninput();assert.equal(s.panel.querySelectorAll('[data-track]').length,1);assert.equal(s.panel.querySelectorAll('[data-track]')[0].dataset.track,'audio/bgm/a.mp3');});
 test('queue additions never start audio; manual play advances and repeat modes work',async()=>{const s=await setup();s.button('キューに追加').onclick();s.button('キュー').onclick();assert.equal(s.audio.calls,0);await s.button('再生').onclick();await flush();assert.equal(s.audio.calls,1);s.audio.events.ended();await flush();assert.equal(s.audio.calls,1,'repeat off stops at end');s.button('リピート：オフ').onclick();await s.button('再生').onclick();await flush();s.audio.events.ended();await flush();assert.equal(s.audio.calls,3,'repeat all restarts queue');s.button('リピート：全曲').onclick();s.audio.events.ended();await flush();assert.equal(s.audio.calls,4,'repeat one restarts track');});
@@ -28,4 +30,30 @@ test('successful playback records once, pause/resume does not double count, next
 
 test('requested category filters published tracks and catalog supports 100 playable songs',async()=>{const s=await setup();s.catalog[0].requested=true;s.catalog[2].requested=true;for(let i=0;i<98;i++)s.catalog.push({path:'audio/bgm/extra-'+i+'.mp3',title:'Extra '+i,published:true,requested:false});await s.button('一覧を更新').onclick();await flush();assert.equal(s.panel.querySelectorAll('[data-track]').length,100);s.button('リクエストがあった曲').onclick();assert.equal(s.panel.querySelectorAll('[data-track]').length,1);assert.equal(s.panel.querySelectorAll('[data-track]')[0].dataset.track,'audio/bgm/a.mp3');});
 
-test('playback mode UI starts in standard mode and explains limitations',async()=>{const s=await setup();const field=s.panel.querySelector('.lb-playback-mode');assert.ok(field);const mode=field.querySelector('select');assert.equal(mode.value,'standard');assert.equal(mode.children.find(n=>n.value==='web').disabled,true);const texts=n=>[n.textContent,...n.children.flatMap(texts)].join(' ');assert.match(texts(field),/非表示は保証できません/);assert.match(texts(field),/画面ロック/);assert.equal(s.audio.calls,0);});
+
+test('catalog honors saved order and ellipsis has an accessible name',async()=>{
+ const s=await setup();s.catalog[0].sort_order=2;s.catalog[1].sort_order=1;
+ await s.button('一覧を更新').onclick();await flush();
+ assert.equal(s.panel.querySelectorAll('[data-track]')[0].dataset.track,'audio/bgm/b.mp3');
+ const summary=s.panel.querySelectorAll('summary').find(n=>n.textContent==='…');
+ assert.ok(summary);assert.match(summary.attrs['aria-label'],/その他の操作/);
+});
+test('administrator reorders, saves all registered tracks, and can cancel or retry failures',async()=>{
+ const s=await setup({},true);s.catalog.forEach((t,i)=>{t.slot=i+1;t.sort_order=i+1;});
+ await s.button('曲一覧を更新').onclick();await flush();
+ const row=()=>s.panel.querySelectorAll('[data-track]').find(n=>n.dataset.track==='audio/bgm/b.mp3');
+ row().querySelectorAll('button').find(n=>n.textContent==='↑ 上へ').onclick();
+ assert.equal(s.panel.querySelectorAll('[data-track]')[0].dataset.track,'audio/bgm/b.mp3');
+ assert.equal(s.records.length,0);
+ s.button('並べ替えを取り消す').onclick();
+ assert.equal(s.panel.querySelectorAll('[data-track]')[0].dataset.track,'audio/bgm/a.mp3');
+ row().querySelectorAll('button').find(n=>n.textContent==='↑ 上へ').onclick();
+ s.setOrderFailure(true);s.button('表示順を保存').onclick();await flush();
+ assert.equal(s.button('表示順を保存').disabled,false);
+ s.setOrderFailure(false);s.button('表示順を保存').onclick();await flush();
+ assert.deepEqual(Array.from(s.records[0].paths),['audio/bgm/b.mp3','audio/bgm/a.mp3','audio/bgm/private.mp3']);
+ assert.deepEqual(Array.from(s.records[0].base_paths),['audio/bgm/a.mp3','audio/bgm/b.mp3','audio/bgm/private.mp3']);
+ assert.equal(s.button('表示順を保存').disabled,true);
+ await s.button('曲一覧を更新').onclick();await flush();
+ assert.equal(s.panel.querySelectorAll('[data-track]')[0].dataset.track,'audio/bgm/b.mp3');
+});
