@@ -983,36 +983,54 @@ async function finishVisitorLogin(auth, expiresAt) {
   stopViewerExpiry = watchSessionExpiry(expiresAt, () => {
     showVisitorLogin();
   });
-  if(!await ensureVisitorChatProfile(false,true)){
-   if(visitorToken!==auth.token)return;
-   const token=auth.token;
-   if(token) await call('logoutCurrentSession',token).catch(()=>{});
-   if(visitorToken!==auth.token)return;
-   showVisitorLogin('学校名とフィルターを設定するとリンクを閲覧できます。');
-   return;
-  }
-  if(visitorToken!==auth.token)return;
-  const initialData=auth.profileRequired===false && Array.isArray(auth.links) ? auth : await call('getLinks',auth.token);
-  if(visitorToken!==auth.token)return;
-  if(initialData.profileRequired)throw new Error('利用者情報の保存を確認できません。もう一度ログインしてください。');
-  visitorViewCounts.clear();
-  applyVisitorLinks(initialData);
-  writeNoticeStorage('linkBaseRegisteredBrowserV1',JSON.stringify({browserId:getNoticeBrowserId(),registered:true}));
-  void refreshVisitorOnline();
-  void checkVisitorDmNotice();
-  view='all';
-  selectedCategory='';
-  $('search').value='';
+  const list = $('list');
+  const loading = document.createElement('p');
+  loading.setAttribute('role', 'status');
+  loading.textContent = 'リンクを読み込み中…';
+  window.closeLinkBaseVisitorPanels?.();
+  document.querySelector('#linksPanel .workspace').hidden = false;
+  links = [];
+  categories = [];
+  renderedSidebarLinks = null;
+  $('sideCats').replaceChildren();
+  list.replaceChildren(loading);
+  $('linksPanel').inert = true;
   $('loginPanel').classList.add('hidden');
   $('linksPanel').classList.remove('hidden');
-  $('sitePassword').value='';
-  $('loginError').textContent='';
-  render();
-  linkVisitDuration.resume();
-  paintVisitorNickname();
-  void refreshLinkViewCounts();
-  void refreshVisitorCounter();
-  void loadVisitorFavorites(visitorToken);
+  try {
+    if(!await ensureVisitorChatProfile(false,true)){
+     if(visitorToken!==auth.token)return;
+     const token=auth.token;
+     if(token) await call('logoutCurrentSession',token).catch(()=>{});
+     if(visitorToken!==auth.token)return;
+     showVisitorLogin('学校名とフィルターを設定するとリンクを閲覧できます。');
+     return;
+    }
+    if(visitorToken!==auth.token)return;
+    const initialData=auth.profileRequired===false && Array.isArray(auth.links) ? auth : await call('getLinks',auth.token);
+    if(visitorToken!==auth.token)return;
+    if(initialData.profileRequired)throw new Error('利用者情報の保存を確認できません。もう一度ログインしてください。');
+    visitorViewCounts.clear();
+    applyVisitorLinks(initialData);
+    writeNoticeStorage('linkBaseRegisteredBrowserV1',JSON.stringify({browserId:getNoticeBrowserId(),registered:true}));
+    void refreshVisitorOnline();
+    void checkVisitorDmNotice();
+    view='all';
+    selectedCategory='';
+    $('search').value='';
+    $('loginPanel').classList.add('hidden');
+    $('linksPanel').classList.remove('hidden');
+    $('sitePassword').value='';
+    $('loginError').textContent='';
+    render();
+    linkVisitDuration.resume();
+    paintVisitorNickname();
+    void refreshLinkViewCounts();
+    void refreshVisitorCounter();
+    void loadVisitorFavorites(visitorToken);
+  } finally {
+    if (visitorToken === auth.token || !visitorToken) $('linksPanel').inert = false;
+  }
 }
 // Begin password-independent preparation as soon as the login markup is ready.
 let visitorLoginPreparation;
@@ -1103,7 +1121,7 @@ async function restoreFromAdminSession(){
   const auth=adminToken?await call('authenticateVisitorFromAdmin',prepared.browserId,prepared.secret,adminToken):await window.LinkBaseAdminVisitorSession?.request(prepared.browserId,prepared.secret);
   if(!auth?.token)return false;
   await finishVisitorLogin(auth,started+Math.min(auth.expiresIn||1800,1800)*1000);return !!visitorToken;
- }catch(error){if(isVisitorBanError(error)){showVisitorBan();return true;}return false;}
+ }catch(error){if(isVisitorBanError(error)){showVisitorBan();return true;}if(visitorToken)showVisitorLogin('利用者画面を読み込めませんでした。');return false;}
  finally{$('loginButton').disabled=false;}
 }
 async function restoreVisitorSession() {
