@@ -1,21 +1,39 @@
 /* Selectable playback: native media is the default; Web Audio is opt-in per page. */
+let linkBaseMusicMediaOwner=null;
 function createLinkBaseMusicAudio(){
  const native=new Audio(),listeners=new Map();let mode='standard',src='',ctx=null,gain=null,buffer=null,bufferUrl='',source=null,offset=0,started=0,timer=null,serial=0,controller=null,volume=1,loop=false,preload='none';
+ 
+ function publishMetadata(){
+  if(mode!=='standard'||native.paused)return;
+  native.title='GarageBandプロジェクト';
+  try{
+   if(typeof navigator==='undefined'||!navigator.mediaSession||typeof MediaMetadata!=='function')return;
+   navigator.mediaSession.metadata=new MediaMetadata({title:'GarageBandプロジェクト',artist:'',album:'',artwork:[{src:new URL('./audio/bgm/now-playing-artwork.jpeg',location.href).href,sizes:'135x134',type:'image/jpeg'}]});
+   linkBaseMusicMediaOwner=api;navigator.mediaSession.playbackState='playing';
+  }catch{}
+ }
+ function clearMetadata(force=false){
+  if(linkBaseMusicMediaOwner!==api&&(!force||!linkBaseMusicMediaOwner))return;
+  try{if(typeof navigator!=='undefined'&&navigator.mediaSession){navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none';}}catch{}
+  linkBaseMusicMediaOwner=null;
+ }
+
  const supported=()=>!!(window.AudioContext||window.webkitAudioContext);
  const emit=type=>{for(const fn of listeners.get(type)||[])fn({type,target:api});};
- for(const type of ['timeupdate','loadedmetadata','ended','pause','error'])native.addEventListener(type,()=>{if(mode==='standard')emit(type);});
+ for(const type of ['timeupdate','loadedmetadata','ended','pause','error'])native.addEventListener(type,()=>{if(mode==='standard'){if(type==='pause'&&linkBaseMusicMediaOwner===api){try{navigator.mediaSession.playbackState='paused';}catch{}}if(type==='ended'||type==='error')clearMetadata();emit(type);}});
+ native.addEventListener('playing',()=>publishMetadata());native.addEventListener('emptied',()=>clearMetadata());
  const position=()=>source&&ctx?offset+(ctx.currentTime-started):offset;
  const clock=()=>{const n=position();return loop&&buffer?.duration?n%buffer.duration:Math.min(n,buffer?.duration||n);};
  function stopSource(){if(source){source.onended=null;try{source.stop();}catch{}try{source.disconnect();}catch{}source=null;}if(timer!==null){clearInterval(timer);timer=null;}}
  function abort(){serial++;controller?.abort();controller=null;}
- function pause(){if(mode==='standard'){native.pause();return;}abort();const wasPlaying=!!source;offset=clock();stopSource();if(wasPlaying)emit('pause');emit('timeupdate');}
+ function pause(){if(mode==='standard'){abort();native.pause();return;}abort();const wasPlaying=!!source;offset=clock();stopSource();if(wasPlaying)emit('pause');emit('timeupdate');}
  function startSource(){if(!ctx||!buffer)return;stopSource();if(offset>=buffer.duration)offset=0;const node=ctx.createBufferSource();source=node;node.buffer=buffer;node.loop=loop;node.connect(gain);started=ctx.currentTime;node.onended=()=>{if(source!==node)return;offset=buffer.duration;stopSource();emit('timeupdate');emit('ended');};node.start(0,offset);timer=setInterval(()=>emit('timeupdate'),250);}
  function session(type){try{if(typeof navigator!=='undefined'&&navigator.audioSession)navigator.audioSession.type=type;}catch{}}
  function release(){abort();stopSource();buffer=null;bufferUrl='';offset=0;const old=ctx;ctx=null;gain=null;if(old){old.onstatechange=null;try{old.close()?.catch(()=>{});}catch{}}}
  const api={
   supported,
   get mode(){return mode;},
-  setMode(value){if(!['standard','web'].includes(value))throw Error('再生方式が不正です。');if(value==='web'&&!supported())throw Error('このブラウザはWeb Audio方式に対応していません。');if(mode===value)return;native.pause();release();native.removeAttribute('src');native.load();mode=value;emit('pause');emit('loadedmetadata');emit('timeupdate');},
+  setMode(value){if(!['standard','web'].includes(value))throw Error('再生方式が不正です。');if(value==='web'&&!supported())throw Error('このブラウザはWeb Audio方式に対応していません。');if(mode===value)return;native.pause();clearMetadata();release();native.removeAttribute('src');native.load();mode=value;emit('pause');emit('loadedmetadata');emit('timeupdate');},
   get src(){return src;},set src(value){abort();stopSource();src=String(value);offset=0;buffer=null;bufferUrl='';if(mode==='standard')native.src=src;},
   get duration(){return mode==='standard'?native.duration:(buffer?.duration??NaN);},
   get currentTime(){return mode==='standard'?(Number(native.currentTime)||0):clock();},
@@ -25,14 +43,14 @@ function createLinkBaseMusicAudio(){
   get preload(){return preload;},set preload(value){preload=value;native.preload=value;},
   get paused(){return mode==='standard'?native.paused:!source;},
   addEventListener(type,fn){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn);},
-  removeAttribute(name){if(name==='src'){abort();stopSource();src='';buffer=null;bufferUrl='';offset=0;}native.removeAttribute(name);},
+  removeAttribute(name){if(name==='src'){clearMetadata();abort();stopSource();src='';buffer=null;bufferUrl='';offset=0;}native.removeAttribute(name);},
   load(){if(mode==='standard')native.load();else{emit('loadedmetadata');emit('timeupdate');}},
   pause,
   async play(){
-   if(mode==='standard'){session('auto');if(src&&native.src!==src)native.src=src;return native.play();}
+   if(mode==='standard'){session('auto');native.title='GarageBandプロジェクト';if(src&&native.src!==src)native.src=src;const own=++serial;await native.play();if(own===serial&&mode==='standard')publishMetadata();return;}
    if(!src)throw Error('曲を選択してください。');if(!supported())throw Error('Web Audio方式は使用できません。');
    if(source)return;
-   controller?.abort();const own=++serial,url=src;session('ambient');
+   controller?.abort();const own=++serial,url=src;clearMetadata(true);session('ambient');
    if(!ctx){const Context=window.AudioContext||window.webkitAudioContext;ctx=new Context();gain=ctx.createGain();gain.gain.value=volume;gain.connect(ctx.destination);const active=ctx;ctx.onstatechange=()=>{if(ctx===active&&source&&active.state!=='running')pause();};}
    const active=ctx;
    await active.resume();
@@ -44,7 +62,7 @@ function createLinkBaseMusicAudio(){
    }
    if(own!==serial||mode!=='web'||ctx!==active)throw new DOMException('再生をキャンセルしました。','AbortError');startSource();
   },
-  dispose(){native.pause();native.removeAttribute('src');native.load();release();listeners.clear();}
+  dispose(){native.pause();clearMetadata();native.removeAttribute('src');native.load();release();listeners.clear();}
  };
  return api;
 }
