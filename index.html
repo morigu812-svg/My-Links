@@ -157,7 +157,7 @@ html body #chatScreenshotStatus{flex-basis:100%}
 <details class="sidebar-section"><summary>設定</summary><div class="sidebar-section-items"><button class="side-item" type="button" id="displayModeSettings" aria-haspopup="dialog"><span aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="M8 21h8m-4-4v4M7 10h3l2-3 2 6 2-3h1"/></svg></span> 表示設定</button></div></details>
 <div class="sidebar-account"><button class="side-item" type="button" id="lbTermsReadSidebar">利用規約</button><button class="side-item" type="button" id="visitorLogout">ログアウト</button></div>
 </aside><section class="finder-content"><div class="workspace">
-<div class="section-heading"><div><span class="section-kicker">MY DESKTOP / LINK LIBRARY</span><h2 id="viewTitle">すべてのリンク</h2></div><span class="section-note">ICON VIEW</span></div>
+<div class="section-heading"><div><span class="section-kicker">LINK LIBRARY</span><h2 id="viewTitle">すべてのリンク</h2></div><span class="section-note">ICON VIEW</span></div>
 <div class="list-heading"><span class="list-heading-title"><span class="heading-dot">◆</span> LINK FEED</span><span class="result-count" id="count"></span><button class="retry-button" id="refreshLinks" type="button">リンクを更新</button></div>
 <div class="link-feed-privacy-note" role="note">
 
@@ -3432,6 +3432,74 @@ html body {
 }
 @supports (overflow: clip) {
   html body { overflow-x: clip !important; }
+}
+</style>
+<style id="lb-visitor-glass-polish">
+/* Visitor glass: keep wallpaper fixed to the viewport, rather than the document height. */
+html[data-lb-display="luxury"] body.lb-glass-active {
+  isolation:isolate;
+  background:#0c2353!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active::before {
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  opacity:1!important;
+  background:#0c2353 var(--lg-wallpaper,url("./assets/liquid-glass-wallpaper.svg?v=3")) center/cover no-repeat!important;
+  mask-image:none!important;
+  -webkit-mask-image:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .visitor-dm-main[open] header {
+  background:transparent!important;
+  border:0!important;
+  border-bottom:1px solid var(--lg-border)!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .visitor-dm-main header::before {
+  content:"LINK BASE / CHAT";
+  color:var(--lg-muted)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .empty {
+  border:1px solid var(--lg-border)!important;
+  background:var(--lg-surface)!important;
+  color:var(--lg-secondary)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .empty::before {
+  background:var(--lg-surface)!important;
+  border:1px solid var(--lg-border)!important;
+  border-radius:50%!important;
+  color:var(--lg-accent)!important;
+  box-shadow:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .visitor-dm button:focus-visible {
+  outline:1px solid var(--lg-accent)!important;
+  outline-offset:2px;
+  box-shadow:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:6px 16px;
+}
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links :is(a,button#lbTermsReadLogin) {
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+  color:var(--lg-secondary)!important;
+  font:inherit!important;
+  letter-spacing:normal!important;
+  padding:5px 0!important;
+  margin:0!important;
+  text-decoration:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links :is(a,button#lbTermsReadLogin):focus-visible {
+  outline:1px solid var(--lg-accent)!important;
+  outline-offset:2px;
 }
 </style>
 </body></html>
