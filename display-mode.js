@@ -49,7 +49,7 @@
 (()=>{
  'use strict';
  const root=document.documentElement,body=document.body;
- const panel=document.getElementById('linksPanel')||document.getElementById('finderWindow')||(body.classList.contains('lb-memo-page')?body:null);
+ const panel=document.getElementById('linksPanel')||document.getElementById('finderWindow')||(body.matches('.lb-memo-page,.lb-games-page,.lb-arcade-page')?body:null);
  if(!panel)return;
  function sync(){
   const next=root.dataset.lbDisplay==='luxury'&&!body.classList.contains('night-mode')&&!body.classList.contains('auth-locked')&&!panel.classList.contains('hidden')&&!panel.hidden;
@@ -67,11 +67,11 @@
  'use strict';
  const root=document.documentElement,body=document.body;
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
- const controls='button,a.btn,a.button,.side-item,.folder-card,summary,input[type=button],input[type=submit],[role=button]';
+ const controls='button,a.btn,a.button,.side-item,.folder-card,summary,input[type=button],input[type=submit],[role=button],.lb-games-page a.game,.lb-games-page header a,.lb-arcade-page #lobby a.card,.lb-arcade-page .site-header a';
  const excluded='.traffic-lights *, .log-dashboard-bar,.resize-handle,.lc-description-toggle,.staff-message-more,.lb-wallpaper-choice *,[disabled],[aria-disabled=true]';
  const animations=new Map();
  let active=false,pressed=null,keyboard=null;
- function target(e){const el=e.target.closest?.(controls);return el&&!el.matches(excluded)&&!el.closest('[inert]')&&el.closest('#finderWindow,#linksPanel,#chatOverlay,#staffChatOverlay,.visitor-dm,dialog,.mobile-menu-toggle,#visitorPageShortcut,.lb-memo-page,.staff-message-actions,#lc-page-guide-dialog,#lc-share-dialog')?el:null;}
+ function target(e){const el=e.target.closest?.(controls);return el&&!el.matches(excluded)&&!el.closest('[inert]')&&el.closest('#finderWindow,#linksPanel,#chatOverlay,#staffChatOverlay,.visitor-dm,dialog,.mobile-menu-toggle,#visitorPageShortcut,.lb-memo-page,.staff-message-actions,#lc-page-guide-dialog,#lc-share-dialog,.lb-games-page,.lb-arcade-page #lobby,.lb-arcade-page .site-header,.lb-arcade-page .game-toolbar,.lb-arcade-page #rankPanel')&&!el.closest('#nativeRoot')?el:null;}
  function stop(el){const old=animations.get(el);if(old){animations.delete(el);old.cancel();}}
  function play(el,frames,options){stop(el);if(!el?.animate)return;const a=el.animate(frames,options);animations.set(el,a);a.onfinish=()=>{if(animations.get(el)===a){animations.delete(el);a.cancel();}};}
  function press(el){const r=el.getBoundingClientRect();const compact=r.width/Math.max(r.height,1)<1.65;const x=compact?.89:.955,y=compact?.89:.86;play(el,[{scale:'1'},{scale:x+' '+y}],{duration:130,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'});const a=animations.get(el);if(a)a.onfinish=null;return {el,x,y};}

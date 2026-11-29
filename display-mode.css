@@ -485,3 +485,54 @@ html[data-lb-display="luxury"] body.lb-glass-active .toolbar-search :is(input,sp
 html[data-lb-display="luxury"] body.lb-glass-active .toolbar-search input{background-image:none!important;mask-image:none!important;-webkit-mask-image:none!important}
 html[data-lb-display="luxury"] body.lb-glass-active .trash-actions{background:transparent!important;border-color:var(--lg-border)!important}
 html[data-lb-display="luxury"] body.lb-glass-active .fa-rank .fa-rank-info{background:transparent!important}
+
+
+/* 7. Game library and arcade chrome share the saved theme, not the game renderer. */
+html[data-lb-display="luxury"] body.lb-glass-active.lb-games-page,html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page {
+  min-height:100vh;
+  min-height:100dvh;
+  background-size:cover!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-games-page :is(header,main),html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(.site-header,#lobby,#player) {
+  color:var(--lg-text)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-games-page .game,html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page #lobby .card,
+html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(#gameScreen,#rankPanel,.result-card) {
+  background:var(--lg-surface)!important;
+  border:1px solid var(--lg-border)!important;
+  border-radius:19px!important;
+  box-shadow:var(--lg-edge)!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-games-page :is(.game p,main>p,.footer,.tag,.eyebrow,header>a:last-child),
+html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(#lobby>p,#lobby .card small,#lobby .card p,#lobby .card span,.game-toolbar label,#rankPanel small,#rankPanel p) {
+  color:var(--lg-secondary)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-games-page :is(.game .play,header>a:last-child),html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page .site-header>a:last-child {
+  background:var(--lg-surface)!important;
+  border:1px solid var(--lg-border)!important;
+  border-radius:999px!important;
+  color:var(--lg-text)!important;
+  box-shadow:none!important;
+  padding:7px 12px;
+}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-games-page .game.coming-soon .play {
+  opacity:.65;
+}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-games-page .game:hover:where(html[data-lc-hover="true"] *) {
+  transform:none;
+  border-color:#c5e5ff65!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(.site-header,.game-toolbar,.ranking-table) {
+  border-color:var(--lg-border)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(.game-toolbar,#rankPanel) :is(input,select) {
+  background:var(--lg-inset)!important;
+  color:var(--lg-text)!important;
+  border-color:var(--lg-border)!important;
+  box-shadow:none!important;
+}
+@media(prefers-reduced-transparency:reduce) {
+  html[data-lb-display="luxury"] body.lb-glass-active.lb-games-page .game,html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(#lobby .card,#gameScreen,#rankPanel,.result-card) {background:#173b70!important}
+}

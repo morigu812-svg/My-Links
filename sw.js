@@ -9,13 +9,13 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-glass-no-reflections-v45';
+var CACHE_VERSION = 'link-core-games-theme-v46';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
- './display-mode.css?v=13',
+ './display-mode.css?v=14',
  './assets/liquid-glass-wallpaper.svg?v=3',
  './assets/wallpapers/aurora.svg?v=1',
  './assets/wallpapers/amethyst.svg?v=1',
@@ -26,10 +26,10 @@ var STATIC_ASSETS = [
  './assets/wallpapers/midnight.svg?v=1',
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
- './display-mode.js?v=8',
+ './display-mode.js?v=9',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-artwork.png',
- './buttons.css?v=7',
+ './buttons.css?v=8',
  './admin-page.css?v=2',
  './admin-page.js?v=4',
  './index-page.css?v=4',
@@ -47,6 +47,8 @@ var STATIC_ASSETS = [
   './virtual/arcade/fullscreen.mjs',
   './virtual/arcade/catalog.mjs',
   './virtual/arcade/app.mjs?v=native1',
+  './virtual/index.html',
+  './virtual/visitor.html',
   './virtual/arcade/index.html',
   './virtual/arcade/style.css?v=native1',
   './virtual/arcade/rankings.mjs',

@@ -152,4 +152,46 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(button,input[type=button
 html[data-lb-display="luxury"] body.lb-glass-active :is(button,input[type=button],input[type=submit],a.btn,a.button,[role=button]):not(:disabled):not([aria-disabled=true]):hover:where(html[data-lc-hover="true"] *) {
   border-color:var(--lg-border)!important;
 }
+
+/* Name badges use intrinsic text size and padding in either display mode. */
+html body :is(#staffNicknameBadge,#visitorNicknameBadge) {
+  box-sizing:border-box!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  width:auto!important;
+  height:auto!important;
+  min-height:27px!important;
+  max-width:min(240px,42vw)!important;
+  flex:0 1 auto!important;
+  min-width:0!important;
+  padding:4px 9px!important;
+  font-size:12px!important;
+  line-height:1.4!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+  text-align:center!important;
+  border-radius:9px!important;
+  text-overflow:clip!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#staffNicknameBadge,#visitorNicknameBadge) {
+  background:var(--lg-surface)!important;
+  border:1px solid var(--lg-border)!important;
+  color:var(--lg-text)!important;
+  box-shadow:none!important;
+}
+@media(max-width:700px) {
+  html body :is(#staffNicknameBadge,#visitorNicknameBadge) {
+    max-width:38vw!important;
+    font-size:11px!important;
+    padding:3px 7px!important;
+  }
+}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(.game-toolbar,#rankPanel,#choiceDialog,.result-card) button {
+  background:var(--lg-surface)!important;
+  border-color:var(--lg-border)!important;
+  border-radius:999px!important;
+  color:var(--lg-text)!important;
+  box-shadow:none!important;
+}
 }
