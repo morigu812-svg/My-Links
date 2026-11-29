@@ -29,4 +29,4 @@ async function runRegressionTests(visitor,admin){
  return 'PASS: double-send, both chat drafts, stale chat errors, profile cache isolation/corrections/dialog dedupe, diagnosis progress and stale trash';
 }
 
-runRegressionTests(fs.readFileSync(path.join(__dirname,'../index.html'),'utf8'),fs.readFileSync(path.join(__dirname,'../admin.html'),'utf8')).then(console.log).catch(error=>{console.error(error);process.exitCode=1;});
+runRegressionTests(fs.readFileSync(path.join(__dirname,'../index-page.js'),'utf8'),fs.readFileSync(path.join(__dirname,'../admin-page.js'),'utf8')).then(console.log).catch(error=>{console.error(error);process.exitCode=1;});

@@ -7,8 +7,8 @@ async function runUntouchedTests(admin,dm,audit,worker){
  const download={disabled:false,textContent:'ダウンロード',addEventListener:(k,f)=>handler=f};
  let i=admin.indexOf("download.addEventListener('click', async () => {"),j=admin.indexOf('\n            });',i)+16;
  assert(i>=0&&j>i,'download callback exists');
- const env={download,adminSession:{getItem:()=> 'token'},ADMIN_TOKEN_KEY:'key',fetchAttachment:async()=>({chunked:true,size:2,mime:'video/mp4'}),STAFF_MAX_FILE_BYTES:40*1024*1024,staffOwnMailbox:'',staffBrowserId:'browser',item:{id:'m'},serverCall:async()=>({ok:true,offset:0,nextOffset:2,base64:'AAA='}),atob:()=>'\0\0',Uint8Array,Blob:class{},URL:{createObjectURL:()=> 'blob:test',revokeObjectURL(){}},document:{createElement:()=>({click:()=>completed=true,remove(){}}),body:{appendChild(){}}},setTimeout(){},staffStatus:{set textContent(v){attachmentError=v}}};
- scope(env,admin.slice(i,j),'null');await handler();assert(completed&&!attachmentError,'chunked download completes instead of ReferenceError');
+ const env={window,download,adminSession:{getItem:()=> 'token'},ADMIN_TOKEN_KEY:'key',fetchAttachment:async()=>({chunked:true,size:2,mime:'video/mp4'}),STAFF_MAX_FILE_BYTES:40*1024*1024,staffOwnMailbox:'',staffBrowserId:'browser',item:{id:'m'},serverCall:async()=>({ok:true,offset:0,nextOffset:2,base64:'AAA='}),atob:()=>'\0\0',Uint8Array,Blob:class{},URL:{createObjectURL:()=> 'blob:test',revokeObjectURL(){}},document:{createElement:()=>({click:()=>completed=true,remove(){}}),body:{appendChild(){}}},setTimeout(){},staffStatus:{set textContent(v){attachmentError=v}}};
+ scope(env,admin.slice(i,j),'null');await handler();assert(completed&&!attachmentError,'chunked download failed: '+attachmentError);
  const codeStart=dm.indexOf('async function attachmentUrl('),codeEnd=dm.indexOf('\n\n\n',codeStart),body=dm.slice(codeStart,codeEnd);
  const media={mediaUrls:new Map(),generation:1,panel:{open:true},request:async()=>({nextOffset:3,size:3,base64:'bad'}),atob:()=>'\0',Uint8Array,Blob:class{},URL:{createObjectURL:()=> 'blob:bad'}};
  let failed=false;try{await scope(media,body,'attachmentUrl')({id:'x',attachment:{size:3,mime:'image/png'}},'target')}catch{failed=true}assert(failed&&!media.mediaUrls.size,'truncated private attachment rejected');
@@ -39,4 +39,5 @@ async function runUntouchedTests(admin,dm,audit,worker){
 }
 
 const read=name=>fs.readFileSync(path.join(__dirname,'../',name),'utf8');
-runUntouchedTests(read('admin.html'),read('visitor-direct-chat.js'),read('admin-audit.js'),read('sw.js')).then(console.log).catch(error=>{console.error(error);process.exitCode=1;});
+const window={};new Function('window','document',read('chat-html.js'))(window,{});
+runUntouchedTests(read('admin-page.js'),read('visitor-direct-chat.js'),read('admin-audit.js'),read('sw.js')).then(console.log).catch(error=>{console.error(error);process.exitCode=1;});
