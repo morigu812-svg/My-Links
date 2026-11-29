@@ -585,6 +585,7 @@ const viewerDirectChat = window.createVisitorDirectChat(params => call('visitorD
  onRead:markVisitorDmRead,
  onGate:setVisitorReplyGate,
  onOpen:panel => {
+  window.closeLinkBaseVisitorPanels?.();
   chatOverlay.classList.remove('open');
   document.querySelector('#linksPanel .workspace').hidden = true;
   panel.classList.add('open');

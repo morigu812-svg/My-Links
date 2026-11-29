@@ -470,7 +470,7 @@
       panel.close(); layout.onClose?.();
     });
     back.addEventListener('click', () => open());
-    panel.addEventListener('close', () => { mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); readObserver.disconnect(); visibleMessages.clear(); clearTimeout(readTimer); generation++; renderedRooms=''; history.replaceChildren(); rooms.replaceChildren(); input.value=''; });
+    panel.addEventListener('close', () => { if(panel.open)return; mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); readObserver.disconnect(); visibleMessages.clear(); clearTimeout(readTimer); generation++; renderedRooms=''; history.replaceChildren(); rooms.replaceChildren(); input.value=''; });
     older.addEventListener('click', async () => {
       if (older.disabled || !nextCursor || browser === null) return;
       const current = generation;

@@ -1,0 +1,20 @@
+/* Modal surfaces remain readable above translucent main panels. */
+html[data-lb-display="luxury"] body.lb-glass-active dialog[open]:not(.visitor-dm-main):not(.chat-main-panel),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#displayModeDialog#displayModeDialog,#lc-page-guide-dialog,#lc-share-dialog) {
+ background:rgba(7,23,49,.98)!important;
+ -webkit-backdrop-filter:blur(16px)!important;
+ backdrop-filter:blur(16px)!important;
+ color:var(--lg-text)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) {
+ background:#102747!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active dialog::backdrop,
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms,#lbTermsSimulation)::backdrop,
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lc-page-guide-overlay,#lc-share-overlay) {
+ background:rgba(2,8,20,.78)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active :is(.staff-message-actions,.visitor-dm-actions,.chat-message-actions,.lb-track-menu[open] > div,.undo-toast) {
+ background:rgba(9,25,48,.98)!important;
+}
+[data-lb-toolbar-filtered] {display:none!important;}

@@ -1545,8 +1545,7 @@ document.getElementById('authSubmit').disabled = false;
   document.addEventListener('click', event => {
     const target = event.target.closest('button, a');
     if (!target || target === $('sideFilterAccess') || !target.closest('.finder-sidebar, .sidebar')) return;
-    filterAccessPanel?.remove();
-    filterAccessPanel = null;
+    if(filterAccessPanel){filterAccessPanel.remove();filterAccessPanel=null;document.querySelector('.workspace').hidden=false;}
     $('sideFilterAccess').classList.remove('selected');
     $('sideSchoolAccess')?.classList.remove('selected');
   }, true);

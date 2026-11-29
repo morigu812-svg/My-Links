@@ -515,7 +515,7 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
 <script src="./chat-preview.js"></script>
 <script src="./chat-realtime.js?v=staff-relay-1"></script>
 <link rel="stylesheet" href="./visitor-direct-chat.css?v=presence-green1">
-<script src="./visitor-direct-chat.js?v=html1"></script>
+<script src="./visitor-direct-chat.js?v=html2"></script>
 <script src="./chat-screenshot.js?v=clipboard1" defer></script>
 <style id="visitor-counter-style">
 .visitor-counter-strip{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;margin:11px 0 13px;padding:11px 14px;border:1px solid rgba(53,217,255,.28);border-radius:10px;background:rgba(14,38,51,.65);font-size:12px;color:#a9c7d4}
@@ -542,6 +542,7 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
 @media(max-width:600px){.finder-content>.admin-settings-page{padding:18px 14px!important}.admin-settings-page h2{font-size:21px}.admin-settings-page button.btn{white-space:normal}}
 </style><style>.page-group-toolbar,.page-group-editor{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:20px 0}.page-group-toolbar label,.page-group-editor label{flex:1;min-width:210px}.page-group-toolbar input,.page-group-editor input{display:block;width:100%;margin-top:8px;padding:10px;background:#0c1b2d;border:1px solid #426680;color:inherit}.page-group-table-wrap{overflow:auto;max-height:55dvh;border:1px solid #345168;border-radius:10px}.page-group-table-wrap table{width:100%;border-collapse:collapse}.page-group-table-wrap th,.page-group-table-wrap td{padding:12px;text-align:left;border-bottom:1px solid #2b435a;vertical-align:top}.page-group-table-wrap td strong,.page-group-table-wrap td small{display:block;overflow-wrap:anywhere;max-width:420px}.page-group-table-wrap td small{margin-top:5px;font-size:11px;color:#9db5c9}.page-group-table-wrap input[type=checkbox]{width:18px;height:18px}.page-group-total{display:flex;justify-content:space-between;gap:20px;padding:12px;border-bottom:1px solid #2b435a}.page-group-total span{overflow-wrap:anywhere}@media(max-width:600px){.page-group-table-wrap th,.page-group-table-wrap td{padding:9px}.page-group-editor{align-items:stretch}.page-group-editor button{flex:1}}</style><script src="./admin-activity.js?v=2"></script><link rel="stylesheet" href="./site-thumbnails.css?v=4"><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><link rel="stylesheet" href="./sidebar-layout.css?v=1"><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=2"><script src="./broadcasts.js?v=5"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./admin-ux.css?v=1"><meta name="bgm-github-ref" content="main"><link rel="stylesheet" href="./bgm.css?v=2"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=6"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=9">
 <link rel="stylesheet" href="./admin-navigation.css?v=2">
+
 </head>
 <body>
 <section id="authGate" class="auth-gate" aria-labelledby="authTitle">
@@ -900,7 +901,7 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
   <div class="memo-overlay-head"><span class="memo-overlay-title">LINK BASE / メモ帳</span><button id="closeMemoOverlay" class="memo-overlay-close" type="button">← リンク管理に戻る</button></div>
   <iframe id="memoFrame" class="memo-overlay-frame" title="メモ帳" src="about:blank"></iframe>
 </section>
-<script src="./admin-page.js?v=6"></script>
+<script src="./admin-page.js?v=7"></script>
 
 <style>
 .visitor-page-link{position:static;left:auto;bottom:auto;margin-top:16px;display:inline-flex;align-items:center;gap:8px;padding:11px 15px;border:1px solid #286b8c;border-radius:10px;background:linear-gradient(135deg,#10283b,#0a1525);color:#9beaff;text-decoration:none;font:600 12px system-ui,sans-serif;box-shadow:0 0 18px #25c7f51c,inset 0 1px #ffffff0a;transition:border-color .15s,box-shadow .15s,background .15s}
@@ -3945,6 +3946,7 @@ html body.night-mode #authForm input:focus {background:#141d29!important;border-
 </script>
 
 <link rel="stylesheet" href="./display-mode.css?v=16">
+<link rel="stylesheet" href="./ui-interaction.css?v=1">
 <dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
  <form method="dialog" class="lb-display-form">
   <header class="lb-display-header"><div><p class="lb-display-eyebrow">LINK BASE / APPEARANCE</p><h2 id="displayModeTitle">表示設定</h2></div><button type="submit" class="lb-display-close" aria-label="閉じる">×</button></header>
@@ -4114,6 +4116,7 @@ html body {
   html body { overflow-x: clip !important; }
 }
 </style>
+<script src="./toolbar-search.js?v=1"></script>
 </body>
 </html>
 
