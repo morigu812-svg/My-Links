@@ -1,6 +1,19 @@
 <!doctype html>
 <html lang="ja">
-<head><link rel="preconnect" href="https://script.google.com"><link rel="preconnect" href="https://script.googleusercontent.com">
+<head>
+<script id="lc-input-mode">/* Keep touch taps on native click activation; only real mouse input enables hover effects. */
+(function(){
+ const root=document.documentElement;
+ const media=window.matchMedia('(hover: hover) and (pointer: fine)');
+ const set=enabled=>root.setAttribute('data-lc-hover',enabled?'true':'false');
+ set(media.matches);
+ const changed=()=>set(media.matches);
+ if(media.addEventListener)media.addEventListener('change',changed);else media.addListener(changed);
+ document.addEventListener('pointerover',event=>{if(event.pointerType==='mouse')set(true);},{capture:true,passive:true});
+ document.addEventListener('pointerdown',event=>set(event.pointerType==='mouse'),{capture:true,passive:true});
+ document.addEventListener('touchstart',()=>set(false),{capture:true,passive:true});
+})();</script>
+<style id="lc-native-tap">button,a[href],summary,[role="button"],input[type="button"],input[type="submit"],input[type="reset"]{touch-action:manipulation}</style><link rel="preconnect" href="https://script.google.com"><link rel="preconnect" href="https://script.googleusercontent.com">
 <link rel="preconnect" href="https://script.google.com">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">

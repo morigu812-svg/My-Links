@@ -23,7 +23,7 @@ html body .filter-access-report .filter-access-blocked{
  padding:8px 12px;border:1px solid #8a6931;border-radius:8px;background:#322817;color:#ffe2a2;
  font:600 13px/1.5 "BIZ UDPGothic","Yu Gothic UI",system-ui,sans-serif;white-space:normal;text-align:center;cursor:pointer
 }
-html body .filter-access-report .filter-access-blocked:hover{background:#49371c;border-color:#d6a74c}
+html body .filter-access-report .filter-access-blocked:hover:where(html[data-lc-hover="true"] *){background:#49371c;border-color:#d6a74c}
 html body .filter-access-report .filter-access-blocked:focus-visible{outline:2px solid #ffe2a2;outline-offset:3px}
 @media(max-width:760px){html body .filter-access-report{padding:0 12px 12px}html body .filter-access-report .filter-access-blocked{width:100%;min-height:44px}}
 
@@ -68,7 +68,7 @@ html body .filter-access-panel h2{margin:0 0 12px}
 .fa-hint,.fa-method{font-size:11px;color:#92acbe;line-height:1.75;margin:0 0 12px}
 .fa-ranks{max-height:330px;overflow:auto;display:grid;gap:7px}
 .filter-access-dialog .fa-rank{padding:9px 10px;border:1px solid #294a5d;border-radius:9px;background:#0b2031;width:100%;display:grid;gap:8px;text-align:left;color:#e5f6ff;cursor:pointer}
-.filter-access-dialog .fa-rank:hover{border-color:#3cb8dd;background:#122e45}
+.filter-access-dialog .fa-rank:hover:where(html[data-lc-hover="true"] *){border-color:#3cb8dd;background:#122e45}
 .fa-rank-info{display:grid;gap:3px}
 .fa-rank-name{font-size:12px;font-weight:700;overflow-wrap:anywhere}
 .fa-rank-count{font-size:10px;color:#9bb8c9}

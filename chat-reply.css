@@ -41,8 +41,8 @@
 }
 .lc-reply-button:focus-visible { opacity: 1; pointer-events: auto; }
 @media (hover: hover) and (pointer: fine) {
-  .lc-reply-target:hover .lc-reply-button,
-  .lc-reply-button:hover { opacity: 1; pointer-events: auto; }
+  .lc-reply-target:hover:where(html[data-lc-hover="true"] *) .lc-reply-button,
+  .lc-reply-button:hover:where(html[data-lc-hover="true"] *) { opacity: 1; pointer-events: auto; }
 }
 .lc-reply-quote {
   display: grid;
@@ -80,7 +80,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 @media (hover: none) {
-  :is(#staffChatOverlay, #chatOverlay) button:hover {
+  :is(#staffChatOverlay, #chatOverlay) button:hover:where(html[data-lc-hover="true"] *) {
     box-shadow: none !important;
     transform: none !important;
   }
