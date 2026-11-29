@@ -50,7 +50,7 @@ function createLinkBaseMusicAudio(){
    if(mode==='standard'){session('auto');native.title='GarageBandプロジェクト';if(src&&native.src!==src)native.src=src;const own=++serial;await native.play();if(own===serial&&mode==='standard')publishMetadata();return;}
    if(!src)throw Error('曲を選択してください。');if(!supported())throw Error('Web Audio方式は使用できません。');
    if(source)return;
-   controller?.abort();const own=++serial,url=src;clearMetadata(true);session('ambient');
+   controller?.abort();const own=++serial,url=src;clearMetadata(true);session('playback');
    if(!ctx){const Context=window.AudioContext||window.webkitAudioContext;ctx=new Context();gain=ctx.createGain();gain.gain.value=volume;gain.connect(ctx.destination);const active=ctx;ctx.onstatechange=()=>{if(ctx===active&&source&&active.state!=='running')pause();};}
    const active=ctx;
    await active.resume();
@@ -60,7 +60,11 @@ function createLinkBaseMusicAudio(){
     try{const response=await fetch(url,{signal:ownController.signal});if(!response.ok)throw Error('曲を取得できませんでした。');if(Number(response.headers?.get('content-length'))>32*1024*1024)throw Error('大きな曲は標準方式で再生してください。');const bytes=await response.arrayBuffer();if(bytes.byteLength>32*1024*1024)throw Error('大きな曲は標準方式で再生してください。');if(own!==serial||mode!=='web')throw new DOMException('再生をキャンセルしました。','AbortError');const decoded=await active.decodeAudioData(bytes);if(own!==serial||mode!=='web'||ctx!==active)throw new DOMException('再生をキャンセルしました。','AbortError');if(decoded.length*decoded.numberOfChannels*4>128*1024*1024)throw Error('長い曲は標準方式で再生してください。');buffer=decoded;bufferUrl=url;emit('loadedmetadata');}
     finally{clearTimeout(timeout);if(controller===ownController)controller=null;}
    }
-   if(own!==serial||mode!=='web'||ctx!==active)throw new DOMException('再生をキャンセルしました。','AbortError');startSource();
+   if(own!==serial||mode!=='web'||ctx!==active)throw new DOMException('再生をキャンセルしました。','AbortError');
+   if(active.state!=='running')await active.resume();
+   if(own!==serial||mode!=='web'||ctx!==active)throw new DOMException('再生をキャンセルしました。','AbortError');
+   if(active.state!=='running')throw new DOMException('音声出力を開始できません。再生ボタンをもう一度押してください。','NotAllowedError');
+   gain.gain.value=volume;startSource();
   },
   dispose(){native.pause();clearMetadata();native.removeAttribute('src');native.load();release();listeners.clear();}
  };
@@ -71,7 +75,7 @@ function mountLinkBaseMusicMode({audio,host,beforeChange}){
  const field=document.createElement('div');field.className='lb-playback-mode';const label=document.createElement('label');label.textContent='再生方式';const select=document.createElement('select');select.setAttribute('aria-label','再生方式');
  for(const [value,title]of [['standard','標準（デフォルト）'],['web','Web Audio（試験的）']]){const option=document.createElement('option');option.value=value;option.textContent=title;if(value==='web'&&!audio.supported())option.disabled=true;select.append(option);}select.value='standard';label.append(select);
  const note=document.createElement('p');note.className='lb-playback-mode-note';note.textContent='標準：これまでと同じ再生方式です。端末の「再生中」に表示される場合があります。';
- const details=document.createElement('details'),summary=document.createElement('summary'),description=document.createElement('p');summary.textContent='方式の違い';description.textContent='Web Audio：MP3を読み込んで音を直接出す試験的な方式です。端末の「再生中」に表示されない可能性がありますが、非表示は保証できません。画面ロック・別アプリへの切り替え・消音設定により停止したり、音が出なくなる場合があります。読み込みに時間とメモリが必要です。長い曲や再生できない曲は標準方式を使ってください。方式を変更すると一時停止し、再生位置は先頭に戻ります。選択はこのページを開いている間だけ有効です。';details.append(summary,description);
+ const details=document.createElement('details'),summary=document.createElement('summary'),description=document.createElement('p');summary.textContent='方式の違い';description.textContent='Web Audio：MP3を読み込んで音を直接出す試験的な方式です。端末の「再生中」に表示されない可能性がありますが、非表示は保証できません。画面ロック・別アプリへの切り替えにより停止する場合があります。音が出ない場合は端末の音量と音声の出力先を確認してください。読み込みに時間とメモリが必要です。長い曲や再生できない曲は標準方式を使ってください。方式を変更すると一時停止し、再生位置は先頭に戻ります。選択はこのページを開いている間だけ有効です。';details.append(summary,description);
  select.onchange=()=>{const previous=audio.mode;try{beforeChange();audio.setMode(select.value);note.textContent=audio.mode==='standard'?'標準：これまでと同じ再生方式です。端末の「再生中」に表示される場合があります。':'Web Audio：非表示は保証できません。画面ロック時などに停止する場合があります。曲を再生して確認してください。';}catch(error){select.value=previous;note.textContent=error.message;}};
  field.append(label,note,details);host.append(field);
 }
