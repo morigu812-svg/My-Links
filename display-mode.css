@@ -401,10 +401,10 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPane
 }
 
 /* 4. Shared focus treatment (both modes). Keep keyboard cues, not halos. */
-html body :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]),textarea,select):focus {box-shadow:none!important;outline:none!important;border-color:#7893ad!important;filter:none!important}
-html body :is(#authForm,#loginPanel,#finderWindow,#linksPanel,dialog,#staffChatOverlay,#chatOverlay) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select):focus {box-shadow:none!important;outline:none!important;border-color:#7893ad!important;filter:none!important}
-html body :is(#finderWindow,#linksPanel) :is(.toolbar-search,.search-wrap):focus-within {box-shadow:none!important;outline:none!important;border-color:#7893ad!important}
-html body :is(#finderWindow,#linksPanel) .toolbar-search input:focus {border:0!important;outline:none!important;box-shadow:none!important}
+html body:not(.audit-page):not(.lb-transfer-page):not(.lb-entry-page) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]),textarea,select):focus {box-shadow:none!important;outline:none!important;border-color:#7893ad!important;filter:none!important}
+html body:not(.audit-page):not(.lb-transfer-page):not(.lb-entry-page) :is(#authForm,#loginPanel,#finderWindow,#linksPanel,dialog,#staffChatOverlay,#chatOverlay) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select):focus {box-shadow:none!important;outline:none!important;border-color:#7893ad!important;filter:none!important}
+html body:not(.audit-page):not(.lb-transfer-page):not(.lb-entry-page) :is(#finderWindow,#linksPanel) :is(.toolbar-search,.search-wrap):focus-within {box-shadow:none!important;outline:none!important;border-color:#7893ad!important}
+html body:not(.audit-page):not(.lb-transfer-page):not(.lb-entry-page) :is(#finderWindow,#linksPanel) .toolbar-search input:focus {border:0!important;outline:none!important;box-shadow:none!important}
 
 /* 5. Responsive layout and accessibility */
 @media(min-width:961px){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .sidebar{margin:10px 7px 10px 10px!important;border:1px solid var(--lg-border)!important;border-radius:21px!important;min-width:0}html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content{margin:10px 10px 10px 0;border-radius:17px!important}}
@@ -543,4 +543,83 @@ html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(.game-too
 }
 @media(prefers-reduced-transparency:reduce) {
   html[data-lb-display="luxury"] body.lb-glass-active.lb-games-page .game,html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(#lobby .card,#gameScreen,#rankPanel,.result-card) {background:#173b70!important}
+}
+
+/* 8. Authentication, audit, detached controls and consent use the same materials.
+   Appearance only: no display, positioning, hit targets or application handlers change. */
+html[data-lb-display="luxury"] body.lb-glass-active {
+  --lb-terms-secondary-bg:var(--lg-inset);
+  --lb-terms-secondary-text:var(--lg-text);
+  --lb-terms-primary-bg:#245a92;
+  --lb-terms-primary-text:var(--lg-text);
+  --lb-terms-border:var(--lg-border);
+}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#loginPanel,#authForm,.auth-card,.ban-frame,.undo-toast,.visitor-dm-notification,#clickLogNotice,#visitorPersonalNotice,#clickHistorySummary,.audit-overview>div,.audit-section,.audit-role,.chip,.width-control,.stat-main,.stat-icon,.directory-registration span,.directory-stats span,.category,.lc-page-guide-version,.visitor-reply-gate,.visitor-dm-reply-context,.visitor-dm-required-badge,.lc-reply-draft,.lc-reply-quote,.chat-html-dialog pre) {
+  background:var(--lg-surface)!important;
+  border-color:var(--lg-border)!important;
+  color:var(--lg-text)!important;
+  box-shadow:var(--lg-edge)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #authGate {background:#0c2353 var(--lg-wallpaper,url("./assets/liquid-glass-wallpaper.svg?v=3")) center/cover fixed no-repeat!important}
+html[data-lb-display="luxury"] body.lb-glass-active #authDescription {color:var(--lg-secondary)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#authError,.auth-error) {color:#ffbecb!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#loginPanel .finder-toolbar,.login-body,.ban-footer) {
+  background:var(--lg-surface)!important;border-color:var(--lg-border)!important;color:var(--lg-text)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#authForm,#loginPanel,.lb-transfer-page,.lb-entry-page) :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea,select),
+html[data-lb-display="luxury"] body.lb-glass-active.lb-transfer-page :is(input,textarea) {
+  background:var(--lg-inset)!important;border-color:var(--lg-border)!important;color:var(--lg-text)!important;box-shadow:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#authForm,#loginPanel) :is(h1,h2,h3,label,.auth-description,.auth-hint) {color:var(--lg-text)!important;text-shadow:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay):not(.chat-main-panel),
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-dm:not(.visitor-dm-main)[open] {
+  background:rgba(7,28,61,.86)!important;border-color:var(--lg-border)!important;box-shadow:var(--lg-edge)!important;color:var(--lg-text)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active :is(.visitor-dm-main[open],.chat-main-panel.open) {background:transparent!important;color:var(--lg-text)!important;box-shadow:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(.visitor-dm header,.visitor-dm form,.chat-compose,.chat-messages,.staff-message-scroll,.visitor-dm-thread,.audit-table-wrap) {
+  background:var(--lg-inset)!important;border-color:var(--lg-border)!important;color:var(--lg-text)!important;box-shadow:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-dm .visitor-dm-message>div:first-child {
+  background:rgba(10,37,77,.28)!important;border-color:var(--lg-border)!important;color:var(--lg-text)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-dm .visitor-dm-message.own>div:first-child {background:rgba(48,134,218,.32)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(.visitor-dm-list button span,.visitor-dm time,.visitor-dm [data-status],.staff-talk-preview,.staff-message-author,.lb-broadcast-card small,.fa-field>span,.fa-empty,.fa-method,.audit-hint,.audit-note,.audit-overview span,.audit-section summary span) {color:var(--lg-secondary)!important}
+html[data-lb-display="luxury"] body.lb-glass-active .audit-table-wrap th {background:rgba(12,39,76,.96)!important;color:var(--lg-text)!important;border-color:var(--lg-border)!important}
+html[data-lb-display="luxury"] body.lb-glass-active .toolbar-search #auditSearch {background:transparent!important;color:var(--lg-text)!important;border:0!important;box-shadow:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(.content-heading,.section-heading)::after {background:var(--lg-border)!important;box-shadow:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active #list .item::before {background:transparent!important;box-shadow:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(.skeleton-line,.log-skeleton-line,.log-skeleton-card,.log-skeleton-cell) {
+  background:linear-gradient(100deg,#b9e2ff16 20%,#d5efff38 38%,#b9e2ff16 56%)!important;background-size:220% 100%!important;border-color:var(--lg-border)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #displayModeDialog#displayModeDialog {background:rgba(7,28,61,.86)!important;color:var(--lg-text)!important;border-color:var(--lg-border)!important}
+html[data-lb-display="luxury"] body.lb-glass-active #lbWallpaperChoices .lb-wallpaper-choice {background:var(--lg-surface)!important;border-color:var(--lg-border)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#visitorWarningScreen,#visitorDowntimeDialog) {background:rgba(45,25,49,.93)!important;border-color:#f6b2c166!important;color:#fff2f5!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#visitorWarningScreen,#visitorDowntimeDialog) :is(p,h2,strong,small) {color:inherit!important;text-shadow:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active #visitorBanPanel :is(.ban-tape,.ban-tape span,.ban-taunts li,.ban-appeal,.ban-lines p) {background:rgba(91,43,51,.3)!important;border-color:#f6b2c166!important;color:#fff2f5!important;box-shadow:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active #visitorBanPanel .ban-seal {background:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active #visitorBanPanel .ban-appeal textarea {background:var(--lg-inset)!important;border-color:var(--lg-border)!important;color:var(--lg-text)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(.directory-badges span,.regular-visitor-label,.audit-type,.views-overview span,.visitor-directory-view details>summary) {background:var(--lg-surface)!important;border-color:var(--lg-border)!important;color:var(--lg-text)!important;box-shadow:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active .directory-badges .directory-online {background:#21877344!important;color:#bcffe7!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(.directory-badges .directory-regular,.regular-visitor-label) {background:#9167bd33!important;color:#f1e2ff!important}
+html[data-lb-display="luxury"] body.lb-glass-active .directory-badges .directory-banned {background:#a03f6044!important;color:#ffd9e2!important}
+html[data-lb-display="luxury"] body.lb-glass-active .directory-badges .directory-waiting {background:#a6792944!important;color:#ffe6af!important}
+html[data-lb-display="luxury"] body.lb-glass-active #chatProfileDialog #chatProfileDescription.profile-correction-notice {background:#a6792944!important;border-color:#ffe6af66!important;color:#ffe6af!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(.fa-rank-fill,.line-fill) {background:linear-gradient(90deg,#73b9ed,#a6ecff)!important;box-shadow:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page .ranking-table :is(th,td) {border-color:var(--lg-border)!important;color:var(--lg-text)!important}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page .result-overlay {background:#020c2077!important}
+html[data-lb-display="luxury"] body.lb-glass-active dialog[open] {color-scheme:dark}
+html[data-lb-display="luxury"] body.lb-glass-active select option {background:#173b70;color:var(--lg-text)}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) {background:rgba(7,28,61,.96)!important;color:var(--lg-text)!important;border-color:var(--lg-border)!important;color-scheme:dark}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms,#lbTermsSimulation) :is(.lbts-summary,.lbts-test,.lbts-text,.lbts-example) {background:var(--lg-inset)!important;color:var(--lg-text)!important;border-color:var(--lg-border)!important;box-shadow:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms,#lbTermsSimulation) .lbts-footer {background:#102f5b!important;border-color:var(--lg-border)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms,#lbTermsSimulation) :is(h2,h3,p,li,strong,.lbts-brand,.lbts-meta,.lbts-test,.lbts-summary,.lbts-example) {color:var(--lg-text)!important;-webkit-text-fill-color:currentColor!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms,#lbTermsSimulation) a {color:var(--lg-accent)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms,#lbTermsSimulation)::backdrop {background:#020c2077!important}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-transfer-page section,
+html[data-lb-display="luxury"] body.lb-glass-active.lb-entry-page main {background:var(--lg-surface)!important;color:var(--lg-text)!important;border-color:var(--lg-border)!important;box-shadow:var(--lg-edge)!important}
+html[data-lb-display="luxury"] body.lb-glass-active.lb-transfer-page p {color:var(--lg-secondary)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(.lb-games-page .game img,.lb-arcade-page #lobby .card img) {background:var(--lg-inset)!important;border-color:var(--lg-border)!important}
+@media(prefers-reduced-transparency:reduce) {
+  html[data-lb-display="luxury"] body.lb-glass-active :is(#loginPanel,#authForm,.auth-card,.ban-frame,.undo-toast,.visitor-dm-notification,.visitor-reply-gate,.audit-overview>div,.audit-section,.audit-table-wrap,#chatOverlay,#staffChatOverlay,dialog[open],#displayModeDialog#displayModeDialog) {background:#173b70!important}
+  html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) {background:#173b70!important}
 }

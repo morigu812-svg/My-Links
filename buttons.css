@@ -75,6 +75,27 @@
  }
 }
 
+/* Resolve inherited button tokens on the themed body, including standalone pages. */
+@layer linkbase-controls {
+ html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel,dialog,#loginPanel,#authForm,.lb-survey-notifications,.undo-toast,.visitor-dm-notification,.visitor-reply-gate,#lc-share-dialog,#lc-page-guide-dialog,.game-toolbar,#rankPanel,#choiceDialog,.result-card,#retryScore),
+ html[data-lb-display="luxury"] body.lb-glass-active:is(.lb-memo-page,.lb-transfer-page,.lb-entry-page,.lb-games-page) {
+  --lb-button-bg:var(--lg-surface);
+  --lb-button-text:var(--lg-text);
+  --lb-button-border:var(--lg-border);
+  --lb-button-accent:var(--lg-accent);
+ }
+ html[data-lb-display="luxury"] body.lb-glass-active :is(#authForm,#loginPanel,.visitor-reply-gate,.undo-toast,.visitor-dm-notification) :is(button,a.btn,a.button,input[type=submit]),
+ html[data-lb-display="luxury"] body.lb-glass-active.lb-transfer-page button {
+  background:var(--lg-surface)!important;color:var(--lg-text)!important;border-color:var(--lg-border)!important;
+ }
+ html[data-lb-display="luxury"] body.lb-glass-active :is(#authSubmit,#loginButton) {
+  background:rgba(25,95,185,.5)!important;color:var(--lg-text)!important;border-color:var(--lg-border)!important;
+ }
+ html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page #retryScore {
+  background:var(--lg-surface)!important;color:var(--lg-text)!important;border-color:var(--lg-border)!important;
+ }
+}
+
 
 /* Luxury overrides in the same cascade layer. Standard rules above remain unchanged. */
 @layer linkbase-controls {

@@ -45,14 +45,14 @@
 })();
 
 
-/* Activate the shared theme only when its workspace is available. */
+/* Apply the saved presentation across authentication and loading states too. */
 (()=>{
  'use strict';
  const root=document.documentElement,body=document.body;
- const panel=document.getElementById('linksPanel')||document.getElementById('finderWindow')||(body.matches('.lb-memo-page,.lb-games-page,.lb-arcade-page')?body:null);
+ const panel=document.getElementById('linksPanel')||document.getElementById('finderWindow')||(body.matches('.lb-memo-page,.lb-games-page,.lb-arcade-page,.lb-transfer-page,.lb-entry-page')?body:null);
  if(!panel)return;
  function sync(){
-  const next=root.dataset.lbDisplay==='luxury'&&!body.classList.contains('night-mode')&&!body.classList.contains('auth-locked')&&!panel.classList.contains('hidden')&&!panel.hidden;
+  const next=root.dataset.lbDisplay==='luxury'&&!body.classList.contains('night-mode');
   if(body.classList.contains('lb-glass-active')!==next)body.classList.toggle('lb-glass-active',next);
  }
  const observer=new MutationObserver(sync);

@@ -9,13 +9,13 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-terms-v53';
+var CACHE_VERSION = 'link-base-luxury-audit-v54';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
- './display-mode.css?v=15',
+ './display-mode.css?v=16',
  './assets/liquid-glass-wallpaper.svg?v=3',
  './assets/wallpapers/aurora.svg?v=1',
  './assets/wallpapers/amethyst.svg?v=1',
@@ -26,10 +26,10 @@ var STATIC_ASSETS = [
  './assets/wallpapers/midnight.svg?v=1',
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
- './display-mode.js?v=9',
+ './display-mode.js?v=10',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-square.jpg',
- './buttons.css?v=8',
+ './buttons.css?v=9',
  './admin-page.css?v=2',
  './admin-page.js?v=6',
  './index-page.css?v=4',
