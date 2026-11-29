@@ -110,3 +110,11 @@
  html[data-lb-display="luxury"] body.lb-glass-active:not(.night-mode):not(.auth-locked) .log-dashboard .log-dashboard-bars button.log-dashboard-bar{background:transparent!important}
  }
 }
+
+/* Finish the independent toolbar, announcement and generic dialog controls. */
+@layer linkbase-controls {
+ html[data-lb-display="luxury"] body.lb-glass-active:not(.night-mode):not(.auth-locked) :is(#dlg,#adminHelp,#staffNicknameDialog,#staffBrowserDialog) :is(button,input[type=submit]):not(.danger):not(.del):not([data-delete]),html[data-lb-display="luxury"] body.lb-glass-active:not(.night-mode):not(.auth-locked) :is(#refreshLinks,#visitorCounterRefresh,.lb-announcements .lb-notice-title-link,#addBtn){background:linear-gradient(165deg,#e6f7ff18,transparent 45%,#afdfff12),rgba(7,35,75,.15)!important;border-color:#c7eaff70!important;color:#f3faff!important;border-radius:999px!important;box-shadow:inset 0 1px 1px #f0fbff85,inset 0 -1px 1px #98cfff55,0 4px 12px #031b4133!important}
+ html[data-lb-display="luxury"] body.lb-glass-active:not(.night-mode):not(.auth-locked) :is(#dlg,#adminHelp,#staffNicknameDialog,#staffBrowserDialog) :is(button.primary,button[type=submit],input[type=submit]),html[data-lb-display="luxury"] body.lb-glass-active:not(.night-mode):not(.auth-locked) #addBtn{background:linear-gradient(155deg,#b7e8ff38,#62b8ff24),rgba(25,95,185,.34)!important;color:#f7fbff!important;border-color:#b9e8ffb0!important}
+ html[data-lb-display="luxury"] body.lb-glass-active:not(.night-mode):not(.auth-locked) .lb-announcements .lb-notice-title-link{border-radius:15px!important}
+ @media(prefers-reduced-transparency:reduce){html[data-lb-display="luxury"] body.lb-glass-active:not(.night-mode):not(.auth-locked) :is(#dlg,#adminHelp,#staffNicknameDialog,#staffBrowserDialog) :is(button,input[type=submit]):not(.danger):not(.del):not([data-delete]),html[data-lb-display="luxury"] body.lb-glass-active:not(.night-mode):not(.auth-locked) :is(#refreshLinks,#visitorCounterRefresh,.lb-announcements .lb-notice-title-link,#addBtn){background:#24558b!important}}
+}
