@@ -9,14 +9,15 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-ultra-2-v33';
+var CACHE_VERSION = 'link-core-liquid-glass-v34';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
- './display-mode.css?v=2',
- './display-mode.js?v=2',
+ './display-mode.css?v=3',
+ './assets/liquid-glass-wallpaper.svg?v=1',
+ './display-mode.js?v=3',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-artwork.png',
  './buttons.css?v=1',
