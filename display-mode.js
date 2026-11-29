@@ -45,48 +45,22 @@
 })();
 
 
-/* Reflective highlight follows the pointer on controls only, without a perpetual render loop. */
+/* Activate the shared theme only when its workspace is available. */
 (()=>{
  'use strict';
  const root=document.documentElement,body=document.body;
  const panel=document.getElementById('linksPanel')||document.getElementById('finderWindow')||(body.classList.contains('lb-memo-page')?body:null);
  if(!panel)return;
- const fine=matchMedia('(hover: hover) and (pointer: fine)');
- const motion=matchMedia('(prefers-reduced-motion: reduce)');
- let active=false,current=null,point=null,frame=0;
- const selector='.toolbar-search,.toolbar-tools button,.lb-music-player,.chat-head,.log-dashboard-rank-more,.lc-link-actions button,.folder-toolbar button,.finder-content button.btn,.mobile-menu-toggle,.mobile-menu-close,#visitorPageShortcut';
- function clear(){if(frame)cancelAnimationFrame(frame);frame=0;point=null;if(current){current.style.removeProperty('--lg-x');current.style.removeProperty('--lg-y');current=null;}}
- function move(e){
-  if(!active||!fine.matches||motion.matches||e.pointerType==='touch')return;
-  const next=e.target.closest?.(selector);
-  if(!next){clear();return;}
-  if(next!==current){clear();current=next;}
-  point={x:e.clientX,y:e.clientY};
-  if(!frame)frame=requestAnimationFrame(()=>{
-   frame=0;if(!current||!point)return;
-   const r=current.getBoundingClientRect();if(!r.width||!r.height)return;
-   const clamp=n=>Math.max(0,Math.min(100,n));
-   current.style.setProperty('--lg-x',clamp((point.x-r.left)/r.width*100)+'%');
-   current.style.setProperty('--lg-y',clamp((point.y-r.top)/r.height*100)+'%');
-  });
- }
  function sync(){
   const next=root.dataset.lbDisplay==='luxury'&&!body.classList.contains('night-mode')&&!body.classList.contains('auth-locked')&&!panel.classList.contains('hidden')&&!panel.hidden;
-  if(next===active)return;
-  active=next;body.classList.toggle('lb-glass-active',active);
-  if(active){document.addEventListener('pointermove',move,{passive:true});document.documentElement.addEventListener('pointerleave',clear);}
-  else{document.removeEventListener('pointermove',move);document.documentElement.removeEventListener('pointerleave',clear);clear();}
+  if(body.classList.contains('lb-glass-active')!==next)body.classList.toggle('lb-glass-active',next);
  }
  const observer=new MutationObserver(sync);
  observer.observe(root,{attributes:true,attributeFilter:['data-lb-display']});
  observer.observe(body,{attributes:true,attributeFilter:['class']});
  observer.observe(panel,{attributes:true,attributeFilter:['class','hidden']});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();});
- if(motion.addEventListener)motion.addEventListener('change',clear);else motion.addListener?.(clear);
- if(fine.addEventListener)fine.addEventListener('change',clear);else fine.addListener?.(clear);
  sync();
 })();
-
 
 /* Elastic feedback: real damped spring sampled as keyframes, only on active controls. */
 (()=>{
@@ -100,8 +74,8 @@
  function target(e){const el=e.target.closest?.(controls);return el&&!el.matches(excluded)&&!el.closest('[inert]')&&el.closest('#finderWindow,#linksPanel,#chatOverlay,#staffChatOverlay,.visitor-dm,dialog,.mobile-menu-toggle,#visitorPageShortcut,.lb-memo-page,.staff-message-actions,#lc-page-guide-dialog,#lc-share-dialog')?el:null;}
  function stop(el){const old=animations.get(el);if(old){animations.delete(el);old.cancel();}}
  function play(el,frames,options){stop(el);if(!el?.animate)return;const a=el.animate(frames,options);animations.set(el,a);a.onfinish=()=>{if(animations.get(el)===a){animations.delete(el);a.cancel();}};}
- function press(el){const r=el.getBoundingClientRect();const compact=r.width/Math.max(r.height,1)<1.65;const x=compact?.89:.955,y=compact?.89:.86;play(el,[{scale:'1',filter:'brightness(1)'},{scale:x+' '+y,filter:'brightness(1.10)'}],{duration:130,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'});const a=animations.get(el);if(a)a.onfinish=null;return {el,x,y};}
- function release(item){if(!item)return;const {el,x,y}=item;if(!active||!el.isConnected){stop(el);return;}const current=getComputedStyle(el).scale.split(' ').map(Number);const sx=Number.isFinite(current[0])?current[0]:x,sy=Number.isFinite(current[1])?current[1]:sx;const quick=Math.abs(1-sy)<Math.abs(1-y)*.7;const startX=quick?x:sx,startY=quick?y:sy;const lead=quick?.09:0;const frames=Array.from({length:49},(_,i)=>{const t=i/48;const decay=Math.exp(-3.8*t),wave=Math.cos(2*Math.PI*2.2*t);return {offset:lead+(1-lead)*t,scale:i===48?'1':(1+(startX-1)*decay*wave).toFixed(4)+' '+(1+(startY-1)*decay*wave).toFixed(4),filter:'brightness('+(1+.08*decay)+')'};});if(quick)frames.unshift({offset:0,scale:sx+' '+sy,filter:'brightness(1)'});frames[frames.length-1].filter='brightness(1)';play(el,frames,{duration:960,easing:'linear',fill:'none'});}
+ function press(el){const r=el.getBoundingClientRect();const compact=r.width/Math.max(r.height,1)<1.65;const x=compact?.89:.955,y=compact?.89:.86;play(el,[{scale:'1'},{scale:x+' '+y}],{duration:130,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'});const a=animations.get(el);if(a)a.onfinish=null;return {el,x,y};}
+ function release(item){if(!item)return;const {el,x,y}=item;if(!active||!el.isConnected){stop(el);return;}const current=getComputedStyle(el).scale.split(' ').map(Number);const sx=Number.isFinite(current[0])?current[0]:x,sy=Number.isFinite(current[1])?current[1]:sx;const quick=Math.abs(1-sy)<Math.abs(1-y)*.7;const startX=quick?x:sx,startY=quick?y:sy;const lead=quick?.09:0;const frames=Array.from({length:49},(_,i)=>{const t=i/48;const decay=Math.exp(-3.8*t),wave=Math.cos(2*Math.PI*2.2*t);return {offset:lead+(1-lead)*t,scale:i===48?'1':(1+(startX-1)*decay*wave).toFixed(4)+' '+(1+(startY-1)*decay*wave).toFixed(4)};});if(quick)frames.unshift({offset:0,scale:sx+' '+sy});play(el,frames,{duration:960,easing:'linear',fill:'none'});}
  function cancel(){if(pressed)stop(pressed.el);if(keyboard)stop(keyboard.el);pressed=null;keyboard=null;}
  function down(e){if(!active||!e.isPrimary||e.button!==0)return;const el=target(e);if(!el)return;if(pressed)stop(pressed.el);pressed={...press(el),id:e.pointerId,px:e.clientX,py:e.clientY,type:e.pointerType};}
  function move(e){if(pressed&&e.pointerId===pressed.id&&pressed.type!=='mouse'&&Math.hypot(e.clientX-pressed.px,e.clientY-pressed.py)>12){stop(pressed.el);pressed=null;}}
