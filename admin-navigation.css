@@ -2,8 +2,8 @@
 html body #visitorPageShortcut.visitor-page-link{
  position:fixed!important;
  left:calc(16px + env(safe-area-inset-left,0px))!important;
- bottom:calc(16px + env(safe-area-inset-bottom,0px))!important;
- top:auto!important;right:auto!important;
+ bottom:var(--visitor-shortcut-bottom,calc(16px + env(safe-area-inset-bottom,0px)))!important;
+ top:var(--visitor-shortcut-top,auto)!important;right:auto!important;
  z-index:30000;
  display:inline-flex!important;align-items:center;justify-content:center;
  width:auto!important;max-width:calc(100vw - 32px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));
@@ -13,5 +13,5 @@ html body #visitorPageShortcut.visitor-page-link{
 html body #finderWindow .sidebar{padding-bottom:84px!important;scroll-padding-bottom:84px}
 html body #visitorPageShortcut:focus-visible{outline:2px solid #35d9ff;outline-offset:3px}
 @media(max-width:760px){
- html body #visitorPageShortcut.visitor-page-link{left:calc(10px + env(safe-area-inset-left,0px))!important;bottom:calc(10px + env(safe-area-inset-bottom,0px))!important;font-size:12px}
+ html body #visitorPageShortcut.visitor-page-link{left:calc(10px + env(safe-area-inset-left,0px))!important;bottom:var(--visitor-shortcut-bottom,calc(10px + env(safe-area-inset-bottom,0px)))!important;font-size:12px}
 }
