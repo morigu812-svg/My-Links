@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-clear-chat-header-v49';
+var CACHE_VERSION = 'link-core-pause-device-sharing-v50';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -33,7 +33,7 @@ var STATIC_ASSETS = [
  './admin-page.css?v=2',
  './admin-page.js?v=5',
  './index-page.css?v=4',
- './index-page.js?v=3',
+ './index-page.js?v=4',
  './memos-page.css?v=1',
  './memos-page.js?v=1',
  './chat-html.js?v=1',

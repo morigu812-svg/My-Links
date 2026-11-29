@@ -988,43 +988,7 @@ function detectVisitorDeviceInfo(){
  else if(/Safari\//i.test(ua)&&/Version\//i.test(ua))browser='Safari';
  return {device,browser};
 }
-function paintVisitorDeviceSharing(){
- const toggle=document.getElementById('visitorDeviceShare');
- const preview=document.getElementById('visitorDevicePreview');
- if(!toggle||!preview)return;
- const info=detectVisitorDeviceInfo();
- preview.textContent='このブラウザの推定：'+info.device+' / '+info.browser;
- toggle.checked=!!visitorChatProfile?.deviceInfo;
- toggle.disabled=!visitorToken;
-}
-async function updateVisitorDeviceSharing(enabled, quiet=false){
- const token=visitorToken;
- if(!token)return;
- const toggle=document.getElementById('visitorDeviceShare');
- const status=document.getElementById('visitorDeviceShareStatus');
- const info=enabled?detectVisitorDeviceInfo():null;
- if(quiet&&(!visitorChatProfile?.deviceInfo||JSON.stringify(visitorChatProfile.deviceInfo)===JSON.stringify(info)))return;
- if(toggle)toggle.disabled=true;
- if(status&&!quiet)status.textContent='保存中…';
- try{
-  const result=await call('setVisitorDeviceInfo',info,token);
-  if(token!==visitorToken)return;
-  if(!result?.ok)throw new Error('保存を確認できませんでした。');
-  visitorChatProfile={...visitorChatProfile,deviceInfo:result.deviceInfo||null};
-  if(status&&!quiet)status.textContent=enabled?'共有しました。管理者の利用者一覧に表示されます。':'共有を停止し、保存済みの端末情報を削除しました。';
- }catch(error){
-  if(token===visitorToken&&status&&!quiet)status.textContent='変更できませんでした：'+(error.message||'通信エラー');
- }finally{if(token===visitorToken)paintVisitorDeviceSharing();}
-}
-document.addEventListener('change',event=>{
- if(event.target?.id==='visitorDeviceShare')void updateVisitorDeviceSharing(event.target.checked);
-});
-document.addEventListener('click',event=>{
- if(event.target.closest?.('#displayModeSettings')){
-  paintVisitorDeviceSharing();
-  const status=document.getElementById('visitorDeviceShareStatus');if(status)status.textContent='';
- }
-});
+// Device sharing is paused until the privacy notice and consent flow are ready.
 async function finishVisitorLogin(auth, expiresAt) {
   if (expiresAt <= Date.now()) throw new Error('ログインの有効期限が切れました。');
   if(typeof auth.browserId==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(auth.browserId)){
@@ -1078,8 +1042,6 @@ async function finishVisitorLogin(auth, expiresAt) {
     render();
     linkVisitDuration.resume();
     paintVisitorNickname();
-    paintVisitorDeviceSharing();
-    if(visitorChatProfile?.deviceInfo)void updateVisitorDeviceSharing(true,true);
     void refreshLinkViewCounts();
     void refreshVisitorCounter();
     void loadVisitorFavorites(visitorToken);
