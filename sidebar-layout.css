@@ -18,5 +18,5 @@ html body .sidebar .sidebar-category-children{margin-left:9px;padding-left:7px;b
 html body .sidebar .sidebar-category-branch:not([open])>.sidebar-category-children{display:none}
 html body .finder-window .sidebar .sidebar-section .side-item{order:0!important}
 html body .finder-window .sidebar .sidebar-account{margin-top:14px!important;padding-top:12px;border-top:1px solid #254155}
-@media(min-width:961px){html body .finder-window .sidebar{align-self:stretch;min-height:0}html body .sidebar .sidebar-section>summary:hover{color:#e7f6ff;background:#102338;border-radius:8px}}
+@media(min-width:961px){html body .finder-window .sidebar{align-self:stretch;min-height:0}html body .sidebar .sidebar-section>summary:hover:where(html[data-lc-hover="true"] *){color:#e7f6ff;background:#102338;border-radius:8px}}
 @media(prefers-reduced-motion:reduce){html body .sidebar .sidebar-section>summary:after{transition:none}}

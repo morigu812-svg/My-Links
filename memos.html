@@ -1,6 +1,19 @@
 <!doctype html>
 <html lang="ja">
 <head>
+<script id="lc-input-mode">/* Keep touch taps on native click activation; only real mouse input enables hover effects. */
+(function(){
+ const root=document.documentElement;
+ const media=window.matchMedia('(hover: hover) and (pointer: fine)');
+ const set=enabled=>root.setAttribute('data-lc-hover',enabled?'true':'false');
+ set(media.matches);
+ const changed=()=>set(media.matches);
+ if(media.addEventListener)media.addEventListener('change',changed);else media.addListener(changed);
+ document.addEventListener('pointerover',event=>{if(event.pointerType==='mouse')set(true);},{capture:true,passive:true});
+ document.addEventListener('pointerdown',event=>set(event.pointerType==='mouse'),{capture:true,passive:true});
+ document.addEventListener('touchstart',()=>set(false),{capture:true,passive:true});
+})();</script>
+<style id="lc-native-tap">button,a[href],summary,[role="button"],input[type="button"],input[type="submit"],input[type="reset"]{touch-action:manipulation}</style>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LINK BASE / MEMOS</title>
 <meta name="robots" content="noindex, nofollow">
@@ -11,7 +24,7 @@
 h1{font-size:clamp(27px,5vw,40px);letter-spacing:-.04em;margin:8px 0 10px}p{color:#aeb5c2;line-height:1.7}
 label{display:block;margin:16px 0 7px;font-size:13px;color:#c7ceda}input,textarea{width:100%;padding:13px 14px;background:#090b10;border:1px solid #353d4c;border-radius:12px;color:#fff;font:inherit;outline:none}textarea{min-height:180px;resize:vertical;line-height:1.6}input:focus,textarea:focus{border-color:#93a8ce}
 button{border:1px solid #3a4352;border-radius:11px;padding:11px 15px;background:#e8edf7;color:#10141b;font:600 13px inherit;cursor:pointer}button.secondary{background:#151a23;color:#dbe3f1}button.danger{background:#291719;border-color:#5a3036;color:#ffc5ca}button:disabled{opacity:.5;cursor:wait}
-.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.hidden{display:none!important}.error{color:#ff9999;min-height:1.5em;font-size:13px}.status{font-size:13px;color:#aeb5c2;min-height:1.5em}.toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:20px 0}.toolbar input{max-width:350px}.list{display:grid;gap:10px}.memo{padding:17px;border:1px solid #2a303d;border-radius:15px;background:#11141b}.memo h3{margin:0 0 8px;font-size:17px;overflow-wrap:anywhere}.memo-body{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9c1ce;line-height:1.65;font-size:14px}.meta{font-size:11px;color:#78859a;margin-top:12px}.empty{border:1px dashed #343b49;padding:28px;border-radius:14px;color:#9ba5b6;text-align:center}a{color:#aebbd0;text-decoration:none}a:hover{color:#fff}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.hidden{display:none!important}.error{color:#ff9999;min-height:1.5em;font-size:13px}.status{font-size:13px;color:#aeb5c2;min-height:1.5em}.toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:20px 0}.toolbar input{max-width:350px}.list{display:grid;gap:10px}.memo{padding:17px;border:1px solid #2a303d;border-radius:15px;background:#11141b}.memo h3{margin:0 0 8px;font-size:17px;overflow-wrap:anywhere}.memo-body{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9c1ce;line-height:1.65;font-size:14px}.meta{font-size:11px;color:#78859a;margin-top:12px}.empty{border:1px dashed #343b49;padding:28px;border-radius:14px;color:#9ba5b6;text-align:center}a{color:#aebbd0;text-decoration:none}a:hover:where(html[data-lc-hover="true"] *){color:#fff}
 
 /* === CYBERPUNK THEME OVERRIDES === */
 :root{color-scheme:dark;background:#050812;color:#e8faff}
@@ -26,7 +39,7 @@ input,textarea{background:#050d1b;border-color:#21485d;color:#e8faff}
 input::placeholder,textarea::placeholder{color:#68879b}
 input:focus,textarea:focus{border-color:#00f0ff;box-shadow:0 0 0 3px #00d9ff20}
 button{border-color:#16708b;background:linear-gradient(135deg,#10334b,#171c3b);color:#dffcff;transition:transform .18s,box-shadow .18s,border-color .18s}
-button:hover{border-color:#00f0ff;box-shadow:0 0 18px #00d9ff30;transform:translateY(-1px)}
+button:hover:where(html[data-lc-hover="true"] *){border-color:#00f0ff;box-shadow:0 0 18px #00d9ff30;transform:translateY(-1px)}
 button.secondary{background:#0b1728;color:#bfefff;border-color:#23556b}
 button.danger{background:#291024;border-color:#74304e;color:#ffc5d8}
 .memo{background:linear-gradient(135deg,rgba(8,25,43,.95),rgba(15,17,40,.92));border-color:#1b5067;box-shadow:inset 3px 0 #00d9ff}
@@ -35,13 +48,13 @@ button.danger{background:#291024;border-color:#74304e;color:#ffc5d8}
 .meta,.status{color:#6e96ab}
 .empty{border-color:#23556b;color:#91b6ca;background:#07101e}
 .error{color:#ff83a7}
-a{color:#68eaff}a:hover{color:#fff;text-shadow:0 0 10px #00d9ff55}
+a{color:#68eaff}a:hover:where(html[data-lc-hover="true"] *){color:#fff;text-shadow:0 0 10px #00d9ff55}
 ::selection{background:#00d9ff55;color:#fff}
 @media(max-width:600px){body{padding:12px}.wrap{margin:2vh auto 0}.panel{padding:20px 16px}input,textarea{font-size:16px}.panel button{min-height:44px}}
 
 
 /* Refined low-glare graphite and muted jade palette */
-:root{color-scheme:dark;background:#050708;color:#e5eeeb}html,body{background:#050708!important;color:#e5eeeb}body{background:#050708!important}body::before{opacity:.025;background-image:linear-gradient(rgba(110,170,157,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(110,170,157,.035) 1px,transparent 1px);background-size:44px 44px}.brand{color:#79cdb7;text-shadow:none;letter-spacing:.24em}.panel{background:#0b1213;border-color:#263637;border-radius:14px;box-shadow:none}h1{color:#e5eeeb;text-shadow:none}p,label{color:#b1bfba}input,textarea{background:#070c0d;border-color:#304343;color:#e5eeeb}input::placeholder,textarea::placeholder{color:#788985}input:focus,textarea:focus{border-color:#56cbb0;box-shadow:0 0 0 2px #56cbb010}button{background:#14251f;border-color:#36594e;color:#e1f0e9;transition:background-color .12s,border-color .12s}button:hover{border-color:#56cbb0;box-shadow:none;transform:none}button.secondary{background:#11191a;color:#c8d4cf;border-color:#304343}button.danger{background:#241617;border-color:#563438;color:#f0c4c7}.memo{background:#0b1213;border-color:#263637;box-shadow:none}.memo h3{color:#e5eeeb}.memo-body{color:#b1bfba}.meta,.status{color:#879792}.empty{border-color:#344747;color:#9baaa6;background:#0a1112}a{color:#8bcbd1}a:hover{color:#a5e0d3;text-shadow:none}::selection{background:#315b50;color:#fff}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+:root{color-scheme:dark;background:#050708;color:#e5eeeb}html,body{background:#050708!important;color:#e5eeeb}body{background:#050708!important}body::before{opacity:.025;background-image:linear-gradient(rgba(110,170,157,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(110,170,157,.035) 1px,transparent 1px);background-size:44px 44px}.brand{color:#79cdb7;text-shadow:none;letter-spacing:.24em}.panel{background:#0b1213;border-color:#263637;border-radius:14px;box-shadow:none}h1{color:#e5eeeb;text-shadow:none}p,label{color:#b1bfba}input,textarea{background:#070c0d;border-color:#304343;color:#e5eeeb}input::placeholder,textarea::placeholder{color:#788985}input:focus,textarea:focus{border-color:#56cbb0;box-shadow:0 0 0 2px #56cbb010}button{background:#14251f;border-color:#36594e;color:#e1f0e9;transition:background-color .12s,border-color .12s}button:hover:where(html[data-lc-hover="true"] *){border-color:#56cbb0;box-shadow:none;transform:none}button.secondary{background:#11191a;color:#c8d4cf;border-color:#304343}button.danger{background:#241617;border-color:#563438;color:#f0c4c7}.memo{background:#0b1213;border-color:#263637;box-shadow:none}.memo h3{color:#e5eeeb}.memo-body{color:#b1bfba}.meta,.status{color:#879792}.empty{border-color:#344747;color:#9baaa6;background:#0a1112}a{color:#8bcbd1}a:hover:where(html[data-lc-hover="true"] *){color:#a5e0d3;text-shadow:none}::selection{background:#315b50;color:#fff}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 /* Memo loading shimmer */
 @keyframes memoShimmer{0%{background-position:180% 0}100%{background-position:-80% 0}}
