@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-display-mode-v31';
+var CACHE_VERSION = 'link-core-log-rank-scroll-v32';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -49,8 +49,8 @@ var STATIC_ASSETS = [
   './sidebar-layout.css?v=1',
   './site-thumbnails.js?v=3',
   './site-thumbnails.css?v=4',
-  './log-dashboard.js?v=5',
-  './log-dashboard.css?v=3',
+  './log-dashboard.js?v=7',
+  './log-dashboard.css?v=4',
   './mobile-layout.css?v=1',
   './mobile-layout.js?v=1',
   './filter-access.js?v=10',

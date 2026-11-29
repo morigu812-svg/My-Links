@@ -62,7 +62,43 @@
       const section=make('section',undefined,'log-dashboard-chart');section.dataset.group=group;section.append(make('h3',title));
       if(!items.length)section.append(make('p','集計対象の記録がありません。'));
       const max=Math.max(1,...items.map(x=>x.count));
-      let shown=0;const more=make('button','もっと見る（次の10件）','btn');more.type='button';const rows=make('div');section.append(rows,more);const append=()=>{items.slice(shown,shown+10).forEach(item=>{const row=make('div',undefined,'log-dashboard-rank');row.append(make('span',item.label),make('b',item.count.toLocaleString('ja-JP')+'件'));const meter=make('div',undefined,'log-dashboard-meter');const fill=make('span');fill.style.width=(item.count/max*100)+'%';meter.append(fill);row.append(meter);rows.append(row);});shown+=10;more.hidden=shown>=items.length;more.textContent='もっと見る（残り'+Math.max(0,items.length-shown)+'件）';};more.onclick=append;append();
+      const rows=make('div',undefined,'log-dashboard-rank-scroll');
+      const first=make('div',undefined,'log-dashboard-rank-batch');
+      const rest=make('div',undefined,'log-dashboard-rank-batch');
+      const more=make('button','もっと見る','btn log-dashboard-rank-more');
+      more.type='button';
+      const rowId='log-dashboard-rank-'+grid.children.length;
+      rows.id=rowId;
+      rows.setAttribute('role','region');rows.setAttribute('aria-label',title);
+      more.setAttribute('aria-controls',rowId);more.setAttribute('aria-expanded','false');
+      const addRows=(host,list)=>{for(const item of list){
+        const row=make('div',undefined,'log-dashboard-rank');
+        row.append(make('span',item.label),make('b',item.count.toLocaleString('ja-JP')+'件'));
+        const meter=make('div',undefined,'log-dashboard-meter'),fill=make('span');
+        fill.style.width=(item.count/max*100)+'%';meter.append(fill);row.append(meter);host.append(row);
+      }};
+      addRows(first,items.slice(0,10));rows.append(first);section.append(rows,more);
+      more.hidden=items.length<=10;
+      const collapsedLabel='もっと見る（残り'+Math.max(0,items.length-10)+'件）';
+      more.textContent=collapsedLabel;
+      more.onclick=()=>{
+        if(more.getAttribute('aria-expanded')==='true'){
+          rows.scrollTop=0;rest.remove();rows.classList.remove('is-expanded');
+          rows.style.height='';rows.removeAttribute('tabindex');
+          more.setAttribute('aria-expanded','false');more.textContent=collapsedLabel;
+          return;
+        }
+        // Lock the viewport to the exact height of its original ten rows BEFORE expanding.
+        const originalHeight=rows.getBoundingClientRect().height;
+        if(!originalHeight)return;
+        rows.style.height=originalHeight+'px';
+        if(!rest.childElementCount)addRows(rest,items.slice(10));
+        rows.append(rest);rows.classList.add('is-expanded');rows.tabIndex=0;
+        more.setAttribute('aria-expanded','true');more.textContent='表示を戻す';
+        const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+        const nextTop=first.getBoundingClientRect().height;
+        if(typeof rows.scrollTo==='function')rows.scrollTo({top:nextTop,behavior:reduced?'auto':'smooth'});else rows.scrollTop=nextTop;
+      };
       grid.append(section);
     }
     ranking(data.pageGrouping?'クリックの多いページ ランキング（同じページを合算）':'クリックの多いリンク ランキング',data.topLinks);
