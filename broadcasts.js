@@ -2,23 +2,26 @@
 window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPanel,getToken,issueSession}) {
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=(text,fn)=>{const b=el('button',text,'btn');b.type='button';b.onclick=fn;return b;};
- let session,sessionToken='',pending,busy=false,items=[],last='',generation=0;
+ let session,sessionToken='',pending=getToken(),busy=false,items=[],last='',generation=0,dialogRevision=0,announcementRevision=0;
  async function rpc(operation,payload={}) {
   const token=getToken();if(!token)throw Error('ログインしてください。');
-  if(!session||sessionToken!==token||session.expiresAt<Date.now()+15000){session=await issueSession();sessionToken=token;}
-  if(token!==getToken())throw Error('ログインが変更されました。');
-  if(!session?.enabled)throw Error('配信サービスに接続できません。');
-  const paths=[location.hostname.endsWith('github.io') ? session.url+'/rest/v1/rpc/link_base_broadcast_api' : '/chat-api/rest/v1/rpc/link_base_broadcast_api'];
+  const current=generation,valid=()=>token===getToken()&&current===generation;
+  let credentials=sessionToken===token?session:null;
+  if(!credentials||credentials.expiresAt<Date.now()+15000){credentials=await issueSession();if(!valid())throw Error('ログインが変更されました。');session=credentials;sessionToken=token;}
+  if(!valid())throw Error('ログインが変更されました。');
+  if(!credentials?.enabled)throw Error('配信サービスに接続できません。');
+  const paths=[location.hostname.endsWith('github.io') ? credentials.url+'/rest/v1/rpc/link_base_broadcast_api' : '/chat-api/rest/v1/rpc/link_base_broadcast_api'];
   let error;
   for(const path of paths){
-   try{const response=await fetch(path,{method:'POST',headers:{apikey:session.key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify({operation,payload}),signal:AbortSignal.timeout(15000)});const data=await response.json();if(!response.ok){const e=Error(data.message||'通信に失敗しました');e.server=true;throw e;}if(token!==getToken())throw Error('ログインが変更されました。');return data;}
+   try{const response=await fetch(path,{method:'POST',headers:{apikey:credentials.key,Authorization:'Bearer '+credentials.token,'Content-Type':'application/json'},body:JSON.stringify({operation,payload}),signal:AbortSignal.timeout(15000)});const data=await response.json();if(!response.ok){const e=Error(data.message||'通信に失敗しました');e.server=true;throw e;}if(!valid())throw Error('ログインが変更されました。');return data;}
    catch(e){error=e;if(e.server)break;/* Relay missing on GitHub Pages: try direct. */}
   }throw error;
  }
  const dialog=el(admin?'section':'dialog',undefined,'lb-broadcast-dialog');if(admin){dialog.id='broadcastManagementPanel';if(mountPanel)mountPanel(dialog,'お知らせ・アンケート','broadcastManagementTab');else{dialog.hidden=true;document.querySelector('.finder-content').append(dialog);Object.defineProperty(dialog,'open',{get:()=>!dialog.hidden});dialog.showModal=()=>{document.querySelector('.workspace').hidden=true;dialog.hidden=false;};dialog.close=()=>{dialog.hidden=true;document.querySelector('.workspace').hidden=false;};document.querySelectorAll('.sidebar [data-type]').forEach(b=>b.addEventListener('click',()=>dialog.close()));}}else document.body.append(dialog);
  const status=el('p','','lb-broadcast-status');status.setAttribute('role','status');
- const close=()=>dialog.close();
- function open(title){dialog.replaceChildren(button('閉じる',close),el('h2',title),status);status.textContent='';if(!dialog.open)dialog.showModal();}
+ const close=()=>{dialogRevision++;dialog.close();};
+ function open(title){const revision=++dialogRevision;dialog.replaceChildren(button('閉じる',close),el('h2',title),status);status.textContent='';if(!dialog.open)dialog.showModal();return revision;}
+ const currentDialog=revision=>dialog.open&&revision===dialogRevision;
  function fail(e){status.textContent=e.message||String(e);}
  const announcementPanel=!admin?el('section'):null;
  const announcementStatus=!admin?el('p','','lb-broadcast-status'):null;
@@ -45,38 +48,39 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   finally{busy=false;}
  }
  function answer(item){
-  open(item.title);dialog.append(el('p',item.body));const form=el('form');
+  const revision=open(item.title);dialog.append(el('p',item.body));const form=el('form');
   item.questions.forEach((q,index)=>{const label=el('label',`${index+1}. ${q.title}`);let input;
    if(q.type==='choice'){input=el('select');const empty=el('option','選択してください');empty.value='';input.append(empty);q.options.forEach(o=>{const option=el('option',o);option.value=o;input.append(option);});}
    else{input=el('textarea');input.maxLength=2000;input.rows=3;}
    input.name='q'+index;input.required=true;label.append(input);form.append(label);
   });
   const send=el('button','回答を送信','btn primary');send.type='submit';form.append(send);dialog.append(form);
-  form.onsubmit=async e=>{e.preventDefault();if(send.disabled)return;send.disabled=true;status.textContent='送信中…';try{await rpc('answer',{id:item.id,answers:item.questions.map((_,i)=>form.elements['q'+i].value.trim())});item.answered=true;render();open('回答ありがとうございました');dialog.append(el('p','回答を保存しました。'));last='';void refresh();}catch(error){fail(error);}finally{send.disabled=false;}};
+  form.onsubmit=async e=>{e.preventDefault();if(send.disabled)return;send.disabled=true;status.textContent='送信中…';try{await rpc('answer',{id:item.id,answers:item.questions.map((_,i)=>form.elements['q'+i].value.trim())});item.answered=true;render();if(currentDialog(revision)){open('回答ありがとうございました');dialog.append(el('p','回答を保存しました。'));}last='';void refresh();}catch(error){if(currentDialog(revision))fail(error);}finally{send.disabled=false;}};
  }
  async function showAnnouncements(focusId){
   if(!announcementPanel)return;
+  const revision=++announcementRevision,current=()=>announcementPanel.open&&revision===announcementRevision;
   announcementPanel.replaceChildren();
   const heading=el('div',undefined,'lb-music-heading');heading.append(el('h2','お知らせ一覧'),button('リンク一覧に戻る',()=>announcementPanel.close()));
   announcementPanel.append(heading,announcementStatus);announcementStatus.textContent='読み込み中…';announcementPanel.showModal();
-  try{const token=getToken(),data=await rpc('list');if(token!==getToken()||!announcementPanel.open)return;items=data;last=JSON.stringify(data);render();announcementStatus.textContent='';
+  try{const token=getToken(),data=await rpc('list');if(token!==getToken()||!current())return;items=data;last=JSON.stringify(data);render();announcementStatus.textContent='';
    const announcements=items.filter(i=>i.kind==='notice'&&i.active);let target;
    if(!announcements.length)announcementPanel.append(el('p','現在、お知らせはありません。'));
    for(const item of announcements){const card=el('article',undefined,'lb-broadcast-card lb-notice-list-card');card.tabIndex=-1;card.dataset.noticeId=item.id;card.append(el('h3',item.title),el('small',new Date(item.created_at).toLocaleString('ja-JP')),el('p',item.body));announcementPanel.append(card);if(item.id===focusId)target=card;}
-   if(target)requestAnimationFrame(()=>{if(!announcementPanel.open)return;target.focus({preventScroll:true});target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});});
-  }catch(e){announcementStatus.textContent=e.message||'読み込めませんでした。';}
+   if(target)requestAnimationFrame(()=>{if(!current()||!target.isConnected)return;target.focus({preventScroll:true});target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});});
+  }catch(e){if(current())announcementStatus.textContent=e.message||'読み込めませんでした。';}
  }
- async function manage(){open(reviewer?'お知らせ・アンケートの承認':'お知らせ・アンケートの配信申請');status.textContent='読み込み中…';try{items=await rpc('list');status.textContent='';}catch(e){fail(e);return;}
+ async function manage(){const revision=open(reviewer?'お知らせ・アンケートの承認':'お知らせ・アンケートの配信申請');status.textContent='読み込み中…';try{const data=await rpc('list');if(!currentDialog(revision))return;items=data;status.textContent='';}catch(e){if(currentDialog(revision))fail(e);return;}
   dialog.append(el('p',reviewer?'内容を確認して承認すると利用者へ配信されます。':'最高管理者の承認後に利用者へ配信されます。'));const tabs=el('div',undefined,'lb-broadcast-actions');tabs.append(button('お知らせを作成',()=>compose('notice')),button('アンケートを作成',()=>compose('survey')),button('更新',manage));dialog.append(tabs);
   for(const item of items){const card=el('article',undefined,'lb-broadcast-card');card.append(el('h3',item.title),el('small',(item.kind==='survey'?'アンケート':'お知らせ')+' · '+(item.approval_status==='pending'?'承認待ち':item.approval_status==='rejected'?'却下':item.active?'配信中':'終了')+' · '+new Date(item.created_at).toLocaleString('ja-JP')),el('p',item.body));
    if(item.kind==='survey'){item.questions.forEach((q,i)=>card.append(el('p',(i+1)+'. '+q.title+(q.type==='choice'?'（'+q.options.join(' / ')+'）':''))));} 
    if(item.kind==='survey')card.append(button('回答を見る（'+item.response_count+'件）',()=>results(item)));
-   if(reviewer&&item.approval_status==='pending'){for(const [op,label] of [['approve','承認して配信'],['reject','却下']])card.append(button(label,async event=>{const b=event.currentTarget;if(b.disabled)return;b.disabled=true;try{await rpc(op,{id:item.id});last='';await manage();}catch(e){fail(e);}finally{b.disabled=false;}}));}
-   if(reviewer&&item.active)card.append(button('配信を終了',async()=>{try{await rpc('close',{id:item.id});last='';await manage();}catch(e){fail(e);}}));dialog.append(card);
+   if(reviewer&&item.approval_status==='pending'){for(const [op,label] of [['approve','承認して配信'],['reject','却下']])card.append(button(label,async event=>{const b=event.currentTarget;if(b.disabled)return;b.disabled=true;try{await rpc(op,{id:item.id});last='';if(currentDialog(revision))await manage();}catch(e){if(currentDialog(revision))fail(e);}finally{b.disabled=false;}}));}
+   if(reviewer&&item.active)card.append(button('配信を終了',async event=>{const b=event.currentTarget;if(b.disabled)return;b.disabled=true;try{await rpc('close',{id:item.id});last='';if(currentDialog(revision))await manage();}catch(e){if(currentDialog(revision))fail(e);}finally{b.disabled=false;}}));dialog.append(card);
   }
  }
  function compose(kind){
-  open(kind==='notice'?'お知らせを作成':'アンケートを作成');const form=el('form');
+  const revision=open(kind==='notice'?'お知らせを作成':'アンケートを作成');const form=el('form');
   const field=(caption,max,area=false)=>{const label=el('label',caption),input=el(area?'textarea':'input');input.maxLength=max;input.required=true;label.append(input);form.append(label);return input;};
   const title=field('題名',120),body=field(kind==='survey'?'説明':'お知らせ内容',10000,true);if(kind==='survey')body.required=false;
   const questions=[];const holder=el('div');form.append(holder);
@@ -87,18 +91,18 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   }
   if(kind==='survey'){add();form.append(button('質問を追加',add));}
   const send=el('button','最高管理者に配信を申請','btn primary');send.type='submit';form.append(send);dialog.append(form);
-  form.onsubmit=async e=>{e.preventDefault();if(send.disabled)return;try{const qs=questions.map(q=>({title:q.question.value.trim(),type:q.type.value,options:[...new Set(q.options.value.split('\n').map(s=>s.trim()).filter(Boolean))]}));if(kind==='survey'&&(!qs.length||qs.some(q=>q.type==='choice'&&(q.options.length<2||q.options.length>10))))throw Error('質問と選択肢を確認してください。');send.disabled=true;status.textContent='申請中…';await rpc('publish',{kind,title:title.value.trim(),body:body.value.trim(),questions:qs});last='';await manage();}catch(e){fail(e);}finally{send.disabled=false;}};
+  form.onsubmit=async e=>{e.preventDefault();if(send.disabled)return;try{const qs=questions.map(q=>({title:q.question.value.trim(),type:q.type.value,options:[...new Set(q.options.value.split('\n').map(s=>s.trim()).filter(Boolean))]}));if(kind==='survey'&&(!qs.length||qs.some(q=>q.type==='choice'&&(q.options.length<2||q.options.length>10))))throw Error('質問と選択肢を確認してください。');send.disabled=true;status.textContent='申請中…';await rpc('publish',{kind,title:title.value.trim(),body:body.value.trim(),questions:qs});last='';if(currentDialog(revision))await manage();}catch(e){if(currentDialog(revision))fail(e);}finally{send.disabled=false;}};
  }
- async function results(item){open(item.title+' · 回答');status.textContent='読み込み中…';try{const rows=await rpc('results',{id:item.id});status.textContent=rows.length+'件（最大2000件を表示）';
+ async function results(item){const revision=open(item.title+' · 回答');status.textContent='読み込み中…';try{const rows=await rpc('results',{id:item.id});if(!currentDialog(revision))return;status.textContent=rows.length+'件（最大2000件を表示）';
   item.questions.forEach((q,i)=>{if(q.type==='choice'){const box=el('article',undefined,'lb-broadcast-card');box.append(el('h3',q.title));q.options.forEach(o=>box.append(el('p',o+'：'+rows.filter(r=>r.answers[i]===o).length+'件')));dialog.append(box);}});
   rows.forEach(r=>{const card=el('article',undefined,'lb-broadcast-card');card.append(el('small',new Date(r.created_at).toLocaleString('ja-JP')));item.questions.forEach((q,i)=>card.append(el('h4',q.title),el('p',r.answers[i])));dialog.append(card);});
- }catch(e){fail(e);}}
+ }catch(e){if(currentDialog(revision))fail(e);}}
  if(!admin){const sidebar=document.querySelector('#linksPanel .sidebar');let b=document.getElementById('visitorAnnouncementsTab');if(b){b.onclick=()=>showAnnouncements();}else{b=button('お知らせ',()=>showAnnouncements());b.classList.add('side-item');b.id='visitorAnnouncementsTab';const anchor=sidebar?.querySelector('.sidebar-section');if(anchor)anchor.before(b);else sidebar?.append(b);}}
  if(admin){const sidebar=document.querySelector('#finderWindow .sidebar')||document.querySelector('.sidebar');const b=button('お知らせ・アンケート',manage);b.classList.add('side-item');b.id='broadcastManagementTab';const management=document.querySelector('#sidebarManagementFolder .sidebar-log-items');(management||sidebar)?.append(b);}
  setInterval(()=>{if(!document.hidden)void refresh();},20000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
  // Login changes are observed without starting any unauthenticated network request.
- setInterval(()=>{const t=getToken();if(t!==pending){pending=t;generation++;items=[];last='';session=null;render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();void refresh();}},1500);
+ setInterval(()=>{const t=getToken();if(t!==pending){pending=t;generation++;dialogRevision++;announcementRevision++;items=[];last='';session=null;sessionToken='';render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();void refresh();}},1500);
  void refresh();
 };
 

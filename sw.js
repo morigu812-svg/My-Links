@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-luxury-audit-v54';
+var CACHE_VERSION = 'link-base-luxury-audit-v55';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -42,7 +42,7 @@ var STATIC_ASSETS = [
   './bgm.js?v=5',
   './bgm.css?v=2',
   './visitor-main-panels.js?v=1',
-  './broadcasts.js?v=4',
+  './broadcasts.js?v=5',
   './virtual/arcade/core.mjs',
   './virtual/arcade/fullscreen.mjs',
   './virtual/arcade/catalog.mjs',
