@@ -133,6 +133,7 @@ html body #chatScreenshotStatus{flex-basis:100%}
 <section class="finder-window login-window" id="loginPanel">
   <div class="finder-toolbar"><div class="traffic-lights" aria-label="ウィンドウ操作"><span class="traffic-red" aria-hidden="true"></span><span class="traffic-yellow" aria-hidden="true"></span><span class="traffic-green" aria-hidden="true"></span></div><div class="finder-title">My Desktop</div><div class="toolbar-tools"></div></div>
   <div class="login-body"><div class="brand">LINK BASE / SHARED DESKTOP</div><h1>LINK BASE｜共有リンク集</h1><p>カテゴリ別に整理された共有リンクを探せます。一覧を開くにはサイトのパスワードを入力してください。</p>
+    <p class="lb-device-notice">表示の不具合調査のため、ログイン後に端末の種類とブラウザ名を取得し、管理者の利用者一覧に表示します。正確な機種名や端末固有の識別番号は取得しません。</p>
     <form id="loginForm" onsubmit="return false"><label for="sitePassword">サイトのパスワード</label><div class="login-row"><input id="sitePassword" type="password" autocomplete="current-password" required autofocus><button id="loginButton" type="submit" disabled>ログイン</button></div><div class="error" id="loginError" role="alert">ログイン画面を準備しています。表示が変わらない場合はページを再読み込みしてください。</div><button class="retry-button hidden" id="loginRetry" type="button"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:5px"><path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 1-2.3-5.7L20 9"/></svg>再試行</button></form>
   </div>
 </section>
@@ -159,6 +160,7 @@ html body #chatScreenshotStatus{flex-basis:100%}
 <div class="section-heading"><div><span class="section-kicker">MY DESKTOP / LINK LIBRARY</span><h2 id="viewTitle">すべてのリンク</h2></div><span class="section-note">ICON VIEW</span></div>
 <div class="list-heading"><span class="list-heading-title"><span class="heading-dot">◆</span> LINK FEED</span><span class="result-count" id="count"></span><button class="retry-button" id="refreshLinks" type="button">リンクを更新</button></div>
 <div class="link-feed-privacy-note" role="note">
+<p>表示の不具合調査のため、ログイン後に端末の種類とブラウザ名を取得し、管理者の利用者一覧に表示します。正確な機種名や端末固有の識別番号は取得しません。</p>
   <p>このページを絶対にバレないようにする方法がこちら↓↓↓</p>
   <a href="https://drive.google.com/file/d/1fAZYVmHeEtuCliQZAqE3PGiA2X2a_0oF/view?usp=sharing" target="_blank" rel="noopener noreferrer">https://drive.google.com/file/d/1fAZYVmHeEtuCliQZAqE3PGiA2X2a_0oF/view?usp=sharing</a>
 </div>
@@ -188,7 +190,7 @@ html body #chatScreenshotStatus{flex-basis:100%}
   });
 })();
 </script>
-<script src="./index-page.js?v=4"></script>
+<script src="./index-page.js?v=5"></script>
 
 
 
@@ -3307,6 +3309,7 @@ html body #linksPanel .sidebar .side-item:focus-visible {
    <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="luxury"><span class="lb-display-preview lb-display-preview-luxury" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>豪華モード <em>LIQUID GLASS</em></strong><small>背景がくっきり透けるクリアガラス。控えめな輪郭、浮かぶナビゲーション、ぷるんと弾む操作感。</small></span></label>
   </fieldset>
   <fieldset id="lbWallpaperSettings" class="lb-wallpaper-options"><legend>壁紙（豪華モード）</legend><div id="lbWallpaperChoices" class="lb-wallpaper-grid"></div><p class="lb-wallpaper-hint">壁紙は即時反映され、同じブラウザに保存されます。</p></fieldset>
+  <p class="lb-display-note">表示の不具合調査のため、ログイン後に端末の種類とブラウザ名を取得し、管理者の利用者一覧に表示します。正確な機種名や端末固有の識別番号は取得しません。</p>
   <p class="lb-display-note">豪華モードではGPU・バッテリーの使用量が増える場合があります。動作が重いときは通常モードへ戻してください。暗所モードや端末の視差効果を減らす設定が優先されます。</p>
   <p id="displayModeStatus" role="status" aria-live="polite"></p>
   <button class="lb-display-done" type="submit">完了</button>

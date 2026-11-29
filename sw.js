@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-pause-device-sharing-v50';
+var CACHE_VERSION = 'link-core-device-compatibility-v51';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -31,9 +31,9 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-artwork.png',
  './buttons.css?v=8',
  './admin-page.css?v=2',
- './admin-page.js?v=5',
+ './admin-page.js?v=6',
  './index-page.css?v=4',
- './index-page.js?v=4',
+ './index-page.js?v=5',
  './memos-page.css?v=1',
  './memos-page.js?v=1',
  './chat-html.js?v=1',

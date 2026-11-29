@@ -1897,7 +1897,7 @@ function invalidateVisitorDirectory_() {
   CacheService.getScriptCache().remove('LINK_CORE_VISITOR_DIRECTORY_V1_' + day + '_META');
 }
 
-// Optional coarse compatibility information. No raw user agent, screen size or device identifier.
+// Coarse compatibility information disclosed before login. No raw user agent, screen size or device identifier.
 const VISITOR_DEVICE_TYPES_ = ['iPad','iPhone','Androidスマートフォン','Androidタブレット','Windows PC','Mac','Chromebook','Linux PC','その他・不明'];
 const VISITOR_BROWSER_TYPES_ = ['Safari','Chrome','Edge','Firefox','Samsung Internet','Opera','その他・不明'];
 function normalizeVisitorDeviceInfo_(value) {
@@ -1920,7 +1920,7 @@ function setVisitorDeviceInfo(info, visitorToken) {
     const cell=sheet.getRange(found.getRow(),8);
     const next=normalized?JSON.stringify(normalized):'';
     if (cell.getDisplayValue()!==next) {
-      sheet.getRange(1,8).setValue('任意共有の端末・ブラウザ');
+      sheet.getRange(1,8).setValue('端末の種類・ブラウザ名');
       if(next)cell.setValue(next);else cell.clearContent();
       SpreadsheetApp.flush();
       invalidateVisitorDirectory_();

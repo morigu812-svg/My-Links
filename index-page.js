@@ -968,7 +968,7 @@ function applyVisitorLinks(data){
  renderedSidebarLinks=null;
  categories=Array.from(new Set(links.map(x=>x.category).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ja'));
 }
-// Classify locally; only the two allowlisted labels are sent after explicit opt-in.
+// Classify locally; send only the two coarse labels disclosed on the login page.
 function detectVisitorDeviceInfo(){
  const ua=String(navigator.userAgent||''), platform=String(navigator.platform||'');
  const touch=Number(navigator.maxTouchPoints)||0;
@@ -988,7 +988,20 @@ function detectVisitorDeviceInfo(){
  else if(/Safari\//i.test(ua)&&/Version\//i.test(ua))browser='Safari';
  return {device,browser};
 }
-// Device sharing is paused until the privacy notice and consent flow are ready.
+// Record compatibility details after successful login and required profile registration.
+async function syncVisitorDeviceInfo(token){
+ if(!token||token!==visitorToken)return;
+ const info=detectVisitorDeviceInfo();
+ const saved=visitorChatProfile?.deviceInfo;
+ if(saved?.device===info.device&&saved?.browser===info.browser)return;
+ try{
+  const result=await call('setVisitorDeviceInfo',info,token);
+  if(token!==visitorToken||!result?.ok)return;
+  visitorChatProfile={...visitorChatProfile,deviceInfo:result.deviceInfo||null};
+ }catch(_){
+  // Compatibility metadata is nonessential; never interrupt login or link loading.
+ }
+}
 async function finishVisitorLogin(auth, expiresAt) {
   if (expiresAt <= Date.now()) throw new Error('ログインの有効期限が切れました。');
   if(typeof auth.browserId==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(auth.browserId)){
@@ -1042,6 +1055,7 @@ async function finishVisitorLogin(auth, expiresAt) {
     render();
     linkVisitDuration.resume();
     paintVisitorNickname();
+    void syncVisitorDeviceInfo(auth.token);
     void refreshLinkViewCounts();
     void refreshVisitorCounter();
     void loadVisitorFavorites(visitorToken);

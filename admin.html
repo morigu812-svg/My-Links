@@ -742,7 +742,7 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
         <div><span class="section-kicker">LINK BASE / ACTIVITY LOG</span><h2 id="otherHistoryTitle"></h2><p id="otherHistoryDescription"></p></div>
         <div class="click-log-actions"><button id="refreshOtherHistory" class="btn" type="button">↻ 再読み込み</button><button id="deleteVisitorLoginLogs" class="btn danger" type="button" hidden>履歴をすべて削除</button></div>
       </div>
-      <div id="visitorDirectoryTools" class="click-history-tools" hidden><label>利用者を検索<input type="search" id="visitorDirectorySearch" placeholder="名前・ID・学校名・フィルター"></label></div>
+      <div id="visitorDirectoryTools" class="click-history-tools" hidden><label>利用者を検索<input type="search" id="visitorDirectorySearch" placeholder="名前・ID・学校名・フィルター・端末・ブラウザ"></label></div>
       <div id="otherHistoryStatus" role="status" aria-live="polite"></div>
       <div class="click-log-table-wrap"><table class="click-log-table">
         <thead><tr id="otherHistoryColumns"></tr></thead>
@@ -899,7 +899,7 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
   <div class="memo-overlay-head"><span class="memo-overlay-title">LINK BASE / メモ帳</span><button id="closeMemoOverlay" class="memo-overlay-close" type="button">← リンク管理に戻る</button></div>
   <iframe id="memoFrame" class="memo-overlay-frame" title="メモ帳" src="about:blank"></iframe>
 </section>
-<script src="./admin-page.js?v=5"></script>
+<script src="./admin-page.js?v=6"></script>
 
 <style>
 .visitor-page-link{position:static;left:auto;bottom:auto;margin-top:16px;display:inline-flex;align-items:center;gap:8px;padding:11px 15px;border:1px solid #286b8c;border-radius:10px;background:linear-gradient(135deg,#10283b,#0a1525);color:#9beaff;text-decoration:none;font:600 12px system-ui,sans-serif;box-shadow:0 0 18px #25c7f51c,inset 0 1px #ffffff0a;transition:border-color .15s,box-shadow .15s,background .15s}

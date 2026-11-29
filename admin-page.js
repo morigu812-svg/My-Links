@@ -1783,7 +1783,7 @@ document.getElementById('authSubmit').disabled = false;
           row.append(identity);
           const registration = document.createElement('div');
           registration.className = 'directory-registration';
-          [['学校', log.school], ['フィルター', log.filter], ['端末',log.deviceInfo?.device || '未共有'], ['ブラウザ',log.deviceInfo?.browser || '未共有']].forEach(([label, value]) => {
+          [['学校', log.school], ['フィルター', log.filter], ['端末',log.deviceInfo?.device || '未取得'], ['ブラウザ',log.deviceInfo?.browser || '未取得']].forEach(([label, value]) => {
             const item = document.createElement('span');
             item.className = value ? '' : 'is-empty';
             const key = document.createElement('small');
