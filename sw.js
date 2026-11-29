@@ -9,12 +9,19 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-music-list-v12';
+var CACHE_VERSION = 'link-core-button-system-v13';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+ './buttons.css?v=1',
+ './admin-page.css?v=1',
+ './admin-page.js?v=1',
+ './index-page.css?v=1',
+ './index-page.js?v=1',
+ './memos-page.css?v=1',
+ './memos-page.js?v=1',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=html1',
