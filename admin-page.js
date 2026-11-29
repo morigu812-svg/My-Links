@@ -1774,7 +1774,7 @@ document.getElementById('authSubmit').disabled = false;
       const rows = logs.map(log => {
         const row = document.createElement('tr');
         if (history.key === 'visitorDirectory') {
-          row.dataset.visitorSearch = [log.browserName,log.browserId,log.school,log.filter].join(' ').toLowerCase();
+          row.dataset.visitorSearch = [log.browserName,log.browserId,log.school,log.filter,log.deviceInfo?.device,log.deviceInfo?.browser].join(' ').toLowerCase();
           row.classList.add('directory-row');
           row.classList.toggle('directory-row-online', !!log.lastSeen);
           row.classList.toggle('directory-row-banned', !!log.banned);
@@ -1783,7 +1783,7 @@ document.getElementById('authSubmit').disabled = false;
           row.append(identity);
           const registration = document.createElement('div');
           registration.className = 'directory-registration';
-          [['学校', log.school], ['フィルター', log.filter]].forEach(([label, value]) => {
+          [['学校', log.school], ['フィルター', log.filter], ['端末',log.deviceInfo?.device || '未共有'], ['ブラウザ',log.deviceInfo?.browser || '未共有']].forEach(([label, value]) => {
             const item = document.createElement('span');
             item.className = value ? '' : 'is-empty';
             const key = document.createElement('small');

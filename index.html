@@ -188,7 +188,7 @@ html body #chatScreenshotStatus{flex-basis:100%}
   });
 })();
 </script>
-<script src="./index-page.js?v=2"></script>
+<script src="./index-page.js?v=3"></script>
 
 
 
@@ -3307,6 +3307,7 @@ html body #linksPanel .sidebar .side-item:focus-visible {
    <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="luxury"><span class="lb-display-preview lb-display-preview-luxury" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>豪華モード <em>LIQUID GLASS</em></strong><small>背景がくっきり透けるクリアガラス。控えめな輪郭、浮かぶナビゲーション、ぷるんと弾む操作感。</small></span></label>
   </fieldset>
   <fieldset id="lbWallpaperSettings" class="lb-wallpaper-options"><legend>壁紙（豪華モード）</legend><div id="lbWallpaperChoices" class="lb-wallpaper-grid"></div><p class="lb-wallpaper-hint">壁紙は即時反映され、同じブラウザに保存されます。</p></fieldset>
+  <fieldset style="border:1px solid #739dca60;border-radius:12px;padding:12px;margin:0;min-width:0"><legend>端末情報の共有（任意）</legend><label style="display:flex;gap:8px;align-items:center"><input id="visitorDeviceShare" type="checkbox" style="width:18px;height:18px">管理者に端末の種類・ブラウザ名を共有する</label><p id="visitorDevicePreview" class="lb-display-note"></p><p class="lb-display-note">不具合の確認用です。共有した情報は管理者の利用者一覧に表示されます。共有は任意で、オフにすると保存済みの情報を削除します。</p><p id="visitorDeviceShareStatus" class="lb-display-note" role="status"></p></fieldset>
   <p class="lb-display-note">豪華モードではGPU・バッテリーの使用量が増える場合があります。動作が重いときは通常モードへ戻してください。暗所モードや端末の視差効果を減らす設定が優先されます。</p>
   <p id="displayModeStatus" role="status" aria-live="polite"></p>
   <button class="lb-display-done" type="submit">完了</button>

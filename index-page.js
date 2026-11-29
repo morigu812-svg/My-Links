@@ -968,6 +968,63 @@ function applyVisitorLinks(data){
  renderedSidebarLinks=null;
  categories=Array.from(new Set(links.map(x=>x.category).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ja'));
 }
+// Classify locally; only the two allowlisted labels are sent after explicit opt-in.
+function detectVisitorDeviceInfo(){
+ const ua=String(navigator.userAgent||''), platform=String(navigator.platform||'');
+ const touch=Number(navigator.maxTouchPoints)||0;
+ let device='その他・不明',browser='その他・不明';
+ if(/iPad/i.test(ua)||(/Mac/i.test(platform)&&touch>1))device='iPad';
+ else if(/iPhone|iPod/i.test(ua))device='iPhone';
+ else if(/Android/i.test(ua))device=/Mobile/i.test(ua)?'Androidスマートフォン':'Androidタブレット';
+ else if(/CrOS/i.test(ua))device='Chromebook';
+ else if(/Windows/i.test(ua))device='Windows PC';
+ else if(/Macintosh|Mac OS X/i.test(ua))device='Mac';
+ else if(/Linux/i.test(ua))device='Linux PC';
+ if(/Edg(?:A|iOS)?\//i.test(ua))browser='Edge';
+ else if(/SamsungBrowser\//i.test(ua))browser='Samsung Internet';
+ else if(/OPR\/|OPiOS\/|Opera/i.test(ua))browser='Opera';
+ else if(/Firefox\/|FxiOS\//i.test(ua))browser='Firefox';
+ else if(/Chrome\/|CriOS\//i.test(ua))browser='Chrome';
+ else if(/Safari\//i.test(ua)&&/Version\//i.test(ua))browser='Safari';
+ return {device,browser};
+}
+function paintVisitorDeviceSharing(){
+ const toggle=document.getElementById('visitorDeviceShare');
+ const preview=document.getElementById('visitorDevicePreview');
+ if(!toggle||!preview)return;
+ const info=detectVisitorDeviceInfo();
+ preview.textContent='このブラウザの推定：'+info.device+' / '+info.browser;
+ toggle.checked=!!visitorChatProfile?.deviceInfo;
+ toggle.disabled=!visitorToken;
+}
+async function updateVisitorDeviceSharing(enabled, quiet=false){
+ const token=visitorToken;
+ if(!token)return;
+ const toggle=document.getElementById('visitorDeviceShare');
+ const status=document.getElementById('visitorDeviceShareStatus');
+ const info=enabled?detectVisitorDeviceInfo():null;
+ if(quiet&&(!visitorChatProfile?.deviceInfo||JSON.stringify(visitorChatProfile.deviceInfo)===JSON.stringify(info)))return;
+ if(toggle)toggle.disabled=true;
+ if(status&&!quiet)status.textContent='保存中…';
+ try{
+  const result=await call('setVisitorDeviceInfo',info,token);
+  if(token!==visitorToken)return;
+  if(!result?.ok)throw new Error('保存を確認できませんでした。');
+  visitorChatProfile={...visitorChatProfile,deviceInfo:result.deviceInfo||null};
+  if(status&&!quiet)status.textContent=enabled?'共有しました。管理者の利用者一覧に表示されます。':'共有を停止し、保存済みの端末情報を削除しました。';
+ }catch(error){
+  if(token===visitorToken&&status&&!quiet)status.textContent='変更できませんでした：'+(error.message||'通信エラー');
+ }finally{if(token===visitorToken)paintVisitorDeviceSharing();}
+}
+document.addEventListener('change',event=>{
+ if(event.target?.id==='visitorDeviceShare')void updateVisitorDeviceSharing(event.target.checked);
+});
+document.addEventListener('click',event=>{
+ if(event.target.closest?.('#displayModeSettings')){
+  paintVisitorDeviceSharing();
+  const status=document.getElementById('visitorDeviceShareStatus');if(status)status.textContent='';
+ }
+});
 async function finishVisitorLogin(auth, expiresAt) {
   if (expiresAt <= Date.now()) throw new Error('ログインの有効期限が切れました。');
   if(typeof auth.browserId==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(auth.browserId)){
@@ -1021,6 +1078,8 @@ async function finishVisitorLogin(auth, expiresAt) {
     render();
     linkVisitDuration.resume();
     paintVisitorNickname();
+    paintVisitorDeviceSharing();
+    if(visitorChatProfile?.deviceInfo)void updateVisitorDeviceSharing(true,true);
     void refreshLinkViewCounts();
     void refreshVisitorCounter();
     void loadVisitorFavorites(visitorToken);

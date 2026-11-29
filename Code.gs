@@ -580,7 +580,7 @@ function getVisitorDirectory(options, adminToken) {
       const profile = profiles.get(browserId);
       visitors.set(browserId, {
         browserId, browserName:names.get(browserId) || '', school:profile?.school || '',
-        filter:profile?.filter || '', profileUpdatedAt:profile?.updatedAt || '',
+        filter:profile?.filter || '', profileUpdatedAt:profile?.updatedAt || '', deviceInfo:profile?.deviceInfo || null,
         schoolCorrectionRequired:!!profile?.schoolCorrectionRequired, filterCorrectionRequired:!!profile?.filterCorrectionRequired,
         firstLogin:'', lastLogin:'', loginCount:0, loginDays:0, loginDayNumber:0,
         loginStreak:0, clickCount:0, lastClick:'', lastClickTitle:'',
@@ -1897,6 +1897,38 @@ function invalidateVisitorDirectory_() {
   CacheService.getScriptCache().remove('LINK_CORE_VISITOR_DIRECTORY_V1_' + day + '_META');
 }
 
+// Optional coarse compatibility information. No raw user agent, screen size or device identifier.
+const VISITOR_DEVICE_TYPES_ = ['iPad','iPhone','Androidスマートフォン','Androidタブレット','Windows PC','Mac','Chromebook','Linux PC','その他・不明'];
+const VISITOR_BROWSER_TYPES_ = ['Safari','Chrome','Edge','Firefox','Samsung Internet','Opera','その他・不明'];
+function normalizeVisitorDeviceInfo_(value) {
+  if (!value || typeof value !== 'object' || !VISITOR_DEVICE_TYPES_.includes(value.device) || !VISITOR_BROWSER_TYPES_.includes(value.browser)) return null;
+  return {device:value.device,browser:value.browser};
+}
+function parseVisitorDeviceInfo_(value) {
+  try { return normalizeVisitorDeviceInfo_(JSON.parse(value || 'null')); } catch (_) { return null; }
+}
+function setVisitorDeviceInfo(info, visitorToken) {
+  const browserId = visitorProfileBrowser_('', visitorToken);
+  const normalized = normalizeVisitorDeviceInfo_(info);
+  if (info !== null && !normalized) throw new Error('端末情報が不正です。');
+  const lock=LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    visitorProfileBrowser_(browserId, visitorToken);
+    const sheet=visitorChatProfileSheet_(),last=sheet.getLastRow();
+    const found=last<2?null:sheet.getRange(2,1,last-1,1).createTextFinder(browserId).matchEntireCell(true).matchCase(true).findNext();
+    if (!found) throw new Error('先に利用者情報を登録してください。');
+    const cell=sheet.getRange(found.getRow(),8);
+    const next=normalized?JSON.stringify(normalized):'';
+    if (cell.getDisplayValue()!==next) {
+      sheet.getRange(1,8).setValue('任意共有の端末・ブラウザ');
+      if(next)cell.setValue(next);else cell.clearContent();
+      SpreadsheetApp.flush();
+      invalidateVisitorDirectory_();
+    }
+    return {ok:true,deviceInfo:normalized};
+  } finally { lock.releaseLock(); }
+}
+
 function getVisitorChatProfile(browserId, visitorToken) {
   browserId = visitorProfileBrowser_(browserId, visitorToken);
   const sheet = visitorChatProfileSheet_();
@@ -1904,13 +1936,13 @@ function getVisitorChatProfile(browserId, visitorToken) {
   if (last < 2) return {school:'', filter:''};
   const found = sheet.getRange(2,1,last-1,1).createTextFinder(browserId).matchEntireCell(true).matchCase(true).findNext();
   if (!found) return {school:'', filter:''};
-  const [school, filter,, schoolRequest, filterRequest, nickname] = sheet.getRange(found.getRow(),2,1,6).getDisplayValues()[0];
+  const [school, filter,, schoolRequest, filterRequest, nickname, deviceInfo] = sheet.getRange(found.getRow(),2,1,7).getDisplayValues()[0];
   const observed = {};
   if (schoolRequest) observed['LINK_CORE_SCHOOL_CORRECTION_' + visitorToken] = schoolRequest;
   if (filterRequest) observed['LINK_CORE_FILTER_CORRECTION_' + visitorToken] = filterRequest;
   if (schoolRequest || filterRequest) CacheService.getScriptCache().putAll(observed, SESSION_TTL_SECONDS);
   return {
-    nickname:nickname || '',
+    nickname:nickname || '', deviceInfo:parseVisitorDeviceInfo_(deviceInfo),
     school:schoolRequest ? '' : school, filter:filterRequest ? '' : filter,
     schoolCorrectionRequired:!!schoolRequest, filterCorrectionRequired:!!filterRequest
   };
@@ -4153,9 +4185,9 @@ function visitorChatProfilesByBrowser_(spreadsheet) {
   const last = sheet ? sheet.getLastRow() : 0;
   const profiles = new Map();
   if (last < 2) return profiles;
-  sheet.getRange(2, 1, last - 1, 6).getDisplayValues().forEach(row => {
+  sheet.getRange(2, 1, last - 1, 8).getDisplayValues().forEach(row => {
     const id = String(row[0] || '');
-    if (/^[A-Za-z0-9_-]{8,100}$/.test(id)) profiles.set(id, {school:String(row[1] || ''), filter:String(row[2] || ''), updatedAt:String(row[3] || ''), schoolCorrectionRequired:!!row[4], filterCorrectionRequired:!!row[5]});
+    if (/^[A-Za-z0-9_-]{8,100}$/.test(id)) profiles.set(id, {school:String(row[1] || ''), filter:String(row[2] || ''), updatedAt:String(row[3] || ''), schoolCorrectionRequired:!!row[4], filterCorrectionRequired:!!row[5], deviceInfo:parseVisitorDeviceInfo_(row[7])});
   });
   return profiles;
 }
