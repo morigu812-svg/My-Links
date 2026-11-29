@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-glass-wallpapers-v41';
+var CACHE_VERSION = 'link-core-glass-wallpapers-v42';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -26,7 +26,7 @@ var STATIC_ASSETS = [
  './assets/wallpapers/midnight.svg?v=1',
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
- './display-mode.js?v=5',
+ './display-mode.js?v=6',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-artwork.png',
  './buttons.css?v=4',
