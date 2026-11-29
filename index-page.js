@@ -1025,7 +1025,7 @@ function setupVisitorTermsView(required){
  $('lbtsScroll').scrollTop=0;visitorTermsDialog.scrollTop=0;
  $('lbVisitorTermsTitle').focus({preventScroll:true});
 }
-for(const id of ['lbTermsReadLogin','lbTermsReadSidebar'])$(id).addEventListener('click',()=>{if(!visitorTermsGate)setupVisitorTermsView(false);});
+for(const id of ['lbTermsReadLogin','lbTermsReadSidebar'])$(id).addEventListener('click',event=>{event.preventDefault();if(!visitorTermsGate)setupVisitorTermsView(false);});
 $('lbtsReadClose').addEventListener('click',()=>{if(!visitorTermsGate)visitorTermsDialog.close();});
 visitorTermsDialog.addEventListener('cancel',event=>{if(visitorTermsGate)event.preventDefault();});
 visitorTermsDialog.addEventListener('close',()=>{if(!visitorTermsDialog.open&&visitorTermsGate)visitorTermsGate.finish(false);});

@@ -176,7 +176,7 @@ html body #chatScreenshotStatus{flex-basis:100%}
 <div class="list loading-skeleton" id="list" role="region" aria-label="リンク一覧" aria-live="polite" aria-busy="true"><div class="loading-card"><div class="loading-line short"></div><div class="loading-line long"></div><div class="loading-line"></div></div><div class="loading-card"><div class="loading-line short"></div><div class="loading-line long"></div><div class="loading-line"></div></div><div class="loading-card"><div class="loading-line short"></div><div class="loading-line long"></div><div class="loading-line"></div></div></div>
 </div></section></div>
 </section>
-<section class="chat-overlay" id="chatOverlay" aria-label="みんなのチャット"><div class="chat-head"><strong>みんなのチャット</strong><div class="chat-head-actions"><button type="button" id="openVisitorDirectChat">個人トーク</button><button type="button" id="closeChat">閉じる</button></div></div><div class="chat-subtitle">利用者と管理者が参加する共通チャットです。サイトの不具合報告などにもご利用ください。</div><div class="chat-messages" id="chatMessages" aria-live="polite"><div class="chat-status">チャットを開いています…</div></div><div id="chatScreenshotControls" class="chat-subtitle"><button type="button" id="chatScreenshot">スクリーンショットを共有</button><input id="chatScreenshotFile" type="file" accept="image/*" hidden><span> 選んだ画像はこの共通チャットの参加者に送信されます。</span><div id="chatScreenshotStatus" role="status"></div></div><button type="button" id="editChatProfile" class="chat-profile-edit">学校名・フィルターの種類を変更</button><form class="chat-compose" id="chatForm"><textarea id="chatInput" maxlength="1000" rows="2" placeholder="メッセージを入力…" required></textarea><button id="chatSend" type="submit">送信</button></form></section><footer class="visitor-site-footer"><span class="site-footer-links"><button type="button" class="lb-terms-read-link" id="lbTermsReadLogin">利用規約・情報の取り扱い</button><a href="https://github.com/morigu812-svg/My-Links" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://www.youtube.com/watch?v=vyOpaNZYQPQ" target="_blank" rel="noopener noreferrer">YouTube</a></span><a class="admin" href="admin.html">管理者画面</a></footer>
+<section class="chat-overlay" id="chatOverlay" aria-label="みんなのチャット"><div class="chat-head"><strong>みんなのチャット</strong><div class="chat-head-actions"><button type="button" id="openVisitorDirectChat">個人トーク</button><button type="button" id="closeChat">閉じる</button></div></div><div class="chat-subtitle">利用者と管理者が参加する共通チャットです。サイトの不具合報告などにもご利用ください。</div><div class="chat-messages" id="chatMessages" aria-live="polite"><div class="chat-status">チャットを開いています…</div></div><div id="chatScreenshotControls" class="chat-subtitle"><button type="button" id="chatScreenshot">スクリーンショットを共有</button><input id="chatScreenshotFile" type="file" accept="image/*" hidden><span> 選んだ画像はこの共通チャットの参加者に送信されます。</span><div id="chatScreenshotStatus" role="status"></div></div><button type="button" id="editChatProfile" class="chat-profile-edit">学校名・フィルターの種類を変更</button><form class="chat-compose" id="chatForm"><textarea id="chatInput" maxlength="1000" rows="2" placeholder="メッセージを入力…" required></textarea><button id="chatSend" type="submit">送信</button></form></section><footer class="visitor-site-footer"><span class="site-footer-links"><a href="#lbVisitorTerms" id="lbTermsReadLogin" aria-haspopup="dialog">利用規約・情報の取り扱い</a><a href="https://github.com/morigu812-svg/My-Links" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://www.youtube.com/watch?v=vyOpaNZYQPQ" target="_blank" rel="noopener noreferrer">YouTube</a></span><a class="admin" href="admin.html">管理者画面</a></footer>
 </main>
 <iframe id="gasBridge" title="通信" hidden></iframe>
 
@@ -291,7 +291,7 @@ html body #lbVisitorTerms #lbtsStatus{min-height:1.6em;color:#9b2525!important}
   <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsDecline">同意しない</button><button type="button" class="lbts-primary" id="lbtsAccept">同意する</button><button type="button" id="lbtsReadClose" class="lbts-secondary" hidden>閉じる</button></footer>
  </div>
 </dialog>
-<script src="./index-page.js?v=8"></script>
+<script src="./index-page.js?v=9"></script>
 
 
 
@@ -3401,7 +3401,7 @@ html body #linksPanel .sidebar .side-item:focus-visible {
 </style>
 
 <link rel="stylesheet" href="./display-mode.css?v=16">
-<link rel="stylesheet" href="./ui-interaction.css?v=2">
+<link rel="stylesheet" href="./ui-interaction.css?v=3">
 <dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
  <form method="dialog" class="lb-display-form">
   <header class="lb-display-header"><div><p class="lb-display-eyebrow">LINK BASE / APPEARANCE</p><h2 id="displayModeTitle">表示設定</h2></div><button type="submit" class="lb-display-close" aria-label="閉じる">×</button></header>
@@ -3487,7 +3487,7 @@ html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-f
   flex-wrap:wrap;
   gap:6px 16px;
 }
-html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links :is(a,button#lbTermsReadLogin) {
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links a {
   background:transparent!important;
   border:0!important;
   box-shadow:none!important;
@@ -3498,7 +3498,7 @@ html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-f
   margin:0!important;
   text-decoration:none!important;
 }
-html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links :is(a,button#lbTermsReadLogin):focus-visible {
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links a:focus-visible {
   outline:1px solid var(--lg-accent)!important;
   outline-offset:2px;
 }

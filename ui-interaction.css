@@ -26,14 +26,6 @@ html body #linksPanel:is(.hidden,[hidden]) ~ .visitor-site-footer .site-footer-l
 html body #linksPanel:not(.hidden):not([hidden]) ~ .visitor-site-footer .site-footer-links {
  display:inline-flex!important;
 }
-html body .visitor-site-footer #lbTermsReadLogin#lbTermsReadLogin {
- display:inline-flex!important;align-items:center;min-height:32px!important;
- padding:4px 0!important;margin:0!important;background:transparent!important;
- border:0!important;box-shadow:none!important;filter:none!important;
- color:inherit!important;font:inherit!important;letter-spacing:inherit!important;
- -webkit-text-fill-color:currentColor!important;text-decoration:none!important;
-}
-html body .visitor-site-footer #lbTermsReadLogin#lbTermsReadLogin:hover:where(html[data-lc-hover="true"] *) {text-decoration:underline!important;}
 /* Terms controls are intentionally independent of generic button styles. */
 html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button[hidden] {display:none!important;}
 html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button:not([hidden]) {
