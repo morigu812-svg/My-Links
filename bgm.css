@@ -71,3 +71,10 @@
 #adminMusicPanel .lb-music-row>.lb-admin-preview{grid-column:3}
 #adminMusicPanel .lb-music-player{gap:10px;margin:14px 0;padding:12px;border:1px solid #68899a44;border-radius:10px}
 @media(max-width:700px){#adminMusicPanel .lb-admin-music-tools{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#adminMusicPanel .lb-admin-music-tools input{grid-column:1/-1}#adminMusicPanel .lb-music-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#adminMusicPanel .lb-music-row>input{grid-column:1/-1}#adminMusicPanel .lb-music-row>.lb-music-state{grid-column:1/-1;text-align:left;max-width:none}#adminMusicPanel .lb-music-row>.lb-admin-preview{grid-column:auto}}
+
+/* Mode selector is local to music players and does not style sidebar navigation. */
+:is(#visitorMusicPanel,#adminListeningPanel,#adminMusicPanel) .lb-playback-mode{flex-basis:100%;grid-column:1/-1;min-width:0;border-top:1px solid #68899a44;padding-top:12px;margin-top:12px}
+:is(#visitorMusicPanel,#adminListeningPanel,#adminMusicPanel) .lb-playback-mode>label{display:flex;align-items:center;flex-wrap:wrap;gap:10px;max-width:100%;font-size:13px}
+:is(#visitorMusicPanel,#adminListeningPanel,#adminMusicPanel) .lb-playback-mode select{font:inherit;font-size:13px;max-width:100%;padding:9px;color:var(--ink,#e3edf4);background:var(--panel,#102237);border:1px solid #68899a55;border-radius:8px}
+:is(#visitorMusicPanel,#adminListeningPanel,#adminMusicPanel) .lb-playback-mode p{font-size:12px;font-weight:400;line-height:1.7;margin:8px 0;color:var(--muted,#94b4c6)}
+:is(#visitorMusicPanel,#adminListeningPanel,#adminMusicPanel) .lb-playback-mode summary{font-size:12px;padding:5px 0;cursor:pointer}
