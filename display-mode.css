@@ -348,52 +348,57 @@ html[data-lb-display="luxury"] body.lb-glass-active #displayModeDialog .lb-displ
   border-color:#d0ecff!important
 }
 
-/* 3. Search: no backdrop-filter on this composited input, no native Safari decoration. */
+/* 3. Search: one transparent input, no separate inner dark rectangle or optical effect. */
 html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search {
-  background:var(--lg-highlight)!important;
+  background:rgba(9,32,69,.25)!important;
   border-color:var(--lg-border)!important;
   border-radius:999px!important;
-  box-shadow:var(--lg-edge)!important;
+  box-shadow:none!important;
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important;
   filter:none!important;
-  overflow:hidden;
-  isolation:isolate
+  overflow:visible!important;
+  isolation:auto!important;
 }
-html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search input {
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search #search,
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search #search:focus {
   appearance:none!important;
   -webkit-appearance:none!important;
   background:transparent!important;
+  background-image:none!important;
   border:0!important;
   box-shadow:none!important;
   outline:none!important;
   filter:none!important;
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important;
+  mask-image:none!important;
+  -webkit-mask-image:none!important;
   opacity:1!important;
   text-shadow:none!important;
   color:var(--lg-text)!important;
+  font-size:13px!important;
+  line-height:1.4!important;
   flex:1;
-  min-width:0
+  min-width:0;
 }
-html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search input::placeholder {
-  color:#c2ddf6!important;
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search #search::placeholder {
+  color:#e0efff!important;
   opacity:1!important;
-  text-shadow:none!important
+  text-shadow:none!important;
 }
-html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search :is(span,kbd,.lc-search-clear) {
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search :is(span,kbd,button) {
   filter:none!important;
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important;
   text-shadow:none!important;
-  flex-shrink:0
+  flex-shrink:0;
 }
 html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search kbd {
   background:#b6dcff16!important;
   border-color:var(--lg-border)!important;
-  color:var(--lg-text)!important
+  color:var(--lg-text)!important;
 }
-html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search input::-webkit-search-decoration, html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search input::-webkit-search-cancel-button, html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search input::-webkit-search-results-button, html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search input::-webkit-search-results-decoration { -webkit-appearance:none; display:none; }
 
 /* 4. Shared focus treatment (both modes). Keep keyboard cues, not halos. */
 html body :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]),textarea,select):focus {box-shadow:none!important;outline:none!important;border-color:#7893ad!important;filter:none!important}
@@ -450,6 +455,20 @@ html[data-lb-display="luxury"] body.lb-glass-active.lb-memo-page :is(input:not([
 html[data-lb-display="luxury"] body.lb-glass-active.lb-memo-page :is(input,textarea)::placeholder {
   color:var(--lg-secondary)!important;opacity:1!important;
 }
+/* Common chat header: flat clear surface, with the same quiet separator as other page headings. */
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay) .chat-head {
+  background:transparent!important;
+  border-color:var(--lg-border)!important;
+  box-shadow:none!important;
+  color:var(--lg-text)!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay) .chat-subtitle {
+  background:transparent!important;
+  border-color:var(--lg-border)!important;
+  color:var(--lg-secondary)!important;
+}
 html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) :is(.staff-message-bubble,.visitor-dm-body,.chat-message) {
   background:rgba(10,37,77,.28)!important;border-color:var(--lg-border)!important;color:var(--lg-text)!important;box-shadow:none!important;
 }
@@ -465,15 +484,6 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPane
 html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) :is(.fa-card-hint,.fa-card-label,.fa-hint,.fa-rank-count,.fa-lead,.fa-status) {
   color:var(--lg-secondary)!important;
 }
-html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search {
-  background:rgba(9,32,69,.25)!important;box-shadow:none!important;overflow:visible!important;isolation:auto!important;filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
-}
-html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search input {
-  font-size:13px!important;line-height:1.4!important;min-width:0;opacity:1!important;filter:none!important;text-shadow:none!important;background:transparent!important;box-shadow:none!important;-webkit-appearance:none!important;appearance:none!important;
-}
-html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .toolbar-search input::placeholder {
-  color:#e0efff!important;opacity:1!important;
-}
 html[data-lb-display="luxury"] body.lb-glass-active #visitorPageShortcut {
   background:rgba(10,41,85,.87)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;
 }
@@ -481,8 +491,6 @@ html[data-lb-display="luxury"] body.lb-glass-active #visitorPageShortcut {
 @media(prefers-reduced-transparency:reduce){html[data-lb-display="luxury"] body.lb-glass-active :is(.staff-message-actions,.visitor-dm-actions,.chat-message-actions),html[data-lb-display="luxury"] body.lb-glass-active :is(#lc-page-guide-dialog,#lc-share-dialog),html[data-lb-display="luxury"] body.lb-glass-active.lb-memo-page :is(.panel,.memo,.empty),html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) :is(.fa-card,.fa-section,.fa-rank){background:#163e74!important}}
 
 /* Native focus stays visible without a luminous outline. Keep wallpaper behind menus, not behind text via blur. */
-html[data-lb-display="luxury"] body.lb-glass-active .toolbar-search :is(input,span,button,kbd){filter:none!important;text-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-html[data-lb-display="luxury"] body.lb-glass-active .toolbar-search input{background-image:none!important;mask-image:none!important;-webkit-mask-image:none!important}
 html[data-lb-display="luxury"] body.lb-glass-active .trash-actions{background:transparent!important;border-color:var(--lg-border)!important}
 html[data-lb-display="luxury"] body.lb-glass-active .fa-rank .fa-rank-info{background:transparent!important}
 
