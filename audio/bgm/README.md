@@ -11,4 +11,4 @@ GitHub APIに接続できない場合は playlist.json の登録内容を使い�
 ## 管理画面から追加
 管理者の「曲 / 管理」→「＋ 曲を追加」で動画・音声を選択。ブラウザ内でMP3 (192kbps)に変換し、GASを経由してmainのaudio/bgm/へ保存し、Supabaseに非公開で登録します。MP3入力はそのまま保存。元動画はアップロードしません。GitHubは公開リポジトリなのでサイトの非公開設定はアクセス制限ではありません。自作・配信許可のある音源のみ利用してください。
 
-初回設定: GitHubのfine-grained PATを対象リポジトリのContents Read and writeだけで作り、GASのスクリプトプロパティ LINK_BASE_BGM_GITHUB_TOKEN に設定。Code.gsとbridge.htmlを更新し、同じウェブアプリの新しいバージョンをデプロイします。トークンはHTMLやリポジトリに記載しないでください。既存のSQLは変更不要です。入力100 MiB、出力24 MiB。CDNへの通信が必要で、Safariのメモリ制限で失敗することがあります。デプロイ反映後に試聴・公開可能です。
+初回設定: GitHubのfine-grained PATを対象リポジトリのContents Read and writeだけで作り、GASのスクリプトプロパティ LINK_BASE_BGM_GITHUB_TOKEN に設定。Code.gsとbridge.htmlを更新し、同じウェブアプリの新しいバージョンをデプロイします。トークンはHTMLやリポジトリに記載しないでください。既存のSQLは変更不要です。入力1 GiB（1024 MiB）、出力24 MiB（GAS経由の保存上限は変更なし）。WORKERFSで動画を必要な範囲だけ読み込み、変換処理の上限時間を15分に延長しています。CDNへの通信が必要で、Safariのメモリ制限で失敗することがあります。デプロイ反映後に試聴・公開可能です。

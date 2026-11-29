@@ -1,8 +1,8 @@
-const MAX_INPUT=100*1024*1024,MAX_OUTPUT=24*1024*1024;
+const MAX_INPUT=1024*1024*1024,MAX_OUTPUT=24*1024*1024;
 const CORE='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
 function asBase64(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('ファイル読み込み失敗'));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(blob);});}
 export async function convertMusicFile(file,onProgress=()=>{}){
- if(!file||!file.size||file.size>MAX_INPUT)throw Error('入力ファイルは100 MiB以下にしてください。');
+ if(!file||!file.size||file.size>MAX_INPUT)throw Error('入力ファイルは1 GiB（1024 MiB）以下にしてください。');
  if(/\.mp3$/i.test(file.name)){if(file.size>MAX_OUTPUT)throw Error('MP3は24 MiB以下にしてください。');return asBase64(file);}
  const worker=new Worker(new URL('./bgm-convert-worker.mjs',import.meta.url),{type:'module'});
  let id=0,active=null;
@@ -14,14 +14,16 @@ export async function convertMusicFile(file,onProgress=()=>{}){
   if(m.type==='ERROR'){fail(Error('音声変換に失敗しました。'));return;}
   const current=active;active=null;clearTimeout(current.timer);current.resolve(m.data);
  };
- function call(type,data,transfer=[]){return new Promise((resolve,reject)=>{const next=++id;active={id:next,resolve,reject,timer:setTimeout(()=>fail(Error('変換処理がタイムアウトしました。')),240000)};try{worker.postMessage({id:next,type,data},transfer);}catch(error){fail(error);}});}
+ function call(type,data,transfer=[],timeout=240000){return new Promise((resolve,reject)=>{const next=++id;active={id:next,resolve,reject,timer:setTimeout(()=>fail(Error('変換処理がタイムアウトしました。')),timeout)};try{worker.postMessage({id:next,type,data},transfer);}catch(error){fail(error);}});}
  try{
   onProgress('変換エンジンを読み込み中…');
   await call('LOAD',{coreURL:CORE+'/ffmpeg-core.js',wasmURL:CORE+'/ffmpeg-core.wasm'});
-  const bytes=new Uint8Array(await file.arrayBuffer());
-  await call('WRITE_FILE',{path:'source',data:bytes},[bytes.buffer]);
+  // WORKERFS reads slices of the Blob on demand, without copying a 1 GiB video into memory.
+  await call('CREATE_DIR',{path:'/input'});
+  await call('MOUNT',{fsType:'WORKERFS',options:{blobs:[{name:'source',data:file}]},mountPoint:'/input'});
+  const source='/input/source';
   onProgress('MP3に変換中…',0);
-  const code=await call('EXEC',{args:['-i','source','-map','0:a:0','-vn','-map_metadata','-1','-c:a','libmp3lame','-b:a','192k','-ac','2','output.mp3'],timeout:220000});
+  const code=await call('EXEC',{args:['-i',source,'-map','0:a:0','-vn','-map_metadata','-1','-c:a','libmp3lame','-b:a','192k','-ac','2','output.mp3'],timeout:900000},[],930000);
   if(code!==0)throw Error('音声トラックがないか、対応していない動画形式です。');
   const result=await call('READ_FILE',{path:'output.mp3',encoding:'binary'});
   if(!(result instanceof Uint8Array)||!result.length)throw Error('MP3を生成できませんでした。');

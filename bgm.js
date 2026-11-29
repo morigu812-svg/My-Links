@@ -153,7 +153,7 @@ window.setupLinkBaseMusic=function({admin=false,getToken,issueSession,uploadMp3}
  if(admin&&typeof uploadMp3==='function'){
   const box=make('section',undefined,'lb-music-order-tools'),input=make('input'),message=make('p','動画・音声を選ぶとMP3に変換してGitHubへ保存します。'),progress=make('progress'),choose=btn('＋ 曲を追加',()=>input.click());
   input.type='file';input.accept='video/*,audio/*,.mp4,.mov,.webm,.m4a,.mp3,.wav,.aac';input.multiple=true;input.hidden=true;progress.max=100;progress.hidden=true;message.setAttribute('role','status');
-  box.append(choose,input,progress,message,make('small','GitHubは公開リポジトリです。非公開設定はサイトの曲一覧にのみ適用されます。自作・配信許可のある音源だけを追加してください。入力100 MiB、MP3 24 MiBまで。'));
+  box.append(choose,input,progress,message,make('small','GitHubは公開リポジトリです。非公開設定はサイトの曲一覧にのみ適用されます。自作・配信許可のある音源だけを追加してください。入力1 GiB（1024 MiB）、変換後MP3 24 MiBまで。'));
   player.before(box);
   let uploading=false;
   input.onchange=async()=>{
@@ -162,7 +162,7 @@ window.setupLinkBaseMusic=function({admin=false,getToken,issueSession,uploadMp3}
    uploading=true;choose.disabled=true;progress.hidden=false;savingCount++;const errors=[];let completed=0;
    const assertSession=()=>{if(!alive||token!==getToken()||own!==seq)throw Error('ログインが変更されました。');};
    try{
-    const converter=await import('./bgm-upload.mjs?v=1');
+    const converter=await import('./bgm-upload.mjs?v=2');
     for(const [i,file] of batch.entries()){
      assertSession();
      if(tracks.length>=100){errors.push('曲の上限100曲に達しました。');break;}

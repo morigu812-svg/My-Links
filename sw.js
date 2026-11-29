@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-visitor-footer-v26';
+var CACHE_VERSION = 'link-core-bgm-1g-v27';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -27,7 +27,7 @@ var STATIC_ASSETS = [
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=html1',
-  './bgm.js?v=4',
+  './bgm.js?v=5',
   './bgm.css?v=2',
   './visitor-main-panels.js?v=1',
   './broadcasts.js?v=4',
