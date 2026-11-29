@@ -7,7 +7,7 @@ function createLinkBaseMusicAudio(){
   native.title='GarageBandプロジェクト';
   try{
    if(typeof navigator==='undefined'||!navigator.mediaSession||typeof MediaMetadata!=='function')return;
-   navigator.mediaSession.metadata=new MediaMetadata({title:'GarageBandプロジェクト',artist:'',album:'',artwork:[{src:new URL('./audio/bgm/now-playing-artwork.jpeg',location.href).href,sizes:'135x134',type:'image/jpeg'}]});
+   navigator.mediaSession.metadata=new MediaMetadata({title:'GarageBandプロジェクト',artist:'',album:'',artwork:[{src:new URL('./audio/bgm/now-playing-artwork.png',location.href).href,sizes:'128x128',type:'image/png'}]});
    linkBaseMusicMediaOwner=api;navigator.mediaSession.playbackState='playing';
   }catch{}
  }
