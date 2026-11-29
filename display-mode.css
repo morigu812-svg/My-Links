@@ -479,3 +479,9 @@ html[data-lb-display="luxury"] body.lb-glass-active #visitorPageShortcut {
 }
 @media(max-width:600px){html[data-lb-display="luxury"] body.lb-glass-active.lb-memo-page{padding:12px}}
 @media(prefers-reduced-transparency:reduce){html[data-lb-display="luxury"] body.lb-glass-active :is(.staff-message-actions,.visitor-dm-actions,.chat-message-actions),html[data-lb-display="luxury"] body.lb-glass-active :is(#lc-page-guide-dialog,#lc-share-dialog),html[data-lb-display="luxury"] body.lb-glass-active.lb-memo-page :is(.panel,.memo,.empty),html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) :is(.fa-card,.fa-section,.fa-rank){background:#163e74!important}}
+
+/* Native focus stays visible without a luminous outline. Keep wallpaper behind menus, not behind text via blur. */
+html[data-lb-display="luxury"] body.lb-glass-active .toolbar-search :is(input,span,button,kbd){filter:none!important;text-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active .toolbar-search input{background-image:none!important;mask-image:none!important;-webkit-mask-image:none!important}
+html[data-lb-display="luxury"] body.lb-glass-active .trash-actions{background:transparent!important;border-color:var(--lg-border)!important}
+html[data-lb-display="luxury"] body.lb-glass-active .fa-rank .fa-rank-info{background:transparent!important}
