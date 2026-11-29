@@ -2751,7 +2751,7 @@ const STAFF_ATTACHMENT_UPLOAD_TTL = 2 * 60 * 60;
 const STAFF_ATTACHMENT_FOLDER_PROPERTY = 'LINK_CORE_STAFF_ATTACHMENTS_FOLDER_ID';
 const STAFF_ATTACHMENT_MIME = Object.freeze({
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
-  webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv',
+  html: 'text/html', htm: 'text/html', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -2784,7 +2784,7 @@ function validateStaffAttachmentMeta_(payload) {
   const mime = STAFF_ATTACHMENT_MIME[ext];
   if (!mime) throw new Error('このファイル形式は添付できません。');
   const incomingMime = String(payload.mime || '').toLowerCase();
-  const fileMimeAlias = (ext === 'csv' && incomingMime === 'application/vnd.ms-excel') ||
+  const fileMimeAlias = (['html','htm'].includes(ext) && ['text/plain','application/octet-stream'].includes(incomingMime)) || (ext === 'csv' && incomingMime === 'application/vnd.ms-excel') ||
     (ext === 'm4v' && incomingMime === 'video/mp4') ||
     (['mp4', 'mov', 'm4v', 'webm'].includes(ext) && incomingMime === 'application/octet-stream');
   if (incomingMime && incomingMime !== mime && !fileMimeAlias) {
@@ -4989,4 +4989,45 @@ function getBroadcastApprovalSession(token) {
   const claims=encode(JSON.stringify({role:'authenticated',aud:'authenticated',sub:Utilities.getUuid(),iat:now,exp,link_core_topics:['lc-chat-public'],link_base_reviewer:true}));
   const body=header+'.'+claims;
   return {enabled:true,url,key,token:body+'.'+encode(Utilities.computeHmacSha256Signature(body,secret)),expiresAt:exp*1000};
+}
+
+/** HTML documents stay in the existing private attachment folder. */
+function sendChatHtmlDocument(payload, viewerToken) {
+  requireLinkViewer_(viewerToken);
+  requireStaffSupabase_();
+  const file = validateStaffAttachment_(payload);
+  if (!/\.html?$/i.test(file.filename)) throw new Error('HTMLファイルを選択してください。');
+  const id = payload.requestId;
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('送信IDが不正です。');
+  const body = '[HTML:' + id + ':' + encodeURIComponent(file.filename) + ']';
+  const cache=CacheService.getScriptCache(), key='LINK_CORE_CHAT_RATE_'+viewerToken;
+  const lock=LockService.getScriptLock();lock.waitLock(15000);
+  let created=null;
+  try {
+    requireLinkViewer_(viewerToken);requireChatWritable_();
+    const existing=supabaseChatRows_({kind:'eq.public',id:'eq.'+id,select:'id,body,file_size',limit:1})[0];
+    if(existing){if(existing.body===body&&Number(existing.file_size)===file.size)return {ok:true,id};throw new Error('送信IDが重複しています。');}
+    if(cache.get(key))throw new Error('少し待ってから送信してください。');
+    created=staffAttachmentFolder_().createFile(Utilities.newBlob(file.bytes,'text/html',file.filename));
+    try {
+      supabaseChatRequest_('post','link_core_chat',{kind:'public',id,author:isSessionValid_('ADMIN',viewerToken)?'管理者':'利用者',body,image:'',created_at:new Date().toISOString(),file_id:created.getId(),file_name:file.filename,file_mime:'text/html',file_size:file.size},'return=minimal');
+    }catch(error){
+      let saved;
+      try { saved=supabaseChatRows_({kind:'eq.public',id:'eq.'+id,select:'file_id',limit:1})[0]; }
+      catch(lookupError) { created=null;throw error; }
+      if(!saved||saved.file_id!==created.getId())throw error;
+    }
+    created=null;cache.put(key,'1',3);invalidateChatCache_();return {ok:true,id};
+  }catch(error){if(created){try{created.setTrashed(true);}catch(_){}}throw error;}
+  finally{lock.releaseLock();}
+}
+function getChatHtmlDocument(messageId,viewerToken){
+  requireLinkViewer_(viewerToken);requireStaffSupabase_();
+  if(typeof messageId!=='string'||!/^[0-9a-f-]{36}$/i.test(messageId))throw new Error('メッセージIDが不正です。');
+  const row=supabaseChatRows_({kind:'eq.public',id:'eq.'+messageId,select:'file_id,file_name,file_mime,file_size',limit:1})[0];
+  if(!row?.file_id||row.file_mime!=='text/html'||!/\.html?$/i.test(row.file_name)||!Number.isSafeInteger(Number(row.file_size))||Number(row.file_size)<1||Number(row.file_size)>STAFF_ATTACHMENT_INLINE_MAX_BYTES)throw new Error('HTMLが見つかりません。');
+  const file=DriveApp.getFileById(row.file_id);
+  if(file.isTrashed()||!staffAttachmentFileIsInFolder_(file))throw new Error('HTMLを取得できません。');
+  const bytes=file.getBlob().getBytes();if(bytes.length!==Number(row.file_size))throw new Error('ファイルのサイズが一致しません。');
+  return {base64:Utilities.base64Encode(bytes),name:row.file_name,mime:'text/html',size:bytes.length};
 }

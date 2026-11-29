@@ -23,6 +23,6 @@
   if(remaining<=0){node.append(document.createTextNode("…"));break;}const label=part.text.slice(0,remaining),clipped=label.length<part.text.length;remaining-=label.length;
   if(!part.href){node.append(document.createTextNode(label));if(clipped){node.append(document.createTextNode("…"));break;}continue;}
   const a=document.createElement('a');a.className='lc-chat-link';a.href=part.href;a.textContent=label;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';node.append(a);if(clipped){node.append(document.createTextNode("…"));break;}
- }return node;}
+ }if(maxLength===Infinity)window.LinkBaseChatHtml?.decorate(node,text);return node;}
  window.LinkBaseChatLinks={split,render};
 })();

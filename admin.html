@@ -29,18 +29,18 @@
 
 
 
-<script src="./chat-links.js?v=1"></script><script src="./chat-reply.js?v=links1"></script>
+<script src="./chat-links.js?v=html2"></script><script src="./chat-reply.js?v=links1"></script>
 
 <script src="./chat-preview.js"></script>
 <script src="./chat-realtime.js?v=staff-relay-1"></script>
 
-<script src="./visitor-direct-chat.js?v=chatlinks1"></script>
+<script src="./visitor-direct-chat.js?v=html1"></script>
 <script src="./chat-screenshot.js?v=clipboard1" defer></script>
 
 
 <script src="./filter-access.js?v=10"></script>
 <meta name="referrer" content="no-referrer">
-<script src="./log-dashboard.js?v=6"></script><script src="./admin-activity.js?v=2"></script><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./admin-visitor-session.js?v=1"></script><script src="./broadcasts.js?v=3"></script><script src="./link-card-click.js?v=1" defer></script><link rel="stylesheet" href="./workspace.css?v=2"><script src="./workspace.js?v=2" defer></script><link rel="stylesheet" href="./admin-ux.css?v=1"><meta name="bgm-github-ref" content="design/readability-first"><link rel="stylesheet" href="./bgm.css?v=2"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=2"></script></head>
+<script src="./log-dashboard.js?v=6"></script><script src="./admin-activity.js?v=2"></script><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./admin-visitor-session.js?v=1"></script><script src="./broadcasts.js?v=3"></script><script src="./link-card-click.js?v=1" defer></script><link rel="stylesheet" href="./workspace.css?v=2"><script src="./workspace.js?v=2" defer></script><link rel="stylesheet" href="./admin-ux.css?v=1"><meta name="bgm-github-ref" content="design/readability-first"><link rel="stylesheet" href="./bgm.css?v=2"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=2"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"></head>
 <body>
 <section id="authGate" class="auth-gate" aria-labelledby="authTitle">
   <form id="authForm" onsubmit="return false" class="auth-card">
@@ -207,7 +207,7 @@
   <form class="chat-compose" id="staffChatForm">
     <textarea id="staffChatInput" aria-label="管理者へのメッセージ" maxlength="1000" rows="4" placeholder="管理者へのメッセージ（ファイルのみでも送信可）"></textarea>
     <div class="staff-compose-actions">
-      <input id="staffAttachmentInput" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.mp4,.mov,.webm,.m4v" hidden aria-label="添付ファイルを選択">
+      <input id="staffAttachmentInput" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.mp4,.mov,.webm,.m4v,.html,.htm" hidden aria-label="添付ファイルを選択">
       <button type="button" id="staffAttachmentChoose" class="staff-file-button" aria-label="ファイルを添付">📎 ファイルを添付</button>
       <input id="staffScreenshotInput" type="file" accept="image/*" hidden aria-label="共有するスクリーンショットを選択">
       <button type="button" id="staffScreenshotChoose" class="staff-file-button" aria-describedby="staffScreenshotHint">写真を添付</button>
@@ -531,7 +531,7 @@
   }
 
   function serverCall(method, ...args) {
-    const protectedMethods = ['authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
+    const protectedMethods = ['authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
         'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY) || '';
@@ -2768,6 +2768,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   const screenshotButton = $('chatScreenshot');
   const screenshotInput = $('chatScreenshotFile');
   const screenshotStatus = $('chatScreenshotStatus');
+  window.LinkBaseChatHtml.setupPublic({host:screenshotButton.parentElement,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',send:payload=>serverCall('sendChatHtmlDocument',payload),load:async id=>{const token=adminSession.getItem(ADMIN_TOKEN_KEY);const result=await serverCall('getChatHtmlDocument',id);return token===adminSession.getItem(ADMIN_TOKEN_KEY)?result:null;},refresh:()=>refreshAdminChat()});
   let screenshotSending = false;
 
   function updateScreenshotButton() {
@@ -3273,7 +3274,7 @@ $('closeChat').addEventListener('click', closeMainChat);
                   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
                   chunks.push(bytes);
                 }
-                const blob = new Blob(chunks, {type: result.mime || 'application/octet-stream'});
+                const blob = new Blob(chunks, {type: window.LinkBaseChatHtml.isHtml(result)?'application/octet-stream':result.mime || 'application/octet-stream'});
                 const href = URL.createObjectURL(blob);
                 const anchor = document.createElement('a');
                 anchor.href = href;
@@ -3290,6 +3291,7 @@ $('closeChat').addEventListener('click', closeMainChat);
               }
             });
             fileCard.append(detail);
+            if(window.LinkBaseChatHtml.isHtml(item.attachment))fileCard.append(window.LinkBaseChatHtml.createButton(item.attachment.name,async()=>{const result=await fetchAttachment();if(!result)return null;if(result.chunked)throw new Error('2 MiBを超えるHTMLはダウンロードしてください。');return window.LinkBaseChatHtml.fromBase64(result);}));
             if (preview) fileCard.append(preview.button);
             fileCard.append(download);
             bubble.append(fileCard);
@@ -3789,7 +3791,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   const STAFF_MAX_FILE_BYTES = 40 * 1024 * 1024;
   const STAFF_INLINE_FILE_BYTES = 2 * 1024 * 1024;
   const STAFF_UPLOAD_CHUNK_BYTES = 1024 * 1024;
-  const staffAllowedExtensions = new Set(['png','jpg','jpeg','gif','webp','pdf','txt','csv','docx','xlsx','pptx','mp4','mov','webm','m4v']);
+  const staffAllowedExtensions = new Set(['png','jpg','jpeg','gif','webp','pdf','txt','csv','docx','xlsx','pptx','mp4','mov','webm','m4v','html','htm']);
   let staffPendingAttachmentRequestId = '';
   function refreshStaffFileSelection() {
     const file = staffAttachmentInput.files[0];
