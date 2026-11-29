@@ -435,17 +435,14 @@ function createVisitorSession_(browserId,browserSecret){
   if (directBound) bindings['LINK_CORE_VISITOR_DM_' + token] = browserId;
   CacheService.getScriptCache().putAll(bindings, SESSION_TTL_SECONDS);
 
-  // 認証直後のリンク取得を同じ応答にまとめ、ブラウザーとの往復を1回減らす。
+  // Return authentication first. The client requests links after showing its loading screen.
   const profile = getVisitorChatProfile(browserId, token);
   CacheService.getScriptCache().put('LINK_CORE_PROFILE_READY_' + token,
     profile.school && profile.filter ? '1' : '0', SESSION_TTL_SECONDS);
-  const initialLinks = getLinksForToken_(token, false);
   recordVisitorLogin_(browserId);
 
   return {
-    ok: true, token: token, browserId:browserId, profile:profile, warning:visitorWarning_(browserId), expiresIn: SESSION_TTL_SECONDS,
-    links: initialLinks.links, categories: initialLinks.categories, replyRequired:!!initialLinks.replyRequired, profileRequired:!!initialLinks.profileRequired,
-    blockedLinkIds:!initialLinks.profileRequired&&!initialLinks.replyRequired?visitorBlockedLinkIds_(browserId,profile.filter,initialLinks.links):[]
+    ok: true, token: token, browserId:browserId, profile:profile, warning:visitorWarning_(browserId), expiresIn: SESSION_TTL_SECONDS
   };
 }
 
