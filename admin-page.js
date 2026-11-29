@@ -141,7 +141,7 @@
   }
 
   function serverCall(method, ...args) {
-    const protectedMethods = ['authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
+    const protectedMethods = ['uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
         'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY) || '';
@@ -153,7 +153,7 @@
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error('GASから' + (GAS_TIMEOUT_MS / 1000) + '秒以内に応答がありませんでした。GASの実行ログとデプロイ版を確認してください。'));
-      }, GAS_TIMEOUT_MS);
+      }, method === 'uploadBgmMp3' ? 120000 : GAS_TIMEOUT_MS);
 
       pending.set(id, {
         resolve: value => { clearTimeout(timer); resolve(value); },
@@ -3875,6 +3875,6 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
   })();
 window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
-window.setupLinkBaseMusic({admin:true,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
+window.setupLinkBaseMusic({admin:true,uploadMp3:(base64,token)=>serverCall('uploadBgmMp3',base64,token),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
 
 })();

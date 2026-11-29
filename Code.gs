@@ -5028,3 +5028,31 @@ function getChatHtmlDocument(messageId,viewerToken){
   const bytes=file.getBlob().getBytes();if(bytes.length!==Number(row.file_size))throw new Error('ファイルのサイズが一致しません。');
   return {base64:Utilities.base64Encode(bytes),name:row.file_name,mime:'text/html',size:bytes.length};
 }
+
+/** Admin-only upload into a fixed GitHub music directory; never expose the credential. */
+function uploadBgmMp3(base64, adminToken) {
+  requireAdmin_(adminToken);
+  const limit = 24 * 1024 * 1024;
+  if (typeof base64 !== 'string' || !base64 || base64.length > Math.ceil(limit / 3) * 4 || base64.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) throw new Error('MP3のデータが不正、または24 MiBを超えています。');
+  const secret = PropertiesService.getScriptProperties().getProperty('LINK_BASE_BGM_GITHUB_TOKEN');
+  if (!secret) throw new Error('GASのスクリプトプロパティ LINK_BASE_BGM_GITHUB_TOKEN が未設定です。');
+  const bytes = Utilities.base64Decode(base64);
+  if (bytes.length < 4 || bytes.length > limit) throw new Error('MP3のサイズが不正です。');
+  const a = bytes[0] & 255, b = bytes[1] & 255, c = bytes[2] & 255;
+  if (!(a === 73 && b === 68 && c === 51) && !(a === 255 && (b & 224) === 224 && (b & 6) === 2)) throw new Error('MP3形式の音源だけを追加できます。');
+  const hex = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes).map(v => (v & 255).toString(16).padStart(2, '0')).join('');
+  const path = 'audio/bgm/upload-' + hex + '.mp3';
+  const url = 'https://api.github.com/repos/morigu812-svg/My-Links/contents/' + path;
+  const headers = {Authorization:'Bearer ' + secret, Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28'};
+  const response = UrlFetchApp.fetch(url, {method:'put',headers:headers,contentType:'application/json',payload:JSON.stringify({message:'Add LINK BASE music ' + hex.slice(0,12),content:base64,branch:'main'}),muteHttpExceptions:true,followRedirects:false});
+  const code = response.getResponseCode();
+  if (code === 201) return {path:path,alreadyExists:false};
+  if (code === 409 || code === 422) {
+    const existing = UrlFetchApp.fetch(url + '?ref=main',{headers:headers,muteHttpExceptions:true,followRedirects:false});
+    if (existing.getResponseCode() === 200) {
+      const item = JSON.parse(existing.getContentText());
+      if (item.path === path && item.size === bytes.length) return {path:path,alreadyExists:true};
+    }
+  }
+  throw new Error('GitHubへの保存に失敗しました（HTTP ' + code + '）。トークンのContents書き込み権限、またはブランチ設定を確認してください。');
+}

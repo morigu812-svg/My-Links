@@ -139,7 +139,7 @@ function setupLinkBaseVisitorMusic({getToken,issueSession,host=null}) {
 }
 
 /* One player per page. Playback is always off until the user presses Play. */
-window.setupLinkBaseMusic=function({admin=false,getToken,issueSession}){
+window.setupLinkBaseMusic=function({admin=false,getToken,issueSession,uploadMp3}){
  if(!admin)return setupLinkBaseVisitorMusic({getToken,issueSession});
  const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;},btn=(text,fn)=>{const node=make('button',text,'btn');node.type='button';node.onclick=fn;return node;};
  const audio=createLinkBaseMusicAudio();audio.preload='none';audio.loop=true;audio.volume=.25;
@@ -150,6 +150,42 @@ window.setupLinkBaseMusic=function({admin=false,getToken,issueSession}){
  const sidebar=document.querySelector('#linksPanel .sidebar');if(!admin){panel.id='visitorMusicPanel';window.mountLinkBaseVisitorPanel(panel,'曲','visitorMusicTab');let entry=document.getElementById('visitorMusicTab');if(entry){entry.onclick=()=>{panel.showModal();void refresh();};}else{entry=btn('曲',()=>{panel.showModal();void refresh();});entry.id='visitorMusicTab';entry.classList.add('side-item');const anchor=sidebar?.querySelector('.sidebar-section');if(anchor)anchor.before(entry);else sidebar?.append(entry);}}
  panel.replaceChildren();const heading=make('div',undefined,'lb-music-heading');heading.append(make('h2','曲 / 管理'));if(!admin)heading.append(btn('リンク一覧に戻る',()=>panel.close()));const count=make('span','','lb-music-count');if(!admin)heading.append(count);panel.append(heading,make('p',admin?'MP3を100曲まで登録できます。曲名を保存し、「この曲を公開」で利用者へ公開できます。':'公開中の曲を一覧から再生できます。BGMは最初オフです。'));
  const player=make('div',undefined,'lb-music-player'),label=make('label','再生するBGM'),select=make('select'),play=btn('再生',toggle),volLabel=make('label','音量'),volume=make('input'),status=make('p',undefined,'lb-music-status'),rows=make('div',undefined,'lb-music-rows');select.setAttribute('aria-label','再生するBGM');select.disabled=true;label.append(select);volume.type='range';volume.min='0';volume.max='100';volume.value='25';volume.setAttribute('aria-label','BGMの音量');volLabel.append(volume);play.disabled=true;status.setAttribute('role','status');const current=make('div',undefined,'lb-music-current'),currentHint=make('small','選択中の曲'),currentName=make('strong','曲を選んでください');current.append(currentHint,currentName);const volumeValue=make('output','25%');volLabel.append(volumeValue);player.append(admin?label:current,play,volLabel);const refreshButton=btn('曲一覧を更新',()=>{if(drafts.size||savingCount){status.textContent='編集中の曲名を保存してから更新してください。';return;}filesCache=null;void refresh();});heading.append(refreshButton);if(!admin){rows.setAttribute('role','list');rows.setAttribute('aria-label','公開中の曲');}panel.append(player,status,rows);status.textContent='BGMはオフです。再生ボタンで開始します。';
+ if(admin&&typeof uploadMp3==='function'){
+  const box=make('section',undefined,'lb-music-order-tools'),input=make('input'),message=make('p','動画・音声を選ぶとMP3に変換してGitHubへ保存します。'),progress=make('progress'),choose=btn('＋ 曲を追加',()=>input.click());
+  input.type='file';input.accept='video/*,audio/*,.mp4,.mov,.webm,.m4a,.mp3,.wav,.aac';input.multiple=true;input.hidden=true;progress.max=100;progress.hidden=true;message.setAttribute('role','status');
+  box.append(choose,input,progress,message,make('small','GitHubは公開リポジトリです。非公開設定はサイトの曲一覧にのみ適用されます。自作・配信許可のある音源だけを追加してください。入力100 MiB、MP3 24 MiBまで。'));
+  player.before(box);
+  let uploading=false;
+  input.onchange=async()=>{
+   const batch=Array.from(input.files||[]);input.value='';if(!batch.length||uploading)return;
+   const token=getToken(),own=seq;if(!token||!catalogLoaded||refreshing||savingCount||orderDirty||orderSaving||drafts.size){message.textContent='曲一覧の読み込み・編集中の保存が終わってから追加してください。';return;}
+   uploading=true;choose.disabled=true;progress.hidden=false;savingCount++;const errors=[];let completed=0;
+   const assertSession=()=>{if(!alive||token!==getToken()||own!==seq)throw Error('ログインが変更されました。');};
+   try{
+    const converter=await import('./bgm-upload.mjs?v=1');
+    for(const [i,file] of batch.entries()){
+     assertSession();
+     if(tracks.length>=100){errors.push('曲の上限100曲に達しました。');break;}
+     const prefix='('+ (i+1)+'/'+batch.length+') '+file.name+'：';
+     let uploaded=null;
+     try{
+      progress.removeAttribute('value');message.textContent=prefix+'変換準備中…';
+      const base64=await converter.convertMusicFile(file,(stage,percent)=>{message.textContent=prefix+stage;if(Number.isFinite(percent))progress.value=percent;else progress.removeAttribute('value');});
+      assertSession();message.textContent=prefix+'GitHubにアップロード中…';progress.removeAttribute('value');
+      uploaded=await uploadMp3(base64,token);assertSession();
+      if(!/^audio\/bgm\/upload-[a-f0-9]{64}\.mp3$/.test(uploaded?.path||''))throw Error('GitHubの保存結果が不正です。');
+      filesCache=null;
+      const existing=(await rpc('list')).find(t=>t.path===uploaded.path);assertSession();
+      const title=file.name.replace(/\.[^.]+$/,'').trim().slice(0,80)||'新しい曲';
+      const saved=existing||await rpc('save',{path:uploaded.path,title,published:false,requested:false});assertSession();
+      tracks=sortLinkBaseMusicTracks([...tracks.filter(t=>t.path!==saved.path),saved]);paint();completed++;
+      message.textContent=prefix+'追加完了（サイト反映待ち）';progress.value=100;
+     }catch(error){errors.push(file.name+'：'+(uploaded?'GitHub保存済み。曲一覧を更新して登録を確認してください。 ':'')+(error.message||'追加失敗'));if(token!==getToken()||own!==seq)break;}
+    }
+   }catch(error){errors.push(error.message||'追加失敗');}
+   finally{uploading=false;choose.disabled=false;progress.hidden=true;savingCount=Math.max(0,savingCount-1);if(own===seq&&token===getToken()){message.textContent=completed+'曲追加。'+(completed?'再デプロイ完了後に試聴・公開できます。 ':'')+errors.join(' / ');paint();void refresh();}}
+  };
+ }
  const tools=make('div',undefined,'lb-admin-music-tools'),search=make('input'),filter=make('select'),order=make('select'),summary=make('p','','lb-admin-music-summary'),resultCount=make('p','','lb-admin-music-result'),more=btn('さらに20曲を表示',()=>{visibleCount+=20;renderRows();});
  search.type='search';search.placeholder='曲名・ファイル名で検索';search.setAttribute('aria-label','管理者の曲を検索');filter.setAttribute('aria-label','曲の公開状態で絞り込み');order.setAttribute('aria-label','曲の並び順');
  for(const [value,title]of [['all','すべて'],['public','公開中'],['private','非公開'],['requested','リクエスト曲'],['unregistered','未保存']]){const option=make('option',title);option.value=value;filter.append(option);}filter.value='all';
@@ -228,7 +264,7 @@ window.setupLinkBaseMusic=function({admin=false,getToken,issueSession}){
   syncPlayback();
  }
  function syncPlayback(){for(const button of rows.querySelectorAll('.lb-admin-preview')){const active=playing&&selected===button.dataset.path;button.textContent=active?'停止':'試聴';button.setAttribute('aria-pressed',String(active));}if(admin)return;const active=tracks.find(t=>t.path===selected);currentName.textContent=active?.title||'曲を選んでください';currentHint.textContent=playing?'再生中':'BGMはオフです';for(const row of rows.querySelectorAll('.lb-music-track')){const isPlaying=playing&&row.dataset.path===selected;row.classList.toggle('is-playing',isPlaying);const action=row.querySelector('button'),track=tracks.find(t=>t.path===row.dataset.path);action.textContent=isPlaying?'停止':'再生';action.setAttribute('aria-label',(track?.title||'曲')+(isPlaying?' を停止':' を再生'));action.setAttribute('aria-pressed',String(isPlaying));row.querySelector('.lb-music-track-state').textContent=isPlaying?'再生中':'停止中';}play.textContent=playing?'停止':'再生';}
- async function persist(track,name,published,requested,...buttons){if(orderSaving||orderDirty){status.textContent='表示順を保存するか、並べ替えを取り消してから曲を保存してください。';return;}if(pendingSaves.has(track.path))return;const token=getToken(),own=seq,title=name.value.trim();if(!title||title.length>80){status.textContent='曲名を1〜80文字で入力してください。';return;}savingCount++;pendingSaves.add(track.path);name.disabled=true;buttons.forEach(b=>b.disabled=true);status.textContent='保存中…';try{const saved=await rpc('save',{path:track.path,title,published,requested});if(token!==getToken()||own!==seq)return;Object.assign(track,saved);drafts.delete(track.path);status.textContent=published?'保存しました。利用者の「曲」から再生できます。':'保存しました。この曲は利用者には公開していません。';}catch(e){if(own===seq)status.textContent=e.message;}finally{savingCount--;pendingSaves.delete(track.path);name.disabled=false;buttons.forEach(b=>b.disabled=false);if(token===getToken()&&own===seq)paint();}}
+ async function persist(track,name,published,requested,...buttons){if(orderSaving||orderDirty){status.textContent='表示順を保存するか、並べ替えを取り消してから曲を保存してください。';return;}if(pendingSaves.has(track.path))return;const token=getToken(),own=seq,title=name.value.trim();if(!title||title.length>80){status.textContent='曲名を1〜80文字で入力してください。';return;}savingCount++;pendingSaves.add(track.path);name.disabled=true;buttons.forEach(b=>b.disabled=true);status.textContent='保存中…';try{if(published&&!track.published&&/^audio\/bgm\/upload-/.test(track.path)){const ready=await fetch(urlFor(track.path),{method:'HEAD',cache:'no-store'});if(!ready.ok||!/^audio\/|^application\/octet-stream/i.test(ready.headers.get('content-type')||''))throw Error('サイト反映待ちです。時間をおいて再度公開してください。');}const saved=await rpc('save',{path:track.path,title,published,requested});if(token!==getToken()||own!==seq)return;Object.assign(track,saved);drafts.delete(track.path);status.textContent=published?'保存しました。利用者の「曲」から再生できます。':'保存しました。この曲は利用者には公開していません。';}catch(e){if(own===seq)status.textContent=e.message;}finally{savingCount--;pendingSaves.delete(track.path);name.disabled=false;buttons.forEach(b=>b.disabled=false);if(token===getToken()&&own===seq)paint();}}
  async function refresh(){const token=getToken();if(!token){reset();return;}if(refreshing||savingCount||drafts.size||orderDirty||orderSaving)return;refreshing=true;const own=seq;try{const [saved,files]=await Promise.all([rpc('list'),admin?discover():Promise.resolve([])]);if(token!==getToken()||own!==seq)return;const merged=new Map(saved.map(t=>[t.path,t]));for(const file of files)if(!merged.has(file.path)&&merged.size<100)merged.set(file.path,file);const nextTracks=[...merged.values()].filter(t=>{try{urlFor(t.path);return admin||t.published;}catch{return false;}}).slice(0,100);if(!catalogLoaded||JSON.stringify(nextTracks)!==JSON.stringify(tracks)){catalogLoaded=true;tracks=sortLinkBaseMusicTracks(nextTracks);paint();}}catch(e){if(own===seq)status.textContent=e.message;}finally{if(own===seq)refreshing=false;}}
  async function toggle(){if(playing){stop('BGMはオフです。');return;}const track=tracks.find(t=>t.path===selected),token=getToken(),own=seq,request=++playRequest;if(!track||!token)return;try{if(audio.datasetPath!==track.path){audio.src=urlFor(track.path);audio.datasetPath=track.path;}window.dispatchEvent?.(new CustomEvent('linkbase-music-start',{detail:audio}));await audio.play();if(request!==playRequest)return;if(!alive||token!==getToken()||own!==seq){audio.pause();return;}playing=true;play.textContent='停止';status.textContent=track.title+' を再生中';syncPlayback();}catch(e){if(request!==playRequest)return;stop(e.name==='NotAllowedError'?'再生ボタンをもう一度押してください。':'MP3を再生できません。GitHubのファイルを確認してください。');}}
  select.onchange=()=>{const wasPlaying=playing;stop();selected=select.value;if(wasPlaying)void toggle();else status.textContent='BGMはオフです。「再生」で開始します。';};volume.oninput=()=>{audio.volume=Number(volume.value)/100;volumeValue.textContent=volume.value+'%';};audio.addEventListener('error',()=>stop('このMP3を再生できませんでした。ファイルを確認してください。'));
