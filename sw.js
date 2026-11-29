@@ -9,13 +9,13 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-glass-wallpapers-v42';
+var CACHE_VERSION = 'link-core-glass-detached-components-v43';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
- './display-mode.css?v=10',
+ './display-mode.css?v=11',
  './assets/liquid-glass-wallpaper.svg?v=3',
  './assets/wallpapers/aurora.svg?v=1',
  './assets/wallpapers/amethyst.svg?v=1',
@@ -26,10 +26,10 @@ var STATIC_ASSETS = [
  './assets/wallpapers/midnight.svg?v=1',
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
- './display-mode.js?v=6',
+ './display-mode.js?v=7',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-artwork.png',
- './buttons.css?v=4',
+ './buttons.css?v=5',
  './admin-page.css?v=2',
  './admin-page.js?v=4',
  './index-page.css?v=4',

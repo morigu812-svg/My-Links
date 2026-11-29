@@ -5,16 +5,15 @@
  const root=document.documentElement;
  const dialog=document.getElementById('displayModeDialog');
  const trigger=document.getElementById('displayModeSettings');
- if(!dialog||!trigger)return;
- const radios=Array.from(dialog.querySelectorAll('input[name="lb-display-mode"]'));
+ const radios=Array.from(dialog?.querySelectorAll('input[name="lb-display-mode"]')||[]);
  const status=document.getElementById('displayModeStatus');
  const wallpapers=[{"id":"ocean","name":"オーシャン"},{"id":"aurora","name":"オーロラ"},{"id":"amethyst","name":"アメジスト"},{"id":"sunset","name":"サンセット"},{"id":"forest","name":"フォレスト"},{"id":"ice","name":"アイスブルー"},{"id":"rose","name":"ローズ"},{"id":"midnight","name":"ミッドナイト"},{"id":"lagoon","name":"ラグーン"},{"id":"dune","name":"デューン"}];
  const wallKey='linkBaseWallpaperV1';
  const wallSettings=document.getElementById('lbWallpaperSettings');
  const wallGrid=document.getElementById('lbWallpaperChoices');
  function getWallpaper(){try{const id=document.cookie.split(';').map(s=>s.trim()).find(s=>s.startsWith(wallKey+'='))?.split('=')[1];return wallpapers.some(w=>w.id===id)?id:'ocean';}catch{return 'ocean';}}
- function setWallpaper(id, persist=false){if(!wallpapers.some(w=>w.id===id))return;root.dataset.lbWallpaper=id;for(const radio of wallGrid.querySelectorAll('input'))radio.checked=radio.value===id;if(persist){try{document.cookie=wallKey+'='+id+'; Max-Age=31536000; Path='+new URL('./',location.href).pathname+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');}catch{}status.textContent=getWallpaper()===id?'壁紙を変更しました。':'壁紙を変更しました（保存できないため今回のみ）。';}}
- for(const wall of wallpapers){const label=document.createElement('label');label.className='lb-wallpaper-choice';const input=document.createElement('input');input.type='radio';input.name='lb-wallpaper';input.value=wall.id;const swatch=document.createElement('span');swatch.className='lb-wallpaper-swatch';swatch.dataset.wallpaper=wall.id;swatch.setAttribute('aria-hidden','true');const name=document.createElement('span');name.className='lb-wallpaper-name';name.textContent=wall.name;label.append(input,swatch,name);wallGrid.append(label);input.addEventListener('change',()=>{if(input.checked)setWallpaper(wall.id,true);});}
+ function setWallpaper(id, persist=false){if(!wallpapers.some(w=>w.id===id))return;root.dataset.lbWallpaper=id;for(const radio of wallGrid?.querySelectorAll('input')||[])radio.checked=radio.value===id;if(persist){try{document.cookie=wallKey+'='+id+'; Max-Age=31536000; Path='+new URL('./',location.href).pathname+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');}catch{}status.textContent=getWallpaper()===id?'壁紙を変更しました。':'壁紙を変更しました（保存できないため今回のみ）。';}}
+ if(wallGrid)for(const wall of wallpapers){const label=document.createElement('label');label.className='lb-wallpaper-choice';const input=document.createElement('input');input.type='radio';input.name='lb-wallpaper';input.value=wall.id;const swatch=document.createElement('span');swatch.className='lb-wallpaper-swatch';swatch.dataset.wallpaper=wall.id;swatch.setAttribute('aria-hidden','true');const name=document.createElement('span');name.className='lb-wallpaper-name';name.textContent=wall.name;label.append(input,swatch,name);wallGrid.append(label);input.addEventListener('change',()=>{if(input.checked)setWallpaper(wall.id,true);});}
  setWallpaper(getWallpaper());
  function read(){
   try{return document.cookie.split(';').some(item=>item.trim()===key+'=luxury')?'luxury':'standard';}catch{return 'standard';}
@@ -22,7 +21,7 @@
  function apply(mode){
   root.dataset.lbDisplay=mode==='luxury'?'luxury':'standard';
   for(const radio of radios)radio.checked=radio.value===root.dataset.lbDisplay;
-  wallSettings.disabled=root.dataset.lbDisplay!=='luxury';
+  if(wallSettings)wallSettings.disabled=root.dataset.lbDisplay!=='luxury';
  }
  function save(mode){
   try{
@@ -32,7 +31,7 @@
   }catch{return false;}
  }
  apply(read());
- trigger.addEventListener('click',()=>{
+ trigger?.addEventListener('click',()=>{
   status.textContent='';
   if(!dialog.open)dialog.showModal();
  });
@@ -50,7 +49,7 @@
 (()=>{
  'use strict';
  const root=document.documentElement,body=document.body;
- const panel=document.getElementById('linksPanel')||document.getElementById('finderWindow');
+ const panel=document.getElementById('linksPanel')||document.getElementById('finderWindow')||(body.classList.contains('lb-memo-page')?body:null);
  if(!panel)return;
  const fine=matchMedia('(hover: hover) and (pointer: fine)');
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -98,7 +97,7 @@
  const excluded='.traffic-lights *, .log-dashboard-bar,.resize-handle,.lc-description-toggle,.staff-message-more,.lb-wallpaper-choice *,[disabled],[aria-disabled=true]';
  const animations=new Map();
  let active=false,pressed=null,keyboard=null;
- function target(e){const el=e.target.closest?.(controls);return el&&!el.matches(excluded)&&!el.closest('[inert]')&&el.closest('#finderWindow,#linksPanel,#chatOverlay,#staffChatOverlay,.visitor-dm,dialog,.mobile-menu-toggle,#visitorPageShortcut')?el:null;}
+ function target(e){const el=e.target.closest?.(controls);return el&&!el.matches(excluded)&&!el.closest('[inert]')&&el.closest('#finderWindow,#linksPanel,#chatOverlay,#staffChatOverlay,.visitor-dm,dialog,.mobile-menu-toggle,#visitorPageShortcut,.lb-memo-page,.staff-message-actions,#lc-page-guide-dialog,#lc-share-dialog')?el:null;}
  function stop(el){const old=animations.get(el);if(old){animations.delete(el);old.cancel();}}
  function play(el,frames,options){stop(el);if(!el?.animate)return;const a=el.animate(frames,options);animations.set(el,a);a.onfinish=()=>{if(animations.get(el)===a){animations.delete(el);a.cancel();}};}
  function press(el){const r=el.getBoundingClientRect();const compact=r.width/Math.max(r.height,1)<1.65;const x=compact?.89:.955,y=compact?.89:.86;play(el,[{scale:'1',filter:'brightness(1)'},{scale:x+' '+y,filter:'brightness(1.10)'}],{duration:130,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'});const a=animations.get(el);if(a)a.onfinish=null;return {el,x,y};}
