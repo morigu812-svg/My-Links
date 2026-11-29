@@ -13,12 +13,12 @@
  document.addEventListener('pointerdown',event=>set(event.pointerType==='mouse'),{capture:true,passive:true});
  document.addEventListener('touchstart',()=>set(false),{capture:true,passive:true});
 })();</script>
-<link rel="stylesheet" href="./index-page.css?v=1"><link rel="preconnect" href="https://script.google.com"><link rel="preconnect" href="https://script.googleusercontent.com">
+<style id="lc-native-tap">button,a[href],summary,[role="button"],input[type="button"],input[type="submit"],input[type="reset"]{touch-action:manipulation}</style><link rel="preconnect" href="https://script.google.com"><link rel="preconnect" href="https://script.googleusercontent.com">
 <link rel="preconnect" href="https://script.google.com">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;600;700;900&display=swap" rel="stylesheet">
 <title>LINK BASE｜アイフィルターの制限回避に関する共有リンク集</title>
 <meta name="description" content="アイフィルター（i-FILTER）の制限回避に関する共有リンクを探せるLINK BASE。サイトのリンクをカテゴリ別に整理し、フィルター別のアクセス報告を確認できます。リンク一覧の閲覧にはログインが必要です。">
 <link rel="canonical" href="https://my-links-phdf.onrender.com/">
@@ -36,26 +36,42 @@
 <link rel="icon" type="image/svg+xml" href="./link-core-icon.svg?v=1">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=3">
 <meta name="apple-mobile-web-app-title" content="LINK BASE">
-<meta name="theme-color" id="themeColorMeta" content="#050914">
+<meta name="theme-color" id="themeColorMeta" content="#0e0f12">
 <link rel="manifest" href="./manifest.webmanifest">
 
 
 
 
-
+<link rel="stylesheet" href="./chat-reply.css">
 <script src="./visit-duration.js?v=2"></script>
-<script src="./chat-links.js?v=html2"></script><script src="./chat-reply.js?v=links1"></script>
-
+<script src="./chat-links.js?v=html2"></script><link rel="stylesheet" href="./chat-links.css?v=1"><script src="./chat-reply.js?v=links1"></script>
+<link rel="stylesheet" href="./chat-preview.css">
 <script src="./chat-preview.js"></script>
 <script src="./chat-realtime.js"></script>
-
+<link rel="stylesheet" href="./visitor-direct-chat.css?v=presence-green1">
 <script src="./visitor-direct-chat.js?v=html1"></script>
 <script src="./chat-screenshot.js?v=clipboard1" defer></script>
 
-
+<style>
+.reply-required-locked #linksPanel .workspace,
+.reply-required-locked #sideCats {display:none!important}
+.visitor-dm-message label {display:flex;align-items:center;gap:8px;color:#dceeff;margin-top:10px}
+</style><style>
+#visitorOnlineCount{margin-left:12px;color:#9fe7cf;font-size:12px;font-weight:500;letter-spacing:normal;white-space:nowrap}
+#linksPanel .finder-title{flex-wrap:wrap}
+@media(max-width:600px){#visitorOnlineCount{margin-left:6px;font-size:10px}}
+</style><link rel="stylesheet" href="./filter-access.css?v=9">
 <script src="./filter-access.js?v=10"></script>
 <meta name="referrer" content="no-referrer">
-<script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./blocked-links.js?v=1"></script><script src="./admin-visitor-session.js?v=1"></script><script src="./broadcasts.js?v=4"></script><script src="./link-card-click.js?v=1" defer></script><link rel="stylesheet" href="./workspace.css?v=2"><script src="./workspace.js?v=3" defer></script><link rel="stylesheet" href="./bgm.css?v=2"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=3"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=1">
+<style>
+html body #chatScreenshot{font:inherit;font-size:12px;line-height:1.4;min-height:36px;padding:9px 12px;border:1px solid #32728b;border-radius:8px;background:#12334d;color:#dff8ff;cursor:pointer}
+html body #chatScreenshot:hover:where(html[data-lc-hover="true"] *){background:#19455f;border-color:#35d9ff}
+html body #chatScreenshot:focus-visible{outline:2px solid #35d9ff;outline-offset:3px}
+html body #chatScreenshot:disabled{opacity:.55;cursor:wait}
+html body #chatScreenshotControls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+html body #chatScreenshotStatus{flex-basis:100%}
+@media(max-width:650px){html body #chatScreenshot{min-height:44px}}
+</style><style>#visitorNicknameBadge{border:1px solid #38728f;border-radius:7px;background:#102a43;color:inherit;font:inherit;font-size:11px;padding:5px 8px;cursor:pointer}.visitor-view-count{margin-top:6px;font-size:11px;color:#95b5c8}</style><style>#visitorDowntimeDialog{z-index:2147483647;max-width:430px}#visitorDowntimeDialog::backdrop{background:#050b16f5}#visitorDowntimeUntil{font-weight:700;color:#71e8c1}</style><style>#visitorWarningScreen{width:min(480px,92vw);padding:30px;border:2px solid #e4a541;border-radius:18px;background:#191a21;color:#fff;text-align:center;max-height:90dvh;overflow:auto}#visitorWarningScreen::backdrop{background:#05070bf0}#visitorWarningScreen h2{color:#ffc65f;font-size:23px}#visitorWarningText{font-size:16px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere}.visitor-warning-symbol{font-size:48px}#visitorWarningAcknowledge{padding:12px 23px;background:#e0a03a;color:#211507;border:0;border-radius:9px;font-weight:700}</style><link rel="stylesheet" href="./site-thumbnails.css?v=4"><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./blocked-links.js?v=1"></script><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=2"><script src="./broadcasts.js?v=4"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./bgm.css?v=2"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=3"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1">
 </head>
 <body>
 <main class="wrap">
@@ -103,18 +119,19 @@
   </div>
 </section>
 <section class="finder-window login-window" id="loginPanel">
-  <div class="finder-toolbar"><div class="traffic-lights" aria-label="ウィンドウ操作"><span class="traffic-red" aria-hidden="true"></span><span class="traffic-yellow" aria-hidden="true"></span><span class="traffic-green" aria-hidden="true"></span></div><div class="finder-title">リンクライブラリー</div><div class="toolbar-tools"></div></div>
-  <div class="login-body"><div class="brand">LINK BASE / SHARED DESKTOP</div><h1>LINK BASE｜共有リンク集</h1><p>カテゴリ別に整理された共有リンクを探せます。一覧を開くにはサイトのパスワードを入力してください。</p>
-    <form id="loginForm" onsubmit="return false"><label for="sitePassword">サイトのパスワード</label><div class="login-row"><input id="sitePassword" type="password" autocomplete="current-password" required autofocus><button id="loginButton" type="submit" disabled>ログイン</button></div><div class="error" id="loginError" role="alert">ログイン画面を準備しています。表示が変わらない場合はページを再読み込みしてください。</div><button class="retry-button hidden" id="loginRetry" type="button"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ><path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 1-2.3-5.7L20 9"/></svg>再試行</button></form>
+<div class="login-body"><div class="brand">LINK BASE</div><h1>LINK BASE｜共有リンク集</h1><p>カテゴリ別に整理された共有リンクを探せます。一覧を開くにはサイトのパスワードを入力してください。</p>
+    <form id="loginForm" onsubmit="return false"><label for="sitePassword">サイトのパスワード</label><div class="login-row"><input id="sitePassword" type="password" autocomplete="current-password" required autofocus><button id="loginButton" type="submit" disabled>ログイン</button></div><div class="error" id="loginError" role="alert">ログイン画面を準備しています。表示が変わらない場合はページを再読み込みしてください。</div><button class="retry-button hidden" id="loginRetry" type="button"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:5px"><path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 1-2.3-5.7L20 9"/></svg>再試行</button></form>
   </div>
 </section>
 <section class="finder-window hidden" id="linksPanel">
-  <div class="finder-toolbar"><div class="traffic-lights" aria-label="ウィンドウ操作"><span class="traffic-red" aria-hidden="true"></span><span class="traffic-yellow" aria-hidden="true"></span><span class="traffic-green" aria-hidden="true"></span></div><div class="finder-title"><span class="folder-glyph">▰</span> リンクライブラリー <span class="toolbar-chevron">›</span><button id="visitorNicknameBadge" type="button" aria-haspopup="dialog">ニックネーム設定</button><span id="visitorOnlineCount" role="status">オンライン人数を確認中…</span></div><div class="toolbar-tools"><span>▤</span><span>☷</span><button class="share-btn" type="button" id="toolbarShareBtn" aria-label="このページを共有する" title="このページを共有する">⤴</button></div><div class="toolbar-search" role="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="検索" aria-label="リンクを検索（/ キーで移動）" autocomplete="off" enterkeyhint="search"><button class="lc-search-clear" type="button" aria-label="検索をクリア" hidden>×</button><kbd aria-hidden="true">/</kbd></div></div>
-  <div class="finder-layout"><aside class="sidebar" aria-label="サイドバー">
+<header class="finder-toolbar"><div class="lb-brand"><span class="lb-logo" aria-hidden="true">LB</span><div class="finder-title"><strong>LINK BASE</strong><button id="visitorNicknameBadge" type="button" aria-haspopup="dialog">ニックネーム設定</button><span id="visitorOnlineCount" role="status">オンライン人数を確認中…</span></div></div>
+<div class="toolbar-search" role="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="検索" aria-label="リンクを検索（/ キーで移動）" autocomplete="off" enterkeyhint="search"><button class="lc-search-clear" type="button" aria-label="検索をクリア" hidden>×</button><kbd aria-hidden="true">/</kbd></div>
+<div class="toolbar-tools"><button class="share-btn" type="button" id="toolbarShareBtn" aria-label="このページを共有する" title="このページを共有する">⤴</button></div></header>
+<div class="finder-layout"><aside class="sidebar" aria-label="サイドバー">
 <button class="side-item selected" type="button" data-view="all"><span>▦</span> すべてのリンク</button>
 <button class="side-item" type="button" data-view="favorites"><span>★</span> お気に入り</button>
 <button class="side-item" type="button" data-view="blocked"><span>▰</span> 制限されているリンク</button>
-<a class="side-item" id="sideNeonRace" href="./virtual/visitor.html" ><span aria-hidden="true">🏁</span> LINK BASE GAMES</a>
+<a class="side-item" id="sideNeonRace" href="./virtual/visitor.html" style="text-decoration:none"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10l4 8a3 3 0 0 1-5 3l-2-2h-4l-2 2a3 3 0 0 1-5-3l4-8Z"/><path d="M7 10v4m-2-2h4m7-1h.01M18 13h.01"/></svg></span> LINK BASE GAMES</a>
 <button class="side-item" type="button" id="visitorMusicTab"><span aria-hidden="true">♫</span> 曲</button>
 <button class="side-item" type="button" id="visitorAnnouncementsTab"><span aria-hidden="true">▤</span> お知らせ</button>
 <details class="visitor-chat-folder" open>
@@ -127,8 +144,8 @@
 <details class="sidebar-section " open><summary>カテゴリー</summary><div class="sidebar-section-items"><div id="sideCats" class="side-cats"></div></div></details>
 <div class="sidebar-account"><button class="side-item" type="button" id="visitorLogout">ログアウト</button></div>
 </aside><section class="finder-content"><div class="workspace">
-<div class="section-heading"><div><span class="section-kicker">リンクライブラリー</span><h2 id="viewTitle">すべてのリンク</h2></div><span class="section-note">ICON VIEW</span></div>
-<div class="list-heading"><span class="list-heading-title"><span class="heading-dot">◆</span> LINK FEED</span><span class="result-count" id="count"></span><button class="retry-button" id="refreshLinks" type="button">リンクを更新</button></div>
+<div class="section-heading"><div><span class="section-kicker">LIBRARY</span><h2 id="viewTitle">すべてのリンク</h2></div></div>
+<div class="list-heading"><span class="list-heading-title"><span class="heading-dot">●</span> LINKS</span><span class="result-count" id="count"></span><button class="retry-button" id="refreshLinks" type="button">リンクを更新</button></div>
 <div class="link-feed-privacy-note" role="note">
   <p>このページを絶対にバレないようにする方法がこちら↓↓↓</p>
   <a href="https://drive.google.com/file/d/1fAZYVmHeEtuCliQZAqE3PGiA2X2a_0oF/view?usp=sharing" target="_blank" rel="noopener noreferrer">https://drive.google.com/file/d/1fAZYVmHeEtuCliQZAqE3PGiA2X2a_0oF/view?usp=sharing</a>
@@ -169,7 +186,27 @@
 
 
 
+<style id="lc-page-guide-notes-style">
+#lc-page-guide-overlay{position:fixed;inset:0;z-index:120000;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(1,6,14,.76);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#lc-page-guide-overlay.is-open{display:flex}
+#lc-page-guide-dialog{width:min(680px,100%);max-height:min(82vh,820px);overflow:hidden;border:1px solid #24566d;border-radius:18px;background:linear-gradient(145deg,#0c1725,#090e19 70%);box-shadow:0 24px 90px #000b,0 0 35px #00d9ff18;color:#e8f7ff}
+#lc-page-guide-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 22px;border-bottom:1px solid #1d3c50;background:linear-gradient(110deg,#10283a,#101326)}
+#lc-page-guide-head small{display:block;color:#54cfe9;font-size:10px;font-weight:800;letter-spacing:.18em}
+#lc-page-guide-head h2{margin:4px 0 0;font-size:22px;color:#eafaff}
+#lc-page-guide-close{width:34px;height:34px;border:1px solid #315064;border-radius:9px;background:#0a1724;color:#bfeeff;font-size:20px;cursor:pointer}
+#lc-page-guide-content{padding:18px 22px 24px;overflow:auto;max-height:calc(min(82vh,820px) - 88px)}
+.lc-page-guide-entry{position:relative;margin:0 0 15px;padding:16px 17px;border:1px solid #1d4054;border-radius:12px;background:rgba(12,29,44,.72)}
+.lc-page-guide-entry:last-child{margin-bottom:0}
+.lc-page-guide-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#8ba9ba;font-size:11px}
+.lc-page-guide-version{padding:3px 8px;border:1px solid #23627b;border-radius:6px;background:#0c2b3b;color:#79e7ff;font-weight:750}
+.lc-page-guide-entry h3{margin:10px 0 8px;font-size:16px;color:#e8faff}
+.lc-page-guide-entry p{margin:0;padding-left:19px;color:#b4c9d5;font-size:13px;line-height:1.85}
+#lc-page-guide-notes-button{position:relative}
+@media(max-width:520px){#lc-page-guide-overlay{padding:10px}#lc-page-guide-dialog{max-height:90vh;border-radius:14px}#lc-page-guide-content{max-height:calc(90vh - 82px);padding:14px}#lc-page-guide-head{padding:16px}#lc-page-guide-head h2{font-size:19px}}
 
+.side-item>.new-badge{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto!important;min-width:0;margin-left:auto;padding:2px 6px;border:1px solid #ffe45c;border-radius:5px;background:rgba(255,228,92,.10);color:#fff29a!important;font-size:9px!important;font-weight:900;letter-spacing:.08em;line-height:1.3;white-space:nowrap;text-shadow:0 0 5px rgba(255,226,75,.95),0 0 10px rgba(255,210,40,.7);box-shadow:0 0 6px rgba(255,220,70,.45),inset 0 0 4px rgba(255,220,70,.12)}
+
+</style>
 <div id="lc-page-guide-overlay" aria-hidden="true">
  <section id="lc-page-guide-dialog" role="dialog" aria-modal="true" aria-labelledby="lc-page-guide-title">
   <header id="lc-page-guide-head"><div><small>LINK BASE</small><h2 id="lc-page-guide-title">このページの仕組み</h2></div><button id="lc-page-guide-close" type="button" aria-label="閉じる">×</button></header>
@@ -182,7 +219,40 @@
     <p>読み取った結果は GAS から中継ページに戻り、<code>postMessage</code> で画面へ届きます。画面の配信は静的で、データの読み書きは操作に応じて動的に行います。</p>
   </div>
  </section>
-</div>
+</div><style id="lc-share-style">
+.share-btn{display:grid;place-items:center;width:29px;height:25px;padding:0;border-radius:5px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.06);color:#bfeeff;font:inherit;font-size:15px;line-height:1;cursor:pointer;box-shadow:none}
+.share-btn:hover:where(html[data-lc-hover="true"] *){background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.12)}
+.share-btn:focus-visible{outline:2px solid #35d9ff;outline-offset:2px}
+#lc-share-overlay{position:fixed;inset:0;z-index:120000;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(1,6,14,.76);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#lc-share-overlay.is-open{display:flex}
+#lc-share-dialog{width:min(420px,100%);max-height:min(82vh,820px);overflow:auto;border:1px solid #24566d;border-radius:18px;background:linear-gradient(145deg,#0c1725,#090e19 70%);box-shadow:0 24px 90px #000b,0 0 35px #00d9ff18;color:#e8f7ff;text-align:center}
+#lc-share-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 22px 0;text-align:left}
+#lc-share-head small{display:block;color:#54cfe9;font-size:10px;font-weight:800;letter-spacing:.18em}
+#lc-share-head h2{margin:4px 0 0;font-size:22px;color:#eafaff}
+#lc-share-close{flex-shrink:0;width:34px;height:34px;border:1px solid #315064;border-radius:9px;background:#0a1724;color:#bfeeff;font-size:20px;cursor:pointer}
+#lc-share-body{padding:10px 22px 24px}
+.lc-share-desc{margin:0 0 16px;color:#a4c7d9;font-size:13px;line-height:1.6}
+#lc-share-qr-wrap{display:inline-block;padding:16px;border-radius:12px;background:#fff;line-height:0;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+#lc-share-qr-wrap svg{display:block;width:216px;height:auto}
+#lc-share-qr-wrap svg rect{shape-rendering:crispEdges}
+.lc-share-url{margin:16px 0 12px;color:#8fb8c9;font-size:12px;line-height:1.6;overflow-wrap:anywhere;word-break:break-all}
+#lc-share-copy{padding:9px 18px;border:1px solid #315064;border-radius:9px;background:#0a1724;color:#bfeeff;font-size:14px;cursor:pointer}
+#lc-share-copy:hover:where(html[data-lc-hover="true"] *){border-color:#00f0ff}
+#lc-share-status{min-height:20px;margin:10px 0 0;color:#8fb8c9;font-size:12px}
+
+
+
+
+
+
+
+
+
+
+
+
+
+</style>
 <div id="lc-share-overlay" aria-hidden="true">
  <section id="lc-share-dialog" role="dialog" aria-modal="true" aria-labelledby="lc-share-title">
   <header id="lc-share-head"><div><small>LINK BASE / SHARE</small><h2 id="lc-share-title">このページを共有</h2></div><button id="lc-share-close" type="button" aria-label="閉じる">×</button></header>
@@ -2579,10 +2649,16 @@ var qrcode = function() {
 })();
 </script>
 
+<script id="lc-viewport-recovery">
+(function(){function clampWindows(){document.querySelectorAll('.finder-window').forEach(el=>{if(el.classList.contains('hidden'))return;const fixed=el.classList.contains('lc-browser-window')||el.style.position==='fixed';if(!fixed)return;const r=el.getBoundingClientRect();if(r.width>innerWidth-16)el.style.width=Math.max(280,innerWidth-16)+'px';if(r.height>innerHeight-16)el.style.height=Math.max(220,innerHeight-16)+'px';const w=el.getBoundingClientRect();el.style.left=Math.max(8,Math.min(w.left,innerWidth-w.width-8))+'px';el.style.top=Math.max(8,Math.min(w.top,innerHeight-w.height-8))+'px';});}window.addEventListener('resize',clampWindows,{passive:true});})();
+</script>
 
 
-
-
+<style>
+#linksPanel .sidebar .side-item:not(.selected):not(:hover:where(html[data-lc-hover="true"] *)):not(:focus-visible) {
+  border-color: transparent !important;
+}
+</style>
 
 <script id="lc-ux-refresh">
 /* LINK BASE 使いやすさの改善：検索のクリア／ショートカット／パスワード表示切替 */
@@ -2615,25 +2691,301 @@ var qrcode = function() {
 })();
 </script>
 <dialog id="linkReportDialog" class="link-report-dialog" aria-labelledby="linkReportTitle"><form id="linkReportForm"><h2 id="linkReportTitle">リンク報告</h2><p>管理者に制限回避を追加して欲しい時、ここに報告することによって追加されます。</p><label for="linkReportUrl">URL</label><input id="linkReportUrl" type="url" inputmode="url" maxlength="2048" required placeholder="https://example.com"><p id="linkReportStatus" role="status" aria-live="polite"></p><div class="link-report-actions"><button type="button" id="closeLinkReport">キャンセル</button><button type="submit" id="sendLinkReport">報告する</button></div></form></dialog>
-
-<dialog id="chatProfileDialog" class="chat-profile-dialog" aria-labelledby="chatProfileTitle"><form id="chatProfileForm"><h2 id="chatProfileTitle">利用者情報の設定</h2><p id="chatProfileDescription">学校名、または都道府県と学校の区分を選び、フィルターの種類を入力してください。次回から自動で読み込みます。</p><p id="chatProfilePrivacy">正しく入力してください。入力した情報は、管理者が利用状況を確認するために使用します。</p><label>学校情報の登録方法<select id="chatProfileSchoolMode"><option value="name">学校名を入力する</option><option value="region">学校名を伝えず、都道府県と区分を選ぶ</option></select></label><div id="chatProfileSchoolNameFields"><label>学校名<input id="chatProfileSchool" maxlength="80" required autocomplete="organization"></label></div><div id="chatProfileSchoolRegionFields" hidden><label>都道府県<select id="chatProfilePrefecture" disabled><option value="">選択してください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></label><label>学校の区分<select id="chatProfileSchoolType" disabled><option value="">選択してください</option><option>国立</option><option>都立</option><option>道立</option><option>府立</option><option>県立</option><option>市立</option><option>区立</option><option>町立</option><option>村立</option><option>組合立</option><option>私立</option><option>その他・わからない</option><option value="公立">公立（区分不明・以前の登録）</option></select></label><p>学校名の入力は不要です。選んだ都道府県と区分が管理者に表示されます。</p></div><label>フィルターの種類<input id="chatProfileFilter" maxlength="80" required placeholder="例：i-FILTER"></label><p id="chatProfileStatus" role="status"></p><div><button type="button" id="cancelChatProfile">キャンセル</button><button type="submit" id="saveChatProfile">保存して続ける</button></div></form></dialog>
-
-
+<style>.link-report-dialog{width:min(92vw,480px);border:1px solid #267d98;border-radius:14px;background:#0b1727;color:#e7faff;padding:24px;box-shadow:0 24px 70px #000b}.link-report-dialog::backdrop{background:#000b}.link-report-dialog h2{margin:0 0 10px}.link-report-dialog p{color:#aac5d3}.link-report-dialog label{display:block;margin:18px 0 6px}.link-report-dialog input{width:100%;padding:12px;border:1px solid #32728b;border-radius:8px;background:#07101c;color:#fff}.link-report-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}.link-report-actions button{padding:10px 15px;border:1px solid #32728b;border-radius:8px;background:#12334d;color:#dff8ff;cursor:pointer}</style>
+<dialog id="chatProfileDialog" class="chat-profile-dialog" aria-labelledby="chatProfileTitle"><form id="chatProfileForm"><h2 id="chatProfileTitle">利用者情報の設定</h2><p id="chatProfileDescription">学校名、または都道府県と学校の区分を選び、フィルターの種類を入力してください。次回から自動で読み込みます。</p><p id="chatProfilePrivacy">正しく入力してください。入力した情報は、管理者が利用状況を確認するために使用します。</p><label>学校情報の登録方法<select id="chatProfileSchoolMode"><option value="name">学校名を入力する</option><option value="region">学校名を伝えず、都道府県と区分を選ぶ</option></select></label><div id="chatProfileSchoolNameFields"><label>学校名<input id="chatProfileSchool" maxlength="80" required autocomplete="organization"></label></div><div id="chatProfileSchoolRegionFields" hidden><label>都道府県<select id="chatProfilePrefecture" disabled><option value="">選択してください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></label><label>学校の区分<select id="chatProfileSchoolType" disabled><option value="">選択してください</option><option>国立</option><option>都立</option><option>道立</option><option>府立</option><option>県立</option><option>市立</option><option>区立</option><option>町立</option><option>村立</option><option>組合立</option><option>私立</option><option>その他・わからない</option><option value="公立">公立（区分不明・以前の登録）</option></select></label><p>学校名の入力は不要です。選んだ都道府県と区分が管理者に表示されます。</p></div><label>フィルターの種類<input id="chatProfileFilter" maxlength="80" required placeholder="例：i-FILTER"></label><p id="chatProfileStatus" role="status"></p><div><button type="button" id="cancelChatProfile">キャンセル</button><button type="submit" id="saveChatProfile">保存して続ける</button></div></form></dialog><style>.chat-profile-dialog{width:min(92vw,480px);border:1px solid #2684a0;border-radius:14px;background:#0b1727;color:#e8f9ff;padding:24px;box-shadow:0 24px 70px #000b}.chat-profile-dialog::backdrop{background:#000c}.chat-profile-dialog p{color:#afcbd8;line-height:1.6}.chat-profile-dialog label{display:block;margin:14px 0;font-weight:700}.chat-profile-dialog input{display:block;width:100%;margin-top:6px;padding:12px;border:1px solid #3c7992;border-radius:8px;background:#07101c;color:#fff}.chat-profile-dialog form>div{display:flex;justify-content:flex-end;gap:10px}.chat-profile-dialog button,.chat-profile-edit{padding:9px 12px;border:1px solid #32728b;border-radius:8px;background:#12334d;color:#dff8ff;cursor:pointer}.chat-profile-edit{display:block;margin:10px 0;font-size:12px}</style>
 
 
 
 
+<script id="mobile-sidebar-controls">
+(() => {
+  const sidebar = document.querySelector('.sidebar');
+  const panel = sidebar?.closest('.finder-window');
+  if (!sidebar || !panel) return;
+  sidebar.id ||= 'mobileSidebar';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'mobile-menu-toggle';
+  toggle.textContent = '☰';
+  toggle.setAttribute('aria-label', 'メニューを開く');
+  toggle.setAttribute('aria-controls', sidebar.id);
+  toggle.setAttribute('aria-expanded', 'false');
+  const backdrop = document.createElement('div');
+  backdrop.className = 'mobile-menu-backdrop';
+  backdrop.setAttribute('aria-hidden', 'true');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'mobile-menu-close';
+  close.textContent = '×';
+  close.setAttribute('aria-label', 'メニューを閉じる');
+  sidebar.prepend(close);
+  document.body.append(toggle, backdrop);
+  const mobile = matchMedia('(max-width:760px)');
+  let open = false;
+  function setOpen(value, restoreFocus = false) {
+    open = value;
+    if (document.body.classList.contains('mobile-menu-open') !== value) document.body.classList.toggle('mobile-menu-open', value);
+    toggle.setAttribute('aria-expanded', String(value));
+    if (mobile.matches) sidebar.inert = !value;
+    if (value) close.focus();
+    else if (restoreFocus) toggle.focus();
+  }
+  function sync() {
+    const available = mobile.matches && !panel.classList.contains('hidden') &&
+      !document.body.classList.contains('auth-locked');
+    toggle.hidden = !available;
+    toggle.style.display = available ? '' : 'none';
+    if (document.body.classList.contains('mobile-menu-available') !== available) document.body.classList.toggle('mobile-menu-available', available);
+    if (!available) setOpen(false);
+    sidebar.inert = mobile.matches && !open;
+  }
+  toggle.addEventListener('click', () => setOpen(!open, true));
+  close.addEventListener('click', () => setOpen(false, true));
+  backdrop.addEventListener('click', () => setOpen(false, true));
+  sidebar.addEventListener('click', event => {
+    if (!mobile.matches) return;
+    // Folder summaries expand in place. Navigation buttons close the drawer.
+    if (event.target.closest('button.side-item,a.side-item')) setOpen(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (!open) return;
+    if (event.key === 'Escape') { event.preventDefault(); setOpen(false, true); }
+    if (event.key === 'Tab') {
+      const items = Array.from(sidebar.querySelectorAll('button,a[href],summary,input,select,textarea,[tabindex="0"]'))
+        .filter(item => !item.disabled && item.getClientRects().length);
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    }
+  });
+  mobile.addEventListener('change', sync);
+  const observer = new MutationObserver(sync);
+  observer.observe(panel, {attributes:true, attributeFilter:['class']});
+  observer.observe(document.body, {attributes:true, attributeFilter:['class']});
+  sync();
+})();
+</script>
+
+<style>.visitor-dm-notification{position:fixed;top:calc(16px + env(safe-area-inset-top));right:16px;z-index:10025;max-width:min(380px,calc(100vw - 32px));padding:16px 20px;border:1px solid #3abada;border-radius:14px;background:#10253a;color:#e6f8ff;box-shadow:0 10px 35px #0008;text-align:left;font-size:14px;line-height:1.6;cursor:pointer}.visitor-dm-notification[hidden]{display:none!important}</style>
+
+<style>#linksPanel .workspace[hidden]{display:none!important}#linksPanel .visitor-dm-main[open]{box-sizing:border-box;position:relative!important;inset:auto!important;width:100%!important;max-width:100%!important;margin:0!important}#linksPanel .visitor-dm-main form[hidden],#linksPanel .visitor-dm-main [hidden]{display:none!important}</style>
+<style id="public-chat-main-layout">
+html body #linksPanel .finder-content>#chatOverlay.open{position:relative!important;inset:auto!important;display:flex!important;width:100%!important;max-width:none!important;height:auto!important;min-height:560px;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;z-index:auto!important;box-sizing:border-box}
+#linksPanel #chatOverlay .chat-head{padding:10px 0 16px;border-bottom:1px solid #28516a;flex-wrap:wrap}
+#linksPanel #chatOverlay .chat-head strong{font-size:23px}
+#linksPanel #chatOverlay .chat-messages{flex:1;min-height:260px;max-height:58dvh;overflow:auto;overscroll-behavior:contain;padding:14px;background:#0b192b;border:1px solid #294b63;border-radius:14px}
+#linksPanel #chatOverlay .chat-compose{padding:14px 0;background:transparent}
+#linksPanel #chatOverlay button{min-height:40px}
+@media(max-width:760px){html body #linksPanel .finder-content>#chatOverlay.open{min-height:0!important;padding-bottom:env(safe-area-inset-bottom)!important}#linksPanel #chatOverlay .chat-messages{max-height:48dvh;min-height:220px}}
+</style>
+<style id="visitor-ban-style">
+#visitorBanPanel .ban-noise{margin:0 clamp(20px,4vw,48px) 26px}
+#visitorBanPanel .ban-tape{display:flex;flex-wrap:wrap;gap:6px;padding:9px;border:1px solid #805841;border-radius:8px;background:repeating-linear-gradient(135deg,#3e2a20 0 9px,#241918 9px 18px)}
+#visitorBanPanel .ban-tape span{padding:4px 8px;background:#1a1112;color:#ffbb9f;font-size:12px;font-weight:800}
+#visitorBanPanel .ban-taunts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0;padding:0;list-style:none}
+#visitorBanPanel .ban-taunts li{padding:13px;border:1px dashed #9b5c48;border-radius:7px;background:#2d1c1b;overflow-wrap:anywhere}
+#visitorBanPanel .ban-taunts li:nth-child(even){background:#261c24;border-color:#80536e}
+#visitorBanPanel .ban-taunts strong,#visitorBanPanel .ban-taunts span{display:block;line-height:1.6}
+#visitorBanPanel .ban-taunts strong{color:#ffc0a3;font-size:14px}
+#visitorBanPanel .ban-taunts span{color:#ead3cc;font-size:12px;margin-top:4px}
+@media(max-width:700px){#visitorBanPanel .ban-taunts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){#visitorBanPanel .ban-taunts{grid-template-columns:1fr}}
+#visitorBanPanel .ban-appeal{border-top:1px solid #604134;padding:18px clamp(20px,4vw,48px) 22px;background:#201718}
+#visitorBanPanel .ban-appeal summary{cursor:pointer;color:#ffb49b;font-weight:700;padding:8px 0}
+#visitorBanPanel .ban-appeal form{display:grid;gap:10px;margin-top:10px}
+#visitorBanPanel .ban-appeal textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid #795444;border-radius:9px;background:#171315;color:#fff5e9;resize:vertical;font:inherit}
+#visitorBanPanel .ban-appeal p{margin:0;color:#e2cbc0;font-size:13px}
+#visitorBanPanel .ban-appeal [role=status]:empty{display:none}
+#visitorBanPanel .ban-appeal button{justify-self:start;min-height:44px;padding:8px 14px;border:1px solid #ff9b78;border-radius:9px;background:#ff9b78;color:#211211;font-weight:800;cursor:pointer}
+#visitorBanPanel[hidden]{display:none!important}
+#visitorBanPanel{min-height:calc(100dvh - 32px);display:grid;place-items:center;padding:clamp(10px,4vw,44px);box-sizing:border-box;color:#fff5e9;color-scheme:dark;font-family:system-ui,sans-serif}
+#visitorBanPanel .ban-frame{width:min(100%,1020px);min-width:0;box-sizing:border-box;border:1px solid #604134;border-radius:22px;overflow:hidden;background:radial-gradient(ellipse at 90% 20%,#452217 0%,transparent 45%),#171315;box-shadow:0 24px 80px #0009}
+#visitorBanPanel .ban-header,#visitorBanPanel .ban-footer{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:20px clamp(20px,4vw,48px)}
+#visitorBanPanel .ban-header{border-bottom:1px solid #604134;font:700 12px ui-monospace,monospace;letter-spacing:.11em}
+#visitorBanPanel .ban-status,#visitorBanPanel .ban-kicker{color:#ff9b78}
+#visitorBanPanel .ban-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;padding:clamp(24px,6vw,64px) clamp(20px,4vw,48px)}
+#visitorBanPanel .ban-kicker{font:700 13px ui-monospace,monospace;letter-spacing:.16em}
+#visitorBanPanel h1{font-size:clamp(32px,6vw,66px);line-height:1.12;letter-spacing:-.045em;margin:13px 0 18px;color:#fff5e9}
+#visitorBanPanel .ban-description,#visitorBanPanel .ban-footer p{color:#e2cbc0;line-height:1.7;margin:0}
+#visitorBanPanel .ban-seal{display:grid;place-content:center;justify-items:center;width:clamp(110px,22vw,240px);aspect-ratio:1;border:3px double #f4815b;border-radius:50%;color:#ff9b78;background:repeating-linear-gradient(-45deg,transparent 0 8px,#ff8b6315 8px 9px);transform:rotate(-12deg)}
+#visitorBanPanel .ban-seal strong{font:900 clamp(36px,9vw,94px)/1 ui-monospace,monospace;letter-spacing:-.1em;padding-right:.1em}
+#visitorBanPanel .ban-seal span{font:700 clamp(8px,1.25vw,12px) ui-monospace,monospace;letter-spacing:.1em;margin-top:9px}
+#visitorBanPanel .ban-lines{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 clamp(20px,4vw,48px) 26px}
+#visitorBanPanel .ban-lines p{margin:0;padding:16px;border:1px solid #604134;border-radius:12px;background:#ffffff06}
+#visitorBanPanel .ban-lines :is(strong,span){display:block;line-height:1.55}
+#visitorBanPanel .ban-lines span{font-size:13px;color:#e2cbc0;margin-top:6px}
+#visitorBanPanel .ban-footer{border-top:1px solid #604134;background:#100d0e;margin:0!important;text-align:left;font-size:13px!important}
+#visitorBanPanel .ban-footer code{display:block;margin-top:8px;color:#ffb49b;overflow-wrap:anywhere;user-select:all}
+#visitorBanPanel .ban-footer button{min-height:44px;padding:8px 14px;border:1px solid #ff9b78;border-radius:9px;background:#ff9b78;color:#211211;font-weight:800;cursor:pointer}
+@media(max-width:620px){#visitorBanPanel .ban-lines{grid-template-columns:1fr}#visitorBanPanel .ban-hero{gap:12px}#visitorBanPanel .ban-seal{width:clamp(80px,21vw,125px)}}
+</style>
+<style>
+#chatProfileDialog #chatProfileDescription.profile-correction-notice {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 3px solid #d98200;
+  border-radius: 10px;
+  background: #fff1c2;
+  color: #482600 !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+  line-height: 1.6;
+}
+#chatProfileDialog #chatProfileDescription strong {
+  display: block;
+  margin-bottom: 4px;
+  color: inherit;
+  font-size: 21px;
+  font-weight: 900;
+}
+</style>
 
 
+<script src="./mobile-layout.js?v=1"></script>
+<style>#chatProfileDialog select{display:block;width:100%;padding:12px;border:1px solid #527184;border-radius:8px;background:#102638;color:#e8f9ff;font:inherit;margin-top:6px}#chatProfileSchoolRegionFields p{font-size:12px;line-height:1.7}#chatProfileDialog [hidden]{display:none!important}</style>
 
-
-
-
-
-
-
+<style id="lb-redesign">
+/* LINK BASE — new design (graphite + amber, top-bar layout). Replaces index-page.css / sidebar-layout.css / buttons.css / mobile-layout.css and the old inline layout CSS. */
+:root{--bg:#0e0f12;--panel:#16181d;--panel2:#1c1f26;--line:#2a2e37;--text:#ececf0;--mute:#9a9eab;--acc:#ffb454;--acc2:#7be0a4;--r:14px;--bar:64px}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:radial-gradient(900px 420px at 85% -10%,#2a2113 0,transparent 70%),var(--bg);color:var(--text);font:15px/1.7 "Zen Kaku Gothic New","Yu Gothic UI",system-ui,sans-serif;overflow-x:hidden}
+.hidden{display:none!important}[hidden]{display:none!important}
+a{color:var(--acc);text-decoration:none}a:hover:where(html[data-lc-hover="true"] *){text-decoration:underline}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+input,textarea,select{background:#0c0d10;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text)}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--acc);outline-offset:1px}
+::selection{background:var(--acc);color:#1a1205}
+main.wrap{width:100%;max-width:1280px;margin:0 auto;padding:0 20px 32px}
+.finder-window{display:block;width:100%}
+/* top bar */
+.finder-toolbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;height:var(--bar);margin:0 -20px;padding:0 20px;background:rgba(14,15,18,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.lb-brand{display:flex;align-items:center;gap:12px;min-width:0;flex:0 1 auto}
+.lb-logo{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--acc);color:#1a1205;font:700 13px "Space Grotesk",sans-serif;letter-spacing:.04em}
+.finder-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-width:0;font-size:15px}
+.finder-title strong{font:700 17px "Space Grotesk","Zen Kaku Gothic New",sans-serif;letter-spacing:.06em}
+#visitorNicknameBadge{padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--mute);font-size:11px}
+#visitorOnlineCount{color:var(--acc2);font-size:11px;white-space:nowrap}
+.toolbar-search{position:relative;display:flex;align-items:center;gap:8px;flex:1 1 320px;max-width:520px;margin-left:auto;padding:0 12px;height:40px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
+.toolbar-search:focus-within{border-color:var(--acc)}
+.toolbar-search input{flex:1;min-width:0;border:0;background:transparent;padding:0;outline:0}
+.toolbar-search kbd{padding:1px 7px;border:1px solid var(--line);border-radius:6px;color:var(--mute);font-size:11px}
+.toolbar-search.has-value kbd{display:none}
+.lc-search-clear{border:0;background:transparent;color:var(--mute);font-size:18px;line-height:1}
+.toolbar-tools{display:flex;gap:8px}
+.share-btn{width:40px;height:40px;border:1px solid var(--line);border-radius:50%;background:var(--panel);font-size:16px}
+.share-btn:hover:where(html[data-lc-hover="true"] *){border-color:var(--acc)}
+/* body layout: rail + content */
+.finder-layout{display:grid;grid-template-columns:248px minmax(0,1fr);gap:28px;align-items:start;padding-top:24px}
+.sidebar{position:sticky;top:calc(var(--bar) + 20px);max-height:calc(100dvh - var(--bar) - 40px);overflow:auto;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);scrollbar-width:thin}
+.side-item{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;margin:2px 0;padding:8px 12px;border:0;border-radius:10px;background:transparent;color:var(--text);text-align:left;font-size:13px;text-decoration:none}
+.side-item>span:first-child{flex:0 0 18px;text-align:center;color:var(--mute)}
+.side-item:hover:where(html[data-lc-hover="true"] *){background:var(--panel2);text-decoration:none}
+.side-item.selected,.side-item[aria-current="page"]{background:var(--acc);color:#1a1205;font-weight:700}
+.side-item.selected>span:first-child{color:#1a1205}
+.new-badge{margin-left:auto;padding:1px 6px;border-radius:5px;background:var(--acc);color:#1a1205;font-size:9px;font-weight:800;letter-spacing:.08em}
+.sidebar details>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:9px 12px;color:var(--mute);font-size:11px;font-weight:700;letter-spacing:.1em}
+.sidebar details>summary::-webkit-details-marker{display:none}
+.sidebar details>summary::after{content:"›";margin-left:auto;font-size:16px;transition:transform .15s}
+.sidebar details[open]>summary::after{transform:rotate(90deg)}
+.sidebar details{margin:6px 0;padding-top:6px;border-top:1px solid var(--line)}
+.sidebar .visitor-chat-folder-items,.sidebar .sidebar-section-items,.side-cats{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sidebar .sidebar-category-branch>summary{padding:0;letter-spacing:0;color:inherit;font-size:inherit}
+.sidebar .sidebar-category-branch>summary::after{display:none}
+.sidebar .sidebar-category-branch{margin:0;padding:0;border:0}
+.sidebar-category-chevron{flex:0 0 16px;color:var(--mute);text-align:center}
+.sidebar .sidebar-category-branch[open]>summary>.sidebar-category-chevron{transform:rotate(90deg)}
+.sidebar-category-children{margin-left:12px;padding-left:8px;border-left:1px solid var(--line)}
+.sidebar-category-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.sidebar-category-count{padding:0 7px;border-radius:999px;background:var(--panel2);color:var(--mute);font-size:10px}
+.sidebar-account{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.side-empty{padding:10px;color:var(--mute);font-size:12px}
+/* content */
+.finder-content{min-width:0}
+.section-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:0 0 16px}
+.section-kicker{color:var(--acc);font:700 11px "Space Grotesk",sans-serif;letter-spacing:.2em}
+.section-heading h2{margin:2px 0 0;font-size:30px;line-height:1.2;font-weight:900}
+.list-heading{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin:0 0 14px;color:var(--mute);font-size:12px}
+.list-heading-title{font-weight:700;letter-spacing:.12em}.heading-dot{color:var(--acc)}
+.result-count{margin-right:auto}
+.retry-button,.visitor-counter-strip button,.btn{padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:12px}
+.retry-button:hover:where(html[data-lc-hover="true"] *),.btn:hover:where(html[data-lc-hover="true"] *){border-color:var(--acc)}
+.btn.primary,button.primary,#loginButton,#chatSend{background:var(--acc);border-color:var(--acc);color:#1a1205;font-weight:700}
+button:disabled{opacity:.5;cursor:not-allowed}
+.link-feed-privacy-note{margin:0 0 12px;padding:12px 16px;border-left:3px solid var(--acc);border-radius:0 10px 10px 0;background:var(--panel)}
+.link-feed-privacy-note p{margin:0 0 4px;font-size:13px;font-weight:700}
+.link-feed-privacy-note a{display:block;overflow-wrap:anywhere;font-size:12px}
+.visitor-counter-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;margin:0 0 14px;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--mute);font-size:12px}
+.visitor-counter-strip strong{margin-left:6px;color:var(--acc2);font:700 17px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.visitor-counter-detail{font-size:11px}
+.status:not(:empty){margin:0 0 10px;padding:9px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--mute);font-size:12px}
+.status.error,.error{color:#ff8a80}
+/* link feed */
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px;min-width:0}
+.list>.folder-toolbar,.list>.empty{grid-column:1/-1}
+.folder-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.folder-card{display:flex;align-items:center;gap:12px;min-height:64px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);text-align:left}
+.folder-card:hover:where(html[data-lc-hover="true"] *){border-color:var(--acc);background:var(--panel2)}
+.folder-icon{flex:0 0 22px;width:22px;height:18px;color:var(--acc)}
+.folder-card-name{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
+.folder-card-count{color:var(--mute);font-size:11px}
+.lc-link-card{position:relative;display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);transition:transform .16s,border-color .16s}
+.lc-link-card:hover:where(html[data-lc-hover="true"] *){transform:translateY(-3px);border-color:var(--acc)}
+.lc-card-media{order:-1;position:relative;background:var(--panel2)}
+.lc-card-heading{display:flex;align-items:flex-start;gap:10px;padding:14px 16px 4px}
+.lc-link-main{flex:1;min-width:0}
+.lc-link-card .title{display:block;color:var(--text);font-size:15px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.lc-link-card .title:hover:where(html[data-lc-hover="true"] *){color:var(--acc)}
+.lc-visitor-favorite{flex:0 0 auto;border:0;background:transparent;color:var(--acc);font-size:20px;line-height:1.2;padding:0}
+.new-label{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:5px;background:var(--acc2);color:#07210f;font-size:10px;font-weight:800;letter-spacing:.1em}
+.lc-card-description{padding:0 16px}
+.lc-card-description .memo{margin-top:6px;color:var(--mute);font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.lc-description-toggle{border:0;background:transparent;color:var(--acc);font-size:12px;padding:2px 0}
+.lc-card-footer{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:auto;padding:10px 16px 14px;color:var(--mute);font-size:11px}
+.lc-card-footer .meta{margin-right:auto;overflow-wrap:anywhere}
+.lc-cat{padding:1px 8px;border:1px solid var(--line);border-radius:999px}
+.empty{padding:48px 16px;border:1px dashed var(--line);border-radius:var(--r);color:var(--mute);text-align:center}
+.loading-card{min-height:150px;padding:18px;border:1px solid var(--line);border-radius:var(--r);background:linear-gradient(100deg,var(--panel) 30%,var(--panel2) 50%,var(--panel) 70%) 0 0/200% 100%;animation:lbsh 1.4s linear infinite}
+.loading-line{height:10px;margin:12px 0;border-radius:6px;background:var(--line)}.loading-line.short{width:40%}.loading-line.long{width:85%}
+@keyframes lbsh{to{background-position:-200% 0}}
+/* login */
+#loginPanel{max-width:460px;margin:12vh auto 0}
+#loginPanel .finder-toolbar{display:none}
+.login-body{padding:32px;border:1px solid var(--line);border-radius:20px;background:var(--panel);box-shadow:0 30px 80px #0008}
+.brand{color:var(--acc);font:700 11px "Space Grotesk",sans-serif;letter-spacing:.22em}
+.login-body h1{margin:8px 0 10px;font-size:26px;font-weight:900;line-height:1.3}
+.login-body p{color:var(--mute);font-size:13px}.login-body label{display:block;margin:18px 0 6px;font-size:13px;font-weight:700}
+.login-row{display:flex;gap:8px}.login-row input{flex:1;min-width:0}.login-row button{padding:10px 20px;border:0;border-radius:10px}
+/* chat overlay */
+.chat-overlay{position:fixed;right:20px;bottom:20px;z-index:10000;display:none;flex-direction:column;width:min(420px,calc(100vw - 28px));height:min(640px,calc(100dvh - 40px));overflow:hidden;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:0 24px 70px #000b}
+.chat-overlay.open{display:flex}
+.chat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.chat-head-actions{display:flex;gap:6px}.chat-head button,.chat-compose button{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
+.chat-subtitle{padding:8px 16px;color:var(--mute);font-size:11px}
+.chat-messages{flex:1;overflow:auto;padding:8px 16px}
+.chat-compose{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}.chat-compose textarea{flex:1;resize:none}
+footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);color:var(--mute);font-size:12px;text-align:center}
+footer a.admin{color:var(--mute)}
+/* mobile drawer (JS breakpoint 760px) */
+.mobile-menu-toggle,.mobile-menu-backdrop,.mobile-menu-close{display:none}
+@media(max-width:760px){
+ main.wrap{padding:0 12px 24px}.finder-toolbar{margin:0 -12px;padding:0 12px 0 64px;gap:10px;height:auto;min-height:var(--bar);flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+ .toolbar-search{flex:1 1 100%;order:3;max-width:none;margin:0}.toolbar-tools{margin-left:auto}
+ .finder-layout{display:block;padding-top:16px}
+ .section-heading h2{font-size:24px}.list{grid-template-columns:minmax(0,1fr)}
+ .mobile-menu-toggle{display:inline-flex;align-items:center;justify-content:center;position:fixed;left:12px;top:calc(10px + env(safe-area-inset-top));z-index:10020;width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:20px}
+ .mobile-menu-toggle[hidden]{display:none}
+ body.mobile-menu-open{overflow:hidden}
+ body.mobile-menu-open .mobile-menu-backdrop{display:block;position:fixed;inset:0;z-index:10030;background:#000a}
+ .sidebar{position:fixed;inset:0 auto 0 0;z-index:10040;width:min(86vw,320px);max-height:none;height:100dvh;border-radius:0 var(--r) var(--r) 0;padding-top:calc(64px + env(safe-area-inset-top));transform:translateX(-102%);visibility:hidden;transition:transform .2s,visibility .2s}
+ body.mobile-menu-open .sidebar{transform:none;visibility:visible}
+ .mobile-menu-close{display:flex;position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:42px;height:42px;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+ .side-item{min-height:46px}.chat-overlay.open{inset:0;right:0;bottom:0;width:100%;height:100dvh;border-radius:0}
+ input,textarea,select{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
 </body></html>
-
 
 
 
