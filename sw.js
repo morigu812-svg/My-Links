@@ -9,12 +9,14 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-admin-card-views-v30';
+var CACHE_VERSION = 'link-core-display-mode-v31';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+ './display-mode.css?v=1',
+ './display-mode.js?v=1',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-artwork.png',
  './buttons.css?v=1',

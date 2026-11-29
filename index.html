@@ -153,6 +153,7 @@ html body #chatScreenshotStatus{flex-basis:100%}
 </div></details>
 <details class="sidebar-section "><summary>サポート・共有</summary><div class="sidebar-section-items"><button class="side-item" type="button" id="openLinkReport"><span>⚑</span> リンク報告</button><button class="side-item" type="button" id="sidePageGuide"><span aria-hidden="true">ⓘ</span> このページの仕組み</button><button class="side-item" type="button" id="sideShare"><span>⤴</span> このページを共有</button></div></details>
 <details class="sidebar-section " open><summary>カテゴリー</summary><div class="sidebar-section-items"><div id="sideCats" class="side-cats"></div></div></details>
+<details class="sidebar-section"><summary>設定</summary><div class="sidebar-section-items"><button class="side-item" type="button" id="displayModeSettings" aria-haspopup="dialog"><span aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="M8 21h8m-4-4v4M7 10h3l2-3 2 6 2-3h1"/></svg></span> 表示設定</button></div></details>
 <div class="sidebar-account"><button class="side-item" type="button" id="visitorLogout">ログアウト</button></div>
 </aside><section class="finder-content"><div class="workspace">
 <div class="section-heading"><div><span class="section-kicker">MY DESKTOP / LINK LIBRARY</span><h2 id="viewTitle">すべてのリンク</h2></div><span class="section-note">ICON VIEW</span></div>
@@ -3295,6 +3296,22 @@ html body #linksPanel .sidebar .side-item:focus-visible {
  box-shadow:none!important;
 }
 </style>
+
+<link rel="stylesheet" href="./display-mode.css?v=1">
+<dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
+ <form method="dialog" class="lb-display-form">
+  <header class="lb-display-header"><div><p class="lb-display-eyebrow">LINK BASE / APPEARANCE</p><h2 id="displayModeTitle">表示設定</h2></div><button type="submit" class="lb-display-close" aria-label="閉じる">×</button></header>
+  <p class="lb-display-intro">端末の性能や好みに合わせて表示モードを選択できます。機能やデータは変わりません。</p>
+  <fieldset class="lb-display-options"><legend>表示モード</legend>
+   <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="standard" checked><span class="lb-display-preview lb-display-preview-standard" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>通常モード</strong><small>今まで通りのデザイン。軽快な動作を優先します。</small></span></label>
+   <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="luxury"><span class="lb-display-preview lb-display-preview-luxury" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>豪華モード <em>ULTRA</em></strong><small>オーロラ、ガラスの質感、立体的なカード、滑らかなアニメーション。高性能な端末向け。</small></span></label>
+  </fieldset>
+  <p class="lb-display-note">豪華モードではGPU・バッテリーの使用量が増える場合があります。動作が重いときは通常モードへ戻してください。暗所モードや端末の視差効果を減らす設定が優先されます。</p>
+  <p id="displayModeStatus" role="status" aria-live="polite"></p>
+  <button class="lb-display-done" type="submit">完了</button>
+ </form>
+</dialog>
+<script src="./display-mode.js?v=1"></script>
 </body></html>
 
 
