@@ -3985,6 +3985,38 @@ html body #lbTermsSimulation .lbts-secondary{background:#fff!important;color:#19
 html body #lbTermsSimulation button:focus-visible,#lbTermsSimulation .lbts-text:focus-visible{outline:2px solid #174ea6!important;outline-offset:3px!important}
 html body #lbTermsSimulation .lbts-example{border:1px solid #dadce0;border-radius:12px;padding:18px;margin:20px 0;color:#3c4043;background:#f8f9fa}
 @media(max-width:600px){html body #lbTermsSimulation{width:calc(100% - 16px)!important;max-height:calc(100dvh - 16px)!important;border-radius:16px!important}html body #lbTermsSimulation .lbts-head{padding:18px 20px 0}html body #lbTermsSimulation .lbts-body{padding:18px 20px 0}html body #lbTermsSimulation .lbts-footer{padding:12px 20px}html body #lbTermsSimulation h2{font-size:23px!important}}
+
+/* Isolate the consent preview from global admin button and focus styles. */
+html body #lbTermsSimulation :is(#lbTermsSimulationTitle,#lbtsResultTitle):focus{
+ outline:none!important;outline-offset:0!important;box-shadow:none!important;border:0!important;text-shadow:none!important;
+}
+html body #lbTermsSimulation #lbtsScroll:focus:not(:focus-visible){outline:none!important;box-shadow:none!important}
+html body #lbTermsSimulation #lbtsScroll:focus-visible{outline:2px solid #5f6368!important;outline-offset:2px!important;box-shadow:none!important}
+html body #lbTermsSimulation#lbTermsSimulation .lbts-footer button{
+ -webkit-appearance:none!important;appearance:none!important;
+ opacity:1!important;filter:none!important;-webkit-filter:none!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ pointer-events:auto!important;visibility:visible!important;
+ box-shadow:none!important;text-shadow:none!important;transform:none!important;
+ background-image:none!important;transition:none!important;
+ -webkit-tap-highlight-color:transparent!important;
+}
+html body #lbTermsSimulation#lbTermsSimulation .lbts-footer button.lbts-primary{
+ background:#1a73e8!important;border:1px solid #1a73e8!important;
+ color:#fff!important;-webkit-text-fill-color:#fff!important;
+}
+html body #lbTermsSimulation#lbTermsSimulation .lbts-footer button.lbts-secondary{
+ background:#fff!important;border:1px solid #dadce0!important;
+ color:#1967d2!important;-webkit-text-fill-color:#1967d2!important;
+}
+html[data-lc-hover="true"] body #lbTermsSimulation#lbTermsSimulation .lbts-footer button.lbts-primary:hover{background:#1558b0!important;border-color:#1558b0!important}
+html[data-lc-hover="true"] body #lbTermsSimulation#lbTermsSimulation .lbts-footer button.lbts-secondary:hover{background:#f4f7fc!important;border-color:#b9c8de!important}
+html body #lbTermsSimulation#lbTermsSimulation .lbts-footer button:focus{outline:none!important;box-shadow:none!important}
+html body #lbTermsSimulation#lbTermsSimulation .lbts-footer button:focus-visible{outline:2px solid #174ea6!important;outline-offset:3px!important}
+html body #lbTermsSimulation#lbTermsSimulation .lbts-footer button:active{transform:none!important;filter:none!important}
+html body #lbTermsSimulation#lbTermsSimulation .lbts-footer button::before,
+html body #lbTermsSimulation#lbTermsSimulation .lbts-footer button::after{content:none!important;display:none!important}
+
 </style>
 <dialog id="lbTermsSimulation" aria-labelledby="lbTermsSimulationTitle">
  <header class="lbts-head"><span class="lbts-brand">LINK BASE</span><span class="lbts-test">管理者限定・シミュレーション</span></header>
@@ -4023,7 +4055,7 @@ html body #lbTermsSimulation .lbts-example{border:1px solid #dadce0;border-radiu
    <p style="margin-top:12px!important">「同意する」を選択すると、利用規約に同意したものとします。同意しない場合は引き続き利用できません。</p>
    <p class="lbts-meta">テスト用の画面です。実際の利用者の同意記録や利用権限は変更しません。</p>
   </div>
-  <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsDecline">同意しない</button><button type="button" class="lbts-primary" id="lbtsAccept">同意する</button></footer>
+  <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsDecline" style="background:#fff!important;color:#1967d2!important;-webkit-text-fill-color:#1967d2!important;border:1px solid #dadce0!important;opacity:1!important;box-shadow:none!important;filter:none!important;pointer-events:auto!important;-webkit-appearance:none!important;appearance:none!important;">同意しない</button><button type="button" class="lbts-primary" id="lbtsAccept" style="background:#1a73e8!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border:1px solid #1a73e8!important;opacity:1!important;box-shadow:none!important;filter:none!important;pointer-events:auto!important;-webkit-appearance:none!important;appearance:none!important;">同意する</button></footer>
  </div>
  <div id="lbtsResult" hidden>
   <div class="lbts-body">
@@ -4031,7 +4063,7 @@ html body #lbTermsSimulation .lbts-example{border:1px solid #dadce0;border-radiu
    <div class="lbts-example" id="lbtsExample" hidden><strong>リンク一覧（サンプル）</strong><p>利用規約の同意後に表示される画面です。実際のリンクは開きません。</p><span id="lbtsAcceptedAt"></span></div>
    <p class="lbts-meta">この結果はテスト中のみ保持され、データベースへ送信されません。</p>
   </div>
-  <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsReset">もう一度試す</button><button type="button" class="lbts-primary" id="lbtsExit">管理者画面に戻る</button></footer>
+  <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsReset" style="background:#fff!important;color:#1967d2!important;-webkit-text-fill-color:#1967d2!important;border:1px solid #dadce0!important;opacity:1!important;box-shadow:none!important;filter:none!important;pointer-events:auto!important;-webkit-appearance:none!important;appearance:none!important;">もう一度試す</button><button type="button" class="lbts-primary" id="lbtsExit" style="background:#1a73e8!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border:1px solid #1a73e8!important;opacity:1!important;box-shadow:none!important;filter:none!important;pointer-events:auto!important;-webkit-appearance:none!important;appearance:none!important;">管理者画面に戻る</button></footer>
  </div>
 </dialog>
 <script id="lb-terms-simulation-script">
@@ -4041,6 +4073,7 @@ html body #lbTermsSimulation .lbts-example{border:1px solid #dadce0;border-radiu
  if(!dialog||!trigger)return;
  const pending=byId('lbtsPending'),result=byId('lbtsResult'),title=byId('lbTermsSimulationTitle'),resultTitle=byId('lbtsResultTitle'),example=byId('lbtsExample');
  function reset(){
+  ['lbtsAccept','lbtsDecline','lbtsReset','lbtsExit'].forEach(id=>{byId(id).disabled=false;});
   pending.hidden=false;result.hidden=true;example.hidden=true;byId('lbtsAcceptedAt').textContent='';
   dialog.setAttribute('aria-labelledby',title.id);
   byId('lbtsScroll').scrollTop=0;dialog.scrollTop=0;
