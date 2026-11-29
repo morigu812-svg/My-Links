@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-device-compatibility-v51';
+var CACHE_VERSION = 'link-core-now-playing-square-v52';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -28,7 +28,7 @@ var STATIC_ASSETS = [
  './assets/wallpapers/dune.svg?v=1',
  './display-mode.js?v=9',
  './admin-navigation.css?v=1',
- './audio/bgm/now-playing-artwork.png',
+ './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=8',
  './admin-page.css?v=2',
  './admin-page.js?v=6',
