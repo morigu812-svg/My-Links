@@ -9,12 +9,15 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-visitor-sidebar-order-v9';
+var CACHE_VERSION = 'link-core-chat-html-v10';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+ './chat-html.js?v=1',
+ './chat-html.css?v=1',
+ './visitor-direct-chat.js?v=html1',
   './bgm.js?v=3',
   './bgm.css?v=2',
   './visitor-main-panels.js?v=1',
@@ -29,7 +32,7 @@ var STATIC_ASSETS = [
   './virtual/arcade/hub.mjs?v=1',
   './admin-visitor-session.js?v=1',
   './blocked-links.js?v=1',
-  './chat-links.js?v=1',
+  './chat-links.js?v=html2',
   './chat-links.css?v=1',
   './sidebar-layout.js?v=2',
   './sidebar-layout.css?v=1',

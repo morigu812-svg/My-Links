@@ -68,7 +68,7 @@
     tools.className = 'visitor-dm-compose-tools';
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
-    fileInput.accept = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.mp4,.mov,.webm,.m4v';
+    fileInput.accept = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.mp4,.mov,.webm,.m4v,.html,.htm';
     fileInput.hidden = true;
     const chooseFile = document.createElement('button');
     chooseFile.type = 'button'; chooseFile.className = 'btn'; chooseFile.textContent = '📎 ファイルを添付';
@@ -134,7 +134,7 @@
         parts.push(Uint8Array.from(binary, c => c.charCodeAt(0)));
         offset = response.nextOffset;
       } while (offset < item.attachment.size);
-      const url = URL.createObjectURL(new Blob(parts,{type:item.attachment.mime}));
+      const url = URL.createObjectURL(new Blob(parts,{type:window.LinkBaseChatHtml.isHtml(item.attachment)?'application/octet-stream':item.attachment.mime}));
       mediaUrls.set(item.id,url);
       return url;
     }
@@ -259,6 +259,7 @@
               } else if (/^video\//.test(item.attachment.mime)) {
                 const video = document.createElement('video'); video.src = url; video.controls = true; video.playsInline = true; content.push(video);
               }
+              if(window.LinkBaseChatHtml.isHtml(item.attachment))content.push(window.LinkBaseChatHtml.createButton(item.attachment.name,async()=>{const response=await fetch(url);if(current!==generation||!panel.open)return null;if(item.attachment.size>2*1024*1024)throw new Error('2 MiBを超えるHTMLはダウンロードしてください。');return window.LinkBaseChatHtml.decodeBytes(new Uint8Array(await response.arrayBuffer()));}));
               media.replaceChildren(...content, download);
             } catch (error) { if (current === generation) status.textContent = error.message; }
             finally { attachment.disabled = false; }
