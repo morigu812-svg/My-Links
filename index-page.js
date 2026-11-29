@@ -1007,7 +1007,7 @@ async function finishVisitorLogin(auth, expiresAt) {
      return;
     }
     if(visitorToken!==auth.token)return;
-    const initialData=auth.profileRequired===false && Array.isArray(auth.links) ? auth : await call('getLinks',auth.token);
+    const initialData = await call('getLinks', auth.token);
     if(visitorToken!==auth.token)return;
     if(initialData.profileRequired)throw new Error('利用者情報の保存を確認できません。もう一度ログインしてください。');
     visitorViewCounts.clear();
