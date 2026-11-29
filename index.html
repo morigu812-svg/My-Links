@@ -3266,7 +3266,36 @@ body { font-size:15px; line-height:1.7; }
 </style>
 <link rel="stylesheet" href="./mobile-layout.css?v=1">
 <script src="./mobile-layout.js?v=1"></script>
-<style>#chatProfileDialog select{display:block;width:100%;padding:12px;border:1px solid #527184;border-radius:8px;background:#102638;color:#e8f9ff;font:inherit;margin-top:6px}#chatProfileSchoolRegionFields p{font-size:12px;line-height:1.7}#chatProfileDialog [hidden]{display:none!important}</style></body></html>
+<style>#chatProfileDialog select{display:block;width:100%;padding:12px;border:1px solid #527184;border-radius:8px;background:#102638;color:#e8f9ff;font:inherit;margin-top:6px}#chatProfileSchoolRegionFields p{font-size:12px;line-height:1.7}#chatProfileDialog [hidden]{display:none!important}</style>
+<style id="visitor-sidebar-subtle-selection">
+/* Match administrator navigation with a soft fill and no glowing frame. */
+html body #linksPanel .sidebar .side-item {
+ border-color:transparent!important;
+ background:transparent!important;
+ box-shadow:none!important;
+ text-shadow:none!important;
+ -webkit-tap-highlight-color:transparent;
+}
+html body #linksPanel .sidebar .side-item:hover:where(html[data-lc-hover="true"] *) {
+ border-color:transparent!important;
+ background:rgba(80,190,235,.08)!important;
+ box-shadow:none!important;
+}
+html body #linksPanel .sidebar .side-item:is(.selected,.active,[aria-current="page"],[aria-pressed="true"]) {
+ border-color:transparent!important;
+ background:rgba(35,150,210,.16)!important;
+ box-shadow:none!important;
+}
+html body #linksPanel .sidebar .side-item:focus:not(:focus-visible) {
+ outline:none!important;
+}
+html body #linksPanel .sidebar .side-item:focus-visible {
+ outline:1px solid rgba(150,185,205,.55)!important;
+ outline-offset:-2px!important;
+ box-shadow:none!important;
+}
+</style>
+</body></html>
 
 
 
