@@ -1,0 +1,95 @@
+
+@media (min-width: 761px) {
+  #finderWindow .sidebar {
+    /* Let the whole navigation grow with expanded groups. A viewport-capped
+       sticky box left the lower part of the Finder column empty on iPad. */
+    position: static;
+    top: auto;
+    align-self: stretch;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #294968 transparent;
+  }
+  #finderWindow .sidebar::-webkit-scrollbar { width: 7px; }
+  #finderWindow .sidebar::-webkit-scrollbar-thumb { border-radius: 8px; background: #294968; }
+  #finderWindow .sidebar .sidebar-log-items {
+    gap: 3px;
+    margin: 3px 0 8px 16px;
+    padding: 2px 0 2px 9px;
+    border-left: 1px solid rgba(93, 153, 190, .24);
+  }
+}
+#finderWindow .sidebar .side-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 17px 10px 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(110, 160, 194, .18);
+  color: #8ea9c3 !important;
+  font-size: 10px !important;
+  font-weight: 750;
+  letter-spacing: .09em;
+  line-height: 1.5;
+}
+#finderWindow .sidebar .side-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, currentColor, transparent);
+  opacity: .28;
+}
+#finderWindow .finder-layout {
+  background: #070b13 !important;
+}
+body.night-mode #finderWindow .finder-layout {
+  background: #050505 !important;
+}
+#finderWindow .sidebar .side-label:first-of-type {
+  margin-top: 11px;
+  padding-top: 0;
+  border-top: 0;
+}
+#finderWindow .sidebar .sidebar-log-folder > summary.side-item {
+  min-height: 38px;
+  font-weight: 700;
+}
+#finderWindow .sidebar .sidebar-log-folder > summary .log-folder-chevron {
+  flex: 0 0 auto;
+  font-size: 18px;
+  transition: transform .16s ease;
+}
+#finderWindow .sidebar .sidebar-log-folder[open] > summary.side-item {
+  color: #dff6ff;
+  background: rgba(47, 130, 177, .10) !important;
+}
+#finderWindow #sidebarAccountActions > summary.side-item,
+#finderWindow #sidebarAccountActions .side-danger {
+  color: #e6b8c0 !important;
+}
+#finderWindow #sidebarAccountActions > summary.side-item > span,
+#finderWindow #sidebarAccountActions .side-danger > span {
+  color: #ee8998 !important;
+}
+#finderWindow #sidebarAccountActions[open] > summary.side-item {
+  background: rgba(159, 51, 75, .12) !important;
+}
+@media (max-width: 760px) {
+  #finderWindow #sidebarAccountActions[open] {
+    display: block !important;
+  }
+  #finderWindow #sidebarAccountActions[open] > .sidebar-log-items {
+    display: grid !important;
+    gap: 4px;
+    padding-inline-start: 10px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #finderWindow .sidebar .sidebar-log-folder > summary .log-folder-chevron {
+    transition: none;
+  }
+}

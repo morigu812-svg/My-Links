@@ -9,12 +9,32 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-luxury-audit-v61';
+var CACHE_VERSION = 'link-base-luxury-audit-v62';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+ './ui-admin-auth.css?v=1',
+ './ui-admin-directory-history.css?v=1',
+ './ui-admin-finder-chat.css?v=1',
+ './ui-admin-guide-share.css?v=1',
+ './ui-admin-history-card.css?v=1',
+ './ui-admin-mobile.css?v=1',
+ './ui-admin-navigation-final.css?v=1',
+ './ui-admin-settings.css?v=1',
+ './ui-admin-terms.css?v=1',
+ './ui-mobile-sidebar.js?v=1',
+ './ui-page-guide.js?v=1',
+ './ui-qrcode.js?v=1',
+ './ui-viewport.js?v=1',
+ './ui-visitor-chat-and-status.css?v=1',
+ './ui-visitor-finder.css?v=1',
+ './ui-visitor-glass-final.css?v=1',
+ './ui-visitor-guide.css?v=1',
+ './ui-visitor-mobile.css?v=1',
+ './ui-visitor-share.css?v=1',
+ './ui-visitor-terms.css?v=1',
  './display-mode.css?v=16',
  './ui-interaction.css?v=2',
  './toolbar-search.js?v=1',

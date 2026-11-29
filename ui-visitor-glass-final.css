@@ -1,0 +1,84 @@
+
+/* Keep the document within the viewport without disabling nested scrolling or swipe controls. */
+html {
+  max-width: 100%;
+  overflow-x: hidden !important;
+  overscroll-behavior-x: none;
+}
+html body {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden !important;
+  overscroll-behavior-x: none;
+}
+@supports (overflow: clip) {
+  html body { overflow-x: clip !important; }
+}
+
+
+/* Visitor glass: keep wallpaper fixed to the viewport, rather than the document height. */
+html[data-lb-display="luxury"] body.lb-glass-active {
+  isolation:isolate;
+  background:#0c2353!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active::before {
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  opacity:1!important;
+  background:#0c2353 var(--lg-wallpaper,url("./assets/liquid-glass-wallpaper.svg?v=3")) center/cover no-repeat!important;
+  mask-image:none!important;
+  -webkit-mask-image:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .visitor-dm-main[open] header {
+  background:transparent!important;
+  border:0!important;
+  border-bottom:1px solid var(--lg-border)!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .visitor-dm-main header::before {
+  content:"LINK BASE / CHAT";
+  color:var(--lg-muted)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .empty {
+  border:1px solid var(--lg-border)!important;
+  background:var(--lg-surface)!important;
+  color:var(--lg-secondary)!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .empty::before {
+  background:var(--lg-surface)!important;
+  border:1px solid var(--lg-border)!important;
+  border-radius:50%!important;
+  color:var(--lg-accent)!important;
+  box-shadow:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .visitor-dm button:focus-visible {
+  outline:1px solid var(--lg-accent)!important;
+  outline-offset:2px;
+  box-shadow:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links {
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:6px 16px;
+}
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links :is(a,button#lbTermsReadLogin) {
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+  color:var(--lg-secondary)!important;
+  font:inherit!important;
+  letter-spacing:normal!important;
+  padding:5px 0!important;
+  margin:0!important;
+  text-decoration:none!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links :is(a,button#lbTermsReadLogin):focus-visible {
+  outline:1px solid var(--lg-accent)!important;
+  outline-offset:2px;
+}

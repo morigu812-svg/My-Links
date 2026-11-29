@@ -29,3 +29,42 @@ HTMLの最大のスタイルブロックと最大の通常スクリプトを、�
 - Service Workerのキャッシュ更新と、分離したファイルの事前キャッシュ追加。
 
 ブラウザ接続と実行環境が利用できず、ログイン後の実操作・iPad実機の表示は未確認です。
+
+
+## UI構造整理（refactor/ui-structure）
+
+共通処理は `ui-qrcode.js`、`ui-page-guide.js`、`ui-viewport.js`、`ui-mobile-sidebar.js` に集約。既存のタグ位置・同期実行順・グローバルスコープを維持します。`ui-visitor-*.css` と `ui-admin-*.css` は隣接するCSSを順序のまま分離したものです。CSS宣言、通信、認証、データ保存、ゲーム処理は変更していません。相対URLの解決を変えないためルートに配置。今後は該当する機能のCSSを編集し、末尾の追加パッチを増やさない方針です。
+
+事前キャッシュに新規ファイルを追加済み。ブラウザ実機テスト前の検証ブランチです。
+
+### 分離したファイル
+
+**index.html**
+
+- `ui-visitor-terms.css` — lb-terms-simulation-style
+- `ui-visitor-guide.css` — lc-page-guide-notes-style
+- `ui-visitor-share.css` — lc-share-style
+- `ui-qrcode.js`
+- `ui-page-guide.js`
+- `ui-viewport.js`
+- `ui-visitor-finder.css` — desktop-rendering, visitor-admin-appearance, anonymous, lc-ui-refresh
+- `ui-visitor-mobile.css` — anonymous, mobile-usability, mobile-sidebar-drawer
+- `ui-mobile-sidebar.js`
+- `ui-visitor-chat-and-status.css` — anonymous, visitor-chat-folder-style, anonymous, public-chat-main-layout, visitor-ban-style, anonymous, visitor-admin-consistency
+- `ui-visitor-glass-final.css` — lb-page-horizontal-lock, lb-visitor-glass-polish
+
+**admin.html**
+
+- `ui-admin-history-card.css` — anonymous, visitor-visible-card-highlight
+- `ui-admin-finder-chat.css` — link-core-folder-visual-fix, anonymous, anonymous, anonymous, anonymous, anonymous, staff-attachment-styles, click-history-readable-style, link-feed-privacy-note-style
+- `ui-admin-settings.css` — anonymous, anonymous, anonymous, anonymous, anonymous, anonymous
+- `ui-admin-guide-share.css` — anonymous, lc-page-guide-notes-style, lc-share-style
+- `ui-qrcode.js`
+- `ui-page-guide.js`
+- `ui-viewport.js`
+- `ui-admin-mobile.css` — desktop-rendering, mobile-usability, mobile-sidebar-drawer
+- `ui-mobile-sidebar.js`
+- `ui-admin-directory-history.css` — anonymous, click-history-readability, anonymous, anonymous, anonymous, anonymous, lc-sidebar-organize-style, lc-visitor-directory-style
+- `ui-admin-navigation-final.css` — admin-navigation-refresh
+- `ui-admin-auth.css` — admin-auth-refinement
+- `ui-admin-terms.css` — lb-terms-simulation-style

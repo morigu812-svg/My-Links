@@ -1,0 +1,131 @@
+.regular-visitor-label{display:inline-flex;align-items:center;margin:5px 8px;padding:3px 9px;border:1px solid #b193ff;border-radius:999px;background:#352453;color:#eee2ff;font-size:12px;font-weight:700;white-space:nowrap}
+
+#clickLogView .click-history-tools{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0 12px}
+#clickLogView .click-history-tools label{display:grid;gap:7px;color:#bdd6e5;font-size:12px;flex:1;min-width:180px}
+#clickLogView .click-history-tools input,#clickLogView .click-history-tools select{padding:12px;border:1px solid #315870;border-radius:10px;background:#0b1b2d;color:#ecf8ff;width:100%;box-sizing:border-box;min-height:44px}
+#clickHistorySummary{padding:12px 15px;margin-bottom:14px;background:#10283e;border:1px solid #234f68;border-radius:10px;color:#bcecff;font-size:13px}
+#clickLogView .click-log-table-wrap{max-height:65dvh;overflow:auto;border-radius:12px;border:1px solid #244a62}
+#clickLogView thead th{position:sticky;top:0;z-index:1;background:#11283c;color:#cde7f5;font-size:12px}
+#clickLogView .click-entry td{padding:15px 12px!important;vertical-align:top;border-bottom:1px solid #234052}
+#clickLogView .click-entry:nth-child(even){background:#102034}
+#clickLogView .click-entry:hover:where(html[data-lc-hover="true"] *){background:#163149}
+#clickLogView .click-entry-title{font-weight:700;color:#e7f8ff!important;min-width:140px}
+#clickLogView .click-entry-time{font-variant-numeric:tabular-nums;color:#b2ccde!important;font-size:12px;line-height:1.8}
+#clickLogView .log-url{max-width:260px;overflow-wrap:anywhere;font-size:12px}
+#clickLogView .log-url a{color:#87cce9}
+#clickLogView .click-log-action .btn{margin:3px;min-height:36px}
+@media(max-width:760px){#clickLogView .click-history-tools label{min-width:140px}#clickLogView .click-log-table-wrap{max-height:none;overflow:visible;border:0}#clickLogView .click-entry{margin-bottom:12px;border:1px solid #2a5068!important;border-radius:12px;background:#0d2033}#clickLogView .click-entry td{min-width:0!important;max-width:none!important;padding:10px!important;overflow-wrap:anywhere}#clickLogView .click-log-action .btn{min-height:44px}}
+
+#visitorPersonalNotice{display:block;width:100%;padding:15px 18px;border:1px solid #38b7da;border-radius:12px;background:#10283e;color:#e6f8ff;text-align:left;cursor:pointer;line-height:1.6}#visitorPersonalNotice[hidden]{display:none!important}
+.ban-appeal-row td{overflow-wrap:anywhere}.ban-appeal-row td:nth-child(3){white-space:pre-wrap;min-width:14em}
+
+#clickLogView .click-log-table{table-layout:fixed}
+#clickLogView .click-log-table th:nth-child(1){width:34%}
+#clickLogView .click-log-table th:nth-child(2){width:27%}
+#clickLogView .click-log-table th:nth-child(3){width:17%}
+#clickLogView .click-log-table th:nth-child(4){width:22%}
+#clickLogView .click-entry-title a{color:#ecf8ff;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+#clickLogView .click-entry-title small,#clickLogView .click-entry-time :is(span,time){display:block}
+#clickLogView .click-entry-title small,#clickLogView .click-history-full-url{color:#a8bfd4;font-size:12px;overflow-wrap:anywhere}
+#clickLogView .click-entry-time time{font-size:15px;font-weight:700;color:#e7f8ff}
+#clickLogView .click-history-banned{display:table;margin-top:7px;color:#ffd1d1;background:#4a252d;padding:3px 8px;border-radius:6px;font-size:12px}
+#clickLogView .click-log-action details{min-width:0}
+#clickLogView .click-log-action summary{cursor:pointer;padding:8px;border:1px solid #315870;border-radius:8px;color:#e0f3ff;text-align:left}
+#clickLogView .click-history-full-url{margin:9px 0;text-align:left;white-space:normal}
+#clickLogView .click-log-action details .btn{width:100%;margin:6px 0 0}
+#clickLogView .log-browser-id{overflow-wrap:anywhere}
+@media(max-width:900px){#clickLogView .click-log-action{justify-items:stretch}#clickLogView .click-log-action summary{padding:12px 8px}}
+
+
+#otherHistoryView.visitor-directory-view .click-log-table { min-width: 0; table-layout: fixed; }
+.visitor-directory-view th:nth-child(1) { width: 30%; }
+.visitor-directory-view th:nth-child(2) { width: 28%; }
+.visitor-directory-view td { vertical-align: top; overflow-wrap: anywhere; }
+.visitor-directory-view .directory-secondary { margin: 6px 0 0; color: #b8cedb; font-size: 13px; }
+.directory-badges, .directory-corrections { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.directory-badges span { border-radius: 7px; padding: 3px 8px; background: #24354a; color: #e2ebf5; font-size: 12px; font-weight: 700; }
+.directory-badges .directory-online { background: #103a35; color: #a5f0d5; }
+.directory-badges .directory-regular { background: #3f315e; color: #eadcff; }
+.directory-badges .directory-banned { background: #542b39; color: #ffd9e2; }
+.directory-badges .directory-waiting { background: #4c3917; color: #ffe3a3; }
+.visitor-directory-view details { margin-top: 8px; }
+.directory-browser-id { margin-top: 5px; color: #bed4e2; font: 13px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+.directory-history-dialog { box-sizing: border-box; width: min(720px, calc(100% - 24px)); max-height: 88vh; padding: clamp(12px, 3vw, 24px); color: #eef7ff; background: #142338; border: 1px solid #53758f; border-radius: 14px; }
+.directory-history-dialog::backdrop { background: #050b17b3; }
+.directory-history-dialog header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.directory-history-dialog h2 { margin: 0; font-size: 22px; }
+.directory-history-dialog p { margin: 6px 0 12px; color: #bed4e2; overflow-wrap: anywhere; }
+.directory-history-dialog .btn { white-space: nowrap; }
+.directory-history-scroll { max-height: 54vh; overflow: auto; }
+.directory-history-dialog table { width: 100%; border-spacing: 0; table-layout: fixed; }
+.directory-history-dialog th, .directory-history-dialog td { text-align: left; padding: 9px; border-bottom: 1px solid #395769; vertical-align: top; overflow-wrap: anywhere; }
+.directory-history-dialog th { position: sticky; top: 0; background: #263d56; }
+.directory-history-dialog th:last-child { width: clamp(110px, 30%, 190px); }
+.directory-history-dialog td:last-child { color: #c8dcea; font-variant-numeric: tabular-nums; }
+.directory-history-dialog [data-more] { margin-top: 12px; }
+.visitor-directory-view summary { cursor: pointer; color: #b9e8fa; padding: 5px 0; }
+.visitor-directory-view dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; font-size: 13px; margin: 8px 0 12px; }
+.visitor-directory-view dt { color: #b8cedb; }
+.visitor-directory-view dd { margin: 0; }
+@media (max-width: 760px) {
+  .visitor-directory-view .click-log-table-wrap { max-height: none; overflow: visible; border: 0; }
+  .visitor-directory-view .click-log-table thead { display: none; }
+  .visitor-directory-view .click-log-table, .visitor-directory-view tbody, .visitor-directory-view td, .visitor-directory-view tr:not([hidden]) { display: block; }
+  .visitor-directory-view tr { margin-bottom: 10px; border: 1px solid #395769; border-radius: 10px; padding: 8px; }
+  .visitor-directory-view td { border: 0; padding: 6px 8px; }
+}
+
+
+/* サイドバー整理：グループ見出し・主要ボタン・危険操作・未読ドット（既存の配色は変えない） */
+html body .sidebar .side-label{margin:16px 10px 5px!important;padding-top:10px;border-top:1px solid rgba(128,150,175,.22);letter-spacing:.04em}
+html body .sidebar .side-primary+.side-label{margin-top:12px!important}
+html body .sidebar .side-primary{margin-bottom:2px;font-weight:700;justify-content:flex-start;background:linear-gradient(100deg,#10344a,#171c3a)!important;border-color:#00d9ff!important;color:#eaffff!important}
+html body .sidebar .side-primary>span{color:#7ff0ff!important}
+html body.night-mode .sidebar .side-primary{background:#181818!important;border-color:#3a3a3a!important;color:#aaa!important}
+html body .sidebar .side-danger{color:#ff9aa8!important;border-color:rgba(255,120,140,.35)!important}
+html body .sidebar .side-danger>span{color:#ff9aa8!important}
+html body .sidebar .side-danger:hover:where(html[data-lc-hover="true"] *){background:rgba(255,90,110,.14)!important}
+/* 折りたたんだフォルダの中に未読・新着があるときだけドットを表示 */
+.sidebar-log-folder:not([open]):has(.new-badge:not([hidden])) > summary::after{content:"";order:2;flex:0 0 auto;width:8px;height:8px;margin-left:auto;border-radius:50%;background:#ff5d6c;box-shadow:0 0 0 2px rgba(255,93,108,.25)}
+.sidebar-log-folder:not([open]):has(.new-badge:not([hidden])) > summary .log-folder-chevron{order:3;margin-inline-start:6px}
+.sidebar-log-folder[open] > .sidebar-log-items .side-item{font-size:12px}
+@media(max-width:760px){html body .sidebar .side-label{border-top:0;padding-top:0}}
+
+
+/* 利用者一覧：見やすさ改善（配色の基調は変えない） */
+.visitor-directory-view .directory-registration{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.visitor-directory-view .directory-registration span{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 9px;border:1px solid #28526a;border-radius:7px;background:#0d2236;color:#dbeaf5;font-size:12px;overflow-wrap:anywhere}
+.visitor-directory-view .directory-registration small{flex:0 0 auto;color:#8fdfff;font-size:10px;font-weight:700;letter-spacing:.04em}
+.visitor-directory-view .directory-registration .is-empty{border-style:dashed;color:#7f95a8}
+.visitor-directory-view .directory-browser-id{margin:2px 0 8px;color:#8da8c3;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;user-select:all}
+#clickLogPanel .visitor-directory-view button.click-browser-name{padding:6px 11px;margin-bottom:6px;font-size:14px;font-weight:800}
+.visitor-directory-view .directory-badges .directory-online::before{content:"● "}
+.visitor-directory-view .directory-badges .directory-offline{background:#1e2a38;color:#9fb0c0}
+.visitor-directory-view .directory-stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.visitor-directory-view .directory-stats span{display:inline-flex;align-items:baseline;gap:6px;padding:4px 9px;border:1px solid #1f405a;border-radius:8px;background:#0d2236;font-size:12px}
+.visitor-directory-view .directory-stats small{color:#8da8c3;font-size:10px}
+.visitor-directory-view .directory-stats b{color:#eaffff;font-variant-numeric:tabular-nums}
+.visitor-directory-view .directory-corrections .btn{padding:7px 12px;font-size:12px}
+.visitor-directory-view details>summary{display:inline-block;padding:6px 11px;border:1px solid #28526a;border-radius:8px;background:#0d2236;font-size:12px}
+.visitor-directory-view details[open]>summary{border-color:#34768e;color:#eaffff}
+.visitor-directory-view dl{gap:0 14px}
+.visitor-directory-view dt,.visitor-directory-view dd{padding:6px 0;border-bottom:1px dashed #254054;font-size:12px}
+.visitor-directory-view dd{font-variant-numeric:tabular-nums}
+@media (min-width:761px){
+  #otherHistoryView.visitor-directory-view .click-log-table-wrap{max-height:min(74vh,900px);border-color:#28526a;background:#071321}
+  #otherHistoryView.visitor-directory-view .click-log-table{border-collapse:separate;border-spacing:0}
+  #otherHistoryView.visitor-directory-view th:nth-child(1){width:34%}
+  #otherHistoryView.visitor-directory-view th:nth-child(2){width:28%}
+  #otherHistoryView.visitor-directory-view th:nth-child(3){width:38%}
+  #otherHistoryView.visitor-directory-view th{z-index:1;font-size:11px;letter-spacing:.04em;background:#10253a;border-bottom:1px solid #34768e}
+  #otherHistoryView.visitor-directory-view tr.directory-row td{padding:16px 14px;border-bottom:1px solid #254054;transition:background .15s}
+  #otherHistoryView.visitor-directory-view tr.directory-row:hover:where(html[data-lc-hover="true"] *) td{background:rgba(0,217,255,.05)}
+  #otherHistoryView.visitor-directory-view tr.directory-row td:first-child{box-shadow:inset 3px 0 0 transparent}
+  #otherHistoryView.visitor-directory-view tr.directory-row-online td:first-child{box-shadow:inset 3px 0 0 #3fe0a8}
+  #otherHistoryView.visitor-directory-view tr.directory-row-banned td:first-child{box-shadow:inset 3px 0 0 #ff6b86}
+}
+@media (max-width:760px){
+  .visitor-directory-view tr.directory-row{background:#0b1a2b}
+  .visitor-directory-view tr.directory-row-online{border-left:4px solid #3fe0a8}
+  .visitor-directory-view tr.directory-row-banned{border-left:4px solid #ff6b86}
+}

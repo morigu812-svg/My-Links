@@ -1,0 +1,45 @@
+
+.click-log-panel{min-width:0;padding:25px 27px}
+.click-browser-name{margin-bottom:4px;max-width:100%;overflow-wrap:anywhere;text-align:left}
+#clickLogPanel button.click-browser-name[data-browser-name=""] {
+  background: #202938 !important;
+  border-color: #536174 !important;
+  color: #c1cbda !important;
+}
+#clickLogPanel button.click-browser-name[data-browser-name]:not([data-browser-name=""]) {
+  background: #123641 !important;
+  border-color: #39859a !important;
+  color: #a0efff !important;
+}
+#clickLogPanel button.click-browser-name[data-browser-name=""]:hover:where(html[data-lc-hover="true"] *) {
+  border-color: #8493a8 !important;
+}
+#clickLogPanel button.click-browser-name[data-browser-name]:not([data-browser-name=""]):hover:where(html[data-lc-hover="true"] *) {
+  border-color: #75d4eb !important;
+}
+.click-log-panel[hidden]{display:none!important}
+.workspace[hidden]{display:none!important}
+.click-log-panel .section-heading p{margin:6px 0 0;color:var(--muted,#9aabba);font-size:12px}
+.click-log-table-wrap{width:100%;overflow:auto;border:1px solid var(--line,#263b55);border-radius:10px;background:rgba(8,16,28,.72)}
+.click-log-table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}
+.click-log-table th,.click-log-table td{padding:12px 14px;border-bottom:1px solid var(--line,#263b55);vertical-align:top}
+.click-log-table th{position:sticky;top:0;background:#101d30;color:#8fdfff;white-space:nowrap}
+.click-log-table td{color:var(--ink,#e8f0fa)}
+.click-log-table tr:last-child td{border-bottom:0}
+.click-log-table .log-url{max-width:420px;overflow-wrap:anywhere;color:#8da8c3}
+.click-log-table a{color:#73dfff}
+.click-log-empty{text-align:center;color:var(--muted,#9aabba)!important;padding:28px!important}
+@media(max-width:700px){.click-log-panel{padding:18px 12px}.click-log-table{min-width:620px}}
+/* ゴミ箱：行ごとの操作ボタン */
+.trash-actions{display:flex;gap:6px;white-space:nowrap}
+.trash-actions .btn{padding:6px 10px;font-size:12px}
+/* 削除直後の「元に戻す」トースト：右下に固定表示し、10秒で自動的に消える */
+.undo-toast{position:fixed;right:22px;bottom:22px;z-index:12000;display:flex;align-items:center;gap:10px;max-width:min(560px,calc(100vw - 32px));padding:12px 14px;border:1px solid #2c7895;border-radius:10px;background:#081a2c;color:#dff7ff;box-shadow:0 12px 38px #0009;font-size:13px}
+.undo-toast[hidden]{display:none!important}
+.undo-toast button{flex-shrink:0;padding:7px 12px;border:1px solid #35d9ff;border-radius:7px;background:linear-gradient(135deg,#087fa9,#273f9b);color:#fff;font-size:12px;font-weight:700;cursor:pointer}
+.undo-toast button.undo-toast-close{padding:7px 10px;border-color:#28516c;background:#10283e;color:#bfeeff}
+
+
+/* 公開中カードは従来のデザインを維持し、縁だけ控えめな紫ネオンにする */
+#list .item.visitor-visible{border-color:rgba(177,132,255,.58)!important;box-shadow:0 0 0 1px rgba(177,132,255,.10),0 0 9px rgba(155,105,245,.13)!important}
+#list .item.visitor-hidden{filter:brightness(.82)}
