@@ -74,3 +74,108 @@ html[data-lb-display="luxury"] body:not(.night-mode):not(.auth-locked) :is(#find
 @media(max-width:760px){
  html[data-lb-display="luxury"] body:not(.night-mode):not(.auth-locked) :is(#finderWindow,#linksPanel){-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 }
+
+/* ULTRA 2.0 — an isolated, opt-in rendering layer. No layout or input interception. */
+html[data-lb-display="luxury"] body.lb-ultra-active{isolation:isolate;background:
+ radial-gradient(ellipse at 18% 12%,#222d65 0%,transparent 51%),
+ radial-gradient(ellipse at 85% 22%,#392455 0%,transparent 48%),
+ radial-gradient(ellipse at 70% 88%,#084c59 0%,transparent 50%),#060a19!important;
+ background-size:160% 160%!important;background-attachment:fixed!important}
+#lbUltraCanvas{display:none;position:fixed;inset:0;width:100%;height:100%;pointer-events:none!important;z-index:-1}
+html[data-lb-display="luxury"] body.lb-ultra-active #lbUltraCanvas{display:block}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel){
+ background:linear-gradient(135deg,#192844a8,#080e20bd 45%,#171d3ca8)!important;
+ border:1px solid transparent!important;
+ background-image:linear-gradient(145deg,#111d35db,#0b1325e0 60%,#141e36d4),linear-gradient(120deg,#a9e6ff,#7363cf 28%,#294861 52%,#69d4d9 78%,#aa91f2)!important;
+ background-origin:border-box!important;background-clip:padding-box,border-box!important;
+ box-shadow:0 34px 100px #0008,0 0 75px #649cff30,0 0 2px #c4ecff99,inset 0 1px #dceaff66!important;
+ -webkit-backdrop-filter:blur(26px) saturate(165%);backdrop-filter:blur(26px) saturate(165%);
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel)>.finder-toolbar{
+ background:linear-gradient(120deg,#c5e2ff18,#7cb5ff16 26%,#a68bff16 66%,#65e2df24),linear-gradient(180deg,#25344bd9,#141d32cc)!important;
+ border-color:#acc8ff40!important;
+ box-shadow:inset 0 1px #e2f1ff55,inset 0 -1px #09122199,0 3px 18px #0003!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) .finder-content{
+ background:radial-gradient(ellipse at 100% 0%,#8275dc25,transparent 45%),radial-gradient(ellipse at 4% 95%,#1cc8c720,transparent 50%),linear-gradient(135deg,#0c1529a8,#101a31b8)!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) .sidebar{
+ background:linear-gradient(150deg,#b2d3ff12,#10182e9c 45%,#765bcd12),#111d31b8!important;
+ border-color:#a9d9ff33!important;box-shadow:inset -1px 0 #c9dcff13!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) .sidebar .side-item:is(.selected,.active,[aria-current="page"],[aria-pressed="true"]){
+ background:linear-gradient(110deg,#8bbaff30,#b49bff1a)!important;
+ border-color:transparent!important;box-shadow:inset 0 1px #e5ecff25!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) .toolbar-search{
+ background:linear-gradient(145deg,#a8d3ff16,#081227bb)!important;
+ border-color:#a6c9ff40!important;box-shadow:inset 0 2px 8px #0003,0 1px #eff6ff19!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) #list :is(.lc-link-card,.folder-card){
+ border-color:#aacdff69!important;
+ background:linear-gradient(135deg,#c9e2ff20,#78aaff0a 38%,#c6a5ff17 80%),linear-gradient(155deg,#263b5edb,#13223bcf 55%,#211e42df)!important;
+ box-shadow:inset 0 1px #e9f4ff55,inset 0 -1px #0004,0 10px 28px #0005!important;
+ transform-origin:center;transition:transform .25s ease,box-shadow .25s,border-color .25s!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) #list .lc-card-media::after{
+ content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+ background:linear-gradient(118deg,transparent 20%,#b6eaff18 43%,#f2eaff32 49%,transparent 65%);
+ opacity:0;transform:translateX(-65%);transition:opacity .3s,transform .75s cubic-bezier(.2,.7,.2,1)
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) #list .folder-icon{
+ filter:drop-shadow(0 8px 9px #0008) drop-shadow(0 0 14px #71baff70)
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) #list .folder-card .folder-card-name{
+ color:#e4f1ff!important;text-shadow:0 1px 8px #91c8ff35!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) .section-heading{
+ background:linear-gradient(105deg,#8ed8ff0f,#a18aff12 65%,transparent)!important;
+ border-color:#a7c4ff30!important;box-shadow:inset 0 -1px #b1cbff16!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) :is(.section-heading h2,.section-kicker,.finder-title){
+ text-shadow:0 0 18px #a9c9ff40!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) :is(.lb-music-row,.lb-music-player,.lb-music-track,.lb-music-analytics,.lb-admin-music-summary,.visitor-counter-strip,.log-dashboard-chart,.log-dashboard-stat,.stat-card){
+ background:linear-gradient(145deg,#accbff16,#9086ee0b 50%,#4ee9e916),#111e35e3!important;border-color:#88a8e252!important;
+ box-shadow:inset 0 1px #d5e7ff32,0 9px 25px #0004!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active .log-dashboard-stat strong{
+ color:#d2f5ff!important;text-shadow:0 0 15px #65cfff88!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active .log-dashboard-meter span{
+ background:linear-gradient(90deg,#586cf0,#80baff 48%,#72f0e0)!important;box-shadow:0 0 8px #81d6ff77
+}
+html[data-lb-display="luxury"] body.lb-ultra-active .log-dashboard-bar-fill{
+ background:linear-gradient(0deg,#5c5dd2,#78bfff 58%,#a7fff4)!important;box-shadow:0 0 6px #70bfff40
+}
+html[data-lb-display="luxury"] body.lb-ultra-active .log-dashboard-bar:hover .log-dashboard-bar-fill,
+html[data-lb-display="luxury"] body.lb-ultra-active .log-dashboard-bar:focus .log-dashboard-bar-fill{
+ background:linear-gradient(0deg,#827bff,#c7f9ff)!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) .chat-head{
+ background:linear-gradient(120deg,#263d60,#29294a)!important;border-color:#a3c5ff42!important
+}
+html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) :is(.visitor-dm-body,.chat-bubble,.staff-chat-bubble){
+ box-shadow:inset 0 1px #e9f4ff16,0 4px 14px #0003!important
+}
+html[data-lb-display="luxury"] body #displayModeDialog[open]{
+ background:linear-gradient(150deg,#263a59f5,#171e35f5 60%,#26314ef5)!important;border-color:#b5ceff80!important;
+ box-shadow:0 24px 90px #000a,0 0 50px #809bff30,inset 0 1px #f1f7ff44!important
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) #list :is(.lc-link-card,.folder-card):hover{
+  transform:perspective(850px) translateY(-5px) rotateX(var(--lb-tilt-x,0deg)) rotateY(var(--lb-tilt-y,0deg))!important;
+  border-color:#d5ebffb0!important;box-shadow:0 18px 40px #0007,0 0 25px #78b8ff44,inset 0 1px #e5f1ff66!important
+ }
+ html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) #list .lc-link-card:hover .lc-card-media::after{opacity:1;transform:translateX(65%)}
+ html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) #list .lc-link-card:hover .site-thumbnail{transform:scale(1.07)}
+}
+@media(max-width:760px){
+ html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel){-webkit-backdrop-filter:blur(15px);backdrop-filter:blur(15px)}
+ html[data-lb-display="luxury"] body.lb-ultra-active{background-attachment:scroll!important}
+}
+@media(prefers-reduced-motion:reduce){
+ html[data-lb-display="luxury"] body.lb-ultra-active{animation:none!important}
+ html[data-lb-display="luxury"] body.lb-ultra-active :is(#finderWindow,#linksPanel) #list :is(.lc-link-card,.folder-card,.site-thumbnail){transform:none!important;transition:none!important}
+ html[data-lb-display="luxury"] body.lb-ultra-active .lc-card-media::after{display:none!important}
+}
