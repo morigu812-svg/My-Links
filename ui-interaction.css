@@ -18,3 +18,39 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(.staff-message-actions,.
  background:rgba(9,25,48,.98)!important;
 }
 [data-lb-toolbar-filtered] {display:none!important;}
+
+/* Keep public login footer minimal; authenticated footer remains available. */
+html body #linksPanel:is(.hidden,[hidden]) ~ .visitor-site-footer .site-footer-links {
+ display:none!important;
+}
+html body #linksPanel:not(.hidden):not([hidden]) ~ .visitor-site-footer .site-footer-links {
+ display:inline-flex!important;
+}
+html body .visitor-site-footer #lbTermsReadLogin#lbTermsReadLogin {
+ display:inline-flex!important;align-items:center;min-height:32px!important;
+ padding:4px 0!important;margin:0!important;background:transparent!important;
+ border:0!important;box-shadow:none!important;filter:none!important;
+ color:inherit!important;font:inherit!important;letter-spacing:inherit!important;
+ -webkit-text-fill-color:currentColor!important;text-decoration:none!important;
+}
+html body .visitor-site-footer #lbTermsReadLogin#lbTermsReadLogin:hover:where(html[data-lc-hover="true"] *) {text-decoration:underline!important;}
+/* Terms controls are intentionally independent of generic button styles. */
+html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button[hidden] {display:none!important;}
+html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button:not([hidden]) {
+ display:inline-flex!important;align-items:center;justify-content:center;
+ min-height:44px!important;padding:10px 22px!important;border-radius:999px!important;
+ font:600 14px/1.4 system-ui,sans-serif!important;box-shadow:none!important;
+ -webkit-text-fill-color:currentColor!important;touch-action:manipulation;
+}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-primary {
+ background:#2875cf!important;color:#fff!important;border:1px solid #79b9ff!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-secondary {
+ background:#17395f!important;color:#e7f3ff!important;border:1px solid #7299bf!important;
+}
+html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button:disabled {
+ opacity:.55!important;pointer-events:none!important;cursor:wait!important;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #lbVisitorTerms#lbVisitorTerms #lbtsStatus {
+ color:#ffd0d0!important;-webkit-text-fill-color:currentColor!important;
+}

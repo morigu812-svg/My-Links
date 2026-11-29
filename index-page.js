@@ -1020,7 +1020,7 @@ function setupVisitorTermsView(required){
  $('lbtsIntro').textContent=required?'LINK BASE を引き続きご利用いただくには、更新された利用規約をご確認のうえ、同意してください。':'利用規約と、利用者情報の取扱いについてご確認いただけます。';
  $('lbtsInstruction').hidden=!required;
  $('lbtsAccept').hidden=!required;$('lbtsDecline').hidden=!required;$('lbtsReadClose').hidden=required;
- $('lbtsAccept').disabled=false;$('lbtsDecline').disabled=false;$('lbtsStatus').textContent='';
+ $('lbtsAccept').disabled=false;$('lbtsDecline').disabled=false;$('lbtsReadClose').disabled=false;$('lbtsStatus').textContent='';
  if(!visitorTermsDialog.open)visitorTermsDialog.showModal();
  $('lbtsScroll').scrollTop=0;visitorTermsDialog.scrollTop=0;
  $('lbVisitorTermsTitle').focus({preventScroll:true});
@@ -1028,7 +1028,7 @@ function setupVisitorTermsView(required){
 for(const id of ['lbTermsReadLogin','lbTermsReadSidebar'])$(id).addEventListener('click',()=>{if(!visitorTermsGate)setupVisitorTermsView(false);});
 $('lbtsReadClose').addEventListener('click',()=>{if(!visitorTermsGate)visitorTermsDialog.close();});
 visitorTermsDialog.addEventListener('cancel',event=>{if(visitorTermsGate)event.preventDefault();});
-visitorTermsDialog.addEventListener('close',()=>{if(visitorTermsGate)visitorTermsGate.finish(false);});
+visitorTermsDialog.addEventListener('close',()=>{if(!visitorTermsDialog.open&&visitorTermsGate)visitorTermsGate.finish(false);});
 function ensureVisitorTerms(status,token){
  visitorTermsAccepted=status?.version===VISITOR_TERMS_VERSION&&status.accepted===true;
  if(!status?.required)return Promise.resolve(true);

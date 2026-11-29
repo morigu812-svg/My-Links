@@ -288,10 +288,10 @@ html body #lbVisitorTerms #lbtsStatus{min-height:1.6em;color:#9b2525!important}
    <p id="lbtsInstruction" style="margin-top:12px!important">「同意する」を選択すると、利用規約に同意したものとします。同意しない場合は引き続き利用できません。</p>
    <p class="lbts-meta" id="lbtsStatus" role="status" aria-live="polite"></p>
   </div>
-  <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsDecline" style="background:var(--lb-terms-secondary-bg,#fff)!important;color:var(--lb-terms-secondary-text,#1967d2)!important;-webkit-text-fill-color:var(--lb-terms-secondary-text,#1967d2)!important;border:1px solid var(--lb-terms-border,#dadce0)!important;opacity:1!important;box-shadow:none!important;filter:none!important;pointer-events:auto!important;-webkit-appearance:none!important;appearance:none!important;">同意しない</button><button type="button" class="lbts-primary" id="lbtsAccept" style="background:var(--lb-terms-primary-bg,#1a73e8)!important;color:var(--lb-terms-primary-text,#fff)!important;-webkit-text-fill-color:var(--lb-terms-primary-text,#fff)!important;border:1px solid var(--lb-terms-border,#1a73e8)!important;opacity:1!important;box-shadow:none!important;filter:none!important;pointer-events:auto!important;-webkit-appearance:none!important;appearance:none!important;">同意する</button><button type="button" id="lbtsReadClose" class="lbts-secondary" hidden>閉じる</button></footer>
+  <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsDecline">同意しない</button><button type="button" class="lbts-primary" id="lbtsAccept">同意する</button><button type="button" id="lbtsReadClose" class="lbts-secondary" hidden>閉じる</button></footer>
  </div>
 </dialog>
-<script src="./index-page.js?v=7"></script>
+<script src="./index-page.js?v=8"></script>
 
 
 
@@ -3401,7 +3401,7 @@ html body #linksPanel .sidebar .side-item:focus-visible {
 </style>
 
 <link rel="stylesheet" href="./display-mode.css?v=16">
-<link rel="stylesheet" href="./ui-interaction.css?v=1">
+<link rel="stylesheet" href="./ui-interaction.css?v=2">
 <dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
  <form method="dialog" class="lb-display-form">
   <header class="lb-display-header"><div><p class="lb-display-eyebrow">LINK BASE / APPEARANCE</p><h2 id="displayModeTitle">表示設定</h2></div><button type="submit" class="lb-display-close" aria-label="閉じる">×</button></header>
@@ -3482,7 +3482,6 @@ html[data-lb-display="luxury"] body.lb-glass-active #linksPanel .visitor-dm butt
   box-shadow:none!important;
 }
 html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-footer-links {
-  display:flex;
   align-items:center;
   justify-content:flex-end;
   flex-wrap:wrap;

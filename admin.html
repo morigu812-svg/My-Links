@@ -3946,7 +3946,7 @@ html body.night-mode #authForm input:focus {background:#141d29!important;border-
 </script>
 
 <link rel="stylesheet" href="./display-mode.css?v=16">
-<link rel="stylesheet" href="./ui-interaction.css?v=1">
+<link rel="stylesheet" href="./ui-interaction.css?v=2">
 <dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
  <form method="dialog" class="lb-display-form">
   <header class="lb-display-header"><div><p class="lb-display-eyebrow">LINK BASE / APPEARANCE</p><h2 id="displayModeTitle">表示設定</h2></div><button type="submit" class="lb-display-close" aria-label="閉じる">×</button></header>
@@ -4057,7 +4057,7 @@ html body #lbTermsSimulation#lbTermsSimulation .lbts-footer button::after{conten
    <p style="margin-top:12px!important">「同意する」を選択すると、利用規約に同意したものとします。同意しない場合は引き続き利用できません。</p>
    <p class="lbts-meta">テスト用の画面です。実際の利用者の同意記録や利用権限は変更しません。</p>
   </div>
-  <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsDecline" style="background:var(--lb-terms-secondary-bg,#fff)!important;color:var(--lb-terms-secondary-text,#1967d2)!important;-webkit-text-fill-color:var(--lb-terms-secondary-text,#1967d2)!important;border:1px solid var(--lb-terms-border,#dadce0)!important;opacity:1!important;box-shadow:none!important;filter:none!important;pointer-events:auto!important;-webkit-appearance:none!important;appearance:none!important;">同意しない</button><button type="button" class="lbts-primary" id="lbtsAccept" style="background:var(--lb-terms-primary-bg,#1a73e8)!important;color:var(--lb-terms-primary-text,#fff)!important;-webkit-text-fill-color:var(--lb-terms-primary-text,#fff)!important;border:1px solid var(--lb-terms-border,#1a73e8)!important;opacity:1!important;box-shadow:none!important;filter:none!important;pointer-events:auto!important;-webkit-appearance:none!important;appearance:none!important;">同意する</button></footer>
+  <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsDecline">同意しない</button><button type="button" class="lbts-primary" id="lbtsAccept">同意する</button></footer>
  </div>
  <div id="lbtsResult" hidden>
   <div class="lbts-body">
@@ -4065,7 +4065,7 @@ html body #lbTermsSimulation#lbTermsSimulation .lbts-footer button::after{conten
    <div class="lbts-example" id="lbtsExample" hidden><strong>リンク一覧（サンプル）</strong><p>利用規約の同意後に表示される画面です。実際のリンクは開きません。</p><span id="lbtsAcceptedAt"></span></div>
    <p class="lbts-meta">この結果はテスト中のみ保持され、データベースへ送信されません。</p>
   </div>
-  <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsReset" style="background:var(--lb-terms-secondary-bg,#fff)!important;color:var(--lb-terms-secondary-text,#1967d2)!important;-webkit-text-fill-color:var(--lb-terms-secondary-text,#1967d2)!important;border:1px solid var(--lb-terms-border,#dadce0)!important;opacity:1!important;box-shadow:none!important;filter:none!important;pointer-events:auto!important;-webkit-appearance:none!important;appearance:none!important;">もう一度試す</button><button type="button" class="lbts-primary" id="lbtsExit" style="background:var(--lb-terms-primary-bg,#1a73e8)!important;color:var(--lb-terms-primary-text,#fff)!important;-webkit-text-fill-color:var(--lb-terms-primary-text,#fff)!important;border:1px solid var(--lb-terms-border,#1a73e8)!important;opacity:1!important;box-shadow:none!important;filter:none!important;pointer-events:auto!important;-webkit-appearance:none!important;appearance:none!important;">管理者画面に戻る</button></footer>
+  <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsReset">もう一度試す</button><button type="button" class="lbts-primary" id="lbtsExit">管理者画面に戻る</button></footer>
  </div>
 </dialog>
 <script id="lb-terms-simulation-script">
