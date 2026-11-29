@@ -1,4 +1,5 @@
 /* LINK BASE controls. Appearance only: never changes layout, visibility, pointer events or click handlers.
+ * Sidebar navigation is excluded and retains its original page styles.
  * Standard controls share tokens; navigation, icon controls and game pads keep their geometry.
  * Layered important declarations win over old page-specific important decoration rules.
  */
@@ -10,7 +11,7 @@
   --lb-button-accent:var(--accent,#35d9ff);
   --lb-button-radius:8px;
  }
- html :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]):not(.folder-card):not(.traffic-lights button):not(.resize-handle) {
+ html :not(:where(.sidebar *)):is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]):not(.folder-card):not(.traffic-lights button):not(.resize-handle) {
   font-family:inherit!important;
   font-size:var(--lb-button-font-size,13px)!important;
   font-weight:600!important;
@@ -28,48 +29,48 @@
   transition:background-color .15s,border-color .15s,color .15s!important;
  }
  /* Ordinary actions; fixed-size icons, sidebars, rows and game controls retain page sizing. */
- html :is(button.btn,button.primary,button.secondary,button.danger,input[type="submit"],a.btn,a.button) {
+ html :not(:where(.sidebar *)):is(button.btn,button.primary,button.secondary,button.danger,input[type="submit"],a.btn,a.button) {
   padding:8px 12px!important;
   font-size:13px!important;
  }
- html :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]):focus-visible {
+ html :not(:where(.sidebar *)):is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]):focus-visible {
   outline:2px solid var(--lb-button-accent)!important;
   outline-offset:3px!important;
  }
- html[data-lc-hover="true"] :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]):not(:disabled):not([aria-disabled="true"]):hover {
+ html[data-lc-hover="true"] :not(:where(.sidebar *)):is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]):not(:disabled):not([aria-disabled="true"]):hover {
   border-color:var(--lb-button-accent)!important;
  }
- html :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]):not(:disabled):not([aria-disabled="true"]):active {
+ html :not(:where(.sidebar *)):is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]):not(:disabled):not([aria-disabled="true"]):active {
   filter:brightness(.9);
  }
- html :is(button.primary,button.btn.primary,input[type="submit"],#authSubmit,#loginButton,#chatSend) {
+ html :not(:where(.sidebar *)):is(button.primary,button.btn.primary,input[type="submit"],#authSubmit,#loginButton,#chatSend) {
   --lb-button-bg:var(--lb-button-accent);
   --lb-button-text:var(--accent-ink,#061a24);
   --lb-button-border:var(--lb-button-accent);
  }
- html :is(button.danger,button.del,button.side-danger,[data-delete]) {
+ html :not(:where(.sidebar *)):is(button.danger,button.del,button.side-danger,[data-delete]) {
   --lb-button-text:var(--danger,#ef91a0);
  }
- html :is(button.selected,button[aria-pressed="true"],button[aria-current="page"]) {
+ html :not(:where(.sidebar *)):is(button.selected,button[aria-pressed="true"],button[aria-current="page"]) {
   --lb-button-border:var(--lb-button-accent);
   --lb-button-bg:var(--panel-2,#16364a);
  }
- html :is(button.star,button.lc-visitor-favorite) {
+ html :not(:where(.sidebar *)):is(button.star,button.lc-visitor-favorite) {
   --lb-button-font-size:24px;
   background:transparent!important;
   border-color:transparent!important;
   color:var(--star,#e2ba51)!important;
  }
- html :is(button.lc-description-toggle,button.lc-reply-button) {
+ html :not(:where(.sidebar *)):is(button.lc-description-toggle,button.lc-reply-button) {
   background:transparent!important;
   color:var(--lb-button-accent)!important;
  }
- html :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]):is(:disabled,[aria-disabled="true"]) {
+ html :not(:where(.sidebar *)):is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]):is(:disabled,[aria-disabled="true"]) {
   opacity:.48!important;
   cursor:not-allowed!important;
   filter:none!important;
  }
  @media(prefers-reduced-motion:reduce){
-  html :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]){transition:none!important}
+  html :not(:where(.sidebar *)):is(button,input[type="button"],input[type="submit"],input[type="reset"],a.btn,a.button,[role="button"]){transition:none!important}
  }
 }
