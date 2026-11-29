@@ -16,7 +16,7 @@
  if(wallGrid)for(const wall of wallpapers){const label=document.createElement('label');label.className='lb-wallpaper-choice';const input=document.createElement('input');input.type='radio';input.name='lb-wallpaper';input.value=wall.id;const swatch=document.createElement('span');swatch.className='lb-wallpaper-swatch';swatch.dataset.wallpaper=wall.id;swatch.setAttribute('aria-hidden','true');const name=document.createElement('span');name.className='lb-wallpaper-name';name.textContent=wall.name;label.append(input,swatch,name);wallGrid.append(label);input.addEventListener('change',()=>{if(input.checked)setWallpaper(wall.id,true);});}
  setWallpaper(getWallpaper());
  function read(){
-  try{return document.cookie.split(';').some(item=>item.trim()===key+'=luxury')?'luxury':'standard';}catch{return 'standard';}
+  try{const stored=document.cookie.split(';').map(item=>item.trim()).find(item=>item===key+'=standard'||item===key+'=luxury');return stored===key+'=standard'?'standard':'luxury';}catch{return 'luxury';}
  }
  function apply(mode){
   root.dataset.lbDisplay=mode==='luxury'?'luxury':'standard';
