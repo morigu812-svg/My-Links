@@ -1,0 +1,43 @@
+
+html body #authGate {
+ background:#f1f3f6!important;color:#202630!important;
+ padding:24px!important;overflow-y:auto;box-sizing:border-box;
+}
+html body #authForm {
+ width:min(400px,100%)!important;box-sizing:border-box;
+ flex:0 0 auto;margin:auto;padding:32px!important;
+ border:1px solid #dce1e7!important;border-radius:16px!important;
+ background:#fff!important;box-shadow:0 12px 36px rgba(24,39,58,.08)!important;
+ font-family:system-ui,-apple-system,"BIZ UDPGothic",sans-serif!important;
+}
+html body #authForm .auth-mark {color:#7b8491!important;font-size:11px;letter-spacing:.12em;font-weight:600}
+html body #authTitle {color:#202630!important;font-size:26px!important;line-height:1.4;letter-spacing:normal;margin:14px 0 10px;font-weight:650}
+html body #authDescription {color:#737d8a!important;font-size:13px;line-height:1.8;margin:0 0 26px}
+html body #authForm label {color:#4a5565!important;font-size:12px!important;font-weight:500;margin:16px 0 8px}
+html body #authForm input {
+ width:100%!important;box-sizing:border-box;min-height:48px!important;
+ padding:12px 14px!important;border:1px solid #cdd5df!important;
+ border-radius:9px!important;background:#f8fafc!important;color:#202630!important;
+ font:400 16px/1.4 system-ui,sans-serif!important;
+ box-shadow:none!important;outline:none!important;caret-color:#3d638f;
+}
+html body #authForm input:focus {background:#fff!important;border-color:#708cac!important;outline:none!important;box-shadow:0 0 0 3px rgba(79,112,151,.10)!important}
+html body #authSubmit {
+ width:100%;min-height:46px!important;margin-top:18px!important;padding:12px 16px!important;
+ border:1px solid #365c86!important;border-radius:9px!important;
+ background:#365c86!important;color:#fff!important;font:600 14px/1.4 system-ui,sans-serif!important;
+ box-shadow:none!important;text-shadow:none!important;transform:none!important;
+}
+html body #authSubmit:hover:enabled {background:#2c4f77!important;border-color:#2c4f77!important;box-shadow:none!important;transform:none!important}
+html body #authSubmit:focus-visible {outline:2px solid #819bb8!important;outline-offset:3px!important}
+html body #authSubmit:disabled {opacity:.5!important;cursor:default}
+html body #authError {color:#b2434a!important;font-size:12px;line-height:1.7;margin-top:12px;min-height:0}
+html body #authError:empty {display:none}
+html body.night-mode #authGate {background:#10151d!important;color:#e3e8ee!important}
+html body.night-mode #authForm {background:#191f29!important;border-color:#303b49!important;box-shadow:0 12px 36px #0003!important}
+html body.night-mode #authTitle {color:#e3e8ee!important}
+html body.night-mode #authDescription,html body.night-mode #authForm .auth-mark {color:#9da8b7!important}
+html body.night-mode #authForm label {color:#bdc7d4!important}
+html body.night-mode #authForm input {background:#121923!important;border-color:#3c495a!important;color:#e3e8ee!important}
+html body.night-mode #authForm input:focus {background:#141d29!important;border-color:#829bb9!important}
+@media(max-width:480px){html body #authGate{padding:18px!important}html body #authForm{padding:26px!important}html body #authTitle{font-size:24px!important}}

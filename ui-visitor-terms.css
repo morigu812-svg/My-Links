@@ -1,0 +1,60 @@
+
+html body #lbVisitorTerms{position:fixed!important;inset:0!important;margin:auto!important;width:min(760px,calc(100% - 32px))!important;max-width:none!important;max-height:calc(100dvh - 32px)!important;box-sizing:border-box!important;padding:0!important;border:1px solid #dadce0!important;border-radius:22px!important;background:#fff!important;color:#202124!important;box-shadow:0 16px 64px #0003!important;overflow:auto!important;font:400 14px/1.75 system-ui,-apple-system,sans-serif!important;text-align:left!important;color-scheme:light;z-index:2147483000}
+html body #lbVisitorTerms:not([open]),#lbVisitorTerms [hidden]{display:none!important}
+#lbVisitorTerms::backdrop{background:rgba(20,25,33,.72)!important;backdrop-filter:none!important}
+#lbVisitorTerms *{box-sizing:border-box}
+html body #lbVisitorTerms .lbts-head{padding:24px 32px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+html body #lbVisitorTerms .lbts-brand{font-size:21px;font-weight:700;letter-spacing:.04em;color:#3c4043}
+html body #lbVisitorTerms .lbts-test{font-size:12px;color:#5f6368;background:#f1f3f4;padding:4px 10px;border-radius:6px}
+html body #lbVisitorTerms .lbts-body{padding:22px 32px 0}
+html body #lbVisitorTerms h2{font:500 28px/1.4 system-ui,sans-serif!important;color:#202124!important;margin:0 0 12px!important;letter-spacing:normal!important}
+html body #lbVisitorTerms p{color:#3c4043!important;margin:0 0 12px!important;font-size:14px!important;line-height:1.8!important}
+html body #lbVisitorTerms .lbts-meta{font-size:12px!important;color:#5f6368!important}
+html body #lbVisitorTerms .lbts-summary{background:#f1f5fb;padding:16px 20px;border-radius:10px;margin:16px 0;color:#303846}
+html body #lbVisitorTerms .lbts-summary ul{margin:8px 0 0;padding-left:22px;list-style:disc}
+html body #lbVisitorTerms .lbts-text{border:1px solid #dadce0;border-radius:10px;max-height:min(33dvh,300px);overflow:auto;overscroll-behavior:contain;padding:18px 20px;white-space:normal;background:#fff!important}
+html body #lbVisitorTerms h3{font:600 15px/1.5 system-ui,sans-serif!important;color:#202124!important;margin:20px 0 8px!important}
+html body #lbVisitorTerms .lbts-text>h3:first-child{margin-top:0!important}
+html body #lbVisitorTerms .lbts-footer{position:sticky;bottom:0;background:#fff!important;border-top:1px solid #e8eaed;margin-top:22px;padding:16px 32px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+html body #lbVisitorTerms button{font:600 14px/1.4 system-ui,sans-serif!important;min-height:44px!important;border-radius:999px!important;box-shadow:none!important;text-shadow:none!important;transform:none!important;padding:10px 22px!important;cursor:pointer!important;letter-spacing:normal!important}
+html body #lbVisitorTerms .lbts-primary{background:#1a73e8!important;color:#fff!important;border:1px solid #1a73e8!important}
+html body #lbVisitorTerms .lbts-secondary{background:#fff!important;color:#1967d2!important;border:1px solid #dadce0!important}
+html body #lbVisitorTerms button:focus-visible,#lbVisitorTerms .lbts-text:focus-visible{outline:2px solid #174ea6!important;outline-offset:3px!important}
+html body #lbVisitorTerms .lbts-example{border:1px solid #dadce0;border-radius:12px;padding:18px;margin:20px 0;color:#3c4043;background:#f8f9fa}
+@media(max-width:600px){html body #lbVisitorTerms{width:calc(100% - 16px)!important;max-height:calc(100dvh - 16px)!important;border-radius:16px!important}html body #lbVisitorTerms .lbts-head{padding:18px 20px 0}html body #lbVisitorTerms .lbts-body{padding:18px 20px 0}html body #lbVisitorTerms .lbts-footer{padding:12px 20px}html body #lbVisitorTerms h2{font-size:23px!important}}
+
+/* Isolate the consent preview from global admin button and focus styles. */
+html body #lbVisitorTerms :is(#lbVisitorTermsTitle,#lbtsResultTitle):focus{
+ outline:none!important;outline-offset:0!important;box-shadow:none!important;border:0!important;text-shadow:none!important;
+}
+html body #lbVisitorTerms #lbtsScroll:focus:not(:focus-visible){outline:none!important;box-shadow:none!important}
+html body #lbVisitorTerms #lbtsScroll:focus-visible{outline:2px solid #5f6368!important;outline-offset:2px!important;box-shadow:none!important}
+html body #lbVisitorTerms#lbVisitorTerms .lbts-footer button{
+ -webkit-appearance:none!important;appearance:none!important;
+ opacity:1!important;filter:none!important;-webkit-filter:none!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ pointer-events:auto!important;visibility:visible!important;
+ box-shadow:none!important;text-shadow:none!important;transform:none!important;
+ background-image:none!important;transition:none!important;
+ -webkit-tap-highlight-color:transparent!important;
+}
+html body #lbVisitorTerms#lbVisitorTerms .lbts-footer button.lbts-primary{
+ background:#1a73e8!important;border:1px solid #1a73e8!important;
+ color:#fff!important;-webkit-text-fill-color:#fff!important;
+}
+html body #lbVisitorTerms#lbVisitorTerms .lbts-footer button.lbts-secondary{
+ background:#fff!important;border:1px solid #dadce0!important;
+ color:#1967d2!important;-webkit-text-fill-color:#1967d2!important;
+}
+html[data-lc-hover="true"] body #lbVisitorTerms#lbVisitorTerms .lbts-footer button.lbts-primary:hover{background:#1558b0!important;border-color:#1558b0!important}
+html[data-lc-hover="true"] body #lbVisitorTerms#lbVisitorTerms .lbts-footer button.lbts-secondary:hover{background:#f4f7fc!important;border-color:#b9c8de!important}
+html body #lbVisitorTerms#lbVisitorTerms .lbts-footer button:focus{outline:none!important;box-shadow:none!important}
+html body #lbVisitorTerms#lbVisitorTerms .lbts-footer button:focus-visible{outline:2px solid #174ea6!important;outline-offset:3px!important}
+html body #lbVisitorTerms#lbVisitorTerms .lbts-footer button:active{transform:none!important;filter:none!important}
+html body #lbVisitorTerms#lbVisitorTerms .lbts-footer button::before,
+html body #lbVisitorTerms#lbVisitorTerms .lbts-footer button::after{content:none!important;display:none!important}
+
+
+html body .lb-terms-read-link {padding:0!important;margin:0 0 0 .4em!important;border:0!important;min-height:24px!important;background:none!important;color:inherit!important;text-decoration:underline!important;box-shadow:none!important;font:inherit!important;cursor:pointer}
+html body #lbVisitorTerms#lbVisitorTerms .lbts-footer button:disabled{opacity:.55!important;cursor:wait!important;pointer-events:none!important}
+html body #lbVisitorTerms #lbtsStatus{min-height:1.6em;color:#9b2525!important}
