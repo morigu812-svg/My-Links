@@ -1,7 +1,8 @@
 /* Presentation preference only; no account/session data is accessed. */
 (()=>{
  'use strict';
- const key='linkBaseDisplayModeV1';
+ // Reset the old mode preference once; subsequent explicit choices are stored under V2.
+ const key='linkBaseDisplayModeV2';
  const root=document.documentElement;
  const dialog=document.getElementById('displayModeDialog');
  const trigger=document.getElementById('displayModeSettings');

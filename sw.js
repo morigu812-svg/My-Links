@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-luxury-audit-v60';
+var CACHE_VERSION = 'link-base-luxury-audit-v61';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -28,7 +28,7 @@ var STATIC_ASSETS = [
  './assets/wallpapers/midnight.svg?v=1',
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
- './display-mode.js?v=11',
+ './display-mode.js?v=12',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=9',
