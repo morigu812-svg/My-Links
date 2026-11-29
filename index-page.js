@@ -1,0 +1,1233 @@
+
+(() => {
+'use strict';
+const GAS_URL='https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec';
+const pending=new Map();let bridgeWindow=null,bridgeOrigin='',readyResolve;
+const bridgeReady=new Promise(resolve=>readyResolve=resolve);
+const frame=document.getElementById('gasBridge');
+function isGasOrigin(origin){if(origin==='https://script.google.com'||origin==='https://script.googleusercontent.com')return true;try{const h=new URL(origin).hostname;return origin.startsWith('https://')&&(h==='googleusercontent.com'||h.endsWith('.googleusercontent.com'))}catch(_){return false}}
+function isBridgeFrame(source) {
+  // GAS の中継 iframe をたどり、設定したブリッジの配下か確認する。
+  while (source && source !== window) {
+    if (source === frame.contentWindow) return true;
+    const parent = source.parent;
+    if (parent === source) break;
+    source = parent;
+  }
+  return false;
+}
+
+window.addEventListener('message',event=>{
+ if(!isGasOrigin(event.origin))return;
+ const d=event.data;if(!d||typeof d!=='object')return;
+ if(d.type==='DAILY_CORE_BRIDGE_READY'){
+  // 設定したGASブリッジ配下の送信元を確認する。
+  if(bridgeWindow || !isBridgeFrame(event.source))return;
+  bridgeWindow=event.source;bridgeOrigin=event.origin;
+  readyResolve();
+  return;
+ }
+ if(d.type==='DAILY_CORE_RESPONSE'){
+  if(event.source!==bridgeWindow||event.origin!==bridgeOrigin||!pending.has(d.id))return;
+  const p=pending.get(d.id);pending.delete(d.id);d.ok?p.resolve(d.result):p.reject(new Error(d.error||'通信エラー'));
+ }
+});
+frame.loading='eager';
+frame.setAttribute('fetchpriority','high');
+frame.src=GAS_URL+'?mode=bridge';
+const GAS_TIMEOUT_MS = 30000;
+function waitForBridge() {
+  if (bridgeWindow && bridgeOrigin) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('GASとの接続に時間がかかっています。時間をおいて再試行してください。')), GAS_TIMEOUT_MS);
+    bridgeReady.then(() => { clearTimeout(timer); resolve(); });
+  });
+}
+let visitorWarningResponseSequence=0;
+function call(method, ...args) {
+  const warningSequence=(method==='checkViewerSession'||method==='authenticateVisitor')?++visitorWarningResponseSequence:0;
+  return waitForBridge().then(() => new Promise((resolve, reject) => {
+    const id = (crypto.randomUUID && crypto.randomUUID()) || String(Date.now() + Math.random());
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('サーバーから応答がありません。時間をおいて再試行してください。'));
+    }, GAS_TIMEOUT_MS);
+
+    pending.set(id, {
+      resolve: value => { clearTimeout(timer); resolve(value); },
+      reject: error => { clearTimeout(timer); reject(error); }
+    });
+    try {
+      bridgeWindow.postMessage({ type: 'DAILY_CORE_REQUEST', id, method, args }, bridgeOrigin);
+    } catch (error) {
+      pending.delete(id);
+      clearTimeout(timer);
+      reject(error);
+    }
+  })).then(value=>{if(warningSequence&&warningSequence===visitorWarningResponseSequence&&value&&Object.prototype.hasOwnProperty.call(value,'warning'))applyVisitorWarning(value.warning);return value;}).catch(error=>{handleVisitorDowntime(error);throw error;});
+}
+const $=id=>document.getElementById(id);
+let clickNoticeTimer=0;
+function showClickLogNotice(message,isError){
+ if (!isError) return;
+ const box=$('clickLogNotice');if(!box)return;
+ box.classList.toggle('error',!!isError);box.innerHTML='';
+ const heading=document.createElement('strong');heading.textContent=isError?'クリック履歴を保存できませんでした':'クリック履歴';
+ const detail=document.createElement('span');detail.textContent=message;
+ box.append(heading,detail);box.classList.add('show');
+ clearTimeout(clickNoticeTimer);clickNoticeTimer=setTimeout(()=>box.classList.remove('show'),isError?12000:2600);
+}
+
+let links=[],categories=[],view='all',selectedCategory='',visitorToken='';
+window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
+window.setupLinkBaseMusic({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
+
+
+const visitorWarningDialog=document.createElement('dialog');visitorWarningDialog.id='visitorWarningScreen';visitorWarningDialog.innerHTML='<div class="visitor-warning-symbol" aria-hidden="true">⚠️</div><h2>管理者からの警告</h2><p id="visitorWarningText"></p><button type="button" id="visitorWarningAcknowledge">確認しました</button>';document.body.append(visitorWarningDialog);
+let currentVisitorWarning=null,acknowledgedWarning='';
+visitorWarningDialog.addEventListener('cancel',event=>event.preventDefault());
+function warningAcknowledgementKey(){return 'linkBaseAcknowledgedWarningV1:'+getNoticeBrowserId();}
+function applyVisitorWarning(warning){
+ if(!warning){currentVisitorWarning=null;if(visitorWarningDialog.open)visitorWarningDialog.close();return;}
+ if(typeof warning.id!=='string'||!/^[0-9a-f-]{36}$/i.test(warning.id)||typeof warning.message!=='string')return;
+ let previous=acknowledgedWarning;try{previous=localStorage.getItem(warningAcknowledgementKey())||previous;}catch(_){}
+ if(previous===warning.id)return;
+ currentVisitorWarning=warning;$('visitorWarningText').textContent=warning.message;
+ if(!visitorWarningDialog.open)visitorWarningDialog.showModal();
+}
+$('visitorWarningAcknowledge').onclick=()=>{
+ if(!currentVisitorWarning)return;acknowledgedWarning=currentVisitorWarning.id;
+ try{localStorage.setItem(warningAcknowledgementKey(),acknowledgedWarning);}catch(_){}
+ currentVisitorWarning=null;visitorWarningDialog.close();
+};
+
+const visitorDowntimeDialog=document.createElement('dialog');visitorDowntimeDialog.id='visitorDowntimeDialog';visitorDowntimeDialog.className='chat-profile-dialog';visitorDowntimeDialog.innerHTML='<h2>現在は休止時間です</h2><p>管理者が設定した時間帯のため、LINK BASEは利用できません。</p><p id="visitorDowntimeUntil"></p><p id="visitorDowntimeStatus" role="status"></p><button type="button" id="visitorDowntimeRetry">もう一度確認</button>';
+document.body.append(visitorDowntimeDialog);
+visitorDowntimeDialog.addEventListener('cancel',event=>event.preventDefault());
+function handleVisitorDowntime(error){
+ const invalid=/LINK_BASE_DOWNTIME_CONFIG_ERROR/.test(error?.message||'');
+ const match=/LINK_BASE_DOWNTIME:(\d+)/.exec(error?.message||'');if(!match&&!invalid)return false;
+ const date=match?new Date(Number(match[1])):null;$('visitorDowntimeUntil').textContent=invalid?'管理者に休止時間の再設定を依頼してください。':'再開予定：'+date.toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})+'（日本時間）';
+ $('visitorDowntimeStatus').textContent='';
+ document.querySelectorAll('dialog[open]').forEach(dialog=>{if(dialog!==visitorDowntimeDialog&&dialog!==visitorWarningDialog)dialog.close();});
+ document.querySelectorAll('#chatOverlay.open').forEach(node=>node.classList.remove('open'));
+ if(!visitorDowntimeDialog.open)visitorDowntimeDialog.showModal();
+ if(visitorWarningDialog.open){visitorWarningDialog.close();visitorWarningDialog.showModal();}
+ return true;
+}
+let checkingDowntime=false;
+async function checkVisitorDowntime(){
+ if(!visitorDowntimeDialog.open||checkingDowntime||document.hidden)return;
+ checkingDowntime=true;$('visitorDowntimeRetry').disabled=true;
+ try{
+  const result=await call('checkViewerSession','',getNoticeBrowserId());
+  if(result.banned){visitorDowntimeDialog.close();showVisitorBan();return;}
+  if(result.downtime?.invalid){handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME_CONFIG_ERROR'));}
+  else if(result.downtime?.active){handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME:'+result.downtime.until));}
+  else{visitorDowntimeDialog.close();location.reload();}
+ }catch(error){$('visitorDowntimeStatus').textContent=error.message||'確認できませんでした。';}
+ finally{checkingDowntime=false;$('visitorDowntimeRetry').disabled=false;}
+}
+$('visitorDowntimeRetry').onclick=()=>void checkVisitorDowntime();
+setInterval(()=>void checkVisitorDowntime(),30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkVisitorDowntime();});
+
+let favoriteIds=new Set(), favoritesReady=false;
+let pendingFavorites=new Set();
+const isVisitorFavorite=id=>favoriteIds.has(String(id));
+function paintVisitorFavorites(){
+ document.querySelectorAll('#list [data-link-id]').forEach(card=>{const button=card.querySelector('[data-visitor-favorite]');if(!button)return;const id=String(card.dataset.linkId),favorite=isVisitorFavorite(id);button.textContent=favorite?'★':'☆';button.setAttribute('aria-pressed',String(favorite));button.setAttribute('aria-label',favorite?'お気に入りから外す':'お気に入りに追加');button.disabled=!favoritesReady||pendingFavorites.has(id);});
+}
+
+
+async function loadVisitorFavorites(token) {
+ if (!token || token !== visitorToken || pendingFavorites.size) return;
+ $('favoriteStatus').textContent='お気に入りを読み込んでいます…';
+ try{
+  const secret=await visitorIdentitySecret();
+  if(token!==visitorToken)return;
+  const data=await call('getVisitorFavorites',secret,token);
+  if(token!==visitorToken || pendingFavorites.size)return;
+  if(!Array.isArray(data?.ids))throw new Error('お気に入りの形式が不正です。');
+  favoriteIds=new Set(data.ids.map(String));
+  favoritesReady=true;
+  if(view==='favorites'&&!selectedCategory&&!$('search').value.trim())render({preservePanels:true});
+  else paintVisitorFavorites();
+  $('favoriteStatus').textContent='';
+ }catch(error){
+  if(token!==visitorToken)return;
+  if(isVisitorAuthError(error))showVisitorLogin();
+  else $('favoriteStatus').textContent='お気に入りを読み込めませんでした：'+(error.message||'通信エラー');
+ }
+}
+
+// ログイン中の公開リンク名・フォルダー名だけをローカルAIに渡す。
+// URL、メモ、管理者専用リンク、認証トークンは渡さない。
+window.getLinkCoreAiContext = () => ({
+  role: 'viewer',
+  links: visitorToken && !$('linksPanel').classList.contains('hidden')
+    ? publicLinks(links).map(link => ({
+        title: String(link.title || ''),
+        category: String(link.category || ''),
+        favorite: isVisitorFavorite(link.id)
+      }))
+    : []
+});
+
+
+let visitorOnlineBusy = false;
+async function refreshVisitorOnline(active = !document.hidden) {
+ const token = visitorToken;
+ if (!token || visitorOnlineBusy || visitorDowntimeDialog.open) return;
+ visitorOnlineBusy = true;
+ try {
+  const result = await call('pulseVisitorOnline', active, token);
+  if (token !== visitorToken) return;
+  const count = Number(result.count);
+  if(!Number.isFinite(count)||count<0)throw new Error('オンライン人数の形式が不正です。');
+  $('visitorOnlineCount').textContent = active && count === 1
+    ? '自分だけがオンライン'
+    : count.toLocaleString('ja-JP') + '人の利用者がオンライン';
+ } catch (_) {
+  if (token === visitorToken) $('visitorOnlineCount').textContent = 'オンライン人数を確認できません';
+ } finally { visitorOnlineBusy = false; }
+}
+setInterval(() => { if (!document.hidden) void refreshVisitorOnline(); }, 30000);
+document.addEventListener('visibilitychange', () => { void refreshVisitorOnline(!document.hidden); });
+window.addEventListener('pagehide', () => { void refreshVisitorOnline(false); });
+
+const READ_NEW_LINKS_KEY='linkCoreReadNewLinksV1';
+let readNewLinkIds=new Set();
+try{
+ const saved=JSON.parse(localStorage.getItem(READ_NEW_LINKS_KEY)||'[]');
+ if(Array.isArray(saved))readNewLinkIds=new Set(saved.map(String));
+}catch(error){console.warn('[LINK BASE] NEW表示の既読情報を読み込めませんでした。',error);}
+function markNewLinkAsRead(link){
+ if(!link||!link.isNew)return;
+ const id=String(link.id);
+ if(readNewLinkIds.has(id))return;
+ readNewLinkIds.add(id);
+ try{localStorage.setItem(READ_NEW_LINKS_KEY,JSON.stringify(Array.from(readNewLinkIds)));}
+ catch(error){console.warn('[LINK BASE] NEW表示の既読情報を保存できませんでした。',error);}
+}
+const READ_SIDE_TABS_KEY='linkCoreReadSideTabsV1';
+let readSideTabIds=new Set();
+try{
+ const saved=JSON.parse(localStorage.getItem(READ_SIDE_TABS_KEY)||'[]');
+ if(Array.isArray(saved))readSideTabIds=new Set(saved.map(String));
+}catch(error){console.warn('[LINK BASE] サイドバーNEWの既読情報を読み込めませんでした。',error);}
+function markSideTabAsRead(id){
+ const key=String(id||'');
+ if(!key||readSideTabIds.has(key))return;
+ readSideTabIds.add(key);
+ try{localStorage.setItem(READ_SIDE_TABS_KEY,JSON.stringify(Array.from(readSideTabIds)));}
+ catch(error){console.warn('[LINK BASE] サイドバーNEWの既読情報を保存できませんでした。',error);}
+ const button=document.getElementById(key);
+ const badge=button&&button.querySelector('.new-badge');
+ if(badge)badge.remove();
+}
+window.markLinkCoreSideTabAsRead=markSideTabAsRead;
+document.querySelectorAll('.sidebar .side-item[id]').forEach(button=>{
+ if(readSideTabIds.has(button.id)){const badge=button.querySelector('.new-badge');if(badge)badge.remove();}
+});
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function folderParts(path){return String(path||'').split('/').map(part=>part.trim()).filter(Boolean)}
+function folderParent(path){const parts=folderParts(path);parts.pop();return parts.join('/')}
+function folderPath(path) { return folderParts(path).join('/'); }
+function hasNewInFolder(key, sourceLinks) {
+ return sourceLinks.some(link => link.isNew && !readNewLinkIds.has(String(link.id)) &&
+  (key === '__uncategorized__' ? !folderPath(link.category) :
+   folderPath(link.category) === key || folderPath(link.category).startsWith(key + '/')));
+}
+function childFolders(path, sourceLinks) {
+  const prefix = path ? path + '/' : '';
+  const counts = new Map();
+  for (const link of sourceLinks) {
+    const category = folderPath(link.category);
+    if (!category.startsWith(prefix)) continue;
+    const name = category.slice(prefix.length).split('/')[0];
+    if (name) counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  return Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, 'ja')).map(name => ({
+    name, key: prefix + name, count: counts.get(name)
+  }));
+}
+function publicLinks(items) {
+ const filterKey=value=>String(value||'').normalize('NFKC').trim().toLowerCase().replace(/[\s　]+/g,'').replace(/[‐‑‒–—−]/g,'-');
+ const current=filterKey(visitorChatProfile?.filter);
+ return Array.isArray(items)?items.filter(link=>{
+  if(String(link.visibleToVisitors).toLowerCase()==='false')return false;
+  if(link.excludedFilters===undefined)return true;
+  if(!Array.isArray(link.excludedFilters))return false;
+  return !link.excludedFilters.length||!!current&&!link.excludedFilters.some(name=>filterKey(name)===current);
+ }):[];
+}
+function visibleLinks(){
+ const q=$('search').value.trim().toLowerCase();
+ let source=links.filter(x=>view==='blocked'?browserBlockedLinks.has(x.id):!browserBlockedLinks.has(x.id));
+ if(q)return source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q)));
+ let items=source;
+ if(selectedCategory==='__uncategorized__')items=items.filter(x=>!folderPath(x.category));
+ else if(selectedCategory)items=items.filter(x=>folderPath(x.category)===selectedCategory);
+ else if(view==='favorites')items=items.filter(x=>isVisitorFavorite(x.id));
+ else if(view==='recent')items=items.slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+ return items;
+}
+let renderedCategories, renderedCategory, renderedNewLinkCount, renderedSidebarLinks;
+const browserBlockedLinks=window.createBrowserBlockedLinks(()=>{renderedSidebarLinks=null;if(visitorToken)render({preservePanels:true});});
+window.addEventListener('link-base-filter-report',event=>{const {id,result,filter}=event.detail||{};if(visitorToken&&id){browserBlockedLinks.configure(getNoticeBrowserId(),filter);browserBlockedLinks.update(id,result,filter);}});
+window.setupVisitorFilterAccess($('list'),async(method,...args)=>{const token=visitorToken;const response=await call(method,...args,token);if(token!==visitorToken)throw new Error('ログイン情報が変わりました。');return response;});
+function render({preservePanels=false}={}){
+ if(!preservePanels)window.closeLinkBaseVisitorPanels?.();
+ if(!preservePanels){
+ document.getElementById('chatOverlay')?.classList.remove('open');
+ document.querySelector('#linksPanel .workspace').hidden = false;
+ const personalPanel = document.querySelector('#linksPanel .visitor-dm-main');
+ if (personalPanel?.open) { personalPanel.classList.remove('open'); personalPanel.close(); }
+ }
+ $('list').setAttribute('aria-busy','false');
+ $('list').classList.remove('loading-skeleton');
+ const folderIcon="<svg class=\"folder-icon\" viewBox=\"0 0 64 52\" aria-hidden=\"true\"><path d=\"M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z\" fill=\"currentColor\" opacity=\".72\"/><path d=\"M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z\" fill=\"currentColor\"/><path d=\"M4 22h56\" stroke=\"#fff\" stroke-opacity=\".35\" stroke-width=\"2\"/></svg>";
+ const folderButton=(name,key,count)=>'<button type="button" class="folder-card" data-open-folder="'+esc(key)+'">'+folderIcon+'<span class="folder-card-name">'+esc(name)+'</span>'+'<span class="folder-card-count">'+count+' 個のリンク</span></button>';
+ const visible=links.filter(x=>!browserBlockedLinks.has(x.id));
+ if (renderedSidebarLinks !== links || renderedCategories !== categories || renderedCategory !== selectedCategory || renderedNewLinkCount !== readNewLinkIds.size) {
+  $('sideCats').innerHTML=window.LinkBaseSidebar.renderCategories({categories:visible.map(x=>x.category).filter(Boolean),links:visible,selected:selectedCategory,attribute:'data-category',normalize:folderPath,parts:folderParts,icon:folderIcon});
+  renderedSidebarLinks = links;
+  renderedCategories = categories;
+  renderedCategory = selectedCategory;
+  renderedNewLinkCount = readNewLinkIds.size;
+ }
+ document.querySelectorAll('[data-view]').forEach(btn=>btn.classList.toggle('selected',!selectedCategory&&btn.dataset.view===view));
+ const titles={blocked:'制限されているリンク',desktop:'リンクライブラリー',all:'すべてのリンク',favorites:'お気に入り',recent:'最近追加した項目'};
+ const query=$('search').value.trim();
+ $('viewTitle').textContent=query?'リンクの検索結果':selectedCategory==='__uncategorized__'?'未分類':(selectedCategory||titles[view]||'すべてのリンク');
+ if(!selectedCategory&&(view==='desktop'||view==='all')&&!query){
+  const folders=childFolders('',visible);
+  const uncategorized=visible.filter(x=>!folderPath(x.category)).length;
+  if(uncategorized)folders.push({name:'未分類',key:'__uncategorized__',count:uncategorized});
+  const blockedCount=links.filter(x=>browserBlockedLinks.has(x.id)).length;if(blockedCount)folders.push({name:'制限されているリンク',key:'__blocked__',count:blockedCount});
+  $('count').textContent=folders.length+' フォルダ';
+  $('loadStatus').textContent='';
+  $('list').innerHTML=folders.length?folders.map(f=>folderButton(f.name,f.key,f.count)).join(''):'<div class="empty">フォルダがありません。</div>';
+  return;
+ }
+ const folderChildren=!query&&selectedCategory&&selectedCategory!=='__uncategorized__'?childFolders(selectedCategory,visible):[];
+ const currentLinks=visibleLinks();
+ const linkCards=currentLinks.map(x=>{
+  const href=/^https?:\/\//i.test(x.url)?x.url:'#';
+  const favorite=isVisitorFavorite(x.id);
+  const description=x.memo?'<div class="lc-card-description"><div class="memo">'+esc(x.memo)+'</div><button type="button" class="lc-description-toggle" data-description-toggle aria-expanded="false" hidden>もっと見る</button></div>':'';
+  return '<article class="item lc-link-card" data-link-id="'+esc(x.id)+'"><div class="lc-link-info lc-card-heading"><button type="button" class="lc-visitor-favorite" data-visitor-favorite aria-label="'+(favorite?'お気に入りから外す':'お気に入りに追加')+'" aria-pressed="'+favorite+'"'+(!favoritesReady||pendingFavorites.has(String(x.id))?' disabled':'')+'>'+(favorite?'★':'☆')+'</button><div class="lc-link-main"><a class="title" data-open-mode="external" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+esc(x.title)+'</a>'+(x.isNew&&!readNewLinkIds.has(String(x.id))?'<span class="new-label">NEW</span>':'')+'</div></div><div class="lc-card-media"><span class="lc-thumbnail-placeholder">サムネイル未設定</span></div>'+description+'<div class="lc-card-footer"><div class="meta">'+esc((()=>{try{return new URL(x.url).hostname}catch(e){return x.category||''}})())+'</div>'+(query&&folderPath(x.category)?'<span class="lc-cat">'+esc(folderPath(x.category).split('/').join(' › '))+'</span>':'')+'<div class="filter-access-report"><button type="button" class="filter-access-blocked" data-filter-access>報告</button></div></div></article>';
+ }).join('');
+ const back=query?'':selectedCategory&&selectedCategory!=='__uncategorized__'?'<div class="folder-toolbar"><button type="button" data-folder-back>‹ '+(folderParent(selectedCategory)?'親フォルダーに戻る':'フォルダー一覧に戻る')+'</button><span>リンクライブラリー　›　'+esc(selectedCategory.split('/').join('　›　'))+'</span></div>':(selectedCategory?'<div class="folder-toolbar"><button type="button" data-folder-back>‹ フォルダー一覧に戻る</button><span>リンクライブラリー　›　未分類</span></div>':'');
+ const childHtml=folderChildren.map(f=>folderButton(f.name,f.key,f.count)).join('');
+ $('count').textContent=(folderChildren.length?folderChildren.length+' フォルダー / ':'')+currentLinks.length+' 件';
+ $('loadStatus').textContent='';
+ $('list').innerHTML=back+childHtml+linkCards+(!folderChildren.length&&!currentLinks.length?'<div class="empty">'+(query?'検索条件に一致するリンクがありません。<button type="button" class="lc-empty-clear" data-clear-search>検索をクリア</button>':selectedCategory?'このフォルダーは空です。':view==='favorites'?(favoritesReady?'リンクカードの ☆ を押すと、ここに表示されます。':''):'表示できるリンクがありません。')+'</div>':'');
+ 
+}
+const chatOverlay=$('chatOverlay'),chatMessages=$('chatMessages'),chatForm=$('chatForm'),chatInput=$('chatInput'),chatSend=$('chatSend');let chatLoading=false,chatLoaded=false,viewerMessagesKey='';
+document.querySelector('#linksPanel .finder-content').append(chatOverlay);
+const viewerChatPreviews = window.createChatImagePreviews();
+const viewerReply = window.createChatReply?.(chatInput);
+let viewerScrollToLatest = false;
+function scrollViewerToLatest(){
+ if(!viewerScrollToLatest || !chatOverlay.classList.contains('open'))return;
+ requestAnimationFrame(()=>{
+  if(!viewerScrollToLatest || !chatOverlay.classList.contains('open'))return;
+  chatMessages.scrollTop=chatMessages.scrollHeight;
+  if(chatLoaded && !chatLoading)viewerScrollToLatest=false;
+ });
+}
+function renderChat(messages){const key=JSON.stringify(messages);if(key===viewerMessagesKey){scrollViewerToLatest();return;}viewerMessagesKey=key;viewerChatPreviews.keep(messages.filter(item=>item.hasScreenshot).map(item=>item.id));const atBottom=chatMessages.scrollHeight-chatMessages.scrollTop-chatMessages.clientHeight<80;chatMessages.replaceChildren();if(!messages.length){const e=document.createElement('div');e.className='chat-empty';e.textContent='まだメッセージはありません。最初のメッセージを送ってみましょう。';chatMessages.appendChild(e);return;}messages.forEach(item=>{const bubble=document.createElement('article');bubble.className='chat-message'+(item.author==='管理者'?' admin':'');const meta=document.createElement('div');meta.className='chat-message-meta';const author=document.createElement('strong');author.textContent=item.author==='管理者'?'管理者':'利用者';const time=document.createElement('time');const date=new Date(item.createdAt);time.textContent=isNaN(date.getTime())?'':date.toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});const body=document.createElement('div');body.className='chat-message-body';window.LinkBaseChatLinks.render(body,item.message);if(item.hasScreenshot) showChatImageButton(body,item.id);meta.append(author,time);bubble.append(meta,body);if(viewerReply)window.bindChatReply(bubble,item,viewerReply,true);chatMessages.appendChild(bubble);});if(atBottom)chatMessages.scrollTop=chatMessages.scrollHeight;scrollViewerToLatest();}
+function isVisitorBanError(error) {
+  return /このブラウザは利用を停止されています/.test(String(error?.message || error || ''));
+}
+function isVisitorAuthError(error){return isVisitorBanError(error) || /閲覧にはサイトのパスワード認証が必要|利用者用パスワード|認証が必要|ログインの有効期限が切れ|ログインし直してください/.test(error&&error.message?error.message:String(error||''));}
+let checkingViewerSession = false;
+let viewerSessionCheckAvailable = true;
+
+async function checkActiveViewerSession() {
+  const token = visitorToken;
+  if (!token || checkingViewerSession || !viewerSessionCheckAvailable || document.hidden || visitorDowntimeDialog.open) return;
+  checkingViewerSession = true;
+  try {
+    await call('checkViewerSession', token);
+  } catch (error) {
+    if (token !== visitorToken) return;
+    if (isVisitorBanError(error)) showVisitorBan();
+    else if (isVisitorAuthError(error)) showVisitorLogin();
+    if (/不正なリクエスト/.test(error.message)) viewerSessionCheckAvailable = false;
+  } finally {
+    checkingViewerSession = false;
+  }
+}
+
+document.addEventListener('visibilitychange', checkActiveViewerSession);
+setInterval(checkActiveViewerSession, 30000);
+
+function watchSessionExpiry(deadline, onExpired) {
+  let stopped = false;
+  function checkExpiry() {
+    if (stopped || Date.now() < deadline) return;
+    stopWatching();
+    onExpired();
+  }
+  function stopWatching() {
+    stopped = true;
+    clearTimeout(timer);
+    clearInterval(interval);
+    document.removeEventListener('visibilitychange', checkExpiry);
+    window.removeEventListener('pageshow', checkExpiry);
+    window.removeEventListener('focus', checkExpiry);
+  }
+  const timer = setTimeout(checkExpiry, Math.max(0, deadline - Date.now()));
+  const interval = setInterval(checkExpiry, 1000);
+  document.addEventListener('visibilitychange', checkExpiry);
+  window.addEventListener('pageshow', checkExpiry);
+  window.addEventListener('focus', checkExpiry);
+  return stopWatching;
+}
+
+const VISITOR_SESSION_KEY = 'linkCoreVisitorSessionV1';
+function readVisitorSession() {
+ try {
+  const saved = JSON.parse(sessionStorage.getItem(VISITOR_SESSION_KEY) || 'null');
+  if (!saved || typeof saved.token !== 'string' || !saved.token ||
+      !Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now() ||
+      saved.expiresAt > Date.now() + 1800000 ||
+      typeof saved.browserId !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(saved.browserId)) {
+   sessionStorage.removeItem(VISITOR_SESSION_KEY);
+   return null;
+  }
+  return saved;
+ } catch (_) { return null; }
+}
+function saveVisitorSession(token, expiresAt) {
+ try { sessionStorage.setItem(VISITOR_SESSION_KEY, JSON.stringify({token,expiresAt,browserId:getNoticeBrowserId()})); } catch (_) {}
+}
+function clearVisitorSession() {
+ try { sessionStorage.removeItem(VISITOR_SESSION_KEY); } catch (_) {}
+}
+let stopViewerExpiry = () => {};
+$('visitorLogout').addEventListener('click', async event => {
+  event.currentTarget.disabled = true;
+  const token = visitorToken;
+  try{sessionStorage.setItem('linkBaseSkipAdminSsoV1','1');}catch(_){}
+  showVisitorLogin('ログアウトしました。');
+  try { if (token) await call('logoutCurrentSession', token); }
+  catch (_) {}
+  finally { location.reload(); }
+});
+
+function showVisitorBan() {
+  if (!$('visitorBanPanel').hidden) return;
+  showVisitorLogin('このブラウザは利用を停止されています。');
+  $('loginPanel').classList.add('hidden');
+  visitorDmNotice.hidden = true;
+  $('visitorBanPanel').hidden = false;
+  $('visitorBanTitle').focus();
+}
+function showVisitorLogin(message){
+  clearVisitorSession();
+  if (visitorToken) void call('pulseVisitorOnline', false, visitorToken).catch(() => {});
+  if (!$('visitorBanPanel').hidden) return;
+  visitorToken='';
+  viewerDirectChat?.close();
+  viewerChatRealtime?.stop();
+  viewerReply?.clear();
+  stopViewerExpiry();
+  $('visitorLogout').disabled = false;
+  visitorToken='';
+  if($('chatProfileDialog').open)$('chatProfileDialog').close();
+  visitorChatProfile=null;
+  document.getElementById('visitorNicknameDialog')?.close();
+  document.querySelectorAll('.visitor-view-count').forEach(node=>node.remove());
+  links=[];
+  categories=[];
+  browserBlockedLinks.reset();
+  favoriteIds=new Set();
+  pendingFavorites=new Set();
+  favoritesReady=false;
+  $('favoriteStatus').textContent='';
+  $('list').replaceChildren();
+  $('sideCats').replaceChildren();
+  chatMessages.replaceChildren();
+  viewerMessagesKey='';
+  viewerChatPreviews.clear();
+  $('chatScreenshotStatus').textContent='';
+  chatLoaded=false;
+  chatOverlay.classList.remove('open');
+  $('linksPanel').classList.add('hidden');
+  $('loginPanel').classList.remove('hidden');
+  $('sitePassword').value='';
+  $('loginButton').disabled=false;
+  $('loginRetry').classList.add('hidden');
+  $('loginError').textContent=message||'ログインの有効期限が切れました。もう一度サイトのパスワードを入力してください。';
+  $('sitePassword').focus();
+  if (message !== 'ログアウトしました。') void checkVisitorBanStatus();
+}
+async function visitorIdentitySecret() {
+ // Existing identity key also preserves favorites and current browser chat binding.
+ const storageKey = 'linkCorePrivateChatSecretV1';
+ try {
+  let secret = localStorage.getItem(storageKey);
+  if (!secret || !/^[0-9a-f]{64}$/.test(secret)) {
+   secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2,'0')).join('');
+   localStorage.setItem(storageKey, secret);
+  }
+  return secret;
+ } catch (_) { return ''; }
+}
+function readViewerChat(token) {
+ const fallback = () => call('getChatMessages', token);
+ return viewerChatRealtime?.read({chat_type:'visitor'}, fallback) ?? fallback();
+}
+function sendViewerChat(message, token) {
+ const target = viewerReply?.target;
+ const fallback = request => {
+  if (target) return call('sendChatReply', message, 'public', '', target.id, '', request?.message_id || crypto.randomUUID(), token);
+  return call('sendChatMessage', message, token);
+ };
+ return viewerChatRealtime?.send('public', message, '', fallback, target?.id) ?? fallback();
+}
+async function refreshChat(){
+ const token=visitorToken;if(!token||chatLoading||visitorDowntimeDialog.open)return;
+ chatLoading=true;
+ try{const r=await readViewerChat(token);if(token!==visitorToken)return;renderChat(Array.isArray(r.messages)?r.messages.filter(item=>!item.private):[]);chatLoaded=true;}
+ catch(e){if(token!==visitorToken)return;if(isVisitorAuthError(e))showVisitorLogin('ログインの有効期限が切れました。もう一度サイトのパスワードを入力してください。');else{viewerMessagesKey='';chatMessages.textContent='読み込みに失敗しました：'+(e.message||'通信エラー');}}
+ finally{chatLoading=false;if(token!==visitorToken&&visitorToken&&!document.hidden)void refreshChat();}
+}
+const viewerChatRealtime = window.createChatRealtime?.(
+  async () => {
+    const token = visitorToken;
+    const secret = await visitorIdentitySecret();
+    if (!token || token !== visitorToken) return {enabled:false};
+    return call('getChatRealtimeSession', token, secret, '');
+  },
+  topics => {
+    if (topics.some(topic=>topic.startsWith('lc-chat-direct-vb_'))) void viewerDirectChat?.refresh();
+    if (topics.some(topic=>!topic.startsWith('lc-chat-direct-vb_')) && !document.hidden && chatOverlay.classList.contains('open')) void refreshChat();
+  }
+);
+const visitorDmNotice = document.createElement('button');
+visitorDmNotice.type = 'button';
+visitorDmNotice.className = 'visitor-dm-notification';
+visitorDmNotice.hidden = true;
+visitorDmNotice.setAttribute('aria-live', 'polite');
+document.body.append(visitorDmNotice);
+let visitorDmReadIds = new Set();
+let visitorDmNoticeBrowser = '';
+let visitorDmChecking = false;
+function prepareVisitorDmRead() {
+ const browser = getNoticeBrowserId();
+ if (browser === visitorDmNoticeBrowser) return;
+ visitorDmNoticeBrowser = browser;
+ try {
+  const saved = JSON.parse(localStorage.getItem('linkCoreVisitorDmRead:' + browser) || '[]');
+  visitorDmReadIds = new Set(Array.isArray(saved) ? saved.map(String) : []);
+ } catch (_) { visitorDmReadIds = new Set(); }
+}
+function markVisitorDmRead(messages) {
+ if (!visitorToken) return;
+ prepareVisitorDmRead();
+ messages.filter(item => !item.own).forEach(item => visitorDmReadIds.add(String(item.id)));
+ try { localStorage.setItem('linkCoreVisitorDmRead:' + visitorDmNoticeBrowser, JSON.stringify(Array.from(visitorDmReadIds).slice(-2000))); } catch (_) {}
+ visitorDmNotice.hidden = true;
+}
+
+let visitorReplyLocked = false;
+const replyGateBanner = document.createElement('section');
+replyGateBanner.setAttribute('role','status');
+replyGateBanner.hidden = true;
+replyGateBanner.className = 'visitor-reply-gate';
+const replyGateText = document.createElement('p');
+replyGateText.textContent = '管理者から返信必須のメッセージがあります。チャットの入力欄に返信を入力して送信してください。すべてに返信すると、リンクを閲覧できます。';
+const replyGateButton = document.createElement('button');
+replyGateButton.type = 'button';
+replyGateButton.className = 'btn primary';
+replyGateButton.textContent = '管理者とのチャットを開く';
+replyGateButton.addEventListener('click', () => viewerDirectChat.open());
+replyGateBanner.append(replyGateText, replyGateButton);
+document.querySelector('#linksPanel .finder-content').prepend(replyGateBanner);
+function setVisitorReplyGate(required) {
+ const wasLocked = visitorReplyLocked;
+ visitorReplyLocked = required;
+ document.body.classList.toggle('reply-required-locked', required);
+ replyGateBanner.hidden = !required;
+ if (required) {
+  links = []; categories = [];
+  document.querySelector('#list')?.replaceChildren();
+  if (visitorToken && !document.querySelector('.visitor-dm')?.open) viewerDirectChat.open();
+ } else if (wasLocked && visitorToken) {
+  const token = visitorToken;
+  call('getLinks', token).then(data => {
+   if (token !== visitorToken) return;
+   applyVisitorLinks(data); render();
+  }).catch(() => { /* Manual refresh remains available after a network failure. */ });
+ }
+}
+document.querySelector('#linksPanel').addEventListener('click', event => {
+ if (visitorReplyLocked && event.target.closest('a[href]')) {
+  event.preventDefault(); event.stopImmediatePropagation();
+  viewerDirectChat.open();
+ }
+}, true);
+
+const viewerDirectChat = window.createVisitorDirectChat(params => call('visitorDirectChatProxy', params, visitorToken), false, {
+ main:true,
+ container:document.querySelector('#linksPanel .finder-content'),
+ onRead:markVisitorDmRead,
+ onGate:setVisitorReplyGate,
+ onOpen:panel => {
+  chatOverlay.classList.remove('open');
+  document.querySelector('#linksPanel .workspace').hidden = true;
+  panel.classList.add('open');
+ },
+ onClose:() => {
+  if (visitorReplyLocked && visitorToken) { setTimeout(() => viewerDirectChat.open(), 0); return; }
+  document.querySelector('#linksPanel .workspace').hidden = false;
+  document.querySelector('#linksPanel .visitor-dm-main')?.classList.remove('open');
+ }
+});
+visitorDmNotice.addEventListener('click', () => {
+ if (!visitorToken) return;
+ viewerDirectChat.open();
+ visitorDmNotice.hidden = true;
+});
+async function checkVisitorDmNotice() {
+ if (!visitorToken || document.hidden || visitorDowntimeDialog.open) { visitorDmNotice.hidden = true; return; }
+ if (visitorDmChecking) return;
+ const token = visitorToken;
+ visitorDmChecking = true;
+ try {
+  prepareVisitorDmRead();
+  const result = await call('visitorDirectChatProxy', {operation:'read',browser:'',summary:true}, token);
+  if (token !== visitorToken || document.hidden) return;
+  setVisitorReplyGate(!!result.replyRequired);
+  const incoming = (result.messages || []).filter(item => !item.own);
+  const count = incoming.filter(item => !visitorDmReadIds.has(String(item.id))).length;
+  visitorDmNotice.textContent = '管理者から個人チャットが届いています · 未読 ' + count + '件';
+  visitorDmNotice.hidden = count === 0;
+  if (count) void viewerDirectChat.refresh();
+ } catch (_) {
+  // 通知確認の失敗は、次回の確認で再試行する。
+ } finally { visitorDmChecking = false; }
+}
+setInterval(() => { void checkVisitorDmNotice(); }, 15000);
+document.addEventListener('visibilitychange', () => {
+ if (!document.hidden) void checkVisitorDmNotice();
+});
+
+function openVisitorPrivateChat() {
+ if (!visitorToken) { showVisitorLogin('先に利用者ログインをしてください。'); return; }
+ viewerDirectChat.open();
+}
+$('openVisitorDirectChat').addEventListener('click', openVisitorPrivateChat);
+$('openPrivateChat').addEventListener('click', openVisitorPrivateChat);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && visitorToken && chatOverlay.classList.contains('open')) {
+    viewerChatRealtime?.start();
+    void refreshChat();
+  }
+});
+setInterval(() => {
+  if (!document.hidden && chatOverlay.classList.contains('open') && !viewerChatRealtime?.isConnected()) void refreshChat();
+}, 5000);
+setInterval(() => {
+  if (!document.hidden && chatOverlay.classList.contains('open') && viewerChatRealtime?.isConnected()) void refreshChat();
+}, 30000);
+let visitorChatProfile=null;
+function syncSchoolProfileFields(){
+ const regional=$('chatProfileSchoolMode').value==='region';
+ $('chatProfileSchoolNameFields').hidden=regional;$('chatProfileSchool').disabled=regional;$('chatProfileSchool').required=!regional;
+ $('chatProfileSchoolRegionFields').hidden=!regional;
+ for(const id of ['chatProfilePrefecture','chatProfileSchoolType']){$(id).disabled=!regional;$(id).required=regional;}
+}
+function setSchoolProfileChoice(value){
+ const match=/^学校名非公開：(.+)／(国立|都立|道立|府立|県立|市立|区立|町立|村立|組合立|私立|その他・わからない|公立)$/.exec(value||'');
+ $('chatProfileSchoolMode').value=match?'region':'name';
+ $('chatProfileSchool').value=match?'':value||'';
+ $('chatProfilePrefecture').value=match?match[1]:'';
+ $('chatProfileSchoolType').value=match?match[2]:'';
+ $('chatProfileSchoolMode').onchange=syncSchoolProfileFields;syncSchoolProfileFields();
+}
+function schoolProfileValue(){
+ if($('chatProfileSchoolMode').value!=='region')return $('chatProfileSchool').value;
+ if(!$('chatProfilePrefecture').value||!$('chatProfileSchoolType').value)throw new Error('都道府県と学校の区分を選択してください。');
+ return '学校名非公開：'+$('chatProfilePrefecture').value+'／'+$('chatProfileSchoolType').value;
+}
+
+
+const visitorViewCounts=new Map();
+function paintVisitorViewCounts(){
+ document.querySelectorAll('#list [data-link-id]').forEach(card=>{
+  let node=card.querySelector('.visitor-view-count');const count=visitorViewCounts.get(card.dataset.linkId);
+  if(!Number.isFinite(count)){node?.remove();return;}
+  if(!node){node=document.createElement('div');node.className='visitor-view-count';card.querySelector('.lc-card-media')?.append(node);}
+  node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
+ });
+}
+let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0;
+async function refreshLinkViewCounts(force=false){
+ const token=visitorToken;if(!token||viewCountsBusyToken===token||visitorDowntimeDialog.open)return;
+ if(!force&&viewCountsFetchedToken===token&&Date.now()-viewCountsFetchedAt<30000)return;
+ const request=++viewCountsRequest;viewCountsBusyToken=token;
+ try{
+  const result=await call('getLinkViewCounts',token);
+  if(token!==visitorToken||request!==viewCountsRequest)return;
+  visitorViewCounts.clear();
+  for(const item of result.links||[])if(Number.isFinite(item.count))visitorViewCounts.set(String(item.id),item.count);
+  viewCountsFetchedToken=token;viewCountsFetchedAt=Date.now();paintVisitorViewCounts();
+ }catch(error){if(token===visitorToken&&isVisitorAuthError(error))showVisitorLogin();}
+ finally{if(viewCountsBusyToken===token)viewCountsBusyToken='';}
+}
+const nicknameDialog=document.createElement('dialog');nicknameDialog.id='visitorNicknameDialog';nicknameDialog.className='chat-profile-dialog';nicknameDialog.innerHTML='<form><h2>ニックネームを設定</h2><p>このブラウザの利用者名として保存します。</p><label>ニックネーム<input id="visitorNicknameInput" maxlength="24" required autocomplete="nickname"></label><p id="visitorNicknameStatus" role="status"></p><button type="submit">保存</button><button type="button" id="visitorNicknameCancel">キャンセル</button></form>';document.body.append(nicknameDialog);
+function paintVisitorNickname(){const name=visitorChatProfile?.nickname||'';$('visitorNicknameBadge').textContent=name?name+'としてログイン中':'ニックネーム設定';}
+$('visitorNicknameBadge').onclick=()=>{if(!visitorToken)return;$('visitorNicknameInput').value=visitorChatProfile?.nickname||'';$('visitorNicknameStatus').textContent='';nicknameDialog.showModal();};
+$('visitorNicknameCancel').onclick=()=>nicknameDialog.close();
+nicknameDialog.querySelector('form').onsubmit=async event=>{
+ event.preventDefault();const button=event.currentTarget.querySelector('[type="submit"]'),token=visitorToken;
+ if(button.disabled||!token)return;button.disabled=true;$('visitorNicknameStatus').textContent='保存中…';
+ try{const result=await call('setVisitorNickname',getNoticeBrowserId(),$('visitorNicknameInput').value,token);if(token!==visitorToken)return;visitorChatProfile={...visitorChatProfile,nickname:result.nickname};paintVisitorNickname();nicknameDialog.close();}
+ catch(error){$('visitorNicknameStatus').textContent=error.message||'保存できませんでした。';}
+ finally{button.disabled=false;}
+};
+new MutationObserver(paintVisitorViewCounts).observe($('list'),{childList:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&visitorToken)void refreshLinkViewCounts();});
+
+let visitorProfileRequest=null;
+function ensureVisitorChatProfile(edit=false,mandatory=false){
+ const token=visitorToken;
+ if(visitorProfileRequest?.token===token)return visitorProfileRequest.promise;
+ const request={token};request.promise=ensureVisitorChatProfileImpl(edit,mandatory).finally(()=>{if(visitorProfileRequest===request)visitorProfileRequest=null;});
+ visitorProfileRequest=request;return request.promise;
+}
+async function ensureVisitorChatProfileImpl(edit=false,mandatory=false){
+ if(!visitorToken)return false;
+ const token=visitorToken;
+ try{
+  if(!visitorChatProfile){const profile=await call('getVisitorChatProfile',getNoticeBrowserId(),token);if(token!==visitorToken)return false;visitorChatProfile=profile;}
+  if(token!==visitorToken)return false;
+  if(!edit&&!visitorChatProfile.schoolCorrectionRequired&&!visitorChatProfile.filterCorrectionRequired&&visitorChatProfile.school?.trim()&&visitorChatProfile.filter?.trim())return true;
+  setSchoolProfileChoice(visitorChatProfile.school||'');
+  $('chatProfileFilter').value=visitorChatProfile.filter||'';
+  $('chatProfileStatus').textContent='';
+  const correctionFields = [];
+  if (visitorChatProfile.schoolCorrectionRequired) correctionFields.push('学校名');
+  if (visitorChatProfile.filterCorrectionRequired) correctionFields.push('フィルターの種類');
+  const correctionLabel = correctionFields.join('と');
+  const description = $('chatProfileDescription');
+  const requiresInput = !!correctionLabel || mandatory;
+  description.classList.toggle('profile-correction-notice', requiresInput);
+  description.textContent=correctionLabel
+   ? '管理者から' + correctionLabel + 'の再入力が求められています。学校名の代わりに都道府県と区分も選べます。正しい' + correctionLabel + 'を入力し、「保存して続ける」を押してください。'
+   : mandatory
+   ? 'リンクを見るには、学校情報とフィルターの種類の登録が必要です。学校名の代わりに都道府県と区分も選べます。入力して「保存して続ける」を押してください。次回から入力は不要です。'
+   : '学校名、または都道府県と学校の区分を選び、フィルターの種類を入力してください。次回から自動で読み込みます。';
+  if (requiresInput) {
+   const heading = document.createElement('strong');
+   heading.textContent = correctionLabel ? correctionLabel + 'の再入力が必要です' : '利用者情報の入力が必要です';
+   description.prepend(heading);
+  }
+  const dialog=$('chatProfileDialog');
+  const cancel=$('cancelChatProfile');
+  cancel.textContent=mandatory?'ログアウト':'キャンセル';
+  $('saveChatProfile').disabled=false;cancel.disabled=false;
+  dialog.showModal();
+  return await new Promise(resolve=>{
+   const form=$('chatProfileForm');
+   const blockEscape=event=>{if(mandatory)event.preventDefault();};
+   const submit=async event=>{
+    event.preventDefault();
+    const button=$('saveChatProfile');
+    if(button.disabled)return;
+    button.disabled=true;cancel.disabled=true;$('chatProfileStatus').textContent='保存中…';
+    try{
+     const result=await call('saveVisitorChatProfile',getNoticeBrowserId(),schoolProfileValue(),$('chatProfileFilter').value,token);
+     if(token!==visitorToken)throw new Error('ログインし直してください。');
+     if(!result?.school?.trim()||!result?.filter?.trim())throw new Error('学校名とフィルターの保存を確認できませんでした。');
+     const previousFilter=visitorChatProfile?.filter;visitorChatProfile={...visitorChatProfile,...result};
+     if(previousFilter!==visitorChatProfile.filter){
+      links=[];categories=[];renderedSidebarLinks=null;render({preservePanels:true});
+      void call('getLinks',token).then(data=>{if(token!==visitorToken)return;applyVisitorLinks(data);render({preservePanels:true});}).catch(error=>{if(token===visitorToken)$('loadStatus').textContent='公開範囲を再取得できませんでした。リンクを更新してください。';});
+     }
+     cleanup();dialog.close();resolve(true);
+    }catch(error){if(token===visitorToken)$('chatProfileStatus').textContent=error.message||'保存できませんでした。';}
+    finally{if(token===visitorToken){button.disabled=false;cancel.disabled=false;}}
+   };
+   const closed=()=>{cleanup();resolve(false);};
+   function cleanup(){
+    form.removeEventListener('submit',submit);dialog.removeEventListener('close',closed);
+    dialog.removeEventListener('cancel',blockEscape);cancel.removeEventListener('click',cancelClick);
+   }
+   function cancelClick(){dialog.close();}
+   form.addEventListener('submit',submit);dialog.addEventListener('close',closed,{once:true});
+   dialog.addEventListener('cancel',blockEscape);cancel.addEventListener('click',cancelClick);
+  });
+ }catch(error){if(token===visitorToken)alert('利用者情報を取得できませんでした：'+(error.message||'通信エラー'));return false;}
+}
+async function openChat(){
+ window.closeLinkBaseVisitorPanels?.();
+ const personalPanel = document.querySelector('#linksPanel .visitor-dm-main');
+ if (personalPanel?.open) { personalPanel.classList.remove('open'); personalPanel.close(); }
+ document.querySelector('#linksPanel .workspace').hidden = false;
+const token=visitorToken;if(!token){$('loginError').textContent='先に利用者ログインをしてください。';return;}if(!await ensureVisitorChatProfile()||token!==visitorToken)return;markSideTabAsRead('openChat');document.querySelector('#linksPanel .workspace').hidden=true;viewerScrollToLatest=true;chatOverlay.classList.add('open');scrollViewerToLatest();viewerChatRealtime?.start();void refreshChat();}
+$('editChatProfile').addEventListener('click',()=>{void ensureVisitorChatProfile(true)});
+$('openChat').addEventListener('click',openChat);$('closeChat').addEventListener('click',()=>{chatOverlay.classList.remove('open');document.querySelector('#linksPanel .workspace').hidden=false;viewerChatRealtime?.stop();});
+chatForm.addEventListener('submit',async e=>{
+ e.preventDefault();
+ const token=visitorToken,body=chatInput.value,message=body.trim();
+ if(chatSend.disabled||!message||!token)return;
+ chatSend.disabled=true;
+ const target=viewerReply?.target;
+ try{
+  if(!await ensureVisitorChatProfile()||token!==visitorToken)return;
+  const prefix='【学校名：'+visitorChatProfile.school+'／フィルター：'+visitorChatProfile.filter+'】\n';
+  if(prefix.length+message.length>1000)throw new Error('学校名とフィルター情報を含めて1000文字以内にしてください。');
+  await sendViewerChat(prefix+message,token);
+  if(token!==visitorToken)return;
+  if(viewerReply?.target===target)viewerReply?.clear();
+  if(chatInput.value===body)chatInput.value='';
+  await refreshChat();
+ }catch(error){
+  if(token!==visitorToken)return;
+  if(isVisitorAuthError(error))showVisitorLogin('ログインの有効期限が切れました。もう一度サイトのパスワードを入力してください。');
+  else{const notice=document.createElement('div');notice.className='chat-status';notice.textContent=error.message||'送信できませんでした。';chatMessages.appendChild(notice);}
+ }finally{chatSend.disabled=false;if(token===visitorToken&&chatOverlay.classList.contains('open'))chatInput.focus();}
+});
+
+function showChatImageButton(container, messageId) {
+  const preview = viewerChatPreviews.create(messageId, '共有されたスクリーンショット', async () => {
+    const token = visitorToken;
+    if (!token) return null;
+    const result = await call('getChatScreenshot', messageId, token);
+    return token === visitorToken ? result?.image : null;
+  });
+  container.append(document.createElement('br'), preview.button, preview.image);
+}
+
+const screenshotButton = $('chatScreenshot');
+const screenshotInput = $('chatScreenshotFile');
+const screenshotStatus = $('chatScreenshotStatus');
+window.LinkBaseChatHtml.setupPublic({host:screenshotButton.parentElement,getToken:()=>visitorToken,send:payload=>call('sendChatHtmlDocument',payload,visitorToken),load:async id=>{const token=visitorToken;const result=await call('getChatHtmlDocument',id,token);return token===visitorToken?result:null;},refresh:()=>{viewerMessagesKey='';return refreshChat();}});
+screenshotButton.onclick = () => screenshotInput.click();
+screenshotInput.onchange = () => {
+  const file = screenshotInput.files[0];
+  screenshotInput.value = '';
+  void sendChatImage(file);
+};
+chatInput.addEventListener('paste', event => {
+  const file = pastedChatImage(event);
+  if (!file) return;
+  if (screenshotButton.disabled) {
+    screenshotStatus.textContent = '画像を送信中です。';
+    return;
+  }
+  if (window.confirm('この写真を共通チャットの全員に送信しますか？')) void sendChatImage(file);
+});
+async function sendChatImage(file) {
+  if (!file || !visitorToken || screenshotButton.disabled) return;
+  const token = visitorToken;
+  screenshotButton.disabled = true;
+  screenshotStatus.textContent = '送信中…';
+  try {
+    const image = await encodeChatScreenshot(file);
+    if (visitorToken !== token) return;
+    await call('sendChatScreenshot', image, token);
+    if (visitorToken !== token) return;
+    screenshotStatus.textContent = 'スクリーンショットを送信しました。';
+    await refreshChat();
+  } catch (error) {
+    if (visitorToken === token) screenshotStatus.textContent = error.message || '画像を送信できませんでした。';
+  } finally {
+    screenshotButton.disabled = false;
+  }
+};
+
+
+let searchFrame = 0;
+$('search').addEventListener('input', () => {
+ if (!searchFrame) searchFrame = requestAnimationFrame(() => { searchFrame = 0; render(); });
+});
+
+$('sideCats').addEventListener('click',event=>{const btn=event.target.closest('[data-category]');if(!btn)return;$('search').value='';selectedCategory=btn.dataset.category;view='all';render()});
+$('list').addEventListener('click',event=>{const folder=event.target.closest('[data-open-folder]');if(folder){$('search').value='';const blocked=folder.dataset.openFolder==='__blocked__';selectedCategory=blocked?'':folder.dataset.openFolder;view=blocked?'blocked':'all';render();return;}if(event.target.closest('[data-folder-back]')){$('search').value='';selectedCategory=selectedCategory==='__uncategorized__'?'':folderParent(selectedCategory);view='all';render();}});
+document.querySelector('.sidebar').addEventListener('click',event=>{const btn=event.target.closest('[data-view]');if(!btn)return;$('search').value='';selectedCategory='';view=btn.dataset.view;render()});
+$('list').addEventListener('click',async event=>{
+ const button=event.target.closest('[data-visitor-favorite]');
+ const token=visitorToken;
+ if(!button||!token||!favoritesReady||button.disabled)return;
+ const id=button.closest('[data-link-id]').dataset.linkId;
+ const pending=pendingFavorites;
+ if(pending.has(id))return;
+ const favorite=!isVisitorFavorite(id);
+ pending.add(id);
+ button.disabled=true;
+ try{
+  const secret=await visitorIdentitySecret();
+  if(token!==visitorToken)return;
+  const result=await call('setVisitorFavorite',id,favorite,secret,token);
+  if(token!==visitorToken)return;
+  if(!result?.ok||result.favorite!==favorite)throw new Error('保存完了の応答がありません。');
+  if(favorite)favoriteIds.add(id);else favoriteIds.delete(id);
+  $('favoriteStatus').textContent='';
+  pending.delete(id);
+  const restoreFocus=document.activeElement===button;
+  render();
+  if(restoreFocus)($('list').querySelector('[data-link-id="'+CSS.escape(id)+'"] [data-visitor-favorite]')||document.querySelector('[data-view="favorites"]')).focus({preventScroll:true});
+ }catch(error){
+  if(token!==visitorToken)return;
+  if(isVisitorAuthError(error))showVisitorLogin();
+  else $('favoriteStatus').textContent='お気に入りを保存できませんでした：'+(error.message||'通信エラー');
+ }finally{
+  pending.delete(id);
+  if(token===visitorToken){
+   const current=$('list').querySelector('[data-link-id="'+CSS.escape(id)+'"] [data-visitor-favorite]');
+   if(current)current.disabled=false;
+  }
+ }
+});
+const clickLogPending=new Set();
+const linkVisitDuration=window.createLinkVisitDuration({send:(method,...args)=>call(method,...args),getToken:()=>visitorToken,getBrowserId:()=>getNoticeBrowserId()});
+$('list').addEventListener('click',event=>{
+ const anchor=event.target.closest('a[href]');
+ if(!anchor)return;
+ const card=anchor.closest('[data-link-id]');
+ if(!card)return;
+ if(!visitorToken){showClickLogNotice('利用者ログイン情報がありません。ページを再読み込みしてログインし直してください。',true);return;}
+ const link=links.find(item=>String(item.id)===card.dataset.linkId);
+ if(!link){showClickLogNotice('クリックしたリンクのIDを一覧データから特定できませんでした。リンク一覧を再読み込みしてください。',true);return;}
+ if(!/^https?:\/\//i.test(link.url))return;
+ if(link.isNew&&!readNewLinkIds.has(String(link.id))){
+  markNewLinkAsRead(link);
+  const badge=card.querySelector('.new-label');
+  if(badge)badge.remove();
+  setTimeout(render,0);
+ }
+ if(clickLogPending.has(String(link.id)))return;
+ clickLogPending.add(String(link.id));
+ const visitId=crypto.randomUUID();
+ linkVisitDuration.begin(visitId);
+ call('recordLinkClick',link.id,getNoticeBrowserId(),visitorToken,visitId)
+  .then(result=>{if(!result||!result.ok)throw new Error('GASから保存完了の応答がありませんでした。');linkVisitDuration.registered(visitId,result);const id=String(link.id);if(visitorViewCounts.has(id)){visitorViewCounts.set(id,visitorViewCounts.get(id)+1);paintVisitorViewCounts();}})
+  .catch(error=>{
+    const message=error&&error.message?error.message:String(error||'不明なエラー');
+    linkVisitDuration.failed(visitId);
+    console.error('[LINK BASE] click log failed', {linkId:link.id,title:link.title,error});
+    if(isVisitorAuthError(error)){showClickLogNotice('利用者認証の期限切れです。ページを再読み込みしてログインし直してください。',true);}
+    else showClickLogNotice('クリック履歴を保存できませんでした。時間をおいて再試行してください。',true);
+  })
+  .finally(()=>clickLogPending.delete(String(link.id)));
+});
+
+const NOTICE_BROWSER_KEY='linkCoreNoticeBrowserIdV1';
+let noticeBrowserId='';
+function readNoticeStorage(key){
+ try{return localStorage.getItem(key)}catch(_){return null}
+}
+function writeNoticeStorage(key,value){
+ try{localStorage.setItem(key,value)}catch(_){}
+}
+function getNoticeBrowserId(){
+ const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(value);
+ if(valid(noticeBrowserId))return noticeBrowserId;
+ const saved=readNoticeStorage(NOTICE_BROWSER_KEY);
+ if(valid(saved))noticeBrowserId=saved;
+ else{
+  noticeBrowserId=globalThis.crypto?.randomUUID?.()||('browser-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+  writeNoticeStorage(NOTICE_BROWSER_KEY,noticeBrowserId);
+ }
+ return noticeBrowserId;
+}
+async function refreshVisitorCounter() {
+  const token = visitorToken;
+  if (!token) return;
+  const button = $('visitorCounterRefresh');
+  button.disabled = true;
+  $('visitorCounterStatus').textContent = '集計中…';
+  try {
+    const stats = await call('getVisitorCounterStats', token);
+    if (token !== visitorToken) return;
+    if (!stats || !Number.isFinite(Number(stats.today)) || !Number.isFinite(Number(stats.total))) {
+      throw new Error('来客数を取得できませんでした。');
+    }
+    $('visitorCounterToday').textContent = Number(stats.today).toLocaleString('ja-JP') + '人';
+    $('visitorCounterTotal').textContent = Number(stats.total).toLocaleString('ja-JP') + '人';
+    $('visitorCounterStatus').textContent = '1ブラウザにつき1日1回・日本時間で集計';
+  } catch (error) {
+    if (token !== visitorToken) return;
+    $('visitorCounterStatus').textContent = '来客数を取得できません（GASの更新が必要な可能性があります）。';
+  } finally {
+    button.disabled = false;
+  }
+}
+$('visitorCounterRefresh').addEventListener('click', () => { void refreshVisitorCounter(); });
+function applyVisitorLinks(data){
+ setVisitorReplyGate(!!data?.replyRequired);
+ if(!data||!Array.isArray(data.links))throw new Error('リンク一覧を取得できませんでした。');
+ links=publicLinks(data.links);
+ browserBlockedLinks.configure(getNoticeBrowserId(),visitorChatProfile?.filter||'',data.blockedLinkIds);
+ renderedSidebarLinks=null;
+ categories=Array.from(new Set(links.map(x=>x.category).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ja'));
+}
+async function finishVisitorLogin(auth, expiresAt) {
+  if (expiresAt <= Date.now()) throw new Error('ログインの有効期限が切れました。');
+  if(typeof auth.browserId==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(auth.browserId)){
+   noticeBrowserId=auth.browserId;writeNoticeStorage(NOTICE_BROWSER_KEY,noticeBrowserId);
+  }
+  visitorToken=auth.token;
+  visitorChatProfile=auth.profile && typeof auth.profile.school === 'string' && typeof auth.profile.filter === 'string' ? auth.profile : null;
+  saveVisitorSession(auth.token, expiresAt);
+  stopViewerExpiry();
+  stopViewerExpiry = watchSessionExpiry(expiresAt, () => {
+    showVisitorLogin();
+  });
+  if(!await ensureVisitorChatProfile(false,true)){
+   if(visitorToken!==auth.token)return;
+   const token=auth.token;
+   if(token) await call('logoutCurrentSession',token).catch(()=>{});
+   if(visitorToken!==auth.token)return;
+   showVisitorLogin('学校名とフィルターを設定するとリンクを閲覧できます。');
+   return;
+  }
+  if(visitorToken!==auth.token)return;
+  const initialData=auth.profileRequired===false && Array.isArray(auth.links) ? auth : await call('getLinks',auth.token);
+  if(visitorToken!==auth.token)return;
+  if(initialData.profileRequired)throw new Error('利用者情報の保存を確認できません。もう一度ログインしてください。');
+  visitorViewCounts.clear();
+  applyVisitorLinks(initialData);
+  writeNoticeStorage('linkBaseRegisteredBrowserV1',JSON.stringify({browserId:getNoticeBrowserId(),registered:true}));
+  void refreshVisitorOnline();
+  void checkVisitorDmNotice();
+  view='all';
+  selectedCategory='';
+  $('search').value='';
+  $('loginPanel').classList.add('hidden');
+  $('linksPanel').classList.remove('hidden');
+  $('sitePassword').value='';
+  $('loginError').textContent='';
+  render();
+  linkVisitDuration.resume();
+  paintVisitorNickname();
+  void refreshLinkViewCounts();
+  void refreshVisitorCounter();
+  void loadVisitorFavorites(visitorToken);
+}
+// Begin password-independent preparation as soon as the login markup is ready.
+let visitorLoginPreparation;
+function prepareVisitorLogin() {
+ if (!visitorLoginPreparation) {
+  const browserId = getNoticeBrowserId();
+  const identity = visitorIdentitySecret();
+  // The bridge already navigates eagerly; start observing readiness without blocking the page.
+  void waitForBridge().catch(() => {});
+  visitorLoginPreparation = identity.then(secret => ({browserId, secret}));
+ }
+ return visitorLoginPreparation;
+}
+void prepareVisitorLogin();
+$('loginForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const button=$('loginButton'), password=$('sitePassword');
+ if(button.disabled)return;
+ if (password.value === 'MoriLinks') {
+   location.assign('https://ea-deta.onrender.com/');
+   return;
+ }
+ button.disabled=true;
+ $('loginError').textContent='認証中…';
+ $('loginRetry').classList.add('hidden');
+ try{
+  try{sessionStorage.removeItem('linkBaseSkipAdminSsoV1');}catch(_){}
+  const loginStartedAt = Date.now();
+  const prepared=await prepareVisitorLogin();
+  const auth=await call('authenticateVisitor', password.value, prepared.browserId, prepared.secret);
+  if(!auth||!auth.token)throw new Error('閲覧用トークンを取得できませんでした。');
+  await finishVisitorLogin(auth, loginStartedAt + Math.min(auth.expiresIn || 1800,1800)*1000);
+ }catch(error){
+  if (isVisitorBanError(error)) { showVisitorBan(); return; }
+  clearVisitorSession(); stopViewerExpiry();
+  visitorToken='';
+  $('linksPanel').classList.add('hidden');
+  $('loginPanel').classList.remove('hidden');
+  $('loginError').textContent=error.message||'ログインできませんでした。';
+  $('loginRetry').classList.toggle('hidden',!password.value);
+  password.focus();
+ }finally{button.disabled=false;}
+});
+$('visitorBanAppealForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const message = $('visitorBanAppealMessage');
+  const status = $('visitorBanAppealStatus');
+  if (button.disabled) return;
+  button.disabled = true;
+  status.textContent = '送信中…';
+  try {
+    const result = await call('submitBanAppeal', getNoticeBrowserId(), message.value);
+    if (!result?.ok) throw new Error('送信を確認できませんでした。');
+    form.reset();
+    status.textContent = '異議申し立てを受け付けました。管理者が内容を確認できる状態になりました。';
+  } catch (error) {
+    status.textContent = String(error.message || '').startsWith('不正なリクエストです。')
+      ? '現在、異議申し立てを受け付けられません。'
+      : error.message || '送信できませんでした。';
+  } finally {
+    button.disabled = false;
+  }
+});
+$('visitorBanRetry').addEventListener('click', () => location.reload());
+let checkingVisitorBanStatus=false;
+async function checkVisitorBanStatus() {
+  if (visitorToken || !$('visitorBanPanel').hidden || checkingVisitorBanStatus || visitorDowntimeDialog.open) return;
+  checkingVisitorBanStatus=true;
+  try {
+    const status = await call('checkViewerSession', '', getNoticeBrowserId());
+    if(visitorToken)return; // Login completed while this pre-login request was pending.
+    if (status?.banned && !visitorToken) showVisitorBan();
+    else if(status?.downtime?.invalid)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME_CONFIG_ERROR'));
+    else if(status?.downtime?.active)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME:'+status.downtime.until));
+  } catch (_) {
+    // Older GAS deployments still detect bans on login.
+  } finally {checkingVisitorBanStatus=false;}
+}
+setInterval(()=>{if(!visitorToken&&!document.hidden)void checkVisitorBanStatus();},30000);
+async function restoreFromAdminSession(){
+ try{if(sessionStorage.getItem('linkBaseSkipAdminSsoV1')==='1')return false;}catch(_){}
+ let adminToken='';try{const deadline=Number(sessionStorage.getItem('linkCoreAdminExpiresAt'));if(deadline>Date.now())adminToken=sessionStorage.getItem('linkCoreAdminToken')||'';}catch(_){}
+ $('loginButton').disabled=true;$('loginError').textContent='管理者ログインを確認中…';
+ try{
+  const prepared=await prepareVisitorLogin(),started=Date.now();
+  const auth=adminToken?await call('authenticateVisitorFromAdmin',prepared.browserId,prepared.secret,adminToken):await window.LinkBaseAdminVisitorSession?.request(prepared.browserId,prepared.secret);
+  if(!auth?.token)return false;
+  await finishVisitorLogin(auth,started+Math.min(auth.expiresIn||1800,1800)*1000);return !!visitorToken;
+ }catch(error){if(isVisitorBanError(error)){showVisitorBan();return true;}return false;}
+ finally{$('loginButton').disabled=false;}
+}
+async function restoreVisitorSession() {
+ const saved = readVisitorSession();
+ if (!saved) {
+  if(await restoreFromAdminSession())return;
+  $('loginButton').disabled=false;
+  $('loginError').textContent='';
+  void checkVisitorBanStatus();
+  return;
+ }
+ $('loginButton').disabled=true;
+ $('loginError').textContent='ログイン状態を確認中…';
+ try {
+  await call('checkViewerSession',saved.token);
+  if (saved.expiresAt <= Date.now()) throw new Error('ログインの有効期限が切れました。');
+  await finishVisitorLogin({token:saved.token,browserId:saved.browserId},saved.expiresAt);
+ } catch(error) {
+  stopViewerExpiry();
+  visitorToken='';
+  $('linksPanel').classList.add('hidden');
+  $('loginPanel').classList.remove('hidden');
+  if (isVisitorBanError(error)) { showVisitorBan(); return; }
+  const invalid = saved.expiresAt <= Date.now() || isVisitorAuthError(error) ||
+    /利用者ログインが必要|ログイン情報|ログインし直|再ログイン|ブラウザID/.test(error.message || '');
+  if (invalid) clearVisitorSession();
+  if(await restoreFromAdminSession())return;
+  $('loginError').textContent=invalid
+   ? 'ログインの有効期限が切れました。もう一度サイトのパスワードを入力してください。'
+   : 'ログイン状態を復元できませんでした。再読み込みするか、ログインし直してください。';
+ } finally { $('loginButton').disabled=false; }
+}
+// All login markup is above this script; do not wait for later page resources.
+queueMicrotask(()=>{void restoreVisitorSession();});
+  $('loginRetry').addEventListener('click',()=>$('loginForm').requestSubmit());
+
+$('refreshLinks').addEventListener('click',async()=>{
+ const button=$('refreshLinks'), token=visitorToken;
+ if(!token||button.disabled)return;
+ button.disabled=true;
+ $('loadStatus').textContent='リンク一覧を更新中…';
+ try{
+  const data=await call('getLinks',token);
+  if(token!==visitorToken)return;
+  applyVisitorLinks(data);
+  if(selectedCategory&&!links.some(link=>{
+   const path=folderPath(link.category);
+   return selectedCategory==='__uncategorized__'?!path:path===selectedCategory||path.startsWith(selectedCategory+'/');
+  }))selectedCategory='';
+  render();
+  void refreshLinkViewCounts(true);
+  $('loadStatus').textContent='リンク一覧を更新しました。';
+  if(!favoritesReady)void loadVisitorFavorites(token);
+ }catch(error){
+  if(token!==visitorToken)return;
+  if(isVisitorAuthError(error))showVisitorLogin();
+  else $('loadStatus').textContent='リンクの再取得に失敗しました：'+(error.message||'通信エラー');
+ }finally{button.disabled=false;}
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  const dialog = $('linkReportDialog');
+  const form = $('linkReportForm');
+  const status = $('linkReportStatus');
+  const send = $('sendLinkReport');
+
+  $('openLinkReport').addEventListener('click', () => {
+    if (!visitorToken) {
+      showVisitorLogin('先に利用者ログインをしてください。');
+      return;
+    }
+    status.textContent = '';
+    dialog.showModal();
+  });
+  $('closeLinkReport').addEventListener('click', () => dialog.close());
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (send.disabled) return;
+    if (!visitorToken) {
+      dialog.close();
+      showVisitorLogin('もう一度ログインしてください。');
+      return;
+    }
+    send.disabled = true;
+    status.textContent = '送信中…';
+    try {
+      const result = await call('submitLinkReport', $('linkReportUrl').value.trim(), getNoticeBrowserId(), visitorToken);
+      if (!result?.ok) throw new Error('報告の保存を確認できませんでした。');
+      status.textContent = '管理者に報告しました。';
+      form.reset();
+    } catch (error) {
+      status.textContent = '送信失敗：' + (error.message || '通信エラー');
+    } finally {
+      send.disabled = false;
+    }
+  });
+}, { once: true });
+})();
+
+/* Dismiss search focus when the user taps anywhere outside the search control (including iOS Safari). */
+(function(){
+ const search=document.getElementById('search');
+ if(!search)return;
+ function dismissOutside(event){
+   const target=event.target;
+   if(target===search || (target && target.closest && target.closest('.toolbar-search')))return;
+   if(document.activeElement===search || search.matches(':focus')){
+     search.blur();
+     search.setAttribute('inputmode','none');
+     requestAnimationFrame(()=>search.removeAttribute('inputmode'));
+   }
+ }
+ document.addEventListener('pointerdown',dismissOutside,true);
+ document.addEventListener('touchstart',dismissOutside,{capture:true,passive:true});
+ document.addEventListener('click',dismissOutside,true);
+ search.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){
+     search.blur();
+     search.value=search.value;
+   }
+ });
+
+
+
+
+})();
+
