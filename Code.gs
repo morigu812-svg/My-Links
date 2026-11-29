@@ -442,7 +442,7 @@ function createVisitorSession_(browserId,browserSecret){
   recordVisitorLogin_(browserId);
 
   return {
-    ok: true, token: token, browserId:browserId, profile:profile, warning:visitorWarning_(browserId), expiresIn: SESSION_TTL_SECONDS
+    ok: true, token: token, browserId:browserId, profile:profile, warning:visitorWarning_(browserId), termsStatus:visitorTermsStatusForBrowser_(browserId), expiresIn: SESSION_TTL_SECONDS
   };
 }
 
@@ -691,7 +691,7 @@ function checkViewerSession(token, browserId) {
   }
   requireLinkViewer_(token);
   const browser=CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_'+token);
-  return { ok: true, downtime:browser?visitorDowntimeState_(browser):null, warning:browser?visitorWarning_(browser):null };
+  return { ok: true, downtime:browser?visitorDowntimeState_(browser):null, warning:browser?visitorWarning_(browser):null, termsStatus:browser?visitorTermsStatusForBrowser_(browser):null };
 }
 
 function logoutAllBrowsers(adminToken) {
@@ -983,6 +983,56 @@ function getLinksForToken_(viewerToken, knownIsAdmin, performanceData) {
   if (performanceData) performanceData.filterMs = 0;
   return result;
 }
+
+/** Terms version and grace period use the same JST first-login day number as the directory. */
+const VISITOR_TERMS_VERSION_='1.0';
+function visitorTermsDay_(value){
+ const time=value instanceof Date?value.getTime():new Date(value).getTime();
+ return Number.isFinite(time)?Math.floor((time+9*3600000)/86400000):null;
+}
+function visitorTermsSheet_(ss,create){
+ let sheet=ss.getSheetByName('VisitorTermsConsents');
+ if(!sheet&&create){sheet=ss.insertSheet('VisitorTermsConsents');sheet.appendRow(['ブラウザID','規約バージョン','同意日時']);}
+ return sheet;
+}
+function visitorTermsStatusForBrowser_(browser, fresh){
+ const today=visitorTermsDay_(new Date()),version=VISITOR_TERMS_VERSION_;
+ const cache=CacheService.getScriptCache(),key='LINK_BASE_TERMS_'+version+'_'+today+'_'+browser;
+ if(!fresh){const cached=cache.get(key);if(cached){try{return JSON.parse(cached);}catch(_){}}}
+ const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
+ let first=null,accepted=false;
+ const logs=ss.getSheetByName('VisitorLoginLogs');
+ if(logs&&logs.getLastRow()>1){
+  const rows=logs.getRange(2,2,logs.getLastRow()-1,1).createTextFinder(browser).matchEntireCell(true).matchCase(true).findAll();
+  rows.forEach(cell=>{const day=visitorTermsDay_(logs.getRange(cell.getRow(),1).getValue());if(day!==null&&day<=today&&(first===null||day<first))first=day;});
+ }
+ const loginDayNumber=first===null?1:today-first+1;
+ const consents=visitorTermsSheet_(ss,false);
+ if(consents&&consents.getLastRow()>1){
+  const rows=consents.getRange(2,1,consents.getLastRow()-1,1).createTextFinder(browser).matchEntireCell(true).matchCase(true).findAll();
+  accepted=rows.some(cell=>consents.getRange(cell.getRow(),2).getDisplayValue()===version);
+ }
+ const result={version,loginDayNumber,accepted,required:loginDayNumber>=4&&!accepted};
+ cache.put(key,JSON.stringify(result),300);return result;
+}
+function acceptVisitorTerms(version,visitorToken){
+ const browser=visitorProfileBrowser_('',visitorToken);
+ if(version!==VISITOR_TERMS_VERSION_)throw new Error('最新の利用規約を確認してください。');
+ const lock=LockService.getScriptLock();lock.waitLock(10000);
+ try{
+  visitorProfileBrowser_(browser,visitorToken);
+  const status=visitorTermsStatusForBrowser_(browser,true);
+  if(!status.accepted){
+   const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
+   visitorTermsSheet_(ss,true).appendRow([browser,version,new Date()]);
+   SpreadsheetApp.flush();
+  }
+  status.accepted=true;status.required=false;
+  CacheService.getScriptCache().put('LINK_BASE_TERMS_'+version+'_'+visitorTermsDay_(new Date())+'_'+browser,JSON.stringify(status),300);
+  return status;
+ }finally{lock.releaseLock();}
+}
+
 function getLinks(viewerToken) {
   const startedAt = Date.now();
   // トークン種別を一度だけ確認し、後続処理で同じCacheService照会を繰り返さない。
@@ -994,6 +1044,10 @@ function getLinks(viewerToken) {
   const authMs = Date.now() - authStartedAt;
   if (!isVisitor) throw new Error('閲覧にはサイトのパスワード認証が必要です。');
 
+  if(!isAdmin){
+    const termsStatus=visitorTermsStatusForBrowser_(visitorProfileBrowser_('',viewerToken));
+    if(termsStatus.required)return {links:[],categories:[],termsRequired:true,termsStatus};
+  }
   const performanceData = isAdmin ? { authMs: authMs } : null;
   const result = getLinksForToken_(viewerToken, isAdmin, performanceData);
   if(!isAdmin&&!result.profileRequired&&!result.replyRequired){
@@ -1909,6 +1963,7 @@ function parseVisitorDeviceInfo_(value) {
 }
 function setVisitorDeviceInfo(info, visitorToken) {
   const browserId = visitorProfileBrowser_('', visitorToken);
+  if(!visitorTermsStatusForBrowser_(browserId).accepted)throw new Error('端末情報の登録には利用規約への同意が必要です。');
   const normalized = normalizeVisitorDeviceInfo_(info);
   if (info !== null && !normalized) throw new Error('端末情報が不正です。');
   const lock=LockService.getScriptLock(); lock.waitLock(10000);

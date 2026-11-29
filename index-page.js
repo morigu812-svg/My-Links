@@ -351,7 +351,11 @@ async function checkActiveViewerSession() {
   if (!token || checkingViewerSession || !viewerSessionCheckAvailable || document.hidden || visitorDowntimeDialog.open) return;
   checkingViewerSession = true;
   try {
-    await call('checkViewerSession', token);
+    const status=await call('checkViewerSession',token);
+    if(token===visitorToken&&visitorTermsReadyToken===token&&status?.termsStatus?.required){
+      const saved=readVisitorSession();if(!saved){showVisitorLogin();return;}
+      await finishVisitorLogin({token,browserId:saved.browserId,profile:visitorChatProfile,termsStatus:status.termsStatus},saved.expiresAt);
+    }
   } catch (error) {
     if (token !== visitorToken) return;
     if (isVisitorBanError(error)) showVisitorBan();
@@ -428,6 +432,9 @@ function showVisitorBan() {
   $('visitorBanTitle').focus();
 }
 function showVisitorLogin(message){
+  visitorTermsReadyToken='';visitorTermsAccepted=false;
+  if(visitorTermsGate)visitorTermsGate.finish(false);
+  if(visitorTermsDialog.open)visitorTermsDialog.close();
   clearVisitorSession();
   if (visitorToken) void call('pulseVisitorOnline', false, visitorToken).catch(() => {});
   if (!$('visitorBanPanel').hidden) return;
@@ -962,6 +969,7 @@ async function refreshVisitorCounter() {
 $('visitorCounterRefresh').addEventListener('click', () => { void refreshVisitorCounter(); });
 function applyVisitorLinks(data){
  setVisitorReplyGate(!!data?.replyRequired);
+ if(data?.termsRequired)throw new Error('利用規約が更新されました。再読み込みしてご確認ください。');
  if(!data||!Array.isArray(data.links))throw new Error('リンク一覧を取得できませんでした。');
  links=publicLinks(data.links);
  browserBlockedLinks.configure(getNoticeBrowserId(),visitorChatProfile?.filter||'',data.blockedLinkIds);
@@ -1002,7 +1010,55 @@ async function syncVisitorDeviceInfo(token){
   // Compatibility metadata is nonessential; never interrupt login or link loading.
  }
 }
+
+const VISITOR_TERMS_VERSION='1.0';
+let visitorTermsReadyToken='',visitorTermsGate=null,visitorTermsAccepted=false;
+const visitorTermsDialog=$('lbVisitorTerms');
+function setupVisitorTermsView(required){
+ $('lbVisitorTermsTitle').textContent=required?'利用規約が更新されました':'LINK BASE 利用規約';
+ $('lbtsIntro').textContent=required?'LINK BASE を引き続きご利用いただくには、更新された利用規約をご確認のうえ、同意してください。':'利用規約と、利用者情報の取扱いについてご確認いただけます。';
+ $('lbtsInstruction').hidden=!required;
+ $('lbtsAccept').hidden=!required;$('lbtsDecline').hidden=!required;$('lbtsReadClose').hidden=required;
+ $('lbtsAccept').disabled=false;$('lbtsDecline').disabled=false;$('lbtsStatus').textContent='';
+ if(!visitorTermsDialog.open)visitorTermsDialog.showModal();
+ $('lbtsScroll').scrollTop=0;visitorTermsDialog.scrollTop=0;
+ $('lbVisitorTermsTitle').focus({preventScroll:true});
+}
+for(const id of ['lbTermsReadLogin','lbTermsReadSidebar'])$(id).addEventListener('click',()=>{if(!visitorTermsGate)setupVisitorTermsView(false);});
+$('lbtsReadClose').addEventListener('click',()=>{if(!visitorTermsGate)visitorTermsDialog.close();});
+visitorTermsDialog.addEventListener('cancel',event=>{if(visitorTermsGate)event.preventDefault();});
+visitorTermsDialog.addEventListener('close',()=>{if(visitorTermsGate)visitorTermsGate.finish(false);});
+function ensureVisitorTerms(status,token){
+ visitorTermsAccepted=status?.version===VISITOR_TERMS_VERSION&&status.accepted===true;
+ if(!status?.required)return Promise.resolve(true);
+ if(status.version!==VISITOR_TERMS_VERSION)return Promise.reject(new Error('利用規約が更新されました。ページを再読み込みしてください。'));
+ if(visitorTermsGate?.token===token)return visitorTermsGate.promise;
+ let resolveGate;
+ const promise=new Promise(resolve=>{resolveGate=resolve;});
+ const gate={token,promise,finish(accepted){
+  if(visitorTermsGate!==gate)return;
+  visitorTermsGate=null;visitorTermsAccepted=accepted===true;
+  if(visitorTermsDialog.open)visitorTermsDialog.close();
+  resolveGate(accepted);
+ }};
+ visitorTermsGate=gate;setupVisitorTermsView(true);return promise;
+}
+$('lbtsDecline').addEventListener('click',()=>visitorTermsGate?.finish(false));
+$('lbtsAccept').addEventListener('click',async()=>{
+ const gate=visitorTermsGate;if(!gate||$('lbtsAccept').disabled)return;
+ $('lbtsAccept').disabled=true;$('lbtsDecline').disabled=true;$('lbtsStatus').textContent='同意を保存中…';
+ try{
+  const result=await call('acceptVisitorTerms',VISITOR_TERMS_VERSION,gate.token);
+  if(visitorTermsGate!==gate||gate.token!==visitorToken)return;
+  if(!result?.accepted||result.version!==VISITOR_TERMS_VERSION)throw new Error('同意記録を確認できませんでした。');
+  gate.finish(true);
+ }catch(error){
+  if(visitorTermsGate===gate){$('lbtsStatus').textContent=error.message||'保存できませんでした。もう一度お試しください。';$('lbtsAccept').disabled=false;$('lbtsDecline').disabled=false;}
+ }
+});
+
 async function finishVisitorLogin(auth, expiresAt) {
+  visitorTermsReadyToken='';visitorTermsAccepted=false;
   if (expiresAt <= Date.now()) throw new Error('ログインの有効期限が切れました。');
   if(typeof auth.browserId==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(auth.browserId)){
    noticeBrowserId=auth.browserId;writeNoticeStorage(NOTICE_BROWSER_KEY,noticeBrowserId);
@@ -1028,6 +1084,11 @@ async function finishVisitorLogin(auth, expiresAt) {
   $('loginPanel').classList.add('hidden');
   $('linksPanel').classList.remove('hidden');
   try {
+    if(!await ensureVisitorTerms(auth.termsStatus,auth.token)){
+      if(visitorToken===auth.token){showVisitorLogin('利用規約に同意していないため利用できません。');void call('logoutCurrentSession',auth.token).catch(()=>{});}
+      return;
+    }
+    if(visitorToken!==auth.token)return;
     if(!await ensureVisitorChatProfile(false,true)){
      if(visitorToken!==auth.token)return;
      const token=auth.token;
@@ -1037,8 +1098,17 @@ async function finishVisitorLogin(auth, expiresAt) {
      return;
     }
     if(visitorToken!==auth.token)return;
-    const initialData = await call('getLinks', auth.token);
+    let initialData = await call('getLinks', auth.token);
     if(visitorToken!==auth.token)return;
+    if(initialData.termsRequired){
+      if(!await ensureVisitorTerms(initialData.termsStatus,auth.token)){
+       if(visitorToken===auth.token){showVisitorLogin('利用規約に同意していないため利用できません。');void call('logoutCurrentSession',auth.token).catch(()=>{});}return;
+      }
+      if(visitorToken!==auth.token)return;
+      initialData=await call('getLinks',auth.token);
+      if(visitorToken!==auth.token)return;
+      if(initialData.termsRequired)throw new Error('規約への同意を確認できません。');
+    }
     if(initialData.profileRequired)throw new Error('利用者情報の保存を確認できません。もう一度ログインしてください。');
     visitorViewCounts.clear();
     applyVisitorLinks(initialData);
@@ -1055,7 +1125,8 @@ async function finishVisitorLogin(auth, expiresAt) {
     render();
     linkVisitDuration.resume();
     paintVisitorNickname();
-    void syncVisitorDeviceInfo(auth.token);
+    visitorTermsReadyToken=auth.token;
+    if(visitorTermsAccepted)void syncVisitorDeviceInfo(auth.token);
     void refreshLinkViewCounts();
     void refreshVisitorCounter();
     void loadVisitorFavorites(visitorToken);
@@ -1167,9 +1238,9 @@ async function restoreVisitorSession() {
  $('loginButton').disabled=true;
  $('loginError').textContent='ログイン状態を確認中…';
  try {
-  await call('checkViewerSession',saved.token);
+  const sessionStatus=await call('checkViewerSession',saved.token);
   if (saved.expiresAt <= Date.now()) throw new Error('ログインの有効期限が切れました。');
-  await finishVisitorLogin({token:saved.token,browserId:saved.browserId},saved.expiresAt);
+  await finishVisitorLogin({token:saved.token,browserId:saved.browserId,termsStatus:sessionStatus?.termsStatus},saved.expiresAt);
  } catch(error) {
   stopViewerExpiry();
   visitorToken='';
@@ -1197,6 +1268,7 @@ $('refreshLinks').addEventListener('click',async()=>{
  try{
   const data=await call('getLinks',token);
   if(token!==visitorToken)return;
+  if(data?.termsRequired){const saved=readVisitorSession();if(!saved){showVisitorLogin();return;}await finishVisitorLogin({token,browserId:saved.browserId,profile:visitorChatProfile,termsStatus:data.termsStatus},saved.expiresAt);return;}
   applyVisitorLinks(data);
   if(selectedCategory&&!links.some(link=>{
    const path=folderPath(link.category);
