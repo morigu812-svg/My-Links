@@ -1,4 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200">
-<defs><linearGradient id="base" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#1a2635"/><stop offset=".53" stop-color="#52677a"/><stop offset="1" stop-color="#192935"/></linearGradient><linearGradient id="silk" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#c0d0d8"/><stop offset=".42" stop-color="#8ba6bb"/><stop offset=".72" stop-color="#364e64"/><stop offset="1" stop-color="#222d3d"/></linearGradient><linearGradient id="fold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#263b50"/><stop offset=".45" stop-color="#7892a6"/><stop offset="1" stop-color="#26323d"/></linearGradient><filter id="blur"><feGaussianBlur stdDeviation="18"/></filter></defs>
+<defs>
+<linearGradient id="base" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#071f53"/><stop offset=".46" stop-color="#185ccc"/><stop offset="1" stop-color="#063d6a"/></linearGradient>
+<linearGradient id="silk" x1="5%" y1="5%" x2="90%" y2="100%"><stop stop-color="#b3f2ff"/><stop offset=".28" stop-color="#36bff7"/><stop offset=".62" stop-color="#2d6cea"/><stop offset="1" stop-color="#243ea8"/></linearGradient>
+<linearGradient id="fold" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#0d52be"/><stop offset=".46" stop-color="#27d4d6"/><stop offset=".74" stop-color="#1482bc"/><stop offset="1" stop-color="#0a346e"/></linearGradient>
+<linearGradient id="deep" x1="0%" y1="0%" x2="80%" y2="100%"><stop stop-color="#234bc8"/><stop offset="1" stop-color="#081941"/></linearGradient>
+<filter id="blur"><feGaussianBlur stdDeviation="12"/></filter>
+</defs>
 <path fill="url(#base)" d="M0 0h1920v1200H0z"/>
-<g filter="url(#blur)"><path fill="url(#silk)" d="M-220 1040C180 755 350 130 840 78c370-40 600 212 1300-165v660c-730 35-905-303-1275-120C570 598 600 1110-220 1360z"/><path fill="url(#fold)" d="M-120 1300C560 1065 682 666 1150 589c292-48 524 75 950-210v900z"/><path fill="none" stroke="#c1d7e4" stroke-opacity=".34" stroke-width="15" d="M-170 1050C217 752 400 169 851 119c392-44 685 196 1200-118"/></g></svg>
+<g filter="url(#blur)">
+<path fill="url(#silk)" d="M-220 1030C180 750 350 130 840 78c370-40 600 212 1300-165v660c-730 35-905-303-1275-120C570 598 600 1110-220 1360z"/>
+<path fill="url(#deep)" d="M-80 1200C600 930 660 410 1130 318c315-61 560 88 880-160v1100z"/>
+<path fill="url(#fold)" d="M-120 1360C560 1095 682 696 1150 619c292-48 524 75 950-210v900z"/>
+<path fill="none" stroke="#cdfaff" stroke-opacity=".64" stroke-width="10" d="M-170 1050C217 752 400 169 851 119c392-44 685 196 1200-118"/>
+<path fill="none" stroke="#a4f9ed" stroke-opacity=".44" stroke-width="12" d="M-80 1320C570 1070 702 700 1157 632c330-49 550 80 900-198"/>
+</g></svg>
