@@ -78,3 +78,79 @@
  if(fine.addEventListener)fine.addEventListener('change',clear);else fine.addListener?.(clear);
  sync();
 })();
+
+/* Spring response is cosmetic; never capture pointers, stop propagation, or cancel scrolling. */
+(()=>{
+ 'use strict';
+ const body=document.body,root=document.documentElement;
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const selectors='button,a.btn,a.button,.side-item,.folder-card,summary,input[type=button],input[type=submit],[role=button],#visitorPageShortcut';
+ const exclude='.traffic-lights *, .log-dashboard-bar,.resize-handle,.lc-description-toggle,.staff-message-more,[disabled],[aria-disabled=true]';
+ let active=false,pressed=null,point=null,keyboard=null;
+ const bouncing=new Set();
+ function reset(el){
+  if(!el)return;
+  el.classList.remove('lb-glass-press','lb-glass-rebound','lb-glass-square');
+  bouncing.delete(el);
+ }
+ function target(e){
+  const el=e.target.closest?.(selectors);
+  if(!el||el.matches(exclude)||el.closest('[inert]'))return null;
+  if(!el.closest('#finderWindow,#linksPanel,#chatOverlay,#staffChatOverlay,.visitor-dm,dialog,.mobile-menu-toggle,#visitorPageShortcut'))return null;
+  return el;
+ }
+ function begin(el){
+  reset(el);
+  const r=el.getBoundingClientRect();
+  if(r.width>0&&r.height>0&&r.width/r.height<1.65)el.classList.add('lb-glass-square');
+  el.classList.add('lb-glass-press');
+ }
+ function release(el){
+  if(!el)return;
+  el.classList.remove('lb-glass-press');
+  if(!active||!el.isConnected){reset(el);return;}
+  el.classList.add('lb-glass-rebound');bouncing.add(el);
+ }
+ function cancel(){
+  reset(pressed);reset(keyboard);pressed=null;point=null;keyboard=null;
+ }
+ function down(e){
+  if(!active||!e.isPrimary||e.button!==0)return;
+  const el=target(e);if(!el)return;
+  if(pressed)reset(pressed);
+  pressed=el;point={id:e.pointerId,x:e.clientX,y:e.clientY,type:e.pointerType};
+  begin(el);
+ }
+ function move(e){
+  if(!point||e.pointerId!==point.id||point.type==='mouse')return;
+  if(Math.hypot(e.clientX-point.x,e.clientY-point.y)>12){reset(pressed);pressed=null;point=null;}
+ }
+ function up(e){
+  if(!point||e.pointerId!==point.id)return;
+  const el=pressed;pressed=null;point=null;release(el);
+ }
+ function cancelPointer(e){if(point&&e.pointerId===point.id){reset(pressed);pressed=null;point=null;}}
+ function keyDown(e){
+  if(e.repeat||!(e.key===' '||e.key==='Enter'))return;
+  const el=target(e);if(!el)return;
+  reset(keyboard);keyboard=el;begin(el);
+ }
+ function keyUp(e){if(keyboard&&(e.key===' '||e.key==='Enter')){const el=keyboard;keyboard=null;release(el);}}
+ function finish(e){
+  if(e.animationName==='lb-glass-spring'||e.animationName==='lb-glass-spring-square')reset(e.target);
+ }
+ const events=[['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',cancelPointer],['keydown',keyDown],['keyup',keyUp],['animationend',finish]];
+ function sync(){
+  const next=root.dataset.lbDisplay==='luxury'&&body.classList.contains('lb-glass-active')&&!motion.matches;
+  if(next===active)return;
+  active=next;
+  for(const [name,fn] of events){if(active)document.addEventListener(name,fn,{capture:true,passive:true});else document.removeEventListener(name,fn,true);}
+  if(!active){cancel();for(const el of bouncing)reset(el);}
+ }
+ new MutationObserver(sync).observe(body,{attributes:true,attributeFilter:['class']});
+ new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['data-lb-display']});
+ if(motion.addEventListener)motion.addEventListener('change',sync);else motion.addListener?.(sync);
+ window.addEventListener('blur',cancel);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){cancel();for(const el of bouncing)reset(el);}});
+ sync();
+})();

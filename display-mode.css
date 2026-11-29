@@ -72,8 +72,7 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPane
 @media(hover:hover) and (pointer:fine){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel) .sidebar .side-item:hover:where(html[data-lc-hover="true"] *){background:#ffffff12!important;box-shadow:none!important}
 html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel) #list :is(.lc-link-card,.folder-card):hover:where(html[data-lc-hover="true"] *){border-color:#ffffff40!important;box-shadow:inset 0 1px 1px #ffffff30,0 7px 22px #0003!important}
 }
-@media(prefers-reduced-motion:no-preference){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel) :is(.toolbar-tools button,.lc-link-actions button,.log-dashboard-rank-more):active{transform:scale(.97)!important}
-}
+
 @media(prefers-reduced-motion:reduce){html[data-lb-display="luxury"] body.lb-glass-active :is(.toolbar-tools button,.lc-link-actions button,.log-dashboard-rank-more,.side-item){transition:none!important;transform:none!important}
 }
 @media(prefers-reduced-transparency:reduce){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel) :is(.sidebar,.finder-toolbar,.toolbar-search,.lb-music-player,.chat-head){background:#173e72!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
@@ -93,3 +92,99 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPane
 html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel) .finder-content :is(.lc-link-actions .del,.danger){color:#ffc1cb!important}
 html[data-lb-display="luxury"] body.lb-glass-active #displayModeDialog .lb-display-done{background:linear-gradient(155deg,#47b9ff,#1769d9)!important;border-color:#c4eaff77!important;box-shadow:inset 0 1px 1px #ffffff75,0 4px 15px #0a3f8c55!important}
 @media(prefers-reduced-transparency:reduce){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel) .sidebar .side-item:is(.selected,.active,[aria-current="page"],[aria-pressed="true"]){background:#245a9b!important}}
+
+/* Unified ocean palette: all right-hand panels and overlays use the same material. */
+html[data-lb-display="luxury"] body.lb-glass-active,
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content,
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)){--lg-main:rgba(13,56,111,.49)!important;--lg-pane:rgba(23,72,132,.58)!important;--lg-card:rgba(26,81,143,.68)!important;--lg-inset:rgba(9,40,88,.66)!important;--lg-border:rgba(153,213,255,.33)!important;--lg-text:#ecf7ff!important;--lg-secondary:#c8e5ff!important;--lg-muted:#a3c9ee!important;--lg-accent:#78ddff!important;--bg:#102e60!important;--canvas:#173d73!important;--panel:#1b508b!important;--panel-2:#235c9d!important;--surface:#1e5790!important;--line:#709fd280!important;--ink:#edf8ff!important;--sub:#c8e5ff!important;--muted:#a3c9ee!important;--accent:#78ddff!important;--lc-accent:#78ddff!important;--lc-line:#75b0eb70!important;--lc-line-soft:#75b0eb35!important;--lc-ink:#edf8ff!important;--lc-sub:#c8e5ff!important;--lc-dim:#a3c9ee!important;color:var(--lg-text)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content{background:radial-gradient(ellipse at 95% 0%,rgba(77,160,255,.22),transparent 60%),linear-gradient(145deg,rgba(21,74,141,.48),rgba(8,34,82,.62))!important;border-color:var(--lg-border)!important;box-shadow:inset 0 1px 0 #d5efff25!important;color:var(--lg-text)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.workspace,.workspace-inner,.workspace-content,.content,.admin-settings-page,.lb-visitor-main-panel,.chat-main-panel,.click-log-panel,.official-panel,#clickLogView,#otherHistoryView),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.workspace,.workspace-inner,.workspace-content,.content,.admin-settings-page,.lb-visitor-main-panel,.chat-main-panel,.click-log-panel,.official-panel,#clickLogView,#otherHistoryView){background:transparent!important;box-shadow:none!important;color:var(--lg-text)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.section-card,.panel,.card,.hero,.form-card,.link-card,.memo-card,.stat-card,.official-hero,.official-card,.official-add-form,.log-dashboard-chart,.log-dashboard-stat,.fa-card,.fa-section,.fa-school-row,.fa-rank,.page-group-editor,.page-group-total,.lb-music-player,.lb-music-track,.lb-music-row,.lb-music-rows,.lb-music-analytics,.lb-admin-music-summary,.lb-analytics-metrics,.lb-analytics-daily,.lb-notice-list-card,.lb-notice-title-link,.notice-read-card,.visitor-counter-strip,.click-history-summary,.staff-file-card,.staff-talk-row,.visitor-dm-list button),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.section-card,.panel,.card,.hero,.form-card,.link-card,.memo-card,.stat-card,.official-hero,.official-card,.official-add-form,.log-dashboard-chart,.log-dashboard-stat,.fa-card,.fa-section,.fa-school-row,.fa-rank,.page-group-editor,.page-group-total,.lb-music-player,.lb-music-track,.lb-music-row,.lb-music-rows,.lb-music-analytics,.lb-admin-music-summary,.lb-analytics-metrics,.lb-analytics-daily,.lb-notice-list-card,.lb-notice-title-link,.notice-read-card,.visitor-counter-strip,.click-history-summary,.staff-file-card,.staff-talk-row,.visitor-dm-list button){background:linear-gradient(150deg,#c6e8ff13,transparent 66%),var(--lg-card)!important;border-color:var(--lg-border)!important;box-shadow:inset 0 1px 0 #dbf1ff2c,0 5px 16px #08234b22!important;color:var(--lg-text)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content #list :is(.item,.lc-link-card,.folder-card){background:linear-gradient(155deg,#b6e5ff19,#72baff05 60%),var(--lg-card)!important;background-color:var(--lg-card)!important;border-color:var(--lg-border)!important;box-shadow:inset 0 1px 0 #d8edff30,0 5px 18px #05234c25!important;color:var(--lg-text)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content #list :is(.lc-card-heading,.lc-card-description,.lc-card-footer,.lc-link-actions){background:transparent!important;border-color:var(--lg-border)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content #list .lc-card-media{background:linear-gradient(145deg,#1d5b99,#143b7b)!important;border-color:var(--lg-border)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.click-log-table-wrap,.page-group-table-wrap,.lb-analytics-table,.log-dashboard-table,.chat-table-wrap,.staff-message-scroll,.chat-messages,.visitor-dm-thread,.staff-new-talk-form,.chat-compose,.visitor-dm form,.lb-music-content,.lb-music-tabs),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.click-log-table-wrap,.page-group-table-wrap,.lb-analytics-table,.log-dashboard-table,.chat-table-wrap,.staff-message-scroll,.chat-messages,.visitor-dm-thread,.staff-new-talk-form,.chat-compose,.visitor-dm form,.lb-music-content,.lb-music-tabs){background:var(--lg-inset)!important;border-color:var(--lg-border)!important;box-shadow:inset 0 1px 0 #d5efff16!important;color:var(--lg-text)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)){background:linear-gradient(155deg,#78bcff20,transparent 70%),rgba(16,54,108,.94)!important;border-color:var(--lg-border)!important;color:var(--lg-text)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(table,.click-log-table) :is(th,td),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(table,.click-log-table) :is(th,td){border-color:#94c6ff30!important;color:var(--lg-text)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(table,.click-log-table) th,
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(table,.click-log-table) th{background:#225a99!important;color:#d4f1ff!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(table,.click-log-table) tbody tr:not(.error):not(.warning):not(.danger):not(.click-history-banned),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(table,.click-log-table) tbody tr:not(.error):not(.warning):not(.danger):not(.click-history-banned){background:transparent!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(table,.click-log-table) tbody tr:not(.error):not(.warning):not(.danger):not(.click-history-banned):nth-child(even),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(table,.click-log-table) tbody tr:not(.error):not(.warning):not(.danger):not(.click-history-banned):nth-child(even){background:rgba(111,176,250,.07)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]):not([type=color]):not([type=button]):not([type=submit]),textarea,select),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]):not([type=color]):not([type=button]):not([type=submit]),textarea,select){background:var(--lg-inset)!important;border-color:var(--lg-border)!important;color:var(--lg-text)!important;box-shadow:inset 0 1px 5px #07245735!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(input,textarea)::placeholder,
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(input,textarea)::placeholder{color:#a6c9ed!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.chat-message,.staff-message-bubble,.visitor-dm-body,.visitor-dm-quote,.chat-html-dialog pre),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.chat-message,.staff-message-bubble,.visitor-dm-body,.visitor-dm-quote,.chat-html-dialog pre){background:#285b96!important;border-color:var(--lg-border)!important;color:var(--lg-text)!important;box-shadow:inset 0 1px 0 #c5e8ff20!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.chat-message.admin,.staff-message-bubble.own,.visitor-dm-message.own .visitor-dm-body),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.chat-message.admin,.staff-message-bubble.own,.visitor-dm-message.own .visitor-dm-body){background:linear-gradient(145deg,#2878bf,#215cac)!important;color:#f1faff!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.loading-card,.log-skeleton-block,.fa-skeleton),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.loading-card,.log-skeleton-block,.fa-skeleton){background:#235287!important;border-color:var(--lg-border)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.loading-line,.log-dashboard-meter,.fa-rank-bar),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.loading-line,.log-dashboard-meter,.fa-rank-bar){background:#326ba4!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.section-heading,.list-heading,.content-heading,.folder-toolbar,.official-section-title),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.section-heading,.list-heading,.content-heading,.folder-toolbar,.official-section-title){background:transparent!important;border-color:var(--lg-border)!important;box-shadow:none!important;color:var(--lg-secondary)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.empty,.chat-empty,.staff-talk-empty,.lb-music-empty,.click-log-empty,.chat-status),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.empty,.chat-empty,.staff-talk-empty,.lb-music-empty,.click-log-empty,.chat-status){background:rgba(33,86,147,.32)!important;border-color:var(--lg-border)!important;color:var(--lg-secondary)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.btn,button,a.btn,a.button,[role=button]):not(.folder-card):not(.star):not(.lc-visitor-favorite):not(.lc-description-toggle):not(.log-dashboard-bar):not(.staff-talk-row):not(.danger):not(.del):not(.official-remove):not(.click-ban-button):not(.click-log-delete-one):not(.staff-message-more):not(.staff-file-card):not(.staff-talk-icon),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.btn,button,a.btn,a.button,[role=button]):not(.folder-card):not(.star):not(.lc-visitor-favorite):not(.lc-description-toggle):not(.log-dashboard-bar):not(.staff-talk-row):not(.danger):not(.del):not(.official-remove):not(.click-ban-button):not(.click-log-delete-one):not(.staff-message-more):not(.staff-file-card):not(.staff-talk-icon){background:radial-gradient(ellipse at var(--lg-x,22%) var(--lg-y,0%),#dbf3ff55,transparent 68%),linear-gradient(165deg,#b9e7ff24,#2a78bf25 58%,#a4d3ff1a),rgba(30,94,166,.52)!important;border-color:#a1d5ff65!important;color:#f1faff!important;box-shadow:var(--lg-edge)!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.danger,.del,.official-remove,.click-ban-button,.click-log-delete-one),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.danger,.del,.official-remove,.click-ban-button,.click-log-delete-one){color:#ffd0d7!important;border-color:#ee93ad80!important;background:#6f365b88!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.error,.log-dashboard-warning,.status.error,.official-status.error),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.error,.log-dashboard-warning,.status.error,.official-status.error){color:#ffd0d7!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.success,.status.success),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.success,.status.success){color:#b4ffe1!important}
+@media(prefers-reduced-transparency:reduce){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content{background:#18467e!important}
+html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content :is(.panel,.card,.log-dashboard-chart,.log-dashboard-stat,.lb-music-track,.lb-music-player,.staff-message-scroll,.visitor-dm-thread),
+html[data-lb-display="luxury"] body.lb-glass-active :is(#chatOverlay,#staffChatOverlay,.visitor-dm,.filter-access-dialog,dialog:not(#displayModeDialog):not(#authGate):not(#visitorBanPanel)) :is(.panel,.card,.log-dashboard-chart,.log-dashboard-stat,.lb-music-track,.lb-music-player,.staff-message-scroll,.visitor-dm-thread){background:#235587!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+
+/* Elastic glass interactions: individual scale keeps layout and native click behavior intact. */
+@media(prefers-reduced-motion:no-preference){
+ html[data-lb-display="luxury"] body.lb-glass-active .lb-glass-press{
+  animation:none!important;scale:.965 .91!important;
+  transition:scale 105ms cubic-bezier(.18,.78,.3,1),filter 105ms ease-out!important;
+  filter:brightness(1.17)!important;
+ }
+ html[data-lb-display="luxury"] body.lb-glass-active .lb-glass-press.lb-glass-square{scale:.90 .90!important}
+ html[data-lb-display="luxury"] body.lb-glass-active .lb-glass-rebound{
+  animation:lb-glass-spring 520ms linear both!important;
+  transition:filter 260ms ease-out!important;
+ }
+ html[data-lb-display="luxury"] body.lb-glass-active .lb-glass-rebound.lb-glass-square{animation-name:lb-glass-spring-square!important}
+ html[data-lb-display="luxury"] body.lb-glass-active #displayModeDialog[open]{
+  animation:lb-glass-pop 420ms linear both!important;
+ }
+}
+@keyframes lb-glass-spring{
+ 0%{scale:.965 .91;filter:brightness(1.15)}
+ 24%{scale:1.045 1.095;filter:brightness(1.08)}
+ 43%{scale:.987 .974}
+ 62%{scale:1.012 1.029}
+ 82%{scale:.998 .995}
+ 100%{scale:1 1;filter:brightness(1)}
+}
+@keyframes lb-glass-spring-square{
+ 0%{scale:.90;filter:brightness(1.15)}
+ 24%{scale:1.105;filter:brightness(1.08)}
+ 43%{scale:.977}
+ 62%{scale:1.027}
+ 82%{scale:.995}
+ 100%{scale:1;filter:brightness(1)}
+}
+@keyframes lb-glass-pop{
+ 0%{scale:.94;opacity:0}
+ 42%{scale:1.022;opacity:1}
+ 68%{scale:.993;opacity:1}
+ 100%{scale:1;opacity:1}
+}
+@media(prefers-reduced-motion:reduce){
+ html[data-lb-display="luxury"] body.lb-glass-active :is(.lb-glass-press,.lb-glass-rebound){animation:none!important;scale:1!important;filter:none!important}
+}
