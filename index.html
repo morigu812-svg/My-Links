@@ -3416,6 +3416,24 @@ html body #linksPanel .sidebar .side-item:focus-visible {
  </form>
 </dialog>
 <script src="./display-mode.js?v=10"></script>
+<style id="lb-page-horizontal-lock">
+/* Keep the document within the viewport without disabling nested scrolling or swipe controls. */
+html {
+  max-width: 100%;
+  overflow-x: hidden !important;
+  overscroll-behavior-x: none;
+}
+html body {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden !important;
+  overscroll-behavior-x: none;
+}
+@supports (overflow: clip) {
+  html body { overflow-x: clip !important; }
+}
+</style>
 </body></html>
 
 
