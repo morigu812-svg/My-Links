@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-core-visitor-footer-blue-v29';
+var CACHE_VERSION = 'link-core-admin-card-views-v30';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -18,8 +18,8 @@ var STATIC_ASSETS = [
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-artwork.png',
  './buttons.css?v=1',
- './admin-page.css?v=1',
- './admin-page.js?v=1',
+ './admin-page.css?v=2',
+ './admin-page.js?v=3',
  './index-page.css?v=4',
  './index-page.js?v=1',
  './memos-page.css?v=1',

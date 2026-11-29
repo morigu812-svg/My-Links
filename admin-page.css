@@ -654,3 +654,6 @@ main { width:100%; max-width:none !important; }
 
 .lc-link-card{display:flex!important;flex-direction:column!important}
 .lc-link-info{width:100%}
+
+/* Same count overlay as the visitor card. */
+html body #list .lc-card-media .admin-view-count{position:absolute!important;top:9px!important;left:10px!important;z-index:2;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:#fff!important;font-size:12px!important;line-height:1.5;font-weight:700;text-shadow:0 1px 3px #000,0 0 7px #000;pointer-events:none}

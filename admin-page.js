@@ -488,6 +488,51 @@ function watchSessionExpiry(deadline, onExpired) {
   const viewsDialog=document.createElement('section');viewsDialog.id='linkViewsDialog';viewsDialog.innerHTML='<div class="views-heading"><h2>閲覧数・公開設定</h2><button type="button" data-close>閉じる</button></div><p>利用者がリンクを開いた回数です。公開をOFFにすると、利用者には件数を返しません。</p><div id="linkViewsSummary" class="views-overview"></div><p>閲覧数が多い順に表示しています。ここでの公開設定は「閲覧数」の表示だけを変更します。</p><label>サイトを検索 <input type="search" id="linkViewsSearch" placeholder="サイト名"></label><p id="linkViewsStatus" role="status"></p><div class="views-table-head"><span>サイト</span><span>閲覧数 ↓</span><span>閲覧数の公開</span></div><div id="linkViewsRows"></div>';mountAdminSettingsPanel(viewsDialog,'閲覧数・公開設定','linkViewsSettings');
   viewsDialog.querySelector('[data-close]').onclick=()=>viewsDialog.close();
   let adminViewItems=[];
+  let adminViewCountsToken='',adminViewCountsAt=0,adminViewCountsPending=null;
+  const adminViewCounts=new Map();
+  function syncAdminViewCountSession(){
+    const token=adminSession.getItem(ADMIN_TOKEN_KEY)||'';
+    if(token!==adminViewCountsToken){
+      adminViewCountsToken=token;adminViewCountsAt=0;adminViewCountsPending=null;adminViewCounts.clear();adminViewItems=[];
+    }
+    return token;
+  }
+  function paintAdminCardViewCounts(){
+    const token=syncAdminViewCountSession();
+    for(const card of $('list').querySelectorAll('.lc-link-card[data-id]')){
+      const count=token?adminViewCounts.get(card.dataset.id):undefined;
+      let node=card.querySelector('.admin-view-count');
+      if(!Number.isFinite(count)){node?.remove();continue;}
+      if(!node){
+        const media=card.querySelector('.lc-card-media');if(!media)continue;
+        node=document.createElement('div');node.className='admin-view-count';media.append(node);
+      }
+      node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
+    }
+  }
+  function fetchAdminViewCounts(force=false){
+    const token=syncAdminViewCountSession();
+    if(!token)return Promise.resolve([]);
+    if(adminViewCountsPending)return adminViewCountsPending;
+    if(!force&&Date.now()-adminViewCountsAt<30000)return Promise.resolve(adminViewItems);
+    const request=serverCall('getLinkViewCounts').then(result=>{
+      if(token!==adminSession.getItem(ADMIN_TOKEN_KEY)||token!==adminViewCountsToken)return [];
+      if(!Array.isArray(result?.links))throw new Error('閲覧数の応答形式が不正です。');
+      adminViewItems=result.links;
+      adminViewCounts.clear();
+      for(const item of adminViewItems)if(Number.isFinite(item.count))adminViewCounts.set(String(item.id),item.count);
+      adminViewCountsAt=Date.now();paintAdminCardViewCounts();
+      return adminViewItems;
+    }).finally(()=>{if(adminViewCountsPending===request)adminViewCountsPending=null;});
+    adminViewCountsPending=request;
+    return request;
+  }
+  function refreshAdminCardViewCounts(){
+    if(document.hidden||document.querySelector('.workspace')?.hidden||!$('list').querySelector('.lc-link-card[data-id]'))return;
+    void fetchAdminViewCounts().catch(()=>{});
+  }
+  setInterval(refreshAdminCardViewCounts,30000);
+  document.addEventListener('visibilitychange',refreshAdminCardViewCounts);
   function paintAdminViews(){
     const host=$('linkViewsRows'),q=$('linkViewsSearch').value.trim().toLowerCase();host.replaceChildren();
     const items=adminViewItems.filter(item=>[item.title,item.url].join(' ').toLowerCase().includes(q)).sort((a,b)=>Number(b.count||0)-Number(a.count||0)||String(a.title).localeCompare(String(b.title),'ja'));
@@ -505,7 +550,7 @@ function watchSessionExpiry(deadline, onExpired) {
   $('linkViewsSearch').oninput=paintAdminViews;
   $('linkViewsSettings').onclick=async event=>{
     const button=event.currentTarget;if(button.disabled)return;button.disabled=true;viewsDialog.showModal();$('linkViewsRows').replaceChildren();$('linkViewsStatus').textContent='閲覧数を読み込み中…';
-    try{const result=await serverCall('getLinkViewCounts');adminViewItems=result.links||[];paintAdminViews();$('linkViewsStatus').textContent='現存する過去のクリック履歴も初回集計に含みます。履歴削除で累計閲覧数は減りません。';}
+    try{const token=adminSession.getItem(ADMIN_TOKEN_KEY);await fetchAdminViewCounts(true);if(!token||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;paintAdminViews();$('linkViewsStatus').textContent='現存する過去のクリック履歴も初回集計に含みます。履歴削除で累計閲覧数は減りません。';}
     catch(error){$('linkViewsStatus').textContent=error.message||'取得できませんでした。';}finally{button.disabled=false;}
   };
 
@@ -716,6 +761,7 @@ document.getElementById('authSubmit').disabled = false;
 
     state.links = data.links;
     state.categories = data.categories;
+    adminViewCountsAt=0;
     if (state.category === '__uncategorized__') {
       if (!state.links.some(link => !folderPath(link.category))) state.category = '';
     } else if (state.category) {
@@ -794,6 +840,8 @@ document.getElementById('authSubmit').disabled = false;
     }).join('');
     $('resultCount').textContent = folderChildren.length + ' フォルダー / ' + links.length + ' 件';
     $('list').innerHTML = back + childHtml + linkHtml + (!folderChildren.length && !links.length ? '<div class="empty">このフォルダーは空です。</div>' : '');
+    paintAdminCardViewCounts();
+    refreshAdminCardViewCounts();
     
   }
 
