@@ -998,7 +998,7 @@ function visitorTermsSheet_(ss,create){
 function visitorTermsStatusForBrowser_(browser, fresh){
  const today=visitorTermsDay_(new Date()),version=VISITOR_TERMS_VERSION_;
  const cache=CacheService.getScriptCache(),key='LINK_BASE_TERMS_'+version+'_'+today+'_'+browser;
- if(!fresh){const cached=cache.get(key);if(cached){try{return JSON.parse(cached);}catch(_){}}}
+ if(!fresh){const cached=cache.get(key);if(cached){try{const status=JSON.parse(cached);if(status.version===version&&(status.accepted===true||status.required===false))return status;}catch(_){}}}
  const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
  let first=null,accepted=false;
  const logs=ss.getSheetByName('VisitorLoginLogs');
@@ -1010,10 +1010,16 @@ function visitorTermsStatusForBrowser_(browser, fresh){
  const consents=visitorTermsSheet_(ss,false);
  if(consents&&consents.getLastRow()>1){
   const rows=consents.getRange(2,1,consents.getLastRow()-1,1).createTextFinder(browser).matchEntireCell(true).matchCase(true).findAll();
-  accepted=rows.some(cell=>consents.getRange(cell.getRow(),2).getDisplayValue()===version);
+  accepted=rows.some(cell=>{
+   const stored=consents.getRange(cell.getRow(),2).getValue();
+   // Sheets may have converted the historical 1.0 version to numeric 1.
+   return stored===version||(version==='1.0'&&typeof stored==='number'&&stored===1);
+  });
  }
  const result={version,loginDayNumber,accepted,required:loginDayNumber>=4&&!accepted};
- cache.put(key,JSON.stringify(result),300);return result;
+ // Do not cache a required/unaccepted result: a concurrent read must not hide a newly saved consent.
+ if(!result.required)cache.put(key,JSON.stringify(result),300);
+ return result;
 }
 function acceptVisitorTerms(version,visitorToken){
  const browser=visitorProfileBrowser_('',visitorToken);
@@ -1024,7 +1030,10 @@ function acceptVisitorTerms(version,visitorToken){
   const status=visitorTermsStatusForBrowser_(browser,true);
   if(!status.accepted){
    const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
-   visitorTermsSheet_(ss,true).appendRow([browser,version,new Date()]);
+   const sheet=visitorTermsSheet_(ss,true),row=sheet.getLastRow()+1;
+   if(row>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),1);
+   sheet.getRange(row,2).setNumberFormat('@');
+   sheet.getRange(row,1,1,3).setValues([[browser,version,new Date()]]);
    SpreadsheetApp.flush();
   }
   status.accepted=true;status.required=false;
