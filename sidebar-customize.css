@@ -1,6 +1,6 @@
-html body :is(#linksPanel,#finderWindow).finder-window .sidebar>.sidebar-personal-hidden{display:none!important}
+html body :is(#linksPanel,#finderWindow).finder-window .sidebar>.sidebar-personal-hidden.sidebar-personal-hidden{display:none!important}
 html body :is(#linksPanel,#finderWindow).finder-window .sidebar>*{order:0!important}
-html body .sidebar .sidebar-customize-trigger{margin-top:12px;white-space:normal;font-size:14px}
+html body .sidebar .sidebar-customize-trigger{white-space:normal;font-size:14px}
 .sidebar-customize-dialog{width:min(560px,calc(100vw - 32px));max-height:85dvh;box-sizing:border-box;overflow:auto;padding:24px;border:1px solid #46738a;border-radius:16px;background:#102338;color:#e7f6ff;font-size:16px}
 .sidebar-customize-dialog::backdrop{background:#050b16bb}
 .sidebar-customize-dialog h2{margin-top:0;font-size:22px}
@@ -9,3 +9,11 @@ html body .sidebar .sidebar-customize-trigger{margin-top:12px;white-space:normal
 .sidebar-customize-row input{width:18px;height:18px;flex-shrink:0}
 .sidebar-customize-row button{flex-shrink:0;min-height:36px;font-size:14px}
 .sidebar-customize-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+
+/* Keep touch scrolling on the list, but reserve the grip for dragging. */
+.sidebar-customize-dialog .sidebar-customize-list{max-height:50dvh;overflow-y:auto;overscroll-behavior:contain;padding:0 2px;touch-action:pan-y}
+.sidebar-customize-dialog .sidebar-customize-handle{display:grid;place-items:center;flex:0 0 40px;min-height:44px;color:inherit;font-size:25px;line-height:1;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.sidebar-customize-dialog .sidebar-customize-row.is-dragging{background:rgba(115,170,209,.17);border-radius:8px;outline:1px solid rgba(115,170,209,.48);outline-offset:-1px}
+.sidebar-customize-dialog .sidebar-customize-list.is-dragging,.sidebar-customize-dialog .sidebar-customize-list.is-dragging .sidebar-customize-handle{cursor:grabbing;user-select:none;-webkit-user-select:none}
+.sidebar-customize-dialog .sidebar-customize-row button{min-height:44px;padding:6px 9px}
+@media(max-width:480px){.sidebar-customize-dialog{padding:16px}.sidebar-customize-dialog .sidebar-customize-row{gap:4px}.sidebar-customize-dialog .sidebar-customize-handle{flex-basis:30px}.sidebar-customize-dialog .sidebar-customize-row button{font-size:12px;padding:6px}}

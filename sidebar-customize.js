@@ -7,24 +7,35 @@
     if (!sidebar || sidebar.dataset.personalizationReady === 'true') return;
     sidebar.dataset.personalizationReady = 'true';
     const original = Array.from(sidebar.children);
+    const settings = role === 'visitor' ? sidebar.querySelector('#displayModeSettings')?.closest('details') : null;
+    const fixedSettings = settings?.parentElement === sidebar ? settings : null;
+    const settingsItems = fixedSettings?.querySelector('.sidebar-section-items');
     const entries = original.filter(node => node.matches('button.side-item,a.side-item,details')).map((node, index) => ({
       node, id: node.id || node.dataset.view || 'folder-' + index,
       label: (node.querySelector(':scope > summary') || node).textContent.trim().replace(/\s+/g, ' ')
-    }));
+    })).filter(entry => !settingsItems || entry.node !== fixedSettings);
     const account = sidebar.querySelector('.sidebar-account');
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'side-item sidebar-customize-trigger';
-    trigger.textContent = 'サイドバーをカスタマイズ';
+    if (settingsItems) {
+      trigger.innerHTML = '<span aria-hidden="true">☷</span> カスタマイズ';
+      settingsItems.append(trigger);
+    } else {
+      trigger.textContent = 'サイドバーをカスタマイズ';
+      if (account) sidebar.insertBefore(trigger, account);
+      else sidebar.append(trigger);
+    }
     trigger.setAttribute('aria-haspopup', 'dialog');
-    if (account) sidebar.insertBefore(trigger, account);
-    else sidebar.append(trigger);
+    const anchor = settingsItems ? fixedSettings : trigger;
     const dialog = document.createElement('dialog');
     dialog.className = 'sidebar-customize-dialog';
     const heading = document.createElement('h2');
+    heading.id = 'sidebarCustomizeTitle';
     heading.textContent = 'サイドバーをカスタマイズ';
+    dialog.setAttribute('aria-labelledby', heading.id);
     const description = document.createElement('p');
-    description.textContent = '項目の表示・非表示と並び順を変更できます。設定はこのブラウザの利用者ごとに保存されます。';
+    description.textContent = '左側の取っ手をドラッグするか、上下ボタンで並び替えられます。チェックを外すと非表示になります。設定はこのブラウザの利用者ごとに保存されます。';
     const list = document.createElement('div');
     list.className = 'sidebar-customize-list';
     const status = document.createElement('p');
@@ -65,7 +76,7 @@
         const entry = entries.find(entry => entry.id === item.id);
         if (!entry) continue;
         entry.node.classList.toggle('sidebar-personal-hidden', item.hidden);
-        sidebar.insertBefore(entry.node, trigger);
+        sidebar.insertBefore(entry.node, anchor);
       }
       if (account) sidebar.append(account);
     }
@@ -81,11 +92,89 @@
       apply();
       if (dialog.open && next !== editingKey) dialog.close();
     }
+    let drag = null, scrollFrame = 0;
+    function moveDraft(from, to) {
+      if (from === to || from < 0 || to < 0 || from >= draft.length || to >= draft.length) return false;
+      const [item] = draft.splice(from, 1);
+      draft.splice(to, 0, item);
+      return true;
+    }
+    function refreshMoveButtons() {
+      Array.from(list.children).forEach((row, index) => {
+        const [up, down] = row.querySelectorAll('button');
+        up.disabled = index === 0;
+        down.disabled = index === draft.length - 1;
+      });
+    }
+    function updateDrag(y) {
+      if (!drag) return;
+      const rows = Array.from(list.children), from = rows.indexOf(drag.row);
+      const others = rows.filter(row => row !== drag.row);
+      const to = others.filter(row => { const rect = row.getBoundingClientRect(); return y > rect.top + rect.height / 2; }).length;
+      if (moveDraft(from, to)) {
+        list.insertBefore(drag.row, others[to] || null);
+        refreshMoveButtons();
+      }
+    }
+    function scrollDuringDrag() {
+      scrollFrame = 0;
+      if (!drag) return;
+      const rect = list.getBoundingClientRect(), edge = 40;
+      const speed = drag.y < rect.top + edge ? -Math.min(14, Math.ceil((rect.top + edge - drag.y) / 3)) : drag.y > rect.bottom - edge ? Math.min(14, Math.ceil((drag.y - rect.bottom + edge) / 3)) : 0;
+      if (speed) {
+        const before = list.scrollTop;
+        list.scrollTop += speed;
+        if (list.scrollTop !== before) updateDrag(drag.y);
+      }
+      scrollFrame = window.requestAnimationFrame(scrollDuringDrag);
+    }
+    function finishDrag(cancel = false) {
+      if (!drag) return;
+      const current = drag;
+      drag = null;
+      if (scrollFrame) window.cancelAnimationFrame(scrollFrame);
+      scrollFrame = 0;
+      current.row.classList.remove('is-dragging');
+      list.classList.remove('is-dragging');
+      if (list.hasPointerCapture(current.pointerId)) list.releasePointerCapture(current.pointerId);
+      if (cancel) { draft = current.original; paint(); }
+    }
+    list.addEventListener('pointerdown', event => {
+      const handle = event.target.closest('.sidebar-customize-handle');
+      if (!handle || !list.contains(handle) || drag || event.button !== 0 || event.isPrimary === false) return;
+      const row = handle.closest('.sidebar-customize-row');
+      event.preventDefault();
+      try { list.setPointerCapture(event.pointerId); } catch (_) { return; }
+      drag = {row, pointerId: event.pointerId, y: event.clientY, original: draft.slice()};
+      row.classList.add('is-dragging');
+      list.classList.add('is-dragging');
+      scrollFrame = window.requestAnimationFrame(scrollDuringDrag);
+    });
+    list.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      drag.y = event.clientY;
+      updateDrag(drag.y);
+    });
+    list.addEventListener('pointerup', event => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      updateDrag(event.clientY);
+      finishDrag();
+    });
+    for (const type of ['pointercancel', 'lostpointercapture']) list.addEventListener(type, event => {
+      if (drag && event.pointerId === drag.pointerId) finishDrag(true);
+    });
+    dialog.addEventListener('close', () => finishDrag(true));
     function paint() {
       list.replaceChildren();
       draft.forEach((item, index) => {
         const row = document.createElement('div');
         row.className = 'sidebar-customize-row';
+        const handle = document.createElement('span');
+        handle.className = 'sidebar-customize-handle';
+        handle.setAttribute('aria-hidden', 'true');
+        handle.textContent = '⠿';
+        handle.title = 'ドラッグして並び替え';
+        row.append(handle);
         const label = document.createElement('label');
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
@@ -101,8 +190,9 @@
           button.setAttribute('aria-label', name + 'を' + text);
           button.disabled = index + offset < 0 || index + offset >= draft.length;
           button.addEventListener('click', () => {
-            const target = index + offset;
-            [draft[index], draft[target]] = [draft[target], draft[index]];
+            if (drag) return;
+            const current = draft.indexOf(item), target = current + offset;
+            if (!moveDraft(current, target)) return;
             paint();
             const focusButtons = list.children[target]?.querySelectorAll('button');
             focusButtons?.[offset === -1 ? 0 : 1]?.focus();
@@ -121,9 +211,10 @@
       dialog.showModal();
     });
     close.addEventListener('click', () => dialog.close());
-    reset.addEventListener('click', () => { draft = defaults.map(item => ({...item})); paint(); });
+    reset.addEventListener('click', () => { finishDrag(true); draft = defaults.map(item => ({...item})); paint(); });
     save.addEventListener('click', () => {
       if (key() !== editingKey) { sync(true); return; }
+      finishDrag();
       const next = normalize(draft);
       if (!activeKey) {
         status.textContent = '利用者情報を確認できません。ログイン後にもう一度お試しください。';
