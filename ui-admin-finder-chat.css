@@ -168,11 +168,11 @@ body:not(.night-mode) #staffChatOverlay button.staff-talk-row {
 }
 body:not(.night-mode) #staffChatOverlay button#staffOpenEveryone {
   border-color: #2b6786 !important;
-  background: linear-gradient(105deg, #103047, #171d35) !important;
+  background: #162c40 !important;
 }
 body:not(.night-mode) #staffChatOverlay button.staff-talk-row:hover:where(html[data-lc-hover="true"] *) {
   border-color: #53a8bf !important;
-  box-shadow: 0 0 14px #00d9ff18 !important;
+  box-shadow: none !important;
   transform: none;
 }
 #staffChatOverlay :is(button, summary, select, input):focus-visible {
@@ -430,3 +430,9 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
 #finderWindow .link-feed-privacy-note p{margin:0 0 7px;color:#e6f5ff!important;font-size:13px;line-height:1.6;font-weight:700}
 #finderWindow .link-feed-privacy-note a{display:block;max-width:100%;overflow-wrap:anywhere;word-break:break-word;color:#80e9ff!important;font-size:12px;line-height:1.65;text-decoration:underline;text-underline-offset:3px}
 #finderWindow .link-feed-privacy-note a:focus-visible{outline:2px solid #35d9ff;outline-offset:3px}
+
+/* Long message names, attachments and composer controls must not widen the content pane. */
+:is(#staffChatOverlay,#chatOverlay) :is(.staff-message-line,.staff-message-bubble,.staff-message-body,.staff-talk-text,.staff-compose-actions){min-width:0;overflow-wrap:anywhere}
+:is(#staffChatOverlay,#chatOverlay) .staff-message-bubble{max-width:100%}
+:is(#staffChatOverlay,#chatOverlay) .staff-message-bubble :is(img,video){max-width:100%;height:auto;object-fit:contain}
+@media(max-width:540px){:is(#staffChatOverlay,#chatOverlay) .staff-compose-actions>button{white-space:normal;max-width:100%;min-height:44px}}

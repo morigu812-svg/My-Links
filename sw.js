@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-world-ranking-v73';
+var CACHE_VERSION = 'link-base-finder-polish-v74';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -17,12 +17,12 @@ var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 var STATIC_ASSETS = [
  './ui-admin-auth.css?v=2',
  './ui-admin-directory-history.css?v=1',
- './ui-admin-finder-chat.css?v=1',
+ './ui-admin-finder-chat.css?v=2',
  './ui-admin-guide-share.css?v=1',
  './ui-admin-history-card.css?v=1',
  './ui-admin-mobile.css?v=1',
  './ui-admin-navigation-final.css?v=1',
- './ui-admin-settings.css?v=1',
+ './ui-admin-settings.css?v=2',
  './ui-admin-terms.css?v=1',
  './ui-mobile-sidebar.js?v=1',
  './ui-page-guide.js?v=1',
@@ -66,16 +66,16 @@ var STATIC_ASSETS = [
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
   './broadcasts.js?v=5',
+  './broadcasts.css?v=4',
   './virtual/arcade/core.mjs',
   './virtual/arcade/fullscreen.mjs',
   './virtual/arcade/catalog.mjs',
   './virtual/arcade/app.mjs?v=original1',
   './virtual/arcade/original-routes.mjs?v=1',
   './virtual/arcade/original-score.js?v=1',
-  './virtual/arcade/original-host.mjs?v=1',
-  './virtual/arcade/world-ranking.mjs?v=1',
+    './virtual/arcade/world-ranking.mjs?v=1',
   './virtual/arcade/original-score.js?v=2',
-  './virtual/arcade/original-host.mjs?v=2',
+  './virtual/arcade/original-host.mjs?v=3',
   './virtual/game-input.js?v=3',
   './virtual/game-interaction.js?v=2',
   './virtual/race/index.html',
@@ -112,9 +112,9 @@ var STATIC_ASSETS = [
   './chat-links.js?v=html2',
   './chat-links.css?v=1',
   './sidebar-layout.js?v=2',
-  './sidebar-customize.js?v=2',
-  './sidebar-customize.css?v=2',
-  './sidebar-layout.css?v=1',
+  './sidebar-customize.js?v=3',
+  './sidebar-customize.css?v=3',
+  './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=3',
   './site-thumbnails.css?v=4',
   './log-dashboard.js?v=7',
@@ -131,11 +131,11 @@ var STATIC_ASSETS = [
   './chat-screenshot.js?v=1',
   './chat-realtime.js',
   './chat-reply.js?v=links1',
-  './chat-reply.css',
+  './chat-reply.css?v=2',
   './chat-preview.js',
   './chat-preview.css',
   './visitor-direct-chat.js',
-  './visitor-direct-chat.css',
+  './visitor-direct-chat.css?v=polish2',
   './linkcore-knowledge.js',
   './memos.html',
   './bridge.html',

@@ -41,7 +41,7 @@ test('score bridge accepts explicit world IDs and permits checkpoints only for c
 test('all world entry pages load the ranking UI without changing their game route',async()=>{
  for(const [file,id]of [['race/index.html','neon-race'],['factory/index.html','quarry'],['factory/quarry.html','quarry'],['factory/flow-foundry.html','flow-foundry']]){
   const html=await readFile(new URL('../virtual/'+file,import.meta.url),'utf8');
-  assert.ok(html.includes('data-game="'+id+'"'));assert.ok(html.includes('original-host.mjs?v=2'));assert.ok(html.includes('data-lb-ranking'));
+  assert.ok(html.includes('data-game="'+id+'"'));assert.ok(html.includes('original-host.mjs?v=3'));assert.ok(html.includes('data-lb-ranking'));
  }
  const race=await readFile(new URL('../virtual/race/game.js',import.meta.url),'utf8');
  assert.ok(race.includes("if(nextMode==='race'&&!tutorialActive)globalThis.ArcadeScore?.start('normal')"));

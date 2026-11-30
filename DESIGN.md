@@ -20,3 +20,6 @@ Prefer restrained color transitions. Loading placeholders use quiet shimmer and 
 
 ## Maintenance
 Change the owning stylesheet and consolidate shared rules. Preserve HTML IDs, handlers, application scripts and data attributes. Update stylesheet references and service-worker caches together.
+
+## Navigation and ranking presentation
+Static navigation uses an 18px outline icon, separately wrapping label and trailing badge. Dynamic folder/count indicators retain their meaning; personalization labels exclude decoration and counts, without changing stored keys. Keep compact settings rows and long text inside the local scroll region. Ranking menus retain their shadow root and all actions. The first three records receive metallic accents determined by their actual server rank (including ties); all returned rows remain in the full table. The first record is emphasized by size, not an invented rank. The glass theme uses a restrained translucent panel with an opaque reduced-transparency fallback. Show clear loading, empty and error states. Never interpolate a player's name into HTML; never change score or ranking order for presentation.

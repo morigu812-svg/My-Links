@@ -17,3 +17,9 @@ html body .sidebar .sidebar-customize-trigger{white-space:normal;font-size:14px}
 .sidebar-customize-dialog .sidebar-customize-list.is-dragging,.sidebar-customize-dialog .sidebar-customize-list.is-dragging .sidebar-customize-handle{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .sidebar-customize-dialog .sidebar-customize-row button{min-height:44px;padding:6px 9px}
 @media(max-width:480px){.sidebar-customize-dialog{padding:16px}.sidebar-customize-dialog .sidebar-customize-row{gap:4px}.sidebar-customize-dialog .sidebar-customize-handle{flex-basis:30px}.sidebar-customize-dialog .sidebar-customize-row button{font-size:12px;padding:6px}}
+
+/* Keep the rearrangement controls reachable on 320px phones and short landscape windows. */
+.sidebar-customize-dialog{max-height:calc(100dvh - 24px)}
+.sidebar-customize-dialog .sidebar-customize-row label{min-width:0;font-size:14px;line-height:1.5}
+.sidebar-customize-dialog .sidebar-customize-list{max-height:min(50dvh,420px)}
+@media(max-width:400px){.sidebar-customize-dialog .sidebar-customize-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:5px}.sidebar-customize-dialog .sidebar-customize-row button{min-width:36px;padding-inline:6px}.sidebar-customize-dialog .sidebar-customize-actions>button{flex:1 1 auto;white-space:normal}}

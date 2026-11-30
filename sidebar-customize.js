@@ -12,17 +12,17 @@
     const settingsItems = fixedSettings?.querySelector('.sidebar-section-items');
     const entries = original.filter(node => node.matches('button.side-item,a.side-item,details')).map((node, index) => ({
       node, id: node.id || node.dataset.view || 'folder-' + index,
-      label: (node.querySelector(':scope > summary') || node).textContent.trim().replace(/\s+/g, ' ')
+      label: (node.querySelector(':scope > summary > .lb-side-title') || node.querySelector(':scope > .lb-side-title') || node.querySelector(':scope > summary') || node).textContent.trim().replace(/\s+/g, ' ')
     })).filter(entry => !settingsItems || entry.node !== fixedSettings);
     const account = sidebar.querySelector('.sidebar-account');
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'side-item sidebar-customize-trigger';
     if (settingsItems) {
-      trigger.innerHTML = '<span aria-hidden="true">☷</span> カスタマイズ';
+      trigger.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">カスタマイズ</span>';
       settingsItems.append(trigger);
     } else {
-      trigger.textContent = 'サイドバーをカスタマイズ';
+      trigger.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">サイドバーをカスタマイズ</span>';
       if (account) sidebar.insertBefore(trigger, account);
       else sidebar.append(trigger);
     }

@@ -20,3 +20,25 @@ html body .finder-window .sidebar .sidebar-section .side-item{order:0!important}
 html body .finder-window .sidebar .sidebar-account{margin-top:14px!important;padding-top:12px;border-top:1px solid #254155}
 @media(min-width:961px){html body .finder-window .sidebar{align-self:stretch;min-height:0}html body .sidebar .sidebar-section>summary:hover:where(html[data-lc-hover="true"] *){color:#e7f6ff;background:#102338;border-radius:8px}}
 @media(prefers-reduced-motion:reduce){html body .sidebar .sidebar-section>summary:after{transition:none}}
+
+/* Stable icon column and a separately wrapping label; badges stay at the trailing edge. */
+html body :is(#finderWindow,#linksPanel) .sidebar .side-item>.lb-side-icon{
+ display:inline-grid!important;place-items:center;flex:0 0 18px!important;width:18px!important;height:18px;
+ color:inherit!important;opacity:.88;line-height:1;pointer-events:none;
+}
+html body :is(#finderWindow,#linksPanel) .sidebar .side-item>.lb-side-icon svg{
+ display:block;width:18px;height:18px;max-width:none;filter:none;transform:none;
+}
+html body :is(#finderWindow,#linksPanel) .sidebar .side-item>.lb-side-title{
+ display:block;flex:1 1 0;min-width:0;width:auto!important;text-align:start;
+ color:inherit!important;font-size:inherit!important;font-weight:inherit;white-space:normal;overflow-wrap:anywhere;
+}
+html body :is(#finderWindow,#linksPanel) .sidebar .side-item>.log-folder-chevron{flex:0 0 auto;margin-inline-start:auto}
+html body #finderWindow .sidebar #broadcastManagementTab::before{
+ content:"";display:block;flex:0 0 18px;width:18px;height:18px;background:currentColor;opacity:.88;
+ -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 8a6 6 0 0 0-12 0c0 5-2 7-3 8h18c-1-1-3-3-3-8M10 20h4'/%3E%3C/svg%3E") center/contain no-repeat;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 8a6 6 0 0 0-12 0c0 5-2 7-3 8h18c-1-1-3-3-3-8M10 20h4'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+@media(max-width:760px){
+ html body :is(#finderWindow,#linksPanel) .sidebar .side-item:has(>.lb-side-title){min-height:44px;white-space:normal}
+}

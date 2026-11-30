@@ -21,6 +21,7 @@
   transition: translate 210ms cubic-bezier(.22, .61, .36, 1) !important;
 }
 .lc-reply-target.is-reply-dragging { transition: none !important; }
+.lc-reply-target:focus-within { z-index:1; }
 @media (prefers-reduced-motion: reduce) {
   .lc-reply-target { translate: none; transition: none !important; }
 }
@@ -40,6 +41,7 @@
   pointer-events: none;
 }
 .lc-reply-button:focus-visible { opacity: 1; pointer-events: auto; }
+@media(hover:none){.lc-reply-button:focus-visible{min-height:36px;min-width:44px}}
 @media (hover: hover) and (pointer: fine) {
   .lc-reply-target:hover:where(html[data-lc-hover="true"] *) .lc-reply-button,
   .lc-reply-button:hover:where(html[data-lc-hover="true"] *) { opacity: 1; pointer-events: auto; }

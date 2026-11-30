@@ -244,3 +244,11 @@ html body .visitor-dm .visitor-dm-actions[open] button {display:block;margin:4px
 html body .visitor-dm .visitor-dm-read-receipt.is-read {color:#73e5a4;font-weight:700}
 html body .visitor-dm .visitor-dm-body {padding:11px 14px;border:1px solid #294b65;border-radius:15px;background:#142b43;white-space:pre-wrap;overflow-wrap:anywhere}
 html body .visitor-dm .visitor-dm-message.own .visitor-dm-body {background:#15415b;border-color:#30708c}
+
+/* Use the full available message width, without squeezing long URLs or actions. */
+html body .visitor-dm .visitor-dm-message{box-sizing:border-box;min-width:0;grid-template-columns:minmax(0,1fr)}
+html body .visitor-dm .visitor-dm-message :is(.visitor-dm-body,.visitor-dm-quote,.visitor-dm-attachment){min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal}
+html body .visitor-dm .visitor-dm-actions[open] button{margin:4px 0;white-space:normal;overflow-wrap:anywhere}
+html body .visitor-dm .visitor-dm-compose-tools{min-width:0}
+html body .visitor-dm .visitor-dm-compose-tools span{min-width:0;max-width:100%}
+@media(max-width:600px){html body .visitor-dm-main .visitor-dm-thread{min-height:min(220px,38dvh);max-height:48dvh}html body .visitor-dm textarea{min-height:72px;max-height:min(180px,30dvh)}html body .visitor-dm .visitor-dm-actions summary{min-width:28px;min-height:28px;display:grid;place-items:center}}
