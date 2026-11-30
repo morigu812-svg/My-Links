@@ -1,6 +1,6 @@
 (()=>{'use strict';
  const active=()=>!!document.body&&['walking','racing','in-game'].some(c=>document.body.classList.contains(c));
- const editable=e=>e.target?.closest?.('input,textarea,select,[contenteditable="true"]');
+ const editable=e=>e.target?.closest?.('input,textarea,select,[contenteditable="true"]')||e.composedPath?.().some(node=>node?.id==='lb-original-host'||node?.hasAttribute?.('data-lb-ranking'));
  document.addEventListener('keydown',e=>{if(active()&&e.key!=='Tab'&&!editable(e))e.preventDefault();},true);
  for(const type of ['dblclick','selectstart','contextmenu','dragstart','gesturestart','gesturechange','gestureend'])document.addEventListener(type,e=>{if(active()&&!editable(e))e.preventDefault();},{capture:true,passive:false});
  document.addEventListener('wheel',e=>{if(active()&&(e.ctrlKey||e.metaKey))e.preventDefault();},{passive:false});

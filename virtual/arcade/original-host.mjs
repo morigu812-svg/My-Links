@@ -1,5 +1,5 @@
 /* Shared controls in a shadow tree, isolated from the original game styles. */
-import {games} from './catalog.mjs';
+import {rankingGames as games,formatRankingScore} from './world-ranking.mjs?v=1';
 import {request,identityStore,saveIdentity} from './rankings.mjs';
 import {enterGameFullscreen,leaveGameFullscreen} from './fullscreen.mjs';
 const score=globalThis.ArcadeScore;
@@ -29,7 +29,7 @@ if(current){
  <p><small>ゲーム本来の設定・操作はゲーム内のメニューを使ってください。開いている間もゲームが進む場合があります。</small></p>
  <h3>ランキング</h3><p id="metric"></p><form id="name-form"><label>公開する名前<input id="name" maxlength="20" required autocomplete="off"></label><button type="submit">名前を保存</button></form>
  <label>モード・難易度<select id="mode"></select></label><div class="row"><button id="refresh" type="button">ランキングを更新</button><button id="retry" type="button" hidden>記録を再送</button></div>
- <p id="status" role="status"></p><p id="rank-status" role="status"></p><div id="rank-scroll"><table><thead><tr><th>順位</th><th>名前</th><th>記録</th></tr></thead><tbody id="rows"></tbody></table></div><small>引き継ぎ・戻す操作を使ったプレイはランキング対象外です。</small>
+ <p id="status" role="status"></p><p id="rank-status" role="status"></p><div id="rank-scroll"><table><thead><tr><th>順位</th><th>名前</th><th>記録</th></tr></thead><tbody id="rows"></tbody></table></div><small id="rank-policy">引き継ぎ・戻す操作を使ったプレイはランキング対象外です。</small>
  <div id="old-save" hidden><h3>旧版の途中データ</h3><p>以前の独自エンジン版の保存データは形式が異なります。データ移行からバックアップできます。</p></div></dialog>`;
  document.body.append(host);
  const $=id=>shadow.getElementById(id),menu=$('menu');
@@ -43,24 +43,41 @@ if(current){
  function refreshOldSave(){try{$('old-save').hidden=!(['suika','pacman'].includes(current.id)&&localStorage.getItem('lb-native-'+current.id));}catch{$('old-save').hidden=true;}}
  function setGame(game,mode){
   current=game;$('title').textContent=game.name+' · LINK BASE';
-  $('metric').textContent=game.unit==='勝'?'CPUレベル別の勝利数':game.unit==='m'?'最長飛距離':'最高得点';
+  $('metric').textContent=game.metric||(game.unit==='勝'?'CPUレベル別の勝利数':game.unit==='m'?'最長飛距離':'最高得点');
+  $('rank-policy').textContent=game.continuous?'保存済みの進捗を含む最高記録を、プレイ中と一時停止時に自動更新します。':game.id==='neon-race'?'新しく始めた本番1周のみ記録。練習・チュートリアル・保存レースの再開は対象外です。':'引き継ぎ・戻す操作を使ったプレイはランキング対象外です。';
   $('mode').replaceChildren(...game.modes.map(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.name;return o;}));
   $('mode').value=game.modes.some(m=>m.id===mode)?mode:game.defaultMode;rankEpoch++;$('rows').replaceChildren();$('rank-status').textContent='';refreshOldSave();
  }
  const identityReady=identityStore().then(value=>{identity=value;$('name').value=value.nickname;return value;}).catch(()=>{$('name-form').hidden=true;status('ゲームは利用できますが、ランキング用のプレイヤー情報を保存できません。');return null;});
  async function ranks(){
   const id=++rankEpoch,game=current,mode=$('mode').value;$('rank-status').textContent='読み込み中…';
-  try{const rows=await request('ranking',{game:game.id,mode});if(id!==rankEpoch)return;$('rows').replaceChildren();for(const row of rows){const tr=document.createElement('tr');for(const value of [row.rank,row.nickname,Number(row.score).toLocaleString('ja-JP')+game.unit]){const td=document.createElement('td');td.textContent=String(value);tr.append(td);}$('rows').append(tr);}$('rank-status').textContent=rows.length?'上位50人':'まだ記録がありません。';}catch(e){if(id===rankEpoch)$('rank-status').textContent=e.message;}
+  try{const rows=await request('ranking',{game:game.id,mode});if(id!==rankEpoch)return;$('rows').replaceChildren();for(const row of rows){const tr=document.createElement('tr');for(const value of [row.rank,row.nickname,formatRankingScore(game,row.score)]){const td=document.createElement('td');td.textContent=String(value);tr.append(td);}$('rows').append(tr);}$('rank-status').textContent=rows.length?'上位50人':'まだ記録がありません。';}catch(e){if(id===rankEpoch)$('rank-status').textContent=e.message;}
  }
  async function submit(run){
   if(run.sending)return;run.sending=true;
-  try{const id=await run.promise;if(!id||!run.identity){pending.delete(run.token);status('ランキングに接続できなかったため、この記録は保存されませんでした。');return;}await request('finish',{pid:run.identity.id,secret:run.identity.secret,run:id,points:run.points});pending.delete(run.token);status('ランキングに記録しました。');if(menu.open)void ranks();}
+  try{
+   if(run.checkpoint&&!run.promise){
+    const player=await identityReady;
+    if(!player)throw Error('プレイヤー情報を保存できません');
+    run.identity={...identity};
+    // The existing RPC requires at least one second between begin and finish.
+    // Start a fresh checkpoint only after actual game progress; never block gameplay.
+    run.promise=request('begin',{pid:run.identity.id,secret:run.identity.secret,nickname:run.identity.nickname,game:run.game,mode:run.mode}).then(async r=>{await new Promise(resolve=>setTimeout(resolve,1250));return r.run;}).catch(error=>{run.promise=null;throw error;});
+   }
+   const id=await run.promise;if(!id||!run.identity){pending.delete(run.token);status('ランキングに接続できなかったため、この記録は保存されませんでした。');return;}await request('finish',{pid:run.identity.id,secret:run.identity.secret,run:id,points:run.points});pending.delete(run.token);status('ランキングに記録しました。');if(menu.open)void ranks();}
   catch(e){status('記録できませんでした：'+e.message);}
   finally{run.sending=false;$('retry').hidden=pending.size===0;}
  }
  function event(e){
   const game=games.find(g=>g.id===e.game);if(!game)return;
   if(e.type==='select'){setGame(game);if(menu.open)void ranks();return;}
+  if(e.type==='checkpoint'){
+   if(!game.continuous||!Number.isSafeInteger(e.points)||e.points<=0||e.points>1000000000)return;
+   // A newer cumulative best supersedes an older failed checkpoint.
+   for(const previous of pending.values())if(previous.checkpoint&&previous.game===e.game&&!previous.sending&&previous.points<=e.points)pending.delete(previous.token);
+   const run={token:e.token,game:e.game,mode:e.mode,points:e.points,identity:null,checkpoint:true};
+   pending.set(run.token,run);void submit(run);return;
+  }
   if(e.type==='start'){
    if(!game.modes.some(m=>m.id===e.mode))return;
    if(current.id!==game.id)setGame(game,e.mode);else $('mode').value=e.mode;
@@ -78,8 +95,11 @@ if(current){
  }
  setGame(current);score.connect(event);
  function close(){if(menu.open)menu.close();}
- $('launch').onclick=()=>{if(!menu.open){menu.showModal();refreshOldSave();void ranks();}};
- $('close').onclick=close;$('move').onclick=()=>{corner=(corner+1)%4;host.dataset.corner=String(corner);try{localStorage.setItem('lb-original-menu-corner',String(corner));}catch{}close();};
+ function openMenu(){if(!menu.open){document.dispatchEvent(new Event('lb-ranking-open'));menu.showModal();refreshOldSave();void ranks();}}
+ $('launch').onclick=openMenu;
+ const rankButtons=[...document.querySelectorAll('[data-lb-ranking]')];
+ if(rankButtons.length){$('launch').hidden=true;for(const b of rankButtons){b.disabled=false;b.addEventListener('click',openMenu);}}
+ $('close').onclick=close;$('move').hidden=rankButtons.length>0;$('move').onclick=()=>{corner=(corner+1)%4;host.dataset.corner=String(corner);try{localStorage.setItem('lb-original-menu-corner',String(corner));}catch{}close();};
  $('reload').onclick=()=>{if(confirm('ゲームを再読み込みしますか？保存していない進行は失われる場合があります。'))location.reload();};
  function expanded(){return !!document.fullscreenElement||!!document.webkitFullscreenElement||document.body.classList.contains('game-expanded');}
  function syncFull(){$('full').textContent=expanded()?'元に戻す':'全画面';}

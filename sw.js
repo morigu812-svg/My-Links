@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-original-games-v72';
+var CACHE_VERSION = 'link-base-world-ranking-v73';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -73,6 +73,18 @@ var STATIC_ASSETS = [
   './virtual/arcade/original-routes.mjs?v=1',
   './virtual/arcade/original-score.js?v=1',
   './virtual/arcade/original-host.mjs?v=1',
+  './virtual/arcade/world-ranking.mjs?v=1',
+  './virtual/arcade/original-score.js?v=2',
+  './virtual/arcade/original-host.mjs?v=2',
+  './virtual/game-input.js?v=3',
+  './virtual/game-interaction.js?v=2',
+  './virtual/race/index.html',
+  './virtual/race/game.js?v=14',
+  './virtual/factory/index.html',
+  './virtual/factory/quarry.html',
+  './virtual/factory/quarry-game.js?v=3',
+  './virtual/factory/flow-foundry.html',
+  './virtual/factory/game.js?v=2',
   './virtual/arcade/original-progress.js?v=1',
   './virtual/arcade/games/board-games/board-3d.css?v=2',
   './virtual/arcade/games/board-games/board-effects.js?v=1',

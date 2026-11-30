@@ -16,3 +16,13 @@ The prior engines/ and inactive player fixture are retained for regression compa
 
 ## Verification
 Source-level script compilation, guard and score hooks for all nine documents, original Pacman maze reachability and save/restore, route coverage, score de-duplication and migration preservation checks. Run node --test virtual/arcade/integration.test.mjs virtual/arcade/games/board-games/cpu.test.cjs. Actual deployed play, mobile rendering and live leaderboard communication require a browser test; this environment cannot fetch a full checkout over the network.
+
+## Additional world rankings
+Neon Race, Quarry (作業ゲー), and FLOW FOUNDRY use the same anonymous player identity, existing ranking RPCs and score tables as the eleven mini-games. Only new normal-mode game IDs are allowed by the SQL patch. No existing records, authorization rules, game simulation, or saves are changed.
+
+- Race: elapsed milliseconds of a new completed one-lap sprint, fastest first. Stored as 1,000,000,000 minus elapsed milliseconds to reuse the existing descending best-score index. Practice, tutorials, abandoned races and restored races cannot submit.
+- Quarry: cumulative products shipped (saved sold counter); highest wins.
+- FLOW FOUNDRY: highest reached district, then city level (districts × 100 + zero-based level + 1); spending resources and moving to the next district cannot lower the stored best.
+- Continuous games submit a positive improved checkpoint during play (30 seconds minimum between periodic updates, 3 seconds for pause/start checks); the existing server run is created before completion. Opening the ranking panel pauses the world. The previous save is never reset. A failed request can be retried from the menu in the same page; after leaving the page, unsent requests are not guaranteed to persist.
+
+Apply sql/arcade-rankings-world-games.sql to an existing installation; new installations use the updated sql/arcade-rankings.sql. The shared database can accept the new game IDs without affecting the existing production frontend. Browser-reported progress remains non-authoritative (same trust model as existing mini-games).
