@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-ui-resilience-v71';
+var CACHE_VERSION = 'link-base-original-games-v72';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -69,13 +69,32 @@ var STATIC_ASSETS = [
   './virtual/arcade/core.mjs',
   './virtual/arcade/fullscreen.mjs',
   './virtual/arcade/catalog.mjs',
-  './virtual/arcade/app.mjs?v=native1',
+  './virtual/arcade/app.mjs?v=original1',
+  './virtual/arcade/original-routes.mjs?v=1',
+  './virtual/arcade/original-score.js?v=1',
+  './virtual/arcade/original-host.mjs?v=1',
+  './virtual/arcade/original-progress.js?v=1',
+  './virtual/arcade/games/board-games/board-3d.css?v=2',
+  './virtual/arcade/games/board-games/board-effects.js?v=1',
+  './virtual/arcade/games/board-games/cpu-client.js?v=ranked1',
+  './virtual/arcade/games/board-games/cpu-worker.js?v=ranked1',
+  './virtual/arcade/games/board-games/chess.js',
+  './virtual/arcade/games/suika/matter.min.js',
+  './virtual/arcade/games/2048/index.html',
+  './virtual/arcade/games/block-blast/index.html',
+  './virtual/arcade/games/board-games/index.html',
+  './virtual/arcade/games/floppy-bird/index.html',
+  './virtual/arcade/games/floppy2048/index.html',
+  './virtual/arcade/games/garden-gnome/index.html',
+  './virtual/arcade/games/pacman/index.html',
+  './virtual/arcade/games/suika/index.html',
+  './virtual/arcade/games/tetris/index.html',
   './virtual/index.html',
   './virtual/visitor.html',
   './virtual/arcade/index.html',
   './virtual/arcade/style.css?v=native2',
   './virtual/arcade/rankings.mjs',
-  './virtual/arcade/hub.mjs?v=1',
+  './virtual/arcade/hub.mjs?v=2',
   './admin-visitor-session.js?v=1',
   './blocked-links.js?v=1',
   './chat-links.js?v=html2',
