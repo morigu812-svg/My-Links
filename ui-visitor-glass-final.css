@@ -83,15 +83,111 @@ html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-f
   outline-offset:2px;
 }
 
-/* Intermediate-width visitor windows retain the same glass material as desktop.
-   Keep the mobile drawer's opaque surface and the reduced-transparency option. */
-@media (min-width:761px) and (max-width:960px) {
-  html[data-lb-display="luxury"] body.lb-glass-active #linksPanel#linksPanel .sidebar {
+/* Desktop and tablet share one layout. The phone drawer remains <=760px. */
+@media (width > 760px) {
+  html body:has(#linksPanel:not(.hidden):not([hidden])) {
+    --lb-visitor-gutter:clamp(10px,2vw,22px);
+    --lb-visitor-top:max(var(--lb-visitor-gutter),env(safe-area-inset-top));
+    --lb-visitor-bottom:max(var(--lb-visitor-gutter),env(safe-area-inset-bottom));
+    padding:var(--lb-visitor-top) var(--lb-visitor-gutter) var(--lb-visitor-bottom)!important;
+  }
+  html body:has(#linksPanel:not(.hidden):not([hidden])) > main.wrap {
+    padding:0!important;
+  }
+  html body #linksPanel.finder-window:not(.hidden):not([hidden]) {
+    display:flex!important;
+    flex-direction:column;
+    position:relative!important;
+    inset:auto!important;
+    width:min(1240px,100%)!important;
+    max-width:100%!important;
+    height:calc(100vh - var(--lb-visitor-top) - var(--lb-visitor-bottom) - 52px)!important;
+    height:calc(100dvh - var(--lb-visitor-top) - var(--lb-visitor-bottom) - 52px)!important;
+    min-height:280px!important;
+    max-height:none!important;
+    overflow:hidden;
+    margin:0 auto!important;
+  }
+  html body #linksPanel > .finder-toolbar {
+    flex:0 0 auto;
+    grid-template-columns:minmax(56px,auto) minmax(0,1fr) minmax(150px,min(28vw,300px)) auto!important;
+    grid-template-rows:1fr!important;
+    min-width:0;
+    padding-inline:clamp(10px,1.8vw,17px);
+  }
+  html body #linksPanel > .finder-toolbar .finder-title {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:center;
+    gap:2px 8px;
+    min-width:0;
+    max-width:100%;
+    white-space:normal;
+    line-height:1.3;
+  }
+  html body #linksPanel > .finder-toolbar #visitorNicknameBadge {
+    max-width:100%!important;
+  }
+  html body #linksPanel > .finder-toolbar #visitorOnlineCount {
+    margin-left:0;
+    max-width:100%;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+  html body #linksPanel > .finder-layout {
+    display:grid!important;
+    flex:1 1 0;
+    grid-template-columns:clamp(176px,23vw,220px) minmax(0,1fr)!important;
+    grid-template-rows:minmax(0,1fr);
+    align-items:stretch;
+    min-width:0!important;
+    min-height:0!important;
+    overflow:hidden;
+  }
+  html body #linksPanel > .finder-layout > .sidebar,
+  html body #linksPanel > .finder-layout > .finder-content {
+    align-self:stretch;
+    width:auto!important;
+    min-width:0!important;
+    min-height:0!important;
+    margin:0!important;
+    overflow:auto;
+    overscroll-behavior-y:contain;
+    scrollbar-gutter:stable;
+  }
+  html body #linksPanel > .finder-layout > .sidebar {
+    position:relative;
+    inset:auto;
+    flex-direction:column;
+    align-items:stretch;
+    overflow-x:hidden;
+    padding:16px 10px 18px!important;
+  }
+  html body #linksPanel > .finder-layout > .sidebar > * {
+    flex-shrink:0;
+  }
+  /* Use the same floating glass geometry above and below 960px. */
+  html[data-lb-display="luxury"] body.lb-glass-active #linksPanel#linksPanel {
+    border-radius:24px!important;
+  }
+  html[data-lb-display="luxury"] body.lb-glass-active #linksPanel#linksPanel > .finder-layout {
+    padding:10px;
+    gap:10px;
+  }
+  html[data-lb-display="luxury"] body.lb-glass-active #linksPanel#linksPanel > .finder-layout > .sidebar {
     background:var(--lg-surface)!important;
+    border:1px solid var(--lg-border)!important;
+    border-radius:21px!important;
+    margin:0!important;
+  }
+  html[data-lb-display="luxury"] body.lb-glass-active #linksPanel#linksPanel > .finder-layout > .finder-content {
+    margin:0!important;
+    border-radius:17px!important;
   }
 }
-@media (min-width:761px) and (max-width:960px) and (prefers-reduced-transparency:reduce) {
-  html[data-lb-display="luxury"] body.lb-glass-active #linksPanel#linksPanel .sidebar {
+@media (width > 760px) and (prefers-reduced-transparency:reduce) {
+  html[data-lb-display="luxury"] body.lb-glass-active #linksPanel#linksPanel > .finder-layout > .sidebar {
     background:#173b70!important;
   }
 }
