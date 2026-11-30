@@ -394,7 +394,7 @@ function clearAuthFailures_(state) {
 }
 
 /** 利用者ページの共有パスワードを検証して閲覧専用トークンを発行する。 */
-function authenticateVisitor(password, browserId, browserSecret) {
+function authenticateVisitor(password, browserId, browserSecret, options) {
   if (!/^[A-Za-z0-9_-]{8,100}$/.test(String(browserId || ''))) throw new Error('ブラウザIDを確認できません。');
   if (isVisitorBanned_(browserId)) throw new Error('このブラウザは利用を停止されています。管理者にお問い合わせください。');
   const expected = PropertiesService.getScriptProperties().getProperty('LINK_CORE_VISITOR_PASSWORD');
@@ -403,12 +403,13 @@ function authenticateVisitor(password, browserId, browserSecret) {
     securityEvent_('auth_failed', 'VISITOR');
     throw new Error('サイトのパスワードが違います。');
   }
-  return createVisitorSession_(browserId,browserSecret);
+  const parallelKey=options && options.deferInitial===true && options.loginAttempt
+    ? parallelVisitorLoginKey_(options.loginAttempt,browserId,browserSecret) : '';
+  return createVisitorSession_(browserId,browserSecret,options && options.deferInitial === true,parallelKey);
 }
-function createVisitorSession_(browserId,browserSecret){
+function createVisitorSession_(browserId,browserSecret,deferInitial,parallelKey){
   if(!/^[A-Za-z0-9_-]{8,100}$/.test(String(browserId||'')))throw new Error('ブラウザIDを確認できません。');
   if(isVisitorBanned_(browserId))throw new Error('このブラウザは利用を停止されています。');
-  const generation=sessionGeneration_();
   requireVisitorTimeAllowed_(browserId);
   let directBound = false;
   if (supabaseChatMode_() === 'supabase') {
@@ -428,14 +429,35 @@ function createVisitorSession_(browserId,browserSecret){
     directBound = true;
   }
   const token = Utilities.getUuid() + Utilities.getUuid();
-  storeSession_('VISITOR', token, generation);
+  storeSession_('VISITOR', token);
   const bindings = {};
   bindings['LINK_CORE_VISITOR_BROWSER_' + token] = browserId;
   bindings['LINK_CORE_VISITOR_PROFILE_' + token] = browserId;
   if (directBound) bindings['LINK_CORE_VISITOR_DM_' + token] = browserId;
   CacheService.getScriptCache().putAll(bindings, SESSION_TTL_SECONDS);
 
-  // Return authentication first. The client requests links after showing its loading screen.
+  // Preserve durable login/counter writes before returning authentication.
+  // The new client reads the current profile and terms exactly once in getLinks.
+  if (deferInitial === true) {
+    // Revalidate after the external identity request, as the legacy profile read did.
+    visitorProfileBrowser_(browserId,token);
+    // Publish a private handoff only after password, browser identity, BAN and
+    // downtime checks. A parallel getLinks may prepare the profile, but may not
+    // return anything until this request has completed its login record.
+    if(parallelKey)writeParallelVisitorLogin_(parallelKey,token,'verified');
+    recordVisitorLogin_(browserId);
+    const warning=visitorWarning_(browserId);
+    let parallelLogin=false;
+    if(parallelKey){
+      try{
+        // Ensure a different GAS execution sees the login history for terms.
+        SpreadsheetApp.flush();
+        parallelLogin=writeParallelVisitorLogin_(parallelKey,token,'complete');
+      }catch(_){ /* Fall back to the authenticated sequential getLinks. */ }
+    }
+    return {ok:true,token:token,browserId:browserId,warning,
+      initialPending:true,parallelLogin,expiresIn:SESSION_TTL_SECONDS};
+  }
   const profile = getVisitorChatProfile(browserId, token);
   CacheService.getScriptCache().put('LINK_CORE_PROFILE_READY_' + token,
     profile.school && profile.filter ? '1' : '0', SESSION_TTL_SECONDS);
@@ -941,12 +963,12 @@ function markLinkReportChecked(id, checkedOrToken, adminToken) {
 /**
  * 画面表示用に全リンクを返す。
  */
-function getLinksForToken_(viewerToken, knownIsAdmin, performanceData) {
+function getLinksForToken_(viewerToken, knownIsAdmin, performanceData, knownProfile) {
   const isAdmin = typeof knownIsAdmin === 'boolean'
     ? knownIsAdmin
     : isSessionValid_('ADMIN', viewerToken);
 
-  if (!isAdmin && visitorProfileRequired_(viewerToken)) return {links:[], categories:[], profileRequired:true};
+  if (!isAdmin && (knownProfile ? !visitorProfileComplete_(knownProfile) : visitorProfileRequired_(viewerToken))) return {links:[], categories:[], profileRequired:true};
   if (!isAdmin && visitorReplyGate_(viewerToken)) return {links:[], categories:[], replyRequired:true};
   const cacheStartedAt = Date.now();
   let result = readChunkedJsonCache_('LINK_CORE_LINKS_ALL_V3');
@@ -970,8 +992,7 @@ function getLinksForToken_(viewerToken, knownIsAdmin, performanceData) {
   // キャッシュはサーバー内に全件を保持し、利用者には返却直前に公開リンクだけを渡す。
   if (!isAdmin) {
     const filterStartedAt = Date.now();
-    const browser=visitorProfileBrowser_('',viewerToken);
-    const profile=getVisitorChatProfile(browser,viewerToken);
+    const profile=knownProfile || getVisitorChatProfile(visitorProfileBrowser_('',viewerToken),viewerToken);
     const visibleLinks = result.links.filter(link => linkVisibleForFilter_(link,profile.filter));
     const filtered = {
       links: visibleLinks,
@@ -999,22 +1020,27 @@ function visitorTermsStatusForBrowser_(browser, fresh){
  const today=visitorTermsDay_(new Date()),version=VISITOR_TERMS_VERSION_;
  const cache=CacheService.getScriptCache(),key='LINK_BASE_TERMS_'+version+'_'+today+'_'+browser;
  if(!fresh){const cached=cache.get(key);if(cached){try{const status=JSON.parse(cached);if(status.version===version&&(status.accepted===true||status.required===false))return status;}catch(_){}}}
- const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
+ const ss=visitorAccessSpreadsheet_();
  let first=null,accepted=false;
  const logs=ss.getSheetByName('VisitorLoginLogs');
  if(logs&&logs.getLastRow()>1){
   const rows=logs.getRange(2,2,logs.getLastRow()-1,1).createTextFinder(browser).matchEntireCell(true).matchCase(true).findAll();
-  rows.forEach(cell=>{const day=visitorTermsDay_(logs.getRange(cell.getRow(),1).getValue());if(day!==null&&day<=today&&(first===null||day<first))first=day;});
+  if(rows.length){
+   const indices=rows.map(cell=>cell.getRow()),start=indices.reduce((a,b)=>Math.min(a,b)),end=indices.reduce((a,b)=>Math.max(a,b));
+   const dates=logs.getRange(start,1,end-start+1,1).getValues();
+   indices.forEach(row=>{const day=visitorTermsDay_(dates[row-start][0]);if(day!==null&&day<=today&&(first===null||day<first))first=day;});
+  }
  }
  const loginDayNumber=first===null?1:today-first+1;
  const consents=visitorTermsSheet_(ss,false);
  if(consents&&consents.getLastRow()>1){
   const rows=consents.getRange(2,1,consents.getLastRow()-1,1).createTextFinder(browser).matchEntireCell(true).matchCase(true).findAll();
-  accepted=rows.some(cell=>{
-   const stored=consents.getRange(cell.getRow(),2).getValue();
-   // Sheets may have converted the historical 1.0 version to numeric 1.
-   return stored===version||(version==='1.0'&&typeof stored==='number'&&stored===1);
-  });
+  if(rows.length){
+   const indices=rows.map(cell=>cell.getRow()),start=indices.reduce((a,b)=>Math.min(a,b)),end=indices.reduce((a,b)=>Math.max(a,b));
+   const versions=consents.getRange(start,2,end-start+1,1).getValues();
+   // Preserve historical numeric version 1 as a valid 1.0 consent.
+   accepted=indices.some(row=>{const stored=versions[row-start][0];return stored===version||(version==='1.0'&&typeof stored==='number'&&stored===1);});
+  }
  }
  const result={version,loginDayNumber,accepted,required:loginDayNumber>=4&&!accepted};
  // Do not cache a required/unaccepted result: a concurrent read must not hide a newly saved consent.
@@ -1042,7 +1068,74 @@ function acceptVisitorTerms(version,visitorToken){
  }finally{lock.releaseLock();}
 }
 
-function getLinks(viewerToken) {
+/**
+ * A random 256-bit per-attempt proof joins two independent GAS requests.
+ * It is never a session token. No client-selected token is accepted or issued.
+ * Cache entries contain only server-issued tokens and expire automatically.
+ */
+function parallelVisitorLoginKey_(attempt,browserId,browserSecret){
+  if(typeof attempt!=='string'||! /^[0-9a-f]{64}$/.test(attempt)||
+     typeof browserId!=='string'||! /^[A-Za-z0-9_-]{8,100}$/.test(browserId)||
+     typeof browserSecret!=='string'||(browserSecret!==''&&! /^[0-9a-f]{64}$/.test(browserSecret)))return '';
+  const digest=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,attempt+'|'+browserId+'|'+browserSecret)
+    .map(byte=>('0'+(byte&255).toString(16)).slice(-2)).join('');
+  return 'LINK_CORE_PARALLEL_LOGIN_'+digest;
+}
+function writeParallelVisitorLogin_(key,token,phase){
+  try{CacheService.getScriptCache().put(key,JSON.stringify({token,phase}),60);return true;}
+  catch(_){return false;}
+}
+function readParallelVisitorLogin_(key){
+  try{
+    const value=JSON.parse(CacheService.getScriptCache().get(key)||'null');
+    if(value&&typeof value.token==='string'&&(value.phase==='verified'||value.phase==='complete'))return value;
+  }catch(_){}
+  return null;
+}
+function awaitParallelVisitorLogin_(key,expectedToken,complete,deadline){
+  // Do not hold a ScriptLock or run indefinitely while the other RPC executes.
+  // GAS may schedule the two calls serially; return a normal fallback in that case.
+  do{
+    const state=readParallelVisitorLogin_(key);
+    if(state){
+      if(expectedToken&&state.token!==expectedToken)return null;
+      if(!complete||state.phase==='complete')return state;
+    }
+    if(Date.now()>=deadline)break;
+    Utilities.sleep(250);
+  }while(Date.now()<deadline);
+  return null;
+}
+function parallelVisitorLinks_(attempt){
+  // A password check prevents arbitrary unauthenticated callers from starting
+  // expensive work. Only authenticateVisitor can publish the trusted handoff.
+  if(!attempt||typeof attempt!=='object')return {parallelPending:true};
+  const expected=PropertiesService.getScriptProperties().getProperty('LINK_CORE_VISITOR_PASSWORD');
+  if(!expected||typeof attempt.password!=='string'||attempt.password!==expected)return {parallelPending:true};
+  const key=parallelVisitorLoginKey_(attempt.id,attempt.browserId,attempt.browserSecret);
+  if(!key)return {parallelPending:true};
+  const deadline=Date.now()+6000;
+  const verified=awaitParallelVisitorLogin_(key,'',false,deadline);
+  if(!verified)return {parallelPending:true};
+  const token=verified.token;
+  // This verifies the actual server-issued token and its canonical browser.
+  const browser=visitorProfileBrowser_(attempt.browserId,token);
+  // Overlap profile and actual link retrieval/filtering with the authentication
+  // RPC's history/counter and warning work. Keep all prepared data server-side.
+  const profile=readVisitorChatProfile_(browser,token);
+  const preparedLinks=getLinksForToken_(token,false,null,profile);
+  const complete=awaitParallelVisitorLogin_(key,token,true,deadline);
+  if(!complete)return {parallelPending:true};
+  visitorProfileBrowser_(browser,token);
+  // Terms are checked only after the login record is complete. No prepared
+  // links are returned if consent/profile/reply/session gates are not satisfied.
+  const result=visitorLinksForValidatedSession_(token,browser,true,profile,preparedLinks);
+  result.loginAttempt=attempt.id;
+  return result;
+}
+
+function getLinks(viewerToken, options) {
+  if(viewerToken===''&&options&&options.parallelLogin)return parallelVisitorLinks_(options.parallelLogin);
   const startedAt = Date.now();
   // トークン種別を一度だけ確認し、後続処理で同じCacheService照会を繰り返さない。
   const authStartedAt = Date.now();
@@ -1054,21 +1147,44 @@ function getLinks(viewerToken) {
   if (!isVisitor) throw new Error('閲覧にはサイトのパスワード認証が必要です。');
 
   if(!isAdmin){
-    const termsStatus=visitorTermsStatusForBrowser_(visitorProfileBrowser_('',viewerToken));
-    if(termsStatus.required)return {links:[],categories:[],termsRequired:true,termsStatus};
+    // The visitor token has already passed generation, parent, BAN and downtime checks.
+    const browser=CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_'+viewerToken);
+    if(!/^[A-Za-z0-9_-]{8,100}$/.test(String(browser||'')))throw new Error('ログイン情報を確認できません。再ログインしてください。');
+    return visitorLinksForValidatedSession_(viewerToken,browser,options && options.visitorBootstrap===true);
   }
-  const performanceData = isAdmin ? { authMs: authMs } : null;
-  const result = getLinksForToken_(viewerToken, isAdmin, performanceData);
-  if(!isAdmin&&!result.profileRequired&&!result.replyRequired){
-    const browser=visitorProfileBrowser_('',viewerToken),profile=getVisitorChatProfile(browser,viewerToken);
-    result.blockedLinkIds=visitorBlockedLinkIds_(browser,profile.filter,result.links);
-  }
+  const performanceData = { authMs: authMs };
+  const result = getLinksForToken_(viewerToken, true, performanceData);
   if (performanceData) {
     performanceData.serverTotalMs = Date.now() - startedAt;
     performanceData.linkCount = result.links.length;
     result._performance = performanceData;
   }
   if(isAdmin){result.publicationRulesVersion=1;try{result.publicationFilters=linkPublicationOptions_();}catch(_){result.publicationFilters=[];}}
+  return result;
+}
+
+/** Only called after server-side validation; never exposed as a bridge RPC. */
+function visitorProfileComplete_(profile) {
+  return !!(profile && String(profile.school||'').trim() && String(profile.filter||'').trim() &&
+    !profile.schoolCorrectionRequired && !profile.filterCorrectionRequired);
+}
+function visitorLinksForValidatedSession_(token,browser,bootstrap,knownProfile,preparedLinks) {
+  const termsStatus=visitorTermsStatusForBrowser_(browser);
+  if(termsStatus.required && !bootstrap)return {links:[],categories:[],termsRequired:true,termsStatus};
+  // Read once within this request; do not trust client-supplied profile/filter or cache a stale profile.
+  const profile=knownProfile || readVisitorChatProfile_(browser,token);
+  CacheService.getScriptCache().put('LINK_CORE_PROFILE_READY_'+token,visitorProfileComplete_(profile)?'1':'0',SESSION_TTL_SECONDS);
+  const result=termsStatus.required
+    ? {links:[],categories:[],termsRequired:true,termsStatus}
+    : (preparedLinks || getLinksForToken_(token,false,null,profile));
+  if(!result.termsRequired&&!result.profileRequired&&!result.replyRequired)
+    result.blockedLinkIds=visitorBlockedLinkIds_(browser,profile.filter,result.links);
+  // Preserve the original reply/profile gates and recheck the session before exposing the data.
+  visitorProfileBrowser_(browser,token);
+  if(visitorReplyGate_(token)){
+    result.links=[];result.categories=[];delete result.blockedLinkIds;result.replyRequired=true;
+  }
+  if(bootstrap){result.bootstrapVersion=1;result.profile=profile;result.termsStatus=termsStatus;}
   return result;
 }
 
@@ -1907,9 +2023,7 @@ function sendChatReply(message, chatType, destination, targetId, browserId, mess
 }
 
 function visitorChatProfileSheet_() {
-  const id = PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY);
-  if (!id) throw new Error('スプレッドシートIDが未設定です。');
-  const ss = SpreadsheetApp.openById(id);
+  const ss = visitorAccessSpreadsheet_();
   const sheet = ss.getSheetByName('VisitorChatProfiles') || ss.insertSheet('VisitorChatProfiles');
   if (!sheet.getLastRow()) sheet.appendRow(['ブラウザID', '学校名', 'フィルターの種類', '更新日時']);
   return sheet;
@@ -1995,6 +2109,9 @@ function setVisitorDeviceInfo(info, visitorToken) {
 
 function getVisitorChatProfile(browserId, visitorToken) {
   browserId = visitorProfileBrowser_(browserId, visitorToken);
+  return readVisitorChatProfile_(browserId,visitorToken);
+}
+function readVisitorChatProfile_(browserId,visitorToken) {
   const sheet = visitorChatProfileSheet_();
   const last = sheet.getLastRow();
   if (last < 2) return {school:'', filter:''};
@@ -3581,8 +3698,7 @@ function recordVisitorLogin_(browserId) {
   try {
     lock.waitLock(5000);
     locked = true;
-    const id = PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY);
-    const spreadsheet = SpreadsheetApp.openById(id);
+    const spreadsheet = visitorAccessSpreadsheet_();
     const sheet = spreadsheet.getSheetByName('VisitorLoginLogs') || spreadsheet.insertSheet('VisitorLoginLogs');
     const lastRow = sheet.getLastRow();
     if (!lastRow) sheet.appendRow(['ログイン日時', 'ブラウザID', '履歴ID']);
@@ -4389,9 +4505,7 @@ function visitorDmUpload_(parameters, peer, author, token) {
 
 /* Filter access reports, owned by the authenticated visitor browser. */
 function filterAccessSpreadsheet_() {
-  const id = PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY);
-  if (!id) throw new Error('スプレッドシートIDが未設定です。');
-  return SpreadsheetApp.openById(id);
+  return visitorAccessSpreadsheet_();
 }
 function filterAccessSheet_(spreadsheet, name, headers, create) {
   let sheet = spreadsheet.getSheetByName(name);
@@ -4418,7 +4532,14 @@ function filterAccessVisitor_(linkId, token) {
 }
 function visitorBlockedLinkIds_(browser, filter, visibleLinks) {
   const visible=new Set(visibleLinks.map(link=>String(link.id))),latest=new Map();
-  filterAccessRows_(filterAccessSpreadsheet_()).forEach(row=>{
+  if(!visible.size)return [];
+  const sheet=filterAccessSpreadsheet_().getSheetByName('FilterAccessReports'),last=sheet?sheet.getLastRow():0;
+  if(last<2)return [];
+  const matches=sheet.getRange(2,1,last-1,1).createTextFinder(browser).matchEntireCell(true).matchCase(true).findAll();
+  if(!matches.length)return [];
+  const indices=matches.map(cell=>cell.getRow()),start=indices.reduce((a,b)=>Math.min(a,b)),end=indices.reduce((a,b)=>Math.max(a,b));
+  const rows=sheet.getRange(start,1,end-start+1,6).getValues();
+  indices.map(index=>rows[index-start]).forEach(row=>{
     if(String(row[0])!==String(browser)||String(row[2])!==String(filter)||!visible.has(String(row[1])))return;
     const id=String(row[1]),stamp=String(toIso_(row[5])),old=latest.get(id);
     if(!old||stamp>=old.stamp)latest.set(id,{stamp:stamp,result:row[4]});
@@ -4872,6 +4993,7 @@ function downtimeWindow_(config, now) {
 let visitorAccessSpreadsheetHandle_;
 function visitorAccessSpreadsheet_(){
   const id=PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY);
+  if(!id)throw new Error('スプレッドシートIDが未設定です。');
   if(!visitorAccessSpreadsheetHandle_||visitorAccessSpreadsheetHandle_.id!==id)visitorAccessSpreadsheetHandle_={id,sheet:SpreadsheetApp.openById(id)};
   return visitorAccessSpreadsheetHandle_.sheet;
 }

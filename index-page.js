@@ -64,7 +64,12 @@ function call(method, ...args) {
       clearTimeout(timer);
       reject(error);
     }
-  })).then(value=>{if(warningSequence&&warningSequence===visitorWarningResponseSequence&&value&&Object.prototype.hasOwnProperty.call(value,'warning'))applyVisitorWarning(value.warning);return value;}).catch(error=>{handleVisitorDowntime(error);throw error;});
+  })).then(value=>{if(warningSequence&&warningSequence===visitorWarningResponseSequence&&value&&Object.prototype.hasOwnProperty.call(value,'warning'))applyVisitorWarning(value.warning);return value;}).catch(error=>{
+  // The speculative request must not change the UI before authentication.
+  // A failed parallel request is retried with the real authenticated token.
+  if(!(method==='getLinks'&&args[1]?.parallelLogin))handleVisitorDowntime(error);
+  throw error;
+ });
 }
 const $=id=>document.getElementById(id);
 let clickNoticeTimer=0;
@@ -756,7 +761,8 @@ async function ensureVisitorChatProfileImpl(edit=false,mandatory=false){
      const previousFilter=visitorChatProfile?.filter;visitorChatProfile={...visitorChatProfile,...result};
      if(previousFilter!==visitorChatProfile.filter){
       links=[];categories=[];renderedSidebarLinks=null;render({preservePanels:true});
-      void call('getLinks',token).then(data=>{if(token!==visitorToken)return;applyVisitorLinks(data);render({preservePanels:true});}).catch(error=>{if(token===visitorToken)$('loadStatus').textContent='公開範囲を再取得できませんでした。リンクを更新してください。';});
+      // Mandatory login already fetches fresh links after the form closes.
+      if(!mandatory)void call('getLinks',token).then(data=>{if(token!==visitorToken)return;applyVisitorLinks(data);render({preservePanels:true});}).catch(error=>{if(token===visitorToken)$('loadStatus').textContent='公開範囲を再取得できませんでした。リンクを更新してください。';});
      }
      cleanup();dialog.close();resolve(true);
     }catch(error){if(token===visitorToken)$('chatProfileStatus').textContent=error.message||'保存できませんでした。';}
@@ -1058,7 +1064,7 @@ $('lbtsAccept').addEventListener('click',async()=>{
  }
 });
 
-async function finishVisitorLogin(auth, expiresAt) {
+async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
   visitorTermsReadyToken='';visitorTermsAccepted=false;
   if (expiresAt <= Date.now()) throw new Error('ログインの有効期限が切れました。');
   if(typeof auth.browserId==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(auth.browserId)){
@@ -1085,7 +1091,31 @@ async function finishVisitorLogin(auth, expiresAt) {
   $('loginPanel').classList.add('hidden');
   $('linksPanel').classList.remove('hidden');
   try {
-    if(!await ensureVisitorTerms(auth.termsStatus,auth.token)){
+    // New GAS deployments send the authenticated token first. Retrieve the current
+    // profile, terms and server-filtered links in the same subsequent request.
+    // Older GAS responses already contain the profile/terms; retain that path.
+    let initialData=null,termsStatus=auth.termsStatus;
+    if(auth.initialPending===true){
+      const validBootstrap=data=>data?.bootstrapVersion===1 && data.profile &&
+        typeof data.profile.school==='string' && typeof data.profile.filter==='string' &&
+        data.termsStatus && typeof data.termsStatus.required==='boolean';
+      // The screen is already switched above. Reuse only the matched,
+      // successfully authenticated parallel response; otherwise fall back.
+      let bootstrap=auth.parallelLogin===true&&parallelLinks ? await parallelLinks : null;
+      if(visitorToken!==auth.token)return;
+      if(!validBootstrap(bootstrap))bootstrap=await call('getLinks',auth.token,{visitorBootstrap:true});
+      if(visitorToken!==auth.token)return;
+      if(!validBootstrap(bootstrap))
+        throw new Error('利用者情報の応答を確認できません。再読み込みしてログインしてください。');
+      visitorChatProfile=bootstrap.profile;
+      termsStatus=bootstrap.termsStatus;
+      // Never reuse links across an interactive terms/profile update.
+      if(!termsStatus.required && !bootstrap.termsRequired && !bootstrap.profileRequired &&
+          visitorChatProfile.school.trim() && visitorChatProfile.filter.trim() &&
+          !visitorChatProfile.schoolCorrectionRequired && !visitorChatProfile.filterCorrectionRequired &&
+          Array.isArray(bootstrap.links))initialData=bootstrap;
+    }
+    if(!await ensureVisitorTerms(termsStatus,auth.token)){
       if(visitorToken===auth.token){showVisitorLogin('利用規約に同意していないため利用できません。');void call('logoutCurrentSession',auth.token).catch(()=>{});}
       return;
     }
@@ -1099,7 +1129,7 @@ async function finishVisitorLogin(auth, expiresAt) {
      return;
     }
     if(visitorToken!==auth.token)return;
-    let initialData = await call('getLinks', auth.token);
+    if(!initialData)initialData=await call('getLinks',auth.token);
     if(visitorToken!==auth.token)return;
     if(initialData.termsRequired){
       if(!await ensureVisitorTerms(initialData.termsStatus,auth.token)){
@@ -1114,8 +1144,6 @@ async function finishVisitorLogin(auth, expiresAt) {
     visitorViewCounts.clear();
     applyVisitorLinks(initialData);
     writeNoticeStorage('linkBaseRegisteredBrowserV1',JSON.stringify({browserId:getNoticeBrowserId(),registered:true}));
-    void refreshVisitorOnline();
-    void checkVisitorDmNotice();
     view='all';
     selectedCategory='';
     $('search').value='';
@@ -1127,6 +1155,9 @@ async function finishVisitorLogin(auth, expiresAt) {
     linkVisitDuration.resume();
     paintVisitorNickname();
     visitorTermsReadyToken=auth.token;
+    // Begin secondary reads only after the permitted links have been rendered.
+    void refreshVisitorOnline();
+    void checkVisitorDmNotice();
     if(visitorTermsAccepted)void syncVisitorDeviceInfo(auth.token);
     void refreshLinkViewCounts();
     void refreshVisitorCounter();
@@ -1148,6 +1179,18 @@ function prepareVisitorLogin() {
  return visitorLoginPreparation;
 }
 void prepareVisitorLogin();
+// Dispatch both RPCs without awaiting either one. The random attempt proof
+// is not a session token; only the server can create and validate the token.
+function startParallelVisitorLogin(password,prepared){
+  let id='';
+  try{id=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');}catch(_){}
+  const options={deferInitial:true};
+  if(id)options.loginAttempt=id;
+  const auth=call('authenticateVisitor',password,prepared.browserId,prepared.secret,options);
+  const links=id ? call('getLinks','',{parallelLogin:{id,browserId:prepared.browserId,browserSecret:prepared.secret,password}})
+    .then(data=>data?.loginAttempt===id?data:null,()=>null) : null;
+  return {auth,links};
+}
 $('loginForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const button=$('loginButton'), password=$('sitePassword');
@@ -1163,9 +1206,10 @@ $('loginForm').addEventListener('submit',async event=>{
   try{sessionStorage.removeItem('linkBaseSkipAdminSsoV1');}catch(_){}
   const loginStartedAt = Date.now();
   const prepared=await prepareVisitorLogin();
-  const auth=await call('authenticateVisitor', password.value, prepared.browserId, prepared.secret);
+  const pendingLogin=startParallelVisitorLogin(password.value,prepared);
+  const auth=await pendingLogin.auth;
   if(!auth||!auth.token)throw new Error('閲覧用トークンを取得できませんでした。');
-  await finishVisitorLogin(auth, loginStartedAt + Math.min(auth.expiresIn || 1800,1800)*1000);
+  await finishVisitorLogin(auth, loginStartedAt + Math.min(auth.expiresIn || 1800,1800)*1000, pendingLogin.links);
  }catch(error){
   if (isVisitorBanError(error)) { showVisitorBan(); return; }
   clearVisitorSession(); stopViewerExpiry();
