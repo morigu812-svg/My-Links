@@ -82,3 +82,16 @@ html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-f
   outline:1px solid var(--lg-accent)!important;
   outline-offset:2px;
 }
+
+/* Intermediate-width visitor windows retain the same glass material as desktop.
+   Keep the mobile drawer's opaque surface and the reduced-transparency option. */
+@media (min-width:761px) and (max-width:960px) {
+  html[data-lb-display="luxury"] body.lb-glass-active #linksPanel#linksPanel .sidebar {
+    background:var(--lg-surface)!important;
+  }
+}
+@media (min-width:761px) and (max-width:960px) and (prefers-reduced-transparency:reduce) {
+  html[data-lb-display="luxury"] body.lb-glass-active #linksPanel#linksPanel .sidebar {
+    background:#173b70!important;
+  }
+}
