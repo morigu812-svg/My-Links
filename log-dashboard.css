@@ -5,7 +5,7 @@
 
 /* Loading placeholders use the same card and chart layout as the dashboard. */
 .log-skeleton-block{position:relative;overflow:hidden;border-radius:6px;background:#173246}
-.log-skeleton-block::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(151,223,245,.13),transparent);animation:log-skeleton-shimmer 1.5s ease-in-out infinite}
+.log-skeleton-block::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(183,211,230,.09),transparent);animation:log-skeleton-shimmer 2s ease-in-out infinite}
 .log-skeleton-intro{height:18px;width:min(90%,620px);margin:14px 0 22px}
 .log-skeleton-label{height:14px;width:65%;margin:3px 0 12px}
 .log-skeleton-number{height:34px;width:48%;margin:2px 0 8px}

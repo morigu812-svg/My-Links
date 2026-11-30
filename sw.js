@@ -9,13 +9,13 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-visitor-login-parallel-v69';
+var CACHE_VERSION = 'link-base-ui-polish-v70';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
- './ui-admin-auth.css?v=1',
+ './ui-admin-auth.css?v=2',
  './ui-admin-directory-history.css?v=1',
  './ui-admin-finder-chat.css?v=1',
  './ui-admin-guide-share.css?v=1',
@@ -28,15 +28,16 @@ var STATIC_ASSETS = [
  './ui-page-guide.js?v=1',
  './ui-qrcode.js?v=1',
  './ui-viewport.js?v=1',
- './ui-visitor-chat-and-status.css?v=1',
- './ui-visitor-finder.css?v=1',
+ './ui-visitor-chat-and-status.css?v=2',
+ './ui-visitor-finder.css?v=2',
  './ui-visitor-glass-final.css?v=4',
  './ui-visitor-guide.css?v=1',
  './ui-visitor-mobile.css?v=1',
  './ui-visitor-share.css?v=1',
  './ui-visitor-terms.css?v=1',
- './display-mode.css?v=16',
- './ui-interaction.css?v=3',
+ './display-mode.css?v=17',
+ './virtual/games-library.css?v=1',
+ './ui-interaction.css?v=4',
  './toolbar-search.js?v=1',
  './assets/liquid-glass-wallpaper.svg?v=3',
  './assets/wallpapers/aurora.svg?v=1',
@@ -56,13 +57,13 @@ var STATIC_ASSETS = [
  './admin-page.js?v=7',
  './index-page.css?v=4',
  './index-page.js?v=visitor-login-parallel-v69',
- './memos-page.css?v=1',
+ './memos-page.css?v=2',
  './memos-page.js?v=2',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=html2',
   './bgm.js?v=6',
-  './bgm.css?v=2',
+  './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
   './broadcasts.js?v=5',
   './virtual/arcade/core.mjs',
@@ -86,7 +87,7 @@ var STATIC_ASSETS = [
   './site-thumbnails.js?v=3',
   './site-thumbnails.css?v=4',
   './log-dashboard.js?v=7',
-  './log-dashboard.css?v=4',
+  './log-dashboard.css?v=5',
   './mobile-layout.css?v=1',
   './mobile-layout.js?v=1',
   './filter-access.js?v=10',

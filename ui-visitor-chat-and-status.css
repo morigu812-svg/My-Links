@@ -94,7 +94,7 @@ body { font-size:15px; line-height:1.7; }
 #linksPanel .finder-content { background:rgba(7,11,18,.28)!important; }
 #linksPanel .sidebar { background:linear-gradient(180deg,#0b1422,#080e18)!important; border-color:#203650!important; }
 #linksPanel .side-item { border:1px solid #19475c!important; border-radius:7px!important; color:#b9d5e6!important; font-size:13px; }
-#linksPanel .side-item:is(:hover:where(html[data-lc-hover="true"] *),.selected) { background:linear-gradient(100deg,#10344a,#171c3a)!important; border-color:#00d9ff!important; color:#eaffff!important; }
+#linksPanel .side-item:is(:hover:where(html[data-lc-hover="true"] *),.selected) { background:#1a3048!important; border-color:transparent!important; color:#eff7ff!important; }
 #linksPanel .finder-title { font-size:15px!important; font-weight:650; color:#e7edf7!important; }
 #linksPanel .side-label { font-size:12px; font-weight:700; }
 .btn { border-radius:9px!important; font-weight:700; }

@@ -85,3 +85,13 @@
 #adminMusicPanel .lb-music-order-controls span{margin-right:auto;font-size:12px;color:var(--muted,#8eafc2)}
 #adminMusicPanel .lb-music-order-controls button{min-height:40px}
 :is(#visitorMusicPanel,#adminListeningPanel) .lb-track-menu summary{min-width:40px;min-height:40px;box-sizing:border-box;text-align:center;font-size:22px;line-height:22px;font-weight:700}
+
+/* Keep the track title and both actions reachable on narrow phones. */
+@media(max-width:420px){
+ :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track{grid-template-columns:20px minmax(0,1fr) auto;gap:8px}
+ :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>strong{grid-column:2/-1;min-width:0}
+ :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>button{grid-column:2;justify-self:start;min-height:44px}
+ :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>.lb-track-menu{grid-column:3;min-width:0}
+ :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>.lb-track-menu>summary{min-height:44px;display:grid;place-items:center}
+ :is(#visitorMusicPanel,#adminListeningPanel) .lb-player-controls button{min-height:44px}
+}

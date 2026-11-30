@@ -40,7 +40,7 @@ a{color:#68eaff}a:hover:where(html[data-lc-hover="true"] *){color:#fff;text-shad
 /* Memo loading shimmer */
 @keyframes memoShimmer{0%{background-position:180% 0}100%{background-position:-80% 0}}
 .skeleton-card{padding:17px;border:1px solid #263637;border-radius:15px;background:#0b1213}
-.skeleton-line{height:12px;border-radius:7px;margin:0 0 12px;background:linear-gradient(100deg,#111a1a 20%,#263633 38%,#111a1a 56%);background-size:220% 100%;animation:memoShimmer 1.35s ease-in-out infinite}
+.skeleton-line{height:12px;border-radius:7px;margin:0 0 12px;background:linear-gradient(100deg,#111a1a 20%,#263633 38%,#111a1a 56%);background-size:220% 100%;animation:memoShimmer 2s ease-in-out infinite}
 .skeleton-line.title{height:18px;width:46%;margin-bottom:17px}
 .skeleton-line.long{width:94%}.skeleton-line.medium{width:72%}.skeleton-line.short{width:35%;margin-bottom:0}
 @media(prefers-reduced-motion:reduce){.skeleton-line{animation:none;background:#172321}}

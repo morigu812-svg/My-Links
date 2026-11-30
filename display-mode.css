@@ -117,9 +117,9 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPane
   text-shadow:none!important
 }
 html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .sidebar .side-item:is(.selected,.active,[aria-current=page],[aria-pressed=true]),html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .sidebar .visitor-chat-folder[open] summary {
-  background:var(--lg-surface)!important;
-  border-color:var(--lg-border)!important;
-  box-shadow:var(--lg-edge)!important;
+  background:#b8daff26!important;
+  border-color:transparent!important;
+  box-shadow:none!important;
   color:var(--lg-text)!important;
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important
@@ -408,7 +408,7 @@ html body:not(.audit-page):not(.lb-transfer-page):not(.lb-entry-page) :is(#finde
 
 /* 5. Responsive layout and accessibility */
 @media(min-width:961px){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .sidebar{margin:10px 7px 10px 10px!important;border:1px solid var(--lg-border)!important;border-radius:21px!important;min-width:0}html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .finder-content{margin:10px 10px 10px 0;border-radius:17px!important}}
-@media(max-width:960px){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel){border-radius:16px!important}html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .sidebar{background:rgba(6,24,57,.82)!important}}
+@media(max-width:760px){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel){border-radius:16px!important}html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .sidebar{background:rgba(6,24,57,.96)!important}}
 @media(hover:hover) and (pointer:fine){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) .sidebar .side-item:hover:where(html[data-lc-hover=true] *){background:#ffffff12!important}html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) #list :is(.lc-link-card,.folder-card):hover:where(html[data-lc-hover=true] *){border-color:#c5e5ff65!important}}
 @media(prefers-reduced-transparency:reduce){html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel),html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel) :is(.sidebar,.finder-content,.finder-toolbar,.folder-card,.lc-link-card,.toolbar-search,.panel,.card,.lb-music-player,.log-dashboard-chart,.log-dashboard-stat),html[data-lb-display="luxury"] body.lb-glass-active dialog[open]{background:#173b70!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
 

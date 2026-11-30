@@ -46,3 +46,67 @@ html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulatio
 html[data-lb-display="luxury"] body.lb-glass-active #lbVisitorTerms#lbVisitorTerms #lbtsStatus {
  color:#ffd0d0!important;-webkit-text-fill-color:currentColor!important;
 }
+
+/* Shared interaction states. Keep a single quiet selection material and an
+   unmistakable, non-glowing keyboard indicator. Native game canvases are excluded. */
+body { --lb-focus-ring:#a9c4df; --lb-selection:#243d59; }
+body.night-mode { --lb-focus-ring:#b8c5d1; --lb-selection:#252b33; }
+html[data-lb-display="luxury"] body.lb-glass-active {
+  --lb-focus-ring:#d0e5ff;
+  --lb-selection:#b8daff26;
+}
+html body :is(#linksPanel,#finderWindow) .sidebar .side-item:is(.selected,.active,[aria-current="page"]) {
+  background:var(--lb-selection)!important;
+  border-color:transparent!important;
+  box-shadow:none!important;
+  text-shadow:none!important;
+  font-weight:650;
+}
+html body :is(#linksPanel,#finderWindow) .sidebar .side-item:focus-visible {
+  outline:2px solid var(--lb-focus-ring)!important;
+  outline-offset:-2px!important;
+  box-shadow:none!important;
+}
+html :is(#authForm,#loginPanel,#finderWindow,#linksPanel,dialog,body.audit-page,body.lb-memo-page) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]):not([type=hidden]),textarea,select):focus {
+  box-shadow:none!important;
+  filter:none!important;
+}
+html :is(#authForm,#loginPanel,#finderWindow,#linksPanel,dialog,body.audit-page,body.lb-memo-page) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]):not([type=hidden]),textarea,select):focus-visible {
+  outline:2px solid var(--lb-focus-ring)!important;
+  outline-offset:-2px!important;
+}
+html body:not(.night-mode) #authForm { --lb-focus-ring:#426b9b; }
+html[data-lb-display="luxury"] body.lb-glass-active #authForm { --lb-focus-ring:#d0e5ff; }
+html body :is(#linksPanel,#finderWindow) .toolbar-search:has(input:focus-visible) {
+  outline:2px solid var(--lb-focus-ring)!important;
+  outline-offset:-2px!important;
+  box-shadow:none!important;
+}
+html body :is(#linksPanel,#finderWindow) .toolbar-search input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]):not([type=hidden]):focus-visible {
+  outline:none!important;
+}
+/* Limit native modal dimensions without touching embedded chat/main panels. */
+html body dialog[open]:not(.visitor-dm-main):not(.chat-main-panel):not(#lbVisitorTerms):not(#lbTermsSimulation):not(#displayModeDialog) {
+  box-sizing:border-box;
+  max-inline-size:calc(100% - 24px);
+  max-block-size:calc(100vh - 24px);
+  max-block-size:calc(100dvh - 24px);
+  overscroll-behavior:contain;
+}
+@media (max-width:760px) {
+  html :is(#authForm,#loginPanel,#finderWindow,#linksPanel,dialog,body.audit-page,body.lb-memo-page) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]):not([type=hidden]),textarea,select) {
+    font-size:16px!important;
+    min-width:0;
+    max-width:100%;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  html body :is(.log-skeleton-block,.skeleton-line,.loading-line,.fa-skeleton) {
+    animation:none!important;
+  }
+  html body :is(.log-skeleton-block,.skeleton-line,.loading-line,.fa-skeleton)::after {
+    animation:none!important;
+    transform:none!important;
+    background:none!important;
+  }
+}
