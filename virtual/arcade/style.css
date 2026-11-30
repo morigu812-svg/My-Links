@@ -2,3 +2,25 @@
 /* Equal-sized squares regardless of whether a row contains pieces. */
 .native-board{grid-template-rows:repeat(var(--columns),minmax(0,1fr))}
 .native-grid button.gem:after{content:"◆";color:#d5f6f4;font-size:12px;text-shadow:0 1px 3px #071321}.native-grid button.gem{position:relative}
+
+/* Allow oversized menus to start at the top and scroll on short viewports.
+   Auto block margins center the panel only when sufficient space exists. */
+
+.result-overlay{
+  box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  overflow-y:auto;overscroll-behavior:contain;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+}
+.result-overlay>.result-card{flex:0 0 auto;max-width:100%;min-width:0;margin-block:auto;overflow-wrap:anywhere}
+#choiceDialog{max-width:calc(100% - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
+#choiceButtons button,.result-card button{min-height:44px}
+#rankPanel{overscroll-behavior:contain}
+#rankPanel input,#rankPanel select,.game-toolbar select{font-size:16px}
+#choiceDialog:focus-visible{outline:2px solid #8fd9cb;outline-offset:-2px}
+@media(max-width:420px){
+  .games{grid-template-columns:minmax(0,1fr)}
+  .site-header{flex-wrap:wrap}
+  .result-card{padding:20px}
+  .native-tray{flex-wrap:wrap}
+  .native-tray>button{min-width:min(86px,100%)}
+}

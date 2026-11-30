@@ -3,3 +3,18 @@
 #nextDistrict{position:absolute;right:36px;top:280px;pointer-events:auto;background:#2f4838ee;border-color:#b3f39c;color:#d3ffbf;font-size:12px}@media(max-width:650px){#nextDistrict{top:auto;bottom:220px;right:18px;font-size:11px}}
 
 #nextDistrict b,#nextDistrict small{display:block}#nextDistrict small{font-size:9px;opacity:.8;margin-top:5px}
+
+/* Allow oversized menus to start at the top and scroll on short viewports.
+   Auto block margins center the panel only when sufficient space exists. */
+
+#welcome,#pausePanel {
+  box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+}
+#welcome>.intro,#pausePanel>div{flex:0 0 auto;min-width:0;max-width:100%;margin-block:auto}
+body:has(#welcome:not([hidden])),body:has(#pausePanel:not([hidden])){touch-action:auto}
+.start-buttons{flex-wrap:wrap}
+.start-buttons button,#pausePanel button{min-height:44px}
+@media(max-width:400px){#welcome>.intro,#pausePanel>div{padding:16px}.start-buttons{gap:8px}}
+@media(prefers-reduced-motion:reduce){#delivery{animation:none}.popup{animation:none;opacity:0}}

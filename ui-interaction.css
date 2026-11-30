@@ -110,3 +110,87 @@ html body dialog[open]:not(.visitor-dm-main):not(.chat-main-panel):not(#lbVisito
     background:none!important;
   }
 }
+
+/* Night mode also applies to the dedicated consent/read-only and simulation dialogs.
+   Their existing open/hidden/disabled behavior is intentionally untouched. */
+html body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) {
+  color-scheme:dark;
+  background:#161e29!important;
+  border-color:#45566a!important;
+  color:#edf2f8!important;
+}
+html body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) :is(h2,h3,.lbts-brand) {
+  color:#edf2f8!important;
+}
+html body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) :is(p,.lbts-meta,.lbts-summary,.lbts-example,.lbts-text,.lbts-test) {
+  color:#cbd6e4!important;
+}
+html body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) :is(.lbts-summary,.lbts-example,.lbts-test,.lbts-text,.lbts-footer) {
+  background:#202c3a!important;
+  border-color:#45566a!important;
+}
+html body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-primary {
+  background:#316aa7!important;color:#fff!important;border-color:#7ba4cf!important;
+  -webkit-text-fill-color:#fff!important;
+}
+html body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-secondary {
+  background:#29394b!important;color:#e2edf9!important;border-color:#7188a0!important;
+  -webkit-text-fill-color:#e2edf9!important;
+}
+html[data-lc-hover="true"] body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-primary:hover {
+  background:#285b91!important;
+}
+html[data-lc-hover="true"] body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-secondary:hover {
+  background:#34485d!important;
+}
+html body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) :is(button,#lbtsScroll):focus-visible {
+  outline:2px solid #b9d6f4!important;outline-offset:2px!important;
+}
+html body.night-mode #lbVisitorTerms#lbVisitorTerms #lbtsStatus {color:#ffb9c4!important}
+@media(max-height:500px){
+  html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer {
+    position:static;
+    margin-top:12px;
+  }
+}
+
+/* buttons.css uses important declarations inside linkbase-controls. Keep the
+   isolated consent palette in that same layer so generic buttons cannot win. */
+@layer linkbase-controls {
+  html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button {
+    border-radius:999px!important;
+    font-size:14px!important;
+    box-shadow:none!important;
+  }
+  html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-primary {
+    background:#1a73e8!important;color:#fff!important;border-color:#1a73e8!important;
+  }
+  html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-secondary {
+    background:#fff!important;color:#1967d2!important;border-color:#dadce0!important;
+  }
+  html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-primary {
+    background:#2875cf!important;color:#fff!important;border-color:#79b9ff!important;
+  }
+  html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-secondary {
+    background:#17395f!important;color:#e7f3ff!important;border-color:#7299bf!important;
+  }
+  html body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-primary {
+    background:#316aa7!important;color:#fff!important;border-color:#7ba4cf!important;
+  }
+  html body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-secondary {
+    background:#29394b!important;color:#e2edf9!important;border-color:#7188a0!important;
+  }
+  html body :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button:focus-visible {
+    outline:2px solid #174ea6!important;outline-offset:2px!important;
+  }
+  html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button:focus-visible,
+  html body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button:focus-visible {
+    outline-color:#b9d6f4!important;
+  }
+  html[data-lc-hover="true"] body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-primary:hover {
+    background:#285b91!important;
+  }
+  html[data-lc-hover="true"] body.night-mode :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) .lbts-footer button.lbts-secondary:hover {
+    background:#34485d!important;
+  }
+}

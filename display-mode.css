@@ -49,12 +49,26 @@ html body #displayModeDialog .lb-display-done{background:#405b9d!important;font-
 .lb-wallpaper-hint{font-size:11px;color:#b8d4ee;margin:8px 0 0}
 @media(min-width:530px){#lbWallpaperChoices{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
+/* Local contrast correction for the actual ten wallpaper SVGs; previews stay unmodified. */
+html[data-lb-wallpaper="ocean"] { --lg-wallpaper-shade:0.5; }
+html[data-lb-wallpaper="aurora"] { --lg-wallpaper-shade:0.45; }
+html[data-lb-wallpaper="amethyst"] { --lg-wallpaper-shade:0.3; }
+html[data-lb-wallpaper="sunset"] { --lg-wallpaper-shade:0.5; }
+html[data-lb-wallpaper="forest"] { --lg-wallpaper-shade:0.4; }
+html[data-lb-wallpaper="ice"] { --lg-wallpaper-shade:0.5; }
+html[data-lb-wallpaper="rose"] { --lg-wallpaper-shade:0.35; }
+html[data-lb-wallpaper="midnight"] { --lg-wallpaper-shade:0.25; }
+html[data-lb-wallpaper="lagoon"] { --lg-wallpaper-shade:0.5; }
+html[data-lb-wallpaper="dune"] { --lg-wallpaper-shade:0.45; }
+
 /* 2. Clear glass material. Colors live here; components reuse the tokens. */
 html[data-lb-display="luxury"] body.lb-glass-active {
   --lg-text:#eff8ff;
   --lg-secondary:#d2e8fb;
-  --lg-muted:#a9cbe8;
+  --lg-muted:#c6daee;
   --lg-border:#c5e5ff36;
+  --lg-wallpaper-overlay:rgba(7,23,41,var(--lg-wallpaper-shade,.5));
+  --lg-wallpaper-material:linear-gradient(var(--lg-wallpaper-overlay),var(--lg-wallpaper-overlay)),var(--lg-wallpaper,url("./assets/liquid-glass-wallpaper.svg?v=3"));
   --lg-tint:rgba(7,29,65,.13);
   --lg-inset:rgba(6,21,51,.22);
   --lg-surface:var(--lg-tint);
@@ -75,7 +89,7 @@ html[data-lb-display="luxury"] body.lb-glass-active {
   --lc-dim:var(--lg-muted)!important;
   --lc-accent:var(--lg-accent)!important;
   --lc-line:var(--lg-border)!important;
-  background:#0c2353 var(--lg-wallpaper,url("./assets/liquid-glass-wallpaper.svg?v=3")) center/cover fixed no-repeat!important;
+  background:var(--lg-wallpaper-material) center/cover fixed no-repeat #0c2353!important;
   color:var(--lg-text)!important
 }
 html[data-lb-display="luxury"] body.lb-glass-active::before {
@@ -432,7 +446,7 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(.lc-page-guide-entry p,.
   color:var(--lg-secondary)!important;
 }
 html[data-lb-display="luxury"] body.lb-glass-active #memoOverlay {
-  background:var(--lg-wallpaper) center/cover fixed no-repeat!important;
+  background:var(--lg-wallpaper-material) center/cover fixed no-repeat #0c2353!important;
 }
 html[data-lb-display="luxury"] body.lb-glass-active #memoOverlay .memo-overlay-head {
   background:var(--lg-surface)!important;border-color:var(--lg-border)!important;box-shadow:var(--lg-edge)!important;
@@ -560,7 +574,7 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(#loginPanel,#authForm,.a
   color:var(--lg-text)!important;
   box-shadow:var(--lg-edge)!important;
 }
-html[data-lb-display="luxury"] body.lb-glass-active #authGate {background:#0c2353 var(--lg-wallpaper,url("./assets/liquid-glass-wallpaper.svg?v=3")) center/cover fixed no-repeat!important}
+html[data-lb-display="luxury"] body.lb-glass-active #authGate {background:var(--lg-wallpaper-material) center/cover fixed no-repeat #0c2353!important}
 html[data-lb-display="luxury"] body.lb-glass-active #authDescription {color:var(--lg-secondary)!important}
 html[data-lb-display="luxury"] body.lb-glass-active :is(#authError,.auth-error) {color:#ffbecb!important}
 html[data-lb-display="luxury"] body.lb-glass-active :is(#loginPanel .finder-toolbar,.login-body,.ban-footer) {

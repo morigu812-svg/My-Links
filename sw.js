@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-ui-polish-v70';
+var CACHE_VERSION = 'link-base-ui-resilience-v71';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -30,14 +30,14 @@ var STATIC_ASSETS = [
  './ui-viewport.js?v=1',
  './ui-visitor-chat-and-status.css?v=2',
  './ui-visitor-finder.css?v=2',
- './ui-visitor-glass-final.css?v=4',
+ './ui-visitor-glass-final.css?v=5',
  './ui-visitor-guide.css?v=1',
  './ui-visitor-mobile.css?v=1',
  './ui-visitor-share.css?v=1',
  './ui-visitor-terms.css?v=1',
- './display-mode.css?v=17',
+ './display-mode.css?v=18',
  './virtual/games-library.css?v=1',
- './ui-interaction.css?v=4',
+ './ui-interaction.css?v=5',
  './toolbar-search.js?v=1',
  './assets/liquid-glass-wallpaper.svg?v=3',
  './assets/wallpapers/aurora.svg?v=1',
@@ -73,7 +73,7 @@ var STATIC_ASSETS = [
   './virtual/index.html',
   './virtual/visitor.html',
   './virtual/arcade/index.html',
-  './virtual/arcade/style.css?v=native1',
+  './virtual/arcade/style.css?v=native2',
   './virtual/arcade/rankings.mjs',
   './virtual/arcade/hub.mjs?v=1',
   './admin-visitor-session.js?v=1',
