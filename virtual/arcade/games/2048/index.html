@@ -1,7 +1,7 @@
 
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=1"></script>
+<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=3"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>2048 - Number Puzzle</title>
@@ -235,7 +235,9 @@ const THEME='2048_theme_v3';
 
 let grid=[];
 let score=0;
-let best=Number(localStorage.getItem(BEST))||0;
+function storageGet(key){try{return localStorage.getItem(key)}catch{return null}}
+function storageSet(key,value){try{localStorage.setItem(key,value);return true}catch{return false}}
+let best=Math.max(0,Number(storageGet(BEST))||0);if(!Number.isSafeInteger(best))best=0;
 let won=false;
 let over=false;
 let hasShownWin=false;
@@ -258,9 +260,11 @@ function start(){
         score=data.score;
         best=Math.max(best,data.best||0);
         won=!!data.won;
-        over=!!data.over;
+        over=!canMove();
         hasShownWin=!!data.hasShownWin;
+        previousGrid=[];mergedPositions=[];
         render();
+        if(over)showDialog('GAME OVER','ゲーム終了！新しいゲームに挑戦しよう！');
         return;
       }
     }
@@ -279,20 +283,19 @@ function valid(data){
       if(v!==0&&Math.log2(v)%1!==0)return false;
     }
   }
-  return true;
+  return data.grid.some(row=>row.some(Boolean));
 }
 
 function save(){
   best=Math.max(best,score);
-  localStorage.setItem(BEST,String(best));
-  localStorage.setItem(THEME,document.body.classList.contains('dark')?'dark':'light');
-  localStorage.setItem(KEY,JSON.stringify({
-    grid,score,best,won,over,hasShownWin
-  }));
+  storageSet(BEST,String(best));
+  storageSet(THEME,document.body.classList.contains('dark')?'dark':'light');
+  return storageSet(KEY,JSON.stringify({grid,score,best,won,over,hasShownWin}));
 }
 
 function newGame(){globalThis.ArcadeScore?.start();
   grid=emptyGrid();
+  previousGrid=[];mergedPositions=[];
   score=0;
   won=false;
   over=false;
@@ -340,7 +343,7 @@ function render(){
 }
 
 function move(direction){
-  if(over)return;
+  if(over||globalThis.ArcadeInput?.paused||el('overlay').classList.contains('show'))return;
   const old=grid.map(row=>row.slice());
   const next=emptyGrid();
   let gained=0;
@@ -386,7 +389,7 @@ function move(direction){
     }
   }
 
-  if(!changed)return;
+  if(!changed){if(!canMove()){over=true;globalThis.ArcadeScore?.finish(score);showDialog('GAME OVER','ゲーム終了！新しいゲームに挑戦しよう！');save();}return;}
 
   previousGrid=old;
   grid=next;
@@ -510,10 +513,12 @@ function loadCode(){
     score=data.score;
     best=Math.max(best,data.best||0);
     won=!!data.won;
-    over=!!data.over;
+    over=!canMove();
     hasShownWin=!!data.hasShownWin;
+    previousGrid=[];mergedPositions=[];
     closeDialog();
     render();
+    if(over)showDialog('GAME OVER','ゲーム終了！新しいゲームに挑戦しよう！');
     save();
     el('message').textContent='✅ 引き継ぎ成功！';
     el('codeMessage').textContent='🎉 ゲームデータを読み込んだよ！';
@@ -523,6 +528,7 @@ function loadCode(){
 }
 
 document.addEventListener('keydown',e=>{
+  if(globalThis.ArcadeInput?.ignoreKey(e)||el('overlay').classList.contains('show'))return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)){
     e.preventDefault();
   }
@@ -532,31 +538,26 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')move('right');
 });
 
-let touchStartX=0;
-let touchStartY=0;
+let swipe=null;
 const board=el('board');
-
 board.addEventListener('touchstart',e=>{
-  touchStartX=e.changedTouches[0].clientX;
-  touchStartY=e.changedTouches[0].clientY;
+  if(e.touches.length!==1){swipe=null;return;}
+  const t=e.changedTouches[0];swipe={id:t.identifier,x:t.clientX,y:t.clientY};
 },{passive:true});
-
 board.addEventListener('touchend',e=>{
-  const dx=e.changedTouches[0].clientX-touchStartX;
-  const dy=e.changedTouches[0].clientY-touchStartY;
+  if(!swipe)return;
+  const t=Array.from(e.changedTouches).find(t=>t.identifier===swipe.id);if(!t)return;
+  const dx=t.clientX-swipe.x,dy=t.clientY-swipe.y;swipe=null;
   if(Math.max(Math.abs(dx),Math.abs(dy))<25)return;
-  if(Math.abs(dx)>Math.abs(dy)){
-    move(dx>0?'right':'left');
-  }else{
-    move(dy>0?'down':'up');
-  }
+  move(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));
 },{passive:true});
+board.addEventListener('touchcancel',()=>{swipe=null;},{passive:true});
 
-if(localStorage.getItem(THEME)==='dark'){
+if(storageGet(THEME)==='dark'){
   document.body.classList.add('dark');
 }
 start();
 </script>
-<script type="module" src="../../original-host.mjs?v=3"></script></body>
+<script type="module" src="../../original-host.mjs?v=4"></script></body>
 </html>
 

@@ -1,7 +1,7 @@
 
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=1"></script>
+<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=3"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Floppy2048</title>
@@ -119,7 +119,7 @@ const bestEl=document.getElementById("best");
 const playsEl=document.getElementById("plays");
 
 let W=600,H=700,dpr=1;
-let running=false;
+let running=false,animationId=null;
 let canRetry=false;
 let player,blocks,particles;
 let score=0,best=0,plays=0;
@@ -139,7 +139,8 @@ let levelPlays=loadData("floppy2048_level_plays",{
 });
 
 if(!Array.isArray(history))history=[];
-if(!levelPlays||typeof levelPlays!=="object"){
+history=history.filter(x=>x&&['easy','normal','hard','extreme'].includes(x.level)&&Number.isSafeInteger(x.score)&&x.score>=0&&Number.isSafeInteger(x.value)&&x.value>=2&&Number.isFinite(x.time)&&Math.abs(x.time)<=8640000000000000);
+if(!levelPlays||typeof levelPlays!=="object"||Array.isArray(levelPlays)){
  levelPlays={easy:0,normal:0,hard:0,extreme:0};
 }
 
@@ -171,17 +172,20 @@ const LEVELS={
 };
 
 const config=()=>LEVELS[selectedLevel];
+for(const level of Object.keys(LEVELS)){const n=Number(levelPlays[level]);levelPlays[level]=Number.isSafeInteger(n)&&n>=0?n:0;}
+function safeNumber(key){try{const n=Number(localStorage.getItem(key));return Number.isSafeInteger(n)&&n>=0?n:0;}catch{return 0;}}
+function safeStore(key,value){try{localStorage.setItem(key,String(value));}catch{}}
 
-best=Number(localStorage.getItem("floppy2048_best")||0);
-plays=Number(localStorage.getItem("floppy2048_plays")||0);
+best=safeNumber("floppy2048_best");
+plays=safeNumber("floppy2048_plays");
 bestEl.textContent=best;
 playsEl.textContent=plays;
 
 function saveHistory(){
- localStorage.setItem("floppy2048_history",JSON.stringify(history));
- localStorage.setItem("floppy2048_level_plays",JSON.stringify(levelPlays));
- localStorage.setItem("floppy2048_plays",String(plays));
- localStorage.setItem("floppy2048_best",String(best));
+ safeStore("floppy2048_history",JSON.stringify(history));
+ safeStore("floppy2048_level_plays",JSON.stringify(levelPlays));
+ safeStore("floppy2048_plays",String(plays));
+ safeStore("floppy2048_best",String(best));
 }
 
 function updateHistoryCounts(){
@@ -259,18 +263,30 @@ updateAllHistory();
 function resize(){
  const r=wrap.getBoundingClientRect();
  dpr=Math.min(window.devicePixelRatio||1,2);
- W=Math.max(1,r.width);
- H=Math.max(1,r.height);
- canvas.width=Math.floor(W*dpr);
- canvas.height=Math.floor(H*dpr);
- ctx.setTransform(dpr,0,0,dpr,0,0);
+ // Keep six 80px obstacle slots within the logical playfield even in a short
+ // landscape viewport. Uniformly scale the canvas instead of clipping slots.
+ const width=Math.max(1,r.width),height=Math.max(1,r.height);
+ const scale=Math.min(1,height/600,width/320);
+ const oldW=W,oldH=H;W=width/scale;H=height/scale;
+ canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+ ctx.setTransform(dpr*scale,0,0,dpr*scale,0,0);
+ if(running&&player&&blocks){
+  const dx=W*.22-player.x;player.x=W*.22;
+  player.y=Math.max(-player.r,Math.min(H+player.r,player.y*H/Math.max(1,oldH)));
+  // Reposition obstacle rows from their original slots, keeping their numbers.
+  const cfg=config(),gap=Math.min(cfg.gap,Math.max(0,(H-16-6*BLOCK_SIZE)/5)),top=Math.max(8,(H-6*BLOCK_SIZE-5*gap)/2);
+  for(const b of blocks){b.x+=dx;if(Number.isInteger(b.slot))b.y=top+b.slot*(BLOCK_SIZE+gap);}
+  nextColumnX+=dx;draw();
+ }else if(player&&blocks)draw();
 }
 
-new ResizeObserver(resize).observe(wrap);
+if(typeof ResizeObserver==='function')new ResizeObserver(resize).observe(wrap);
+else addEventListener('resize',resize);
 resize();
 
 function showMenu(){
- running=false;
+ globalThis.ArcadeScore?.invalidate();
+ running=false;if(animationId!==null){cancelAnimationFrame(animationId);animationId=null;}
  canRetry=false;
  overlay.style.display="flex";
 
@@ -381,6 +397,7 @@ function makeColumn(x){
 
   blocks.push({
    x:x,
+   slot,
    y:top+slot*(BLOCK_SIZE+availableGap),
    w:BLOCK_SIZE,
    h:BLOCK_SIZE,
@@ -422,7 +439,7 @@ function flap(){
  burst(player.x,player.y,"#a9a2ff",5);
 }
 
-function start(){globalThis.ArcadeScore?.start(selectedLevel);
+function start(){if(running||!Object.prototype.hasOwnProperty.call(LEVELS,selectedLevel))return;globalThis.ArcadeScore?.start(selectedLevel);
  canRetry=false;
  reset();
 
@@ -435,7 +452,8 @@ function start(){globalThis.ArcadeScore?.start(selectedLevel);
  running=true;
  overlay.style.display="none";
  lastTime=performance.now();
- requestAnimationFrame(loop);
+ if(animationId!==null)cancelAnimationFrame(animationId);
+ animationId=requestAnimationFrame(loop);
 }
 
 function gameOver(){
@@ -654,19 +672,17 @@ function draw(){
 }
 
 function loop(now){
- if(!running)return;
-
- const dt=Math.min(2,(now-lastTime)/16.67);
- lastTime=now;
-
- update(dt);
+ animationId=null;if(!running)return;
+ const dt=Math.max(0,Math.min(2,(now-lastTime)/16.67));lastTime=now;
+ if(!globalThis.ArcadeInput?.paused)update(dt);
  draw();
-
- if(running)requestAnimationFrame(loop);
+ if(running)animationId=requestAnimationFrame(loop);
 }
+document.addEventListener('visibilitychange',()=>{lastTime=performance.now();});
 
 // キーボード操作
 document.addEventListener("keydown",e=>{
+ if(globalThis.ArcadeInput?.ignoreKey(e)||e.repeat||document.getElementById('detail').style.display==='flex')return;
  const key=e.code;
 
  if(key!=="Enter"&&key!=="Space"&&key!=="ArrowUp")return;
@@ -686,6 +702,7 @@ document.addEventListener("keydown",e=>{
 });
 
 canvas.addEventListener("pointerdown",e=>{
+ if(e.isPrimary===false||e.button!==0||globalThis.ArcadeInput?.paused)return;
  e.preventDefault();
  flap();
 });
@@ -693,5 +710,5 @@ canvas.addEventListener("pointerdown",e=>{
 drawBackground(0);
 showMenu();
 </script>
-<script type="module" src="../../original-host.mjs?v=3"></script></body>
+<script type="module" src="../../original-host.mjs?v=4"></script></body>
 </html>

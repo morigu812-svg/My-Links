@@ -7,6 +7,24 @@
  const world=typeof document!=='undefined'?document.currentScript?.dataset.game:null;
  if(['neon-race','quarry','flow-foundry'].includes(world))selected=world;
  if(!ids.has(selected))selected='shogi';
+ // Shared input isolation and lifecycle. Ranking dialogs must never consume a
+ // game turn, start a second run or keep real-time simulation running.
+ let menuOpen=false;const waiters=new Set();
+ if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+  document.addEventListener('lb-ranking-open',()=>{menuOpen=true;});
+  document.addEventListener('lb-ranking-close',()=>{menuOpen=false;for(const resolve of waiters)resolve();waiters.clear();});
+ }
+ globalThis.ArcadeInput={
+  get menuOpen(){return menuOpen;},
+  get paused(){return menuOpen||(typeof document!=='undefined'&&document.hidden===true);},
+  ignoreKey(e){
+   if(menuOpen||e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return true;
+   const target=e.target,closest=selector=>target?.closest?.(selector);
+   if(closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),#lb-original-host'))return true;
+   return !!(closest('button,a[href],summary,[role="button"]')&&['Enter',' ','Spacebar'].includes(e.key));
+  },
+  whenMenuClosed(){return menuOpen?new Promise(resolve=>waiters.add(resolve)):Promise.resolve();}
+ };
  let active=null,receiver=null,serial=0,queue=[];
  function token(){try{return crypto.randomUUID();}catch(_){return 'local-'+Date.now()+'-'+(++serial);}}
  function send(e){try{if(receiver)receiver(Object.freeze(e));else queue.push(Object.freeze(e));}catch(_){}}

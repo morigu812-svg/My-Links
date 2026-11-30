@@ -1,6 +1,6 @@
 /* Shared controls in a shadow tree, isolated from the original game styles. */
 import {rankingGames as games,formatRankingScore} from './world-ranking.mjs?v=1';
-import {request,identityStore,saveIdentity} from './rankings.mjs';
+import {request,identityStore,saveIdentity} from './rankings.mjs?v=2';
 import {enterGameFullscreen,leaveGameFullscreen} from './fullscreen.mjs';
 const score=globalThis.ArcadeScore;
 let current=games.find(g=>g.id===score?.game);
@@ -96,7 +96,7 @@ if(current){
  <dialog id="menu" aria-labelledby="title"><header class="heading"><div><small>LINK BASE GAMES</small><h2 id="title">ランキング</h2></div><button id="close" type="button">閉じる</button></header>
  <div class="menu-scroll">
  <nav class="actions" aria-label="ゲーム操作"><a id="back" class="action">ゲーム一覧</a><button id="full" type="button">全画面</button></nav>
- <details class="game-tools"><summary>その他のゲーム操作</summary><div class="actions"><button id="reload" type="button">再読み込み</button><button id="move" type="button">メニュー位置変更</button><a id="transfer" class="action">データ移行</a></div><p class="game-note">ゲーム本来の設定・操作はゲーム内のメニューを使ってください。開いている間もゲームが進む場合があります。</p></details>
+ <details class="game-tools"><summary>その他のゲーム操作</summary><div class="actions"><button id="reload" type="button">再読み込み</button><button id="move" type="button">メニュー位置変更</button><a id="transfer" class="action">データ移行</a></div><p class="game-note">ゲーム本来の設定・操作はゲーム内のメニューを使ってください。ランキングを開いている間はゲーム操作が停止します。</p></details>
  <section aria-labelledby="rank-heading"><div class="rank-heading"><span class="trophy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M7 3h10v7a5 5 0 0 1-10 0V3Zm0 2H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4m-5 3v5m-4 1h8"/></svg></span><div><h3 id="rank-heading">ランキング</h3><p id="metric"></p></div></div>
  <form id="name-form"><label>公開する名前<input id="name" maxlength="20" required autocomplete="off"></label><button type="submit">名前を保存</button></form>
  <div class="mode-row"><label>モード・難易度<select id="mode"></select></label><button id="refresh" type="button">更新</button></div>
@@ -173,19 +173,41 @@ if(current){
    if(id===rankEpoch){$('rank-loading').hidden=true;$('rank-content').setAttribute('aria-busy','false');}
   }
  }
+ function beginRankRun(run){
+  if(run.promise)return run.promise;
+  // Never turn an imported or undone run into a ranked one.
+  if(run.invalid)return Promise.resolve(null);
+  run.promise=identityReady.then(async player=>{
+   if(run.invalid||!player)throw Error('プレイヤー情報を保存できません');
+   run.identity={...identity};
+   const result=await request('begin',{pid:run.identity.id,secret:run.identity.secret,nickname:run.identity.nickname,game:run.game,mode:run.mode});
+   if(typeof result?.run!=='string'||!result.run)throw Error('プレイ記録を確認できません');
+   run.readyAt=Date.now()+1250;
+   return result.run;
+  }).catch(error=>{
+   run.promise=null;
+   if(active===run&&!run.invalid)status('ランキングに接続できません：'+error.message);
+   throw error;
+  });
+  // A run may finish much later; handle the early rejection without losing the
+  // promise or blocking gameplay. Submission can retry a failed begin.
+  run.promise.catch(()=>{});
+  return run.promise;
+ }
  async function submit(run){
-  if(run.sending)return;run.sending=true;
+  if(run.sending||run.invalid)return;run.sending=true;
   try{
-   if(run.checkpoint&&!run.promise){
-    const player=await identityReady;
-    if(!player)throw Error('プレイヤー情報を保存できません');
-    run.identity={...identity};
-    // The existing RPC requires at least one second between begin and finish.
-    // Start a fresh checkpoint only after actual game progress; never block gameplay.
-    run.promise=request('begin',{pid:run.identity.id,secret:run.identity.secret,nickname:run.identity.nickname,game:run.game,mode:run.mode}).then(async r=>{await new Promise(resolve=>setTimeout(resolve,1250));return r.run;}).catch(error=>{run.promise=null;throw error;});
-   }
-   const id=await run.promise;if(!id||!run.identity){pending.delete(run.token);status('ランキングに接続できなかったため、この記録は保存されませんでした。');return;}await request('finish',{pid:run.identity.id,secret:run.identity.secret,run:id,points:run.points});pending.delete(run.token);status('ランキングに記録しました。');if(menu.open)void ranks();}
-  catch(e){status('記録できませんでした：'+e.message);}
+   const id=await beginRankRun(run);
+   if(!id||!run.identity||run.invalid)throw Error('プレイ記録を確認できません');
+   // The server requires a minimum interval between begin and finish. This
+   // matters when a short game ends while the initial network request is slow.
+   const delay=Math.max(0,run.readyAt-Date.now());
+   if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+   if(run.invalid)return;
+   const result=await request('finish',{pid:run.identity.id,secret:run.identity.secret,run:id,points:run.points});
+   if(result?.saved!==true)throw Error('記録の保存を確認できません');
+   pending.delete(run.token);status('ランキングに記録しました。');if(menu.open)void ranks();
+  }catch(e){status('記録できませんでした：'+e.message);}
   finally{run.sending=false;$('retry').hidden=pending.size===0;}
  }
  function event(e){
@@ -202,12 +224,8 @@ if(current){
    if(!game.modes.some(m=>m.id===e.mode))return;
    if(current.id!==game.id){setGame(game,e.mode);if(menu.open)void ranks();}
    else if($('mode').value!==e.mode){$('mode').value=e.mode;rankEpoch++;clearRanking();$('rank-status').textContent='';$('rank-status').removeAttribute('data-state');if(menu.open)void ranks();}
-   const run={token:e.token,game:e.game,ended:false,invalid:false,identity:null};active=run;
-   run.promise=identityReady.then(()=>{
-    if(run.invalid||!identity)return null;
-    run.identity={...identity};
-    return request('begin',{pid:run.identity.id,secret:run.identity.secret,nickname:run.identity.nickname,game:e.game,mode:e.mode}).then(r=>r.run);
-   }).catch(error=>{if(active===run)status('ランキングに接続できません：'+error.message);return null;});
+   const run={token:e.token,game:e.game,mode:e.mode,ended:false,invalid:false,identity:null};active=run;
+   void beginRankRun(run).catch(()=>{});
    status('新しく始めたプレイの終了時に記録します。');return;
   }
   if(!active||active.token!==e.token||active.game!==e.game)return;
@@ -216,7 +234,8 @@ if(current){
  }
  setGame(current);score.connect(event);
  function close(){if(menu.open)menu.close();}
- function openMenu(){if(!menu.open){document.dispatchEvent(new Event('lb-ranking-open'));menu.showModal();refreshOldSave();void ranks();}}
+ menu.addEventListener('close',()=>document.dispatchEvent(new Event('lb-ranking-close')));
+ function openMenu(){if(!menu.open){menu.showModal();document.dispatchEvent(new Event('lb-ranking-open'));refreshOldSave();void ranks();}}
  $('launch').onclick=openMenu;
  const rankButtons=[...document.querySelectorAll('[data-lb-ranking]')];
  if(rankButtons.length){$('launch').hidden=true;for(const b of rankButtons){b.disabled=false;b.addEventListener('click',openMenu);}}

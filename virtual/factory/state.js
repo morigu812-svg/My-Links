@@ -14,4 +14,4 @@ export function advance(s,seconds){const dt=Math.max(0,Math.min(.25,Number.isFin
 export function snapshot(s,now){return{...s,combo:0,comboTime:0,boost:0,delivery:0,deliveryClock:0,autoClock:0,savedAt:now};}
 export function offline(s,now){const elapsed=Math.max(0,Math.min(120,(now-s.savedAt)/1000));const gain=Math.min(LIMIT,elapsed*s.mines*5*(1+s.districts*.2));s.stash=Math.min(LIMIT,s.stash+gain);s.savedAt=now;return gain;}
 
-export function nextDistrict(s){if(level(s)<12)return false;s.districts++;s.bank=45;s.stash=0;s.total=0;s.mines=1;s.forges=0;s.drones=0;s.claimed=0;s.combo=0;s.comboTime=0;s.boost=0;s.autoClock=0;s.delivery=0;s.deliveryClock=0;return true;}
+export function nextDistrict(s){if(level(s)<12||s.districts>=999)return false;s.districts++;s.bank=45;s.stash=0;s.total=0;s.mines=1;s.forges=0;s.drones=0;s.claimed=0;s.combo=0;s.comboTime=0;s.boost=0;s.autoClock=0;s.delivery=0;s.deliveryClock=0;return true;}

@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-finder-polish-v74';
+var CACHE_VERSION = 'link-base-games-reliability-v75';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -72,23 +72,24 @@ var STATIC_ASSETS = [
   './virtual/arcade/catalog.mjs',
   './virtual/arcade/app.mjs?v=original1',
   './virtual/arcade/original-routes.mjs?v=1',
-  './virtual/arcade/original-score.js?v=1',
-    './virtual/arcade/world-ranking.mjs?v=1',
-  './virtual/arcade/original-score.js?v=2',
-  './virtual/arcade/original-host.mjs?v=3',
-  './virtual/game-input.js?v=3',
+      './virtual/arcade/world-ranking.mjs?v=1',
+  './virtual/arcade/original-score.js?v=3',
+  './virtual/arcade/original-host.mjs?v=4',
+  './virtual/game-input.js?v=4',
   './virtual/game-interaction.js?v=2',
   './virtual/race/index.html',
-  './virtual/race/game.js?v=14',
+  './virtual/race/game.js?v=15',
   './virtual/factory/index.html',
   './virtual/factory/quarry.html',
-  './virtual/factory/quarry-game.js?v=3',
+  './virtual/factory/quarry-game.js?v=4',
   './virtual/factory/flow-foundry.html',
-  './virtual/factory/game.js?v=2',
-  './virtual/arcade/original-progress.js?v=1',
+  './virtual/factory/game.js?v=3',
+  './virtual/factory/quarry-state.js?v=2',
+  './virtual/factory/state.js?v=2',
+  './virtual/arcade/original-progress.js?v=2',
   './virtual/arcade/games/board-games/board-3d.css?v=2',
   './virtual/arcade/games/board-games/board-effects.js?v=1',
-  './virtual/arcade/games/board-games/cpu-client.js?v=ranked1',
+  './virtual/arcade/games/board-games/cpu-client.js?v=ranked2',
   './virtual/arcade/games/board-games/cpu-worker.js?v=ranked1',
   './virtual/arcade/games/board-games/chess.js',
   './virtual/arcade/games/suika/matter.min.js',
@@ -105,7 +106,7 @@ var STATIC_ASSETS = [
   './virtual/visitor.html',
   './virtual/arcade/index.html',
   './virtual/arcade/style.css?v=native2',
-  './virtual/arcade/rankings.mjs',
+  './virtual/arcade/rankings.mjs?v=2',
   './virtual/arcade/hub.mjs?v=2',
   './admin-visitor-session.js?v=1',
   './blocked-links.js?v=1',

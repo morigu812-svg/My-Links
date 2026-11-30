@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=1"></script><script src="../../original-progress.js?v=1"></script>
+<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=3"></script><script src="../../original-progress.js?v=2"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080b20">
@@ -110,7 +110,7 @@ class Game{
   this.powerTime=Math.max(0,this.powerTime-dt);this.invulnerable=Math.max(0,this.invulnerable-dt);
   if(this.noticeTime>0){this.noticeTime=Math.max(0,this.noticeTime-dt);if(!this.noticeTime)this.notice='';}
   // A legacy save may place an uneaten pellet under the stationary player.
-  this.collect();
+  if(this.player.progress<=EPS)this.collect();
   this.move(this.player,5.5,dt,p=>{if(canMove(this.map,p,p.next))p.dir={...p.next};},()=>this.collect());
   if(!this.pellets.size&&!this.powerPellets.size){this.stage++;this.newStage();this.say('STAGE '+this.stage+' — START!');return;}
   const speed=Math.min(2.5,.65+(this.stage-1)*.12);
@@ -186,7 +186,7 @@ function draw(now){
 }
 function frame(now){
  const elapsed=previous?Math.max(0,Math.min((now-previous)/1000,.1)):0;previous=now;
- if(game.state==='playing'){accumulator+=elapsed;while(accumulator>=STEP){game.update(STEP);accumulator-=STEP;if(game.state!=='playing'){accumulator=0;break;}}}else accumulator=0;
+ if(game.state==='playing'&&!globalThis.ArcadeInput?.paused){accumulator+=elapsed;while(accumulator>=STEP){game.update(STEP);accumulator-=STEP;if(game.state!=='playing'){accumulator=0;break;}}}else accumulator=0;
  draw(now);requestAnimationFrame(frame);
 }
 function resetClock(){previous=0;accumulator=0;}
@@ -194,16 +194,16 @@ function pause(){game.togglePause();resetClock();}
 $('start').addEventListener('click',()=>{game.start();resetClock();});$('pause').addEventListener('click',pause);
 const KEYS={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
 document.addEventListener('keydown',e=>{
- if(e.target.closest('input,textarea,select,[contenteditable="true"]')||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(globalThis.ArcadeInput?.ignoreKey(e)||e.target?.closest?.('input,textarea,select,[contenteditable="true"]')||e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase();if(KEYS[k]){e.preventDefault();game.direction(KEYS[k]);}
  if(k===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)pause();}
 });
 for(const d of DIRS){const button=$(d.name);button.addEventListener('pointerdown',e=>{if(e.isPrimary===false||e.button!==0)return;e.preventDefault();game.direction(d.name);});button.addEventListener('click',()=>game.direction(d.name));}
-canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;swipe={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;swipe={id:e.pointerId,x:e.clientX,y:e.clientY};try{canvas.setPointerCapture(e.pointerId);}catch{}});
 canvas.addEventListener('pointermove',e=>{if(!swipe||swipe.id!==e.pointerId)return;const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;if(Math.hypot(dx,dy)<14)return;game.direction(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));swipe.x=e.clientX;swipe.y=e.clientY;});
-for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{swipe=null;});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(swipe?.id===e.pointerId)swipe=null;});
 function backgroundPause(){if(game.state==='playing'){game.togglePause();resetClock();}swipe=null;}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)backgroundPause();});window.addEventListener('blur',backgroundPause);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)backgroundPause();});window.addEventListener('blur',backgroundPause);document.addEventListener('lb-ranking-open',backgroundPause);
 $('copy').addEventListener('click',async()=>{
  if(game.state==='idle'){$('save-status').textContent='先にゲームを開始してね';return;}
  const code=encodeSave(game.snapshot());$('savecode').value=code;
@@ -214,11 +214,11 @@ $('copy').addEventListener('click',async()=>{
 $('load').addEventListener('click',()=>{try{game.restore(decodeSave($('savecode').value));resetClock();$('save-status').textContent=game.state==='over'?'ゲーム終了時の状態を読み込みました。':'読み込みました。RESUMEで再開できます。';}catch{$('save-status').textContent='コードが正しくないか、対応していません。';}});
 globalThis.ArcadeProgress?.register("pacman",{
  snapshot:()=>game.state==='idle'?null:encodeSave(game.snapshot()),
- restore:code=>{game.restore(decodeSave(code));resetClock();$('savecode').value=code;$('save-status').textContent='読み込みました。RESUMEで再開できます。';return true;},
+ restore:code=>{game.restore(decodeSave(code));resetClock();$('savecode').value=code;$('save-status').textContent=game.state==='over'?'ゲーム終了時の状態を読み込みました。':'読み込みました。RESUMEで再開できます。';return true;},
  status:text=>{$('save-status').textContent=text;}
 });
 requestAnimationFrame(frame);
 </script>
-<script type="module" src="../../original-host.mjs?v=3"></script></body>
+<script type="module" src="../../original-host.mjs?v=4"></script></body>
 </html>
 

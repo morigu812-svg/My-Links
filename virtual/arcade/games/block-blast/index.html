@@ -1,7 +1,7 @@
 
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=1"></script>
+<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=3"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>BLOCK BLAST!</title>
@@ -563,6 +563,7 @@ function burst(index,color){
   const x=Math.cos(angle)*distance;
   const y=Math.sin(angle)*distance;
 
+  if(typeof particle.animate!=='function'){setTimeout(()=>particle.remove(),650);continue;}
   const animation=particle.animate([
    {transform:"translate(-50%,-50%) scale(.3)",opacity:1},
    {transform:`translate(calc(-50% + ${x}px),calc(-50% + ${y}px)) scale(1.5)`,opacity:0}
@@ -756,7 +757,7 @@ function moveDrag(e){
   e.clientY-drag.startY
  );
 
- if(distance<6)return;
+ if(!drag.moved&&distance<6)return;
 
  drag.moved=true;
 
@@ -831,8 +832,8 @@ function endDrag(e){
 window.addEventListener("pointermove",moveDrag,{passive:false});
 window.addEventListener("pointerup",endDrag);
 
-window.addEventListener("pointercancel",()=>{
- if(drag){
+window.addEventListener("pointercancel",e=>{
+ if(drag&&drag.id===e.pointerId){
   drag=null;
   ghost.hidden=true;
   clearPreview();
@@ -865,12 +866,13 @@ boardEl.addEventListener("click",e=>{
 });
 
 function restart(){globalThis.ArcadeScore?.start(currentMode);
+ stage=1;collectedGems=0;gemGoal=5;
  gameVersion++;
  clearTimeout(turnTimer);
  turnTimer=null;
  ghost.hidden=true;
  drag=null;
- selected=null;
+ selected=null;boardEl.classList.remove('impact');
 
  state={
   board:emptyBoard(),
@@ -908,9 +910,10 @@ function startMode(mode){
 }
 
 function showModeMenu(){
+ globalThis.ArcadeScore?.invalidate();
  gameVersion++;
  clearTimeout(turnTimer);
- turnTimer=null;
+ turnTimer=null;drag=null;selected=null;ghost.hidden=true;boardEl.classList.remove('impact');
  $("gameArea").style.display="none";
  $("modeMenu").style.display="block";
 }
@@ -920,6 +923,6 @@ $("gemMode").addEventListener("click",()=>startMode("gems"));
 $("restartButton").addEventListener("click",restart);
 $("menuButton").addEventListener("click",showModeMenu);
 </script>
-<script type="module" src="../../original-host.mjs?v=3"></script></body>
+<script type="module" src="../../original-host.mjs?v=4"></script></body>
 </html>
 

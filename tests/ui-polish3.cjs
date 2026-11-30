@@ -10,8 +10,8 @@ function run(read){
  }
  assert.ok(read('sidebar-customize.js').includes("'linkBaseSidebarV1:' + role + ':' + identity"));
  const pages=['virtual/race/index.html','virtual/factory/index.html','virtual/factory/quarry.html','virtual/factory/flow-foundry.html',...['2048','block-blast','board-games','floppy-bird','floppy2048','garden-gnome','pacman','suika','tetris'].map(id=>'virtual/arcade/games/'+id+'/index.html')];
- for(const file of pages)assert.ok(read(file).includes('original-host.mjs?v=3'),file);
- assert.ok(sw.includes('original-host.mjs?v=3'));
+ for(const file of pages)assert.ok(read(file).includes('original-host.mjs?v=4'),file);
+ assert.ok(sw.includes('original-host.mjs?v=4'));
  const host=read('virtual/arcade/original-host.mjs');
  const markup=host.slice(host.indexOf('shadow.innerHTML='),host.indexOf(' document.body.append(host)'));
  for(const id of ['launch','menu','title','close','back','full','reload','move','transfer','metric','name-form','name','mode','refresh','retry','status','rank-status','rank-scroll','rows','rank-policy','old-save','podium','rank-empty','rank-loading'])assert.equal(markup.split('id="'+id+'"').length,2,id);

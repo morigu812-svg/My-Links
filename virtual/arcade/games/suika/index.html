@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=1"></script><script src="../../original-progress.js?v=1"></script>
+<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=3"></script><script src="../../original-progress.js?v=2"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Suika</title>
@@ -445,6 +445,7 @@ let nextLevel = randomLevel();
 let currentX = CENTER;
 
 let cooldown = 0;
+let rankingEligible=true;
 let gameOver = false;
 let issuedCode = "";
 
@@ -576,19 +577,20 @@ function setAim(x) {
 }
 
 function move(direction) {
-  if (!gameOver && cooldown === 0) {
+  if (!gameOver && cooldown === 0 && !globalThis.ArcadeInput?.paused) {
     setAim(currentX + direction * 24);
   }
 }
 
 function dropFruit() {
-  if (gameOver || cooldown > 0) {
+  if (gameOver || cooldown > 0 || globalThis.ArcadeInput?.paused) {
     return;
   }
 
   addFruit(currentX, SPAWN, currentLevel);
 
   if (!counted) {
+    if(rankingEligible)globalThis.ArcadeScore?.start();
     counted = true;
     plays = Math.max(
       plays,
@@ -701,7 +703,7 @@ function checkEscaped() {
       byId("finalScore").textContent =
         "スコア：" + score;
 
-      message.showModal();
+      if(!message.open)message.showModal();
 
       return;
     }
@@ -729,7 +731,7 @@ function clearBoard() {
 
 function restart() {
   globalThis.ArcadeProgress?.clear("suika");
-  globalThis.ArcadeScore?.start();
+  globalThis.ArcadeScore?.invalidate();rankingEligible=true;
   clearBoard();
 
   score = 0;
@@ -1010,6 +1012,7 @@ function frame(time) {
   );
 
   lastFrame = time;
+  if(globalThis.ArcadeInput?.paused){accumulator=0;draw();requestAnimationFrame(frame);return;}
 
   while (!gameOver && accumulator >= STEP) {
     if (cooldown > 0) {
@@ -1306,7 +1309,7 @@ function loadSave() {
     return false;
   }
 
-  globalThis.ArcadeScore?.invalidate();
+  globalThis.ArcadeScore?.invalidate();rankingEligible=false;
   clearBoard();
 
   score = data.score;
@@ -1414,6 +1417,7 @@ message.addEventListener(
 
 function aimFromPointer(event) {
   const rect = game.getBoundingClientRect();
+  if(!rect.width||!Number.isFinite(event.clientX))return;
 
   setAim(
     (
@@ -1449,6 +1453,7 @@ window.addEventListener(
   event => {
     if (
       gameOver ||
+      globalThis.ArcadeInput?.ignoreKey(event) ||
       event.isComposing ||
       event.altKey ||
       event.ctrlKey ||
@@ -1487,12 +1492,12 @@ window.addEventListener(
   }
 );
 
-const observer = new ResizeObserver(() => {
+const observer = typeof ResizeObserver==='function'?new ResizeObserver(() => {
   layoutDirty = true;
-});
+}):null;
 
 for (const element of [game, ...obstacles]) {
-  observer.observe(element);
+  observer?.observe(element);
 }
 
 window.addEventListener(
@@ -1521,7 +1526,6 @@ window.addEventListener(
 
 createEvolution();
 updateStats();
-globalThis.ArcadeScore?.start();
 globalThis.ArcadeProgress?.register("suika",{
  snapshot:()=>counted&&!gameOver?captureOriginalProgress():null,
  restore:code=>{saveInput.value=code;return loadSave();},
@@ -1530,7 +1534,7 @@ globalThis.ArcadeProgress?.register("suika",{
 
 requestAnimationFrame(frame);
 </script>
-<script type="module" src="../../original-host.mjs?v=3"></script></body>
+<script type="module" src="../../original-host.mjs?v=4"></script></body>
 </html>
 
 

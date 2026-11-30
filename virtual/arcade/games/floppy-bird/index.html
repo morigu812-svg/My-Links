@@ -1,7 +1,7 @@
 
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=1"></script>
+<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=3"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Floppy Bird</title>
@@ -167,14 +167,16 @@ const ground = 650;
 
 let bird, pipes, score, state, frame;
 let animation;
-let best = Number(localStorage.getItem("floppyBest") || 0);
+function readNumber(key){try{const n=Number(localStorage.getItem(key));return Number.isSafeInteger(n)&&n>=0?n:0;}catch{return 0;}}
+function storeNumber(key,n){try{localStorage.setItem(key,String(n));}catch{}}
+let best=readNumber("floppyBest");
 
 document.getElementById("best").textContent = best;
 
 // 閲覧数（このブラウザ内での閲覧回数）
-let views = Number(localStorage.getItem("floppyViews") || 0);
+let views=readNumber("floppyViews");
 views = Math.min(9999, views + 1);
-localStorage.setItem("floppyViews", views);
+storeNumber("floppyViews",views);
 
 function showViews() {
   const el = document.getElementById("views");
@@ -193,6 +195,7 @@ function reset() {
   pipes = [];
   score = 0;
   frame = 0;
+  frameDebt=0;previousTime=null;
   state = "ready";
   document.getElementById("score").textContent = 0;
   draw();
@@ -222,7 +225,7 @@ function endGame() {
 
   if (score > best) {
     best = score;
-    localStorage.setItem("floppyBest",best);
+    storeNumber("floppyBest",best);
     document.getElementById("best").textContent = best;
   }
 
@@ -359,7 +362,10 @@ function draw() {
   }
 }
 
-function update() {
+// Keep the original 60Hz physics at every display refresh rate.
+let previousTime=null,frameDebt=0;
+const FRAME_MS=1000/60;
+function stepBird() {
   if(state==="running"){
     frame++;
 
@@ -369,7 +375,8 @@ function update() {
 
     if(frame % 95 === 0) addPipe();
 
-    pipes.forEach(p=>{
+    for(const p of pipes){
+      if(state!=='running')break;
       p.x -= 2.8;
 
       if(!p.scored && p.x+70 < bird.x){
@@ -384,7 +391,7 @@ function update() {
       if(hitX && (by-r<p.top || by+r>p.bottom)){
         endGame();
       }
-    });
+    }
 
     pipes=pipes.filter(p=>p.x>-90);
 
@@ -397,15 +404,25 @@ function update() {
     }
   }
 
-  draw();
-  animation=requestAnimationFrame(update);
 }
+function update(now=performance.now()){
+  const elapsed=previousTime===null?0:Math.max(0,Math.min(100,now-previousTime));previousTime=now;
+  if(globalThis.ArcadeInput?.paused){frameDebt=0;}
+  else{
+   frameDebt+=elapsed;
+   while(frameDebt+1e-7>=FRAME_MS){stepBird();frameDebt-=FRAME_MS;}
+  }
+  draw();animation=requestAnimationFrame(update);
+}
+document.addEventListener('visibilitychange',()=>{previousTime=null;frameDebt=0;});
 
 function handleInput(e) {
+  if(globalThis.ArcadeInput?.paused)return;
   if(e.type==="keydown"){
-    if(e.key!=="Enter") return;
+    if(e.key!=="Enter"||e.repeat||globalThis.ArcadeInput?.ignoreKey(e)) return;
     e.preventDefault();
   } else {
+    if(e.isPrimary===false||e.button!==0)return;
     e.preventDefault();
   }
 
@@ -428,6 +445,6 @@ reset();
 if(animation) cancelAnimationFrame(animation);
 update();
 </script>
-<script type="module" src="../../original-host.mjs?v=3"></script></body>
+<script type="module" src="../../original-host.mjs?v=4"></script></body>
 </html>
 

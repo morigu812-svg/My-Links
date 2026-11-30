@@ -1,7 +1,7 @@
 
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=1"></script>
+<head><script src="../../../entry-guard.js?v=2"></script><script src="../../original-score.js?v=3"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>RAINBOW TETRIS</title>
@@ -178,8 +178,9 @@ function startGame(m){
 }
 
 function backToMenu(){
+ globalThis.ArcadeScore?.invalidate();
  running=false;
- if(animationId)cancelAnimationFrame(animationId);
+ if(animationId!==null)cancelAnimationFrame(animationId);animationId=null;
  document.getElementById('gameScreen').classList.remove('active');
  document.getElementById('menuScreen').classList.add('active');
 }
@@ -758,8 +759,9 @@ function draw(){
 
 /* ゲーム進行 */
 
-function endGame(){globalThis.ArcadeScore?.finish(score);
+function endGame(){if(gameOver)return;globalThis.ArcadeScore?.finish(score);
  running=false;
+ if(animationId!==null)cancelAnimationFrame(animationId);animationId=null;
  gameOver=true;
  document.getElementById('overlayTitle').textContent='GAME OVER';
  document.getElementById('overlayResume').textContent='もう一度';
@@ -776,19 +778,17 @@ function togglePause(){
  document.getElementById('overlayResume').onclick=togglePause;
  document.getElementById('overlay').classList.toggle('show',paused);
 
- if(!paused){
-  lastTime=performance.now();
-  animationId=requestAnimationFrame(loop);
- }
+ // Paused frames are already scheduled by loop; never create a second loop.
+ if(!paused)lastTime=performance.now();
 }
 
 function loop(time){
- if(!running)return;
+ animationId=null;if(!running)return;
 
- const delta=Math.min((time-lastTime)/1000,.04);
+ const delta=Math.max(0,Math.min((time-lastTime)/1000,.04));
  lastTime=time;
 
- if(!paused&&!gameOver){
+ if(!paused&&!gameOver&&!globalThis.ArcadeInput?.paused){
   elapsed+=delta*1000;
 
   if(mode==='normal'){
@@ -810,23 +810,22 @@ function loop(time){
   draw();
  }
 
- animationId=requestAnimationFrame(loop);
+ if(running)animationId=requestAnimationFrame(loop);
 }
 
 /* キーボード */
 
 window.addEventListener('keydown',e=>{
+ if(!document.getElementById('gameScreen').classList.contains('active')||globalThis.ArcadeInput?.ignoreKey(e))return;
  const keys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'];
  if(keys.includes(e.code))e.preventDefault();
-
- if(!document.getElementById('gameScreen').classList.contains('active'))return;
 
  if(e.code==='ArrowLeft')move(-1);
  if(e.code==='ArrowRight')move(1);
  if(e.code==='ArrowUp')rotate();
  if(e.code==='ArrowDown')softDrop();
  if(e.code==='Space'&&!e.repeat)hardDrop();
- if(e.code==='KeyP'||e.code==='Escape')togglePause();
+ if((e.code==='KeyP'||e.code==='Escape')&&!e.repeat)togglePause();
 },{passive:false});
 
 /* スワイプ・タップ */
@@ -834,14 +833,14 @@ window.addEventListener('keydown',e=>{
 let pointerStart=null;
 
 canvas.addEventListener('pointerdown',e=>{
- if(e.pointerType==='mouse'&&e.button!==0)return;
+ if(e.isPrimary===false||e.button!==0||!running||paused||globalThis.ArcadeInput?.paused)return;
  e.preventDefault();
- pointerStart={x:e.clientX,y:e.clientY};
+ pointerStart={id:e.pointerId,x:e.clientX,y:e.clientY};
  try{canvas.setPointerCapture(e.pointerId)}catch(err){}
 },{passive:false});
 
 canvas.addEventListener('pointerup',e=>{
- if(!pointerStart)return;
+ if(!pointerStart||pointerStart.id!==e.pointerId)return;
  e.preventDefault();
 
  const dx=e.clientX-pointerStart.x;
@@ -864,7 +863,8 @@ canvas.addEventListener('pointerup',e=>{
  draw();
 },{passive:false});
 
-canvas.addEventListener('pointercancel',()=>{pointerStart=null});
+for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{if(pointerStart?.id===e.pointerId)pointerStart=null;});
+document.addEventListener('visibilitychange',()=>{lastTime=performance.now();pointerStart=null;});
 
 document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
@@ -872,6 +872,6 @@ document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
 draw();
 document.getElementById('best').textContent=best;
 </script>
-<script type="module" src="../../original-host.mjs?v=3"></script></body>
+<script type="module" src="../../original-host.mjs?v=4"></script></body>
 </html>
 

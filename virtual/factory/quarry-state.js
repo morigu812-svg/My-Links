@@ -14,12 +14,13 @@ export function take(s){const n=Math.min(s.output,Math.max(0,carryCapacity(s)-s.
 export function ship(s){if(s.trip>0||s.cargo<1)return false;s.manifest=s.cargo;s.cargo=0;s.dispatch=0;s.trip=6;s.paid=false;return true;}
 export function manual(s,action,dt){const events=[];const seconds=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));if(action!=='mine')s.mineProgress=0;if(action!=='refine')s.refineProgress=0;if(action!=='load')s.loadProgress=0;
  if(action==='mine'&&s.raw+s.goods<carryCapacity(s)){s.mineProgress+=seconds;while(s.mineProgress>=mineDuration(s)&&s.raw+s.goods<carryCapacity(s)){s.mineProgress-=mineDuration(s);s.raw++;events.push('mine');}}
- if(action==='refine'&&(s.raw>0||s.oreBuffer>0)){s.refineProgress+=seconds;while(s.refineProgress>=1.5&&(s.raw>0||s.oreBuffer>0)){s.refineProgress-=1.5;if(s.raw>0)s.raw--;else s.oreBuffer--;if(s.raw+s.goods<carryCapacity(s))s.goods++;else s.output=Math.min(CAP,s.output+1);events.push('refine');}}
+ const canRefine=()=> (s.raw>0||s.oreBuffer>0)&&(s.raw+s.goods-(s.raw>0?1:0)<carryCapacity(s)||s.output<CAP);
+ if(action==='refine'&&canRefine()){s.refineProgress+=seconds;while(s.refineProgress>=1.5&&canRefine()){s.refineProgress-=1.5;if(s.raw>0)s.raw--;else s.oreBuffer--;if(s.raw+s.goods<carryCapacity(s))s.goods++;else s.output=Math.min(CAP,s.output+1);events.push('refine');}if(!canRefine())s.refineProgress=0;}else if(action==='refine')s.refineProgress=0;
  if(action==='load'&&s.trip===0&&s.goods>0){s.loadProgress+=seconds;while(s.loadProgress>=.25&&s.goods>0&&s.cargo<truckCapacity(s)){s.loadProgress-=.25;s.goods--;s.cargo++;events.push('load');}if(s.cargo>=truckCapacity(s)){ship(s);events.push('depart');}}
  return events;}
 export function advance(s,dt){dt=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));s.seconds+=dt;const events=[];
  if(s.miners){s.autoMine+=minerRate(s)*dt;const n=Math.floor(s.autoMine);s.autoMine-=n;s.oreBuffer=Math.min(CAP,s.oreBuffer+n);}
- if(s.refiners&&s.oreBuffer>0){s.autoRefine+=dt*s.refiners;const n=Math.min(s.oreBuffer,Math.floor(s.autoRefine/1.5));s.autoRefine-=n*1.5;s.oreBuffer-=n;s.output=Math.min(CAP,s.output+n);}else s.autoRefine=0;
+ if(s.refiners&&s.oreBuffer>0&&s.output<CAP){s.autoRefine+=dt*s.refiners;const n=Math.min(s.oreBuffer,CAP-s.output,Math.floor(s.autoRefine/1.5));s.autoRefine-=n*1.5;s.oreBuffer-=n;s.output+=n;if(s.output===CAP||s.oreBuffer===0)s.autoRefine=0;}else s.autoRefine=0;
  if(s.loaders&&s.trip===0&&s.output>0){s.autoLoad+=dt*s.loaders;const n=Math.min(s.output,truckCapacity(s)-s.cargo,Math.floor(s.autoLoad/.5));s.autoLoad-=n*.5;s.output-=n;s.cargo+=n;if(s.cargo>=truckCapacity(s)){ship(s);events.push('depart');}}else s.autoLoad=0;
  if(s.trip===0&&s.loaders>0&&s.cargo>0){s.dispatch+=dt;if(s.dispatch>=4){ship(s);events.push('depart');}}else if(s.cargo===0)s.dispatch=0;
  if(s.trip>0){s.trip=Math.max(0,s.trip-dt);if(!s.paid&&s.trip<=3){s.cash=Math.min(MONEY,s.cash+s.manifest*10);s.sold=Math.min(CAP,s.sold+s.manifest);s.paid=true;events.push('sale');}if(s.trip===0){s.manifest=0;s.paid=false;events.push('return');}}

@@ -16,7 +16,13 @@
      // Persist before removing the import queue, so a storage error cannot lose it.
      localStorage.setItem(key(id),code);
      if(queued)localStorage.removeItem(pending(id));
-    }else api.status?.('保存形式が異なるか、コードが正しくありません。元のデータは削除していません。');
+    }else{
+     // An invalid queued transfer must not hide a valid local game on every reload.
+     let restored=false;
+     if(queued&&saved&&saved!==queued){try{restored=api.restore(saved)===true;}catch(_){}}
+     if(restored)globalThis.ArcadeScore?.invalidate();
+     api.status?.(restored?'引き継ぎコードは未対応です。保存済みのゲームを再開しました。コードは削除していません。':'保存形式が異なるか、コードが正しくありません。元のデータは削除していません。');
+    }
    }else if(localStorage.getItem('lb-native-'+id))api.status?.('独自エンジン版の途中データは別形式です。LBメニューのデータ移行からバックアップできます。');
   }catch(_){}
   function save(){try{const code=api.snapshot();if(typeof code==='string'&&code.length<=500000)localStorage.setItem(key(id),code);}catch(_){}}
