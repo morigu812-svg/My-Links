@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-luxury-audit-v64';
+var CACHE_VERSION = 'link-base-sidebar-preferences-v65';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -80,6 +80,8 @@ var STATIC_ASSETS = [
   './chat-links.js?v=html2',
   './chat-links.css?v=1',
   './sidebar-layout.js?v=2',
+  './sidebar-customize.js?v=1',
+  './sidebar-customize.css?v=1',
   './sidebar-layout.css?v=1',
   './site-thumbnails.js?v=3',
   './site-thumbnails.css?v=4',

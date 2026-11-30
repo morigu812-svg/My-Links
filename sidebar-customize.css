@@ -1,0 +1,11 @@
+html body :is(#linksPanel,#finderWindow).finder-window .sidebar>.sidebar-personal-hidden{display:none!important}
+html body :is(#linksPanel,#finderWindow).finder-window .sidebar>*{order:0!important}
+html body .sidebar .sidebar-customize-trigger{margin-top:12px;white-space:normal;font-size:14px}
+.sidebar-customize-dialog{width:min(560px,calc(100vw - 32px));max-height:85dvh;box-sizing:border-box;overflow:auto;padding:24px;border:1px solid #46738a;border-radius:16px;background:#102338;color:#e7f6ff;font-size:16px}
+.sidebar-customize-dialog::backdrop{background:#050b16bb}
+.sidebar-customize-dialog h2{margin-top:0;font-size:22px}
+.sidebar-customize-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #355065}
+.sidebar-customize-row label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;overflow-wrap:anywhere}
+.sidebar-customize-row input{width:18px;height:18px;flex-shrink:0}
+.sidebar-customize-row button{flex-shrink:0;min-height:36px;font-size:14px}
+.sidebar-customize-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
