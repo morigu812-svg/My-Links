@@ -2603,6 +2603,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   }
   const linkedStaffBrowserId = readStaffBrowserId(staffBrowserLinkKey);
   const staffBrowserId = linkedStaffBrowserId || originalStaffBrowserId;
+  window.setupLinkBaseSidebarPreferences('admin', () => staffBrowserId);
   let staffNickname = '';
 
   const staffNicknameDialog = $('staffNicknameDialog');

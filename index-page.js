@@ -1353,3 +1353,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
 })();
 
+
+window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
