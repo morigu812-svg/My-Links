@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-toolbar-layout-v86';
+var CACHE_VERSION = 'link-base-visitor-width-v87';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -32,7 +32,7 @@ var STATIC_ASSETS = [
  './ui-viewport.js?v=1',
  './ui-visitor-chat-and-status.css?v=2',
  './ui-visitor-finder.css?v=2',
- './ui-visitor-glass-final.css?v=5',
+ './ui-visitor-glass-final.css?v=8',
  './ui-visitor-guide.css?v=1',
  './ui-visitor-mobile.css?v=1',
  './ui-visitor-share.css?v=1',
