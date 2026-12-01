@@ -84,14 +84,14 @@ html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-f
 }
 
 /* Desktop and tablet share one layout. The phone drawer remains <=760px. */
-@media (width > 760px) {
+@media (min-width:761px) {
   html body:has(#linksPanel:not(.hidden):not([hidden])) {
     --lb-visitor-gutter:clamp(10px,2vw,22px);
     --lb-visitor-top:max(var(--lb-visitor-gutter),env(safe-area-inset-top));
     --lb-visitor-bottom:max(var(--lb-visitor-gutter),env(safe-area-inset-bottom));
     padding:var(--lb-visitor-top) var(--lb-visitor-gutter) var(--lb-visitor-bottom)!important;
   }
-  html body:has(#linksPanel:not(.hidden):not([hidden])) > main.wrap {
+  html body > main.wrap {
     padding:0!important;
     width:100%!important;
     max-width:none!important;
@@ -102,7 +102,7 @@ html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-f
     position:relative!important;
     inset:auto!important;
     width:100%!important;
-    max-width:100%!important;
+    max-width:none!important;
     height:calc(100vh - var(--lb-visitor-top) - var(--lb-visitor-bottom) - 52px)!important;
     height:calc(100dvh - var(--lb-visitor-top) - var(--lb-visitor-bottom) - 52px)!important;
     min-height:280px!important;
@@ -188,7 +188,7 @@ html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-f
     border-radius:17px!important;
   }
 }
-@media (width > 760px) and (prefers-reduced-transparency:reduce) {
+@media (min-width:761px) and (prefers-reduced-transparency:reduce) {
   html[data-lb-display="luxury"] body.lb-glass-active #linksPanel#linksPanel > .finder-layout > .sidebar {
     background:#173b70!important;
   }
