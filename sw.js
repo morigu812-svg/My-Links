@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-state-fixes-v85';
+var CACHE_VERSION = 'link-base-toolbar-layout-v86';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -20,7 +20,7 @@ var STATIC_ASSETS = [
  './ui-admin-auth.css?v=2',
  './ui-admin-directory-history.css?v=1',
  './ui-admin-finder-chat.css?v=2',
- './ui-admin-guide-share.css?v=1',
+ './ui-admin-guide-share.css?v=2',
  './ui-admin-history-card.css?v=1',
  './ui-admin-mobile.css?v=1',
  './ui-admin-navigation-final.css?v=1',
