@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-seasonal-music-v75';
+var CACHE_VERSION = 'link-base-visitor-history-v76';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -56,7 +56,7 @@ var STATIC_ASSETS = [
  './admin-page.css?v=2',
  './admin-page.js?v=8',
  './index-page.css?v=4',
- './index-page.js?v=visitor-music-order-v75',
+ './index-page.js?v=visitor-history-v76',
  './memos-page.css?v=2',
  './memos-page.js?v=2',
  './chat-html.js?v=1',
@@ -112,7 +112,7 @@ var STATIC_ASSETS = [
   './chat-links.js?v=html2',
   './chat-links.css?v=1',
   './sidebar-layout.js?v=2',
-  './sidebar-customize.js?v=4',
+  './sidebar-customize.js?v=5',
   './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=3',

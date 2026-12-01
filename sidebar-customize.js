@@ -206,7 +206,14 @@
         seen.add(item.id);
         result.push({id: item.id, hidden: item.hidden === true});
       }
-      for (const entry of entries) if (!seen.has(entry.id)) result.push({id: entry.id, hidden: false});
+      for (const entry of entries) {
+        if (seen.has(entry.id)) continue;
+        const item = {id: entry.id, hidden: false};
+        const after = entry.node.dataset.defaultAfter;
+        const previous = after ? result.findIndex(existing => existing.id === after) : -1;
+        if (previous >= 0) result.splice(previous + 1, 0, item);
+        else result.push(item);
+      }
       return result;
     }
     const defaults = normalize([]);

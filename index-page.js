@@ -267,9 +267,25 @@ function publicLinks(items) {
   return !link.excludedFilters.length||!!current&&!link.excludedFilters.some(name=>filterKey(name)===current);
  }):[];
 }
+function historyKeyPrefix(){
+ return 'linkBaseOpenedLinkV1:'+getNoticeBrowserId()+':';
+}
+// One timestamp per link lets different tabs record visits independently.
+const unsavedVisits=new Map();
+function openedLinks(items){
+ const prefix=historyKeyPrefix();
+ return items.map(link=>{
+  const key=prefix+link.id;
+  const openedAt=unsavedVisits.get(key)||Number(readNoticeStorage(key));
+  return {link,openedAt};
+ }).filter(item=>Number.isFinite(item.openedAt)&&item.openedAt>0)
+   .sort((a,b)=>b.openedAt-a.openedAt)
+   .map(item=>item.link);
+}
 function visibleLinks(){
  const q=$('search').value.trim().toLowerCase();
  let source=links.filter(x=>view==='blocked'?browserBlockedLinks.has(x.id):!browserBlockedLinks.has(x.id));
+ if(view==='history')source=openedLinks(source);
  if(q)return source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q)));
  let items=source;
  if(selectedCategory==='__uncategorized__')items=items.filter(x=>!folderPath(x.category));
@@ -302,7 +318,7 @@ function render({preservePanels=false}={}){
   renderedNewLinkCount = readNewLinkIds.size;
  }
  document.querySelectorAll('[data-view]').forEach(btn=>btn.classList.toggle('selected',!selectedCategory&&btn.dataset.view===view));
- const titles={blocked:'制限されているリンク',desktop:'My Desktop',all:'すべてのリンク',favorites:'お気に入り',recent:'最近追加した項目'};
+ const titles={blocked:'制限されているリンク',desktop:'My Desktop',all:'すべてのリンク',favorites:'お気に入り',history:'過去に開いたリンク',recent:'最近追加した項目'};
  const query=$('search').value.trim();
  $('viewTitle').textContent=query?'リンクの検索結果':selectedCategory==='__uncategorized__'?'未分類':(selectedCategory||titles[view]||'すべてのリンク');
  if(!selectedCategory&&(view==='desktop'||view==='all')&&!query){
@@ -327,7 +343,7 @@ function render({preservePanels=false}={}){
  const childHtml=folderChildren.map(f=>folderButton(f.name,f.key,f.count)).join('');
  $('count').textContent=(folderChildren.length?folderChildren.length+' フォルダー / ':'')+currentLinks.length+' 件';
  $('loadStatus').textContent='';
- $('list').innerHTML=back+childHtml+linkCards+(!folderChildren.length&&!currentLinks.length?'<div class="empty">'+(query?'検索条件に一致するリンクがありません。<button type="button" class="lc-empty-clear" data-clear-search>検索をクリア</button>':selectedCategory?'このフォルダーは空です。':view==='favorites'?(favoritesReady?'リンクカードの ☆ を押すと、ここに表示されます。':''):'表示できるリンクがありません。')+'</div>':'');
+ $('list').innerHTML=back+childHtml+linkCards+(!folderChildren.length&&!currentLinks.length?'<div class="empty">'+(query?'検索条件に一致するリンクがありません。<button type="button" class="lc-empty-clear" data-clear-search>検索をクリア</button>':selectedCategory?'このフォルダーは空です。':view==='history'?'このブラウザで開いたリンクが、新しい順にここに表示されます。':view==='favorites'?(favoritesReady?'リンクカードの ☆ を押すと、ここに表示されます。':''):'表示できるリンクがありません。')+'</div>':'');
  
 }
 const chatOverlay=$('chatOverlay'),chatMessages=$('chatMessages'),chatForm=$('chatForm'),chatInput=$('chatInput'),chatSend=$('chatSend');let chatLoading=false,chatLoaded=false,viewerMessagesKey='';
@@ -898,6 +914,34 @@ $('list').addEventListener('click',async event=>{
    if(current)current.disabled=false;
   }
  }
+});
+function refreshOpenHistory(){
+ if(!visitorToken||visitorReplyLocked||view!=='history')return;
+ const focused=document.activeElement;
+ const focusedId=focused?.closest('#list [data-link-id]')?.dataset.linkId;
+ render({preservePanels:true});
+ if(focusedId&&focused.matches('a.title')){
+  $('list').querySelector('[data-link-id="'+CSS.escape(focusedId)+'"] a.title')?.focus({preventScroll:true});
+ }
+}
+function rememberOpenedLink(event){
+ if(!visitorToken||visitorReplyLocked||event.defaultPrevented||event.altKey)return;
+ if(event.button!==(event.type==='auxclick'?1:0))return;
+ const anchor=event.target.closest('a.title[data-open-mode="external"]');
+ const id=anchor?.closest('[data-link-id]')?.dataset.linkId;
+ if(!id||!/^https?:\/\//i.test(anchor.getAttribute('href')))return;
+ const key=historyKeyPrefix()+id, openedAt=Date.now();
+ try{
+  localStorage.setItem(key,String(openedAt));
+  unsavedVisits.delete(key);
+ }catch(_){unsavedVisits.set(key,openedAt);}
+ // Keep the anchor attached until the browser has performed its default action.
+ if(view==='history')requestAnimationFrame(refreshOpenHistory);
+}
+$('list').addEventListener('click',rememberOpenedLink);
+$('list').addEventListener('auxclick',rememberOpenedLink);
+window.addEventListener('storage',event=>{
+ if(visitorToken&&view==='history'&&(event.key===null||event.key.startsWith(historyKeyPrefix())))refreshOpenHistory();
 });
 const clickLogPending=new Set();
 const linkVisitDuration=window.createLinkVisitDuration({send:(method,...args)=>call(method,...args),getToken:()=>visitorToken,getBrowserId:()=>getNoticeBrowserId()});
