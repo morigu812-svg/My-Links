@@ -79,7 +79,8 @@ body{padding-bottom:max(28px,env(safe-area-inset-bottom))!important}
 html body #linksPanel.finder-window,html body #loginPanel.finder-window{border:1px solid #1b5570!important;box-shadow:0 0 0 1px #35d9ff10,0 30px 80px #000a,0 0 60px #00cfff0f!important}
 html body #linksPanel.finder-window,html body #loginPanel.finder-window{border-radius:18px!important}
 /* 元CSSは body と main の余白が二重にかかり、ウィンドウが右へ寄っていた。内側いっぱいに取り、左右を揃える */
-html body #linksPanel.finder-window,html body #loginPanel.finder-window{width:min(1240px,100%);margin-left:auto;margin-right:auto}
+html body #linksPanel.finder-window{width:100%!important;max-width:none!important;min-width:0;margin-left:auto;margin-right:auto}
+html body #loginPanel.finder-window{width:min(1240px,100%);margin-left:auto;margin-right:auto}
 @media(max-width:520px){html body #linksPanel.finder-window,html body #loginPanel.finder-window{border-radius:14px!important}}
 #linksPanel :is(button,a,input):focus-visible,#loginPanel :is(button,a,input):focus-visible{outline:2px solid var(--lc-accent)!important;outline-offset:2px!important}
 
