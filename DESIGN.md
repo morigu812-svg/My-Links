@@ -23,3 +23,15 @@ Change the owning stylesheet and consolidate shared rules. Preserve HTML IDs, ha
 
 ## Navigation and ranking presentation
 Static navigation uses an 18px outline icon, separately wrapping label and trailing badge. Dynamic folder/count indicators retain their meaning; personalization labels exclude decoration and counts, without changing stored keys. Keep compact settings rows and long text inside the local scroll region. Ranking menus retain their shadow root and all actions. The first three records receive metallic accents determined by their actual server rank (including ties); all returned rows remain in the full table. The first record is emphasized by size, not an invented rank. The glass theme uses a restrained translucent panel with an opaque reduced-transparency fallback. Show clear loading, empty and error states. Never interpolate a player's name into HTML; never change score or ranking order for presentation.
+
+## 画面を横断する仕上げ基準（2026-12-02）
+対象は Operate（リンク、チャット、音楽、設定、管理、ゲーム選択）と Read（説明、規約、お知らせ）。Finder の信号機・フォルダー・サイドバーを保ち、ゲーム作品内の表現はその作品の文脈を優先する。
+
+- ウィンドウの横幅は画面幅へ追従。利用者だけに最大 1240px の上限を置かない。入力フォームと説明文には局所的な読み幅を残す。
+- ツールバーは信号機、名前・状態、操作、検索の独立した領域。760px 以下では検索を次の行へ移す。名前が長くても操作を押し出さない。
+- 補助文も通常文字は 4.5:1 以上を目標にする。明るいログイン面では濃い補助色を使う。
+- タッチ操作のボタンは 44px 以上を目標にする。PCの密度やゲーム操作面に一律のサイズ変更をかけない。
+- フォーカスは輪郭ひとつ。入力欄の発光、カードの色つきハロー、装飾だけの見出し上ラベルを増やさない。
+- 送信など主要操作は単色で区別。危険・選択・無効・再生中の意味は残す。
+- カスタムの説明・共有モーダルは背景を inert にし、Tab 循環、Escape、開いたボタンへのフォーカス復帰を備える。元から inert の状態は閉じても維持する。
+- 検証は320pxのスマホから1920pxのPC、iPadの縦横、標準・暗所・Liquid Glass、長い日本語・空・読込・エラーを含める。Chromium の模擬画面を Safari 実機の確認と呼ばない。

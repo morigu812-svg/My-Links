@@ -10,9 +10,9 @@ html body #authForm {
  background:#fff!important;box-shadow:0 12px 36px rgba(24,39,58,.08)!important;
  font-family:system-ui,-apple-system,"BIZ UDPGothic",sans-serif!important;
 }
-html body #authForm .auth-mark {color:#7b8491!important;font-size:11px;letter-spacing:.12em;font-weight:600}
+html body #authForm .auth-mark {color:#5c6879!important;font-size:11px;letter-spacing:.12em;font-weight:600}
 html body #authTitle {color:#202630!important;font-size:26px!important;line-height:1.4;letter-spacing:normal;margin:14px 0 10px;font-weight:650}
-html body #authDescription {color:#737d8a!important;font-size:13px;line-height:1.8;margin:0 0 26px}
+html body #authDescription {color:#5c6879!important;font-size:13px;line-height:1.8;margin:0 0 26px}
 html body #authForm label {color:#4a5565!important;font-size:12px!important;font-weight:500;margin:16px 0 8px}
 html body #authForm input {
  width:100%!important;box-sizing:border-box;min-height:48px!important;
@@ -41,3 +41,5 @@ html body.night-mode #authForm label {color:#bdc7d4!important}
 html body.night-mode #authForm input {background:#121923!important;border-color:#3c495a!important;color:#e3e8ee!important}
 html body.night-mode #authForm input:focus {background:#141d29!important;border-color:#829bb9!important}
 @media(max-width:480px){html body #authGate{padding:18px!important}html body #authForm{padding:26px!important}html body #authTitle{font-size:24px!important}}
+
+html body.night-mode #authError {color:#ffbdc5!important}

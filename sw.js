@@ -9,13 +9,13 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-season-modes-v81';
+var CACHE_VERSION = 'link-base-test-ui-review-v88';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
- './ui-admin-auth.css?v=2',
+ './ui-admin-auth.css?v=3',
  './ui-admin-directory-history.css?v=1',
  './ui-admin-finder-chat.css?v=2',
  './ui-admin-guide-share.css?v=1',
@@ -25,19 +25,19 @@ var STATIC_ASSETS = [
  './ui-admin-settings.css?v=2',
  './ui-admin-terms.css?v=1',
  './ui-mobile-sidebar.js?v=1',
- './ui-page-guide.js?v=1',
+ './ui-page-guide.js?v=2',
  './ui-qrcode.js?v=1',
  './ui-viewport.js?v=1',
  './ui-visitor-chat-and-status.css?v=2',
- './ui-visitor-finder.css?v=2',
- './ui-visitor-glass-final.css?v=5',
+ './ui-visitor-finder.css?v=4',
+ './ui-visitor-glass-final.css?v=9',
  './ui-visitor-guide.css?v=1',
  './ui-visitor-mobile.css?v=1',
  './ui-visitor-share.css?v=1',
  './ui-visitor-terms.css?v=1',
  './display-mode.css?v=20',
  './virtual/games-library.css?v=4',
- './ui-interaction.css?v=5',
+ './ui-interaction.css?v=6',
  './toolbar-search.js?v=1',
  './assets/liquid-glass-wallpaper.svg?v=3',
  './assets/wallpapers/aurora.svg?v=1',
@@ -52,8 +52,8 @@ var STATIC_ASSETS = [
  './display-mode.js?v=14',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-square.jpg',
- './buttons.css?v=9',
- './admin-page.css?v=2',
+ './buttons.css?v=10',
+ './admin-page.css?v=3',
  './admin-page.js?v=8',
  './index-page.css?v=4',
  './index-page.js?v=visitor-history-v76',
@@ -118,10 +118,10 @@ var STATIC_ASSETS = [
   './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=3',
-  './site-thumbnails.css?v=4',
+  './site-thumbnails.css?v=5',
   './log-dashboard.js?v=7',
   './log-dashboard.css?v=5',
-  './mobile-layout.css?v=1',
+  './mobile-layout.css?v=2',
   './mobile-layout.js?v=1',
   './filter-access.js?v=10',
   './filter-access.css?v=9',
@@ -137,7 +137,7 @@ var STATIC_ASSETS = [
   './chat-preview.js',
   './chat-preview.css',
   './visitor-direct-chat.js',
-  './visitor-direct-chat.css?v=polish2',
+  './visitor-direct-chat.css?v=polish3',
   './linkcore-knowledge.js',
   './memos.html',
   './bridge.html',

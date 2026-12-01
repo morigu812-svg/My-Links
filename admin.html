@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-title" content="LINK BASE">
 <meta name="theme-color" content="#0b1020">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="stylesheet" href="./admin-page.css?v=2">
+<link rel="stylesheet" href="./admin-page.css?v=3">
 <link rel="stylesheet" href="./ui-admin-history-card.css?v=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <link id="link-core-folder-visual-fix" rel="stylesheet" href="./ui-admin-finder-chat.css?v=2">
@@ -36,7 +36,7 @@
 <link rel="stylesheet" href="./chat-preview.css">
 <script src="./chat-preview.js"></script>
 <script src="./chat-realtime.js?v=staff-relay-1"></script>
-<link rel="stylesheet" href="./visitor-direct-chat.css?v=polish2">
+<link rel="stylesheet" href="./visitor-direct-chat.css?v=polish3">
 <script src="./visitor-direct-chat.js?v=html2"></script>
 <script src="./chat-screenshot.js?v=clipboard1" defer></script>
 <style id="visitor-counter-style">
@@ -49,7 +49,7 @@
 <link rel="stylesheet" href="./filter-access.css?v=9">
 <script src="./filter-access.js?v=10"></script>
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="./log-dashboard.css?v=5"><script src="./log-dashboard.js?v=7"></script><link rel="stylesheet" href="./ui-admin-settings.css?v=2"><script src="./admin-activity.js?v=2"></script><link rel="stylesheet" href="./site-thumbnails.css?v=4"><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./sidebar-customize.js?v=5"></script><link rel="stylesheet" href="./sidebar-customize.css?v=4"><link rel="stylesheet" href="./sidebar-layout.css?v=2"><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=4"><script src="./broadcasts.js?v=5"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./admin-ux.css?v=1"><meta name="bgm-github-ref" content="main"><link rel="stylesheet" href="./bgm.css?v=3"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=7"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=9">
+<link rel="stylesheet" href="./log-dashboard.css?v=5"><script src="./log-dashboard.js?v=7"></script><link rel="stylesheet" href="./ui-admin-settings.css?v=2"><script src="./admin-activity.js?v=2"></script><link rel="stylesheet" href="./site-thumbnails.css?v=5"><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./sidebar-customize.js?v=5"></script><link rel="stylesheet" href="./sidebar-customize.css?v=4"><link rel="stylesheet" href="./sidebar-layout.css?v=2"><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=4"><script src="./broadcasts.js?v=5"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./admin-ux.css?v=1"><meta name="bgm-github-ref" content="main"><link rel="stylesheet" href="./bgm.css?v=3"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=7"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=10">
 <link rel="stylesheet" href="./admin-navigation.css?v=2">
 
 </head>
@@ -76,9 +76,9 @@
 </section>
 <div class="finder-window" id="finderWindow">
   <header class="finder-toolbar">
-    <div class="traffic-lights" aria-label="ウィンドウ操作"><span></span><span></span><span></span></div>
+    <div class="traffic-lights" role="group" aria-label="ウィンドウ操作"><span></span><span></span><span></span></div>
     <div class="finder-title"><button id="staffNicknameBadge" type="button" aria-haspopup="dialog" aria-label="ニックネームを設定">名前を取得中…</button><span id="staffOnlineCount" role="status">オンライン人数を確認中…</span></div>
-    <div class="toolbar-tools"><span>▤</span><span>☷</span><button id="nightModeBtn" type="button" aria-pressed="false" aria-label="暗所モードをオンにする" title="暗所モード">◐</button><button class="share-btn" type="button" id="toolbarShareBtn" aria-label="閲覧ページを共有する" title="閲覧ページを共有する">⤴</button></div>
+    <div class="toolbar-tools"><span>▤</span><span>☷</span><button id="nightModeBtn" type="button" aria-pressed="false" aria-label="暗所モードをオンにする" title="暗所モード"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3Z"/></svg></button><button class="share-btn" type="button" id="toolbarShareBtn" aria-label="閲覧ページを共有する" title="閲覧ページを共有する"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg></button></div>
     <label class="toolbar-search" for="search"><span>⌕</span><input id="search" type="text" role="searchbox" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="検索" aria-label="検索"></label>
   </header>
   <div class="finder-layout">
@@ -136,14 +136,14 @@
           <button class="side-item side-danger" type="button" id="logoutAllBrowsers"><span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 4H4v16h6m-1-8h12m-4-4 4 4-4 4"/></svg></span><span class="lb-side-title">全ブラウザをログアウト</span></button>
         </div>
       </details>
-      
-      
+
+
     </aside>
     <main class="finder-content">
   <section class="workspace" aria-label="リンク一覧">
     <div class="section-heading">
-      <div><span class="section-kicker">MY DESKTOP / LINK LIBRARY</span><h2 id="viewTitle">My Desktop</h2></div>
-      <span class="section-note">ICON VIEW</span>
+      <div><h2 id="viewTitle">My Desktop</h2></div>
+
     </div>
     <div class="visitor-counter-strip" aria-label="来客カウンター" role="group">
       <span>今日の来客 <strong id="adminCounterToday">—</strong></span>
@@ -165,7 +165,7 @@
   </section>
   <section id="chatOverlay" class="click-log-panel chat-main-panel" aria-label="利用者との共通チャット">
     <div class="section-heading">
-      <div><span class="section-kicker">LINK BASE / CHAT</span><h2>利用者チャット</h2><p>利用者とのメッセージを表示します。</p></div>
+      <div><h2>利用者チャット</h2><p>利用者とのメッセージを表示します。</p></div>
       <div class="click-log-actions"><button id="openVisitorDirectAdmin" class="btn" type="button">個人トーク</button><button id="closeChat" class="btn" type="button">リンク一覧に戻る</button></div>
     </div>
     <div id="visitorChatRoom">
@@ -188,7 +188,7 @@
   </section>
   <section id="staffChatOverlay" class="click-log-panel chat-main-panel" aria-label="管理者専用チャット">
     <div class="section-heading">
-      <div><span class="section-kicker">LINK BASE / CHAT</span><h2 id="staffTalkTitle">トーク一覧</h2></div>
+      <div><h2 id="staffTalkTitle">トーク一覧</h2></div>
       <div class="click-log-actions"><button id="staffBackToTalks" class="btn" type="button" hidden>トーク一覧に戻る</button><button id="closeStaffChat" class="btn" type="button">リンク一覧に戻る</button></div>
     </div>
     <div class="chat-subtitle" id="staffChatStatus" role="status"></div>
@@ -242,7 +242,7 @@
   <section id="clickLogPanel" class="click-log-panel" hidden aria-label="クリック履歴">
     <div id="clickLogView">
     <div class="section-heading">
-      <div><span class="section-kicker">LINK BASE / ACTIVITY LOG</span><h2>クリック履歴</h2><p>利用者ページでクリックされたリンクの記録です。最新の500件を先に表示し、残りを500件ずつ自動で読み込みます。</p></div>
+      <div><h2>クリック履歴</h2><p>利用者ページでクリックされたリンクの記録です。最新の500件を先に表示し、残りを500件ずつ自動で読み込みます。</p></div>
       <div class="click-log-actions"><button id="refreshClickLogs" class="btn" type="button">↻ 再読み込み</button><button id="deleteClickLogs" class="btn danger" type="button">履歴をすべて削除</button></div>
     </div>
     <div class="click-history-tools"><label>履歴を検索<input id="clickHistorySearch" type="search" placeholder="リンク名・URL・ブラウザ名・ID"></label><label>期間<select id="clickHistoryPeriod"><option value="all">すべて</option><option value="today">今日（日本時間）</option><option value="week">直近7日（日本時間）</option></select></label></div>
@@ -256,7 +256,7 @@
     </div>
     <div id="otherHistoryView" hidden>
       <div class="section-heading">
-        <div><span class="section-kicker">LINK BASE / ACTIVITY LOG</span><h2 id="otherHistoryTitle"></h2><p id="otherHistoryDescription"></p></div>
+        <div><h2 id="otherHistoryTitle"></h2><p id="otherHistoryDescription"></p></div>
         <div class="click-log-actions"><button id="refreshOtherHistory" class="btn" type="button">↻ 再読み込み</button><button id="deleteVisitorLoginLogs" class="btn danger" type="button" hidden>履歴をすべて削除</button></div>
       </div>
       <div id="visitorDirectoryTools" class="click-history-tools" hidden><label>利用者を検索<input type="search" id="visitorDirectorySearch" placeholder="名前・ID・学校名・フィルター・端末・ブラウザ"></label></div>
@@ -269,7 +269,7 @@
   </section>
   <section id="trashPanel" class="click-log-panel" hidden aria-label="ゴミ箱">
     <div class="section-heading">
-      <div><span class="section-kicker">LINK BASE / TRASH</span><h2>ゴミ箱</h2><p>削除したリンクはここに移動します。復元するか、完全に削除できます。</p></div>
+      <div><h2>ゴミ箱</h2><p>削除したリンクはここに移動します。復元するか、完全に削除できます。</p></div>
       <div class="click-log-actions"><button id="refreshTrash" class="btn" type="button">↻ 再読み込み</button><button id="emptyTrash" class="btn danger" type="button">ゴミ箱を空にする</button></div>
     </div>
     <div id="trashStatus" role="status" aria-live="polite"></div>
@@ -280,7 +280,7 @@
   </section>
   <section id="diagnosisPanel" class="click-log-panel" hidden aria-label="リンク診断">
     <div class="section-heading">
-      <div><span class="section-kicker">LINK BASE / LINK HEALTH</span><h2>リンク診断</h2><p>重複したURLと、開けなくなったリンクを調べます。リンクの削除や変更はしません。</p></div>
+      <div><h2>リンク診断</h2><p>重複したURLと、開けなくなったリンクを調べます。リンクの削除や変更はしません。</p></div>
       <div class="click-log-actions"><button id="runDiagnosis" class="btn primary" type="button">▶ 診断する</button></div>
     </div>
     <div id="diagnosisStatus" role="status" aria-live="polite"></div>
@@ -336,7 +336,7 @@
 #adminHelp summary { cursor:pointer; color:#d9f1ff; font-weight:650; }
 #adminHelp p { line-height:1.65; }
 </style>
-<dialog id="dlg">
+<dialog id="dlg" aria-labelledby="dlgTitle">
   <form id="form" method="dialog">
     <h2 id="dlgTitle">リンクを追加</h2>
     <input type="hidden" id="fId">
@@ -358,7 +358,7 @@
         <label for="fExcludedFilters">公開しないフィルター（複数選択できます）</label>
         <select id="fExcludedFilters" multiple size="5" style="width:100%;margin:8px 0"></select>
         <p style="font-size:12px">選択したフィルターを登録している利用者には、このリンクを表示しません。PCではCtrl／⌘を押しながら複数選択できます。</p>
-        <div style="display:flex;gap:8px"><input id="fCustomFilter" type="text" maxlength="100" placeholder="候補にないフィルター名"><button type="button" id="addExcludedFilter">候補に追加</button></div>
+        <div style="display:flex;gap:8px"><input id="fCustomFilter" aria-label="候補に追加するフィルター名" type="text" maxlength="100" placeholder="候補にないフィルター名"><button type="button" id="addExcludedFilter">候補に追加</button></div>
       </div>
       <p id="publicationStatus" style="font-size:12px;margin:0" role="status"></p>
     </div>
@@ -447,7 +447,7 @@
  </section>
 </div>
 <script id="lc-qrcode-lib" src="./ui-qrcode.js?v=1"></script>
-<script id="lc-page-guide-notes-script" src="./ui-page-guide.js?v=1"></script>
+<script id="lc-page-guide-notes-script" src="./ui-page-guide.js?v=2"></script>
 
 <script id="lc-share-script">
 /* LINK BASE 閲覧ページ共有（QRコード表示）— 管理者画面版。
@@ -491,9 +491,11 @@
    renderQr();
    overlay.classList.add('is-open');
    overlay.setAttribute('aria-hidden','false');
+   window.LinkBaseModalFocus?.open(overlay, lastTrigger);
    closeBtn.focus();
  }
  function shut(){
+   window.LinkBaseModalFocus?.close(overlay);
    overlay.classList.remove('is-open');
    overlay.setAttribute('aria-hidden','true');
    if(lastTrigger&&lastTrigger.focus)lastTrigger.focus();
@@ -537,12 +539,12 @@
 <script id="mobile-sidebar-controls" src="./ui-mobile-sidebar.js?v=1"></script>
 
 <link rel="stylesheet" href="./ui-admin-directory-history.css?v=1">
-<link rel="stylesheet" href="./mobile-layout.css?v=1">
+<link rel="stylesheet" href="./mobile-layout.css?v=2">
 <script src="./mobile-layout.js?v=1"></script>
 <link id="admin-navigation-refresh" rel="stylesheet" href="./ui-admin-navigation-final.css?v=1">
 <a id="visitorPageShortcut" class="visitor-page-link" href="index.html">利用者ページへ ↗</a>
 
-<link id="admin-auth-refinement" rel="stylesheet" href="./ui-admin-auth.css?v=2">
+<link id="admin-auth-refinement" rel="stylesheet" href="./ui-admin-auth.css?v=3">
 <script id="visitor-shortcut-viewport">
 (()=>{
  const link=document.getElementById('visitorPageShortcut');if(!link)return;
@@ -566,7 +568,7 @@
 </script>
 
 <link rel="stylesheet" href="./display-mode.css?v=20">
-<link rel="stylesheet" href="./ui-interaction.css?v=5">
+<link rel="stylesheet" href="./ui-interaction.css?v=6">
 <dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
  <form method="dialog" class="lb-display-form">
   <header class="lb-display-header"><div><p class="lb-display-eyebrow">LINK BASE / APPEARANCE</p><h2 id="displayModeTitle">表示設定</h2></div><button type="submit" class="lb-display-close" aria-label="閉じる">×</button></header>

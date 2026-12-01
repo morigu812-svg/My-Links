@@ -216,3 +216,13 @@ html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(.game-too
   box-shadow:none!important;
 }
 }
+
+/* Resolve primary tokens on the control: the generic important layer must not
+   pair a bright accent background with the glass theme's white foreground. */
+@layer linkbase-controls {
+ html[data-lb-display="luxury"] body.lb-glass-active :is(#finderWindow,#linksPanel) :is(button.btn.primary,button.primary,input[type=submit]) {
+  --lb-button-bg:#28649b;
+  --lb-button-text:#fff;
+  --lb-button-border:#83b4df;
+ }
+}

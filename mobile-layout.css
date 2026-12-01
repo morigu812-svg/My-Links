@@ -15,7 +15,7 @@
  html body #staffOnlineCount,html body #visitorOnlineCount{flex-basis:100%;margin:0!important;font-size:11px!important}
  html body .finder-title .folder-glyph,html body .finder-title .toolbar-chevron,html body .toolbar-tools>span{display:none!important}
  html body .finder-toolbar .toolbar-tools{grid-column:3!important;grid-row:1!important;display:flex!important;gap:5px!important;min-width:0!important}
- html body .toolbar-tools button{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;padding:5px!important}
+ html body .toolbar-tools button{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;padding:5px!important}
  html body .finder-toolbar .toolbar-search{grid-column:1/-1!important;grid-row:2!important;width:100%!important;max-width:none!important;height:40px!important;margin:0!important}
  html body .finder-content{padding:16px 12px 22px!important}
  html body .section-kicker,html body .section-note,html body .brand{font-size:10px!important;letter-spacing:.04em!important}
