@@ -140,7 +140,20 @@
     ]);
   }
 
+  // Collapse overlapping reads, scoped to the current authenticated session.
+  const pendingAdminReads = new Map();
+  const sharedAdminReads = new Set(['getLinks','getChatRealtimeSession','getLinkViewCounts','getAdminVisitorChatRead','getChatMessages','getStaffChatPresence']);
   function serverCall(method, ...args) {
+    if(!sharedAdminReads.has(method))return serverCallRaw(method,...args);
+    const key=JSON.stringify([adminSession.getItem(ADMIN_TOKEN_KEY)||'',method,args]);
+    if(pendingAdminReads.has(key))return pendingAdminReads.get(key);
+    const request=serverCallRaw(method,...args).finally(()=>{
+      if(pendingAdminReads.get(key)===request)pendingAdminReads.delete(key);
+    });
+    pendingAdminReads.set(key,request);
+    return request;
+  }
+  function serverCallRaw(method, ...args) {
     const protectedMethods = ['uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
         'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
@@ -675,12 +688,6 @@ function watchSessionExpiry(deadline, onExpired) {
     document.body.classList.remove('auth-locked');
     if (authGate) authGate.classList.add('is-hidden');
     authField.value = '';
-    refreshStaffChat();
-    void checkVisitorPersonalChat();
-    void refreshLinkReportBadge();
-    startAdminChatRealtime();
-    void refreshAdminChat();
-    void refreshStaffPresence();
 
     setBusy(true);
     setStatus('認証完了。リンクを読み込んでいます…', '');
@@ -693,6 +700,7 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       const renderStartedAt = performance.now();
       apply(result);
+      scheduleAdminSecondaryReads();
       const renderMs = performance.now() - renderStartedAt;
       const fetchMs = renderStartedAt - loginStartedAt;
       const seconds = value => (value / 1000).toFixed(2);
@@ -3853,15 +3861,23 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
   });
 
+  function scheduleAdminSecondaryReads() {
+    const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+    requestAnimationFrame(()=>setTimeout(()=>{
+      if(!token||token!==adminSession.getItem(ADMIN_TOKEN_KEY)||document.hidden)return;
+      void refreshStaffChat();
+      void checkVisitorPersonalChat();
+      void refreshLinkReportBadge();
+      startAdminChatRealtime();
+      void refreshAdminChat();
+      void refreshStaffPresence();
+    },0));
+  }
+
   // 初期読み込みを独立した手順にし、各段階の状態を表示する。
   (async function initializeAdminPage() {
     window.setupAdminActivityTracking?.({call:(method,...args)=>serverCall(method,...args),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',getContext:()=>({browserId:originalStaffBrowserId||staffBrowserId,identityId:staffBrowserId})});
 
-    if (!document.hidden && adminSession.getItem(ADMIN_TOKEN_KEY)) {
-      startAdminChatRealtime();
-      void refreshAdminChat();
-      void refreshStaffPresence();
-    }
     // 未ログイン状態では保護されたAPIを呼ばず、認証画面をそのまま表示する。
     if (adminSession.getItem(AUTH_KEY) !== 'yes' || !adminSession.getItem(ADMIN_TOKEN_KEY)) {
       setBusy(false);
@@ -3886,6 +3902,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       }
       const renderStartedAt = performance.now();
       apply(result);
+      scheduleAdminSecondaryReads();
       renderMs = performance.now() - renderStartedAt;
       const totalMs = performance.now() - startedAt;
       const seconds = value => (value / 1000).toFixed(2);

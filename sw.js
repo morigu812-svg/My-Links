@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-chat-image-chunks-v83';
+var CACHE_VERSION = 'link-base-demand-cache-v84';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -56,9 +56,9 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=9',
  './admin-page.css?v=2',
- './admin-page.js?v=10',
+ './admin-page.js?v=11',
  './index-page.css?v=4',
- './index-page.js?v=thumbnails-v77',
+ './index-page.js?v=network-priority-v84',
  './memos-page.css?v=2',
  './memos-page.js?v=2',
  './chat-html.js?v=1',
@@ -119,7 +119,7 @@ var STATIC_ASSETS = [
   './sidebar-customize.js?v=3',
   './sidebar-customize.css?v=3',
   './sidebar-layout.css?v=2',
-  './site-thumbnails.js?v=4',
+  './site-thumbnails.js?v=5',
   './site-thumbnails.css?v=4',
   './log-dashboard.js?v=7',
   './log-dashboard.css?v=5',
@@ -148,6 +148,10 @@ var STATIC_ASSETS = [
   './apple-touch-icon.png'
 ];
 
+// Only the small app shells are prefetched; games and artwork cache on use.
+var INSTALL_ASSETS = ['./', './index.html', './admin.html', './manifest.webmanifest', './link-core-icon.svg', './apple-touch-icon.png'];
+var STATIC_URLS = new Set(STATIC_ASSETS.map(function(asset) { return new URL(asset,self.location.href).href; }));
+
 function isGasUrl(url) {
   return url.hostname === 'script.google.com' ||
     url.hostname === 'script.googleusercontent.com' ||
@@ -161,18 +165,21 @@ function isStaticAsset(request) {
   if (request.method !== 'GET') return false;
   /* 静的ファイルの一覧に含まれるもの、または同一オリジンの HTML / 画像 / CSS / JS。 */
   var path = url.pathname;
-  return STATIC_ASSETS.some(function (asset) {
-    return url.href === new URL(asset, self.location).href;
-  }) || /\.(?:html|css|mjs|js|svg|png|jpg|jpeg|webp|ico|webmanifest|json)$/.test(path);
+  return STATIC_URLS.has(url.href) || /\.(?:html|css|mjs|js|svg|png|jpg|jpeg|webp|ico|webmanifest|json)$/.test(path);
 }
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(STATIC_CACHE).then(function (cache) {
       /* 一部が失敗してもインストール自体は止めない（addAll は1件でも失敗すると全滅するため）。 */
-      return Promise.all(STATIC_ASSETS.map(function (asset) {
-        return cache.add(asset).catch(function () { /* 任意の1件の失敗は無視する */ });
-      }));
+      var next=0;
+      async function fill() {
+        while(next<INSTALL_ASSETS.length) {
+          var asset=INSTALL_ASSETS[next++];
+          try { await cache.add(asset); } catch (_) { /* One unavailable shell must not block installation. */ }
+        }
+      }
+      return Promise.all([fill(),fill()]);
     }).then(function () {
       return self.skipWaiting();
     })
@@ -231,6 +238,8 @@ self.addEventListener('fetch', function (event) {
     event.respondWith(caches.open(STATIC_CACHE).then(function(cache) {
       return cache.match(request).then(function(cached) {
         if(cached) {
+          // Versioned files and artwork refresh with the service-worker version.
+          if(url.searchParams.has('v') || /\.(?:svg|png|jpg|jpeg|webp|ico)$/.test(url.pathname)) return cached;
           event.waitUntil(fetch(request).then(function(response) {
             if(response && response.ok)return cache.put(request,response);
           }).catch(function(){}));

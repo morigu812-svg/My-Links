@@ -1155,13 +1155,17 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
     linkVisitDuration.resume();
     paintVisitorNickname();
     visitorTermsReadyToken=auth.token;
-    // Begin secondary reads only after the permitted links have been rendered.
-    void refreshVisitorOnline();
-    void checkVisitorDmNotice();
-    if(visitorTermsAccepted)void syncVisitorDeviceInfo(auth.token);
-    void refreshLinkViewCounts();
-    void refreshVisitorCounter();
-    void loadVisitorFavorites(visitorToken);
+    // Let the permitted links paint before starting secondary network reads.
+    const secondaryToken=auth.token;
+    requestAnimationFrame(()=>setTimeout(()=>{
+      if(visitorToken!==secondaryToken)return;
+      void refreshVisitorOnline();
+      void checkVisitorDmNotice();
+      if(visitorTermsAccepted)void syncVisitorDeviceInfo(secondaryToken);
+      void refreshLinkViewCounts();
+      void refreshVisitorCounter();
+      void loadVisitorFavorites(secondaryToken);
+    },0));
   } finally {
     if (visitorToken === auth.token || !visitorToken) $('linksPanel').inert = false;
   }

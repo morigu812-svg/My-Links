@@ -11,11 +11,14 @@ if(!root)return;
 let measureFrame=0;
 function measureDescriptions(){
  measureFrame=0;
+ // Read all dimensions before writing visibility, avoiding repeated layouts.
+ const updates=[];
  root.querySelectorAll('.lc-card-description').forEach(section=>{
   const memo=section.querySelector('.memo'),button=section.querySelector('[data-description-toggle]');
   if(!memo||!button)return;
-  button.hidden=!section.classList.contains('is-expanded')&&memo.scrollHeight<=memo.clientHeight+1;
+  updates.push([button,!section.classList.contains('is-expanded')&&memo.scrollHeight<=memo.clientHeight+1]);
  });
+ for(const [button,hidden] of updates)if(button.hidden!==hidden)button.hidden=hidden;
 }
 function scheduleMeasure(){if(!measureFrame)measureFrame=requestAnimationFrame(measureDescriptions)}
 function decorate(card){
