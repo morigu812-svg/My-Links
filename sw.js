@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-finder-polish-v74';
+var CACHE_VERSION = 'link-base-seasonal-music-v75';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -35,7 +35,7 @@ var STATIC_ASSETS = [
  './ui-visitor-mobile.css?v=1',
  './ui-visitor-share.css?v=1',
  './ui-visitor-terms.css?v=1',
- './display-mode.css?v=18',
+ './display-mode.css?v=19',
  './virtual/games-library.css?v=1',
  './ui-interaction.css?v=5',
  './toolbar-search.js?v=1',
@@ -49,20 +49,20 @@ var STATIC_ASSETS = [
  './assets/wallpapers/midnight.svg?v=1',
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
- './display-mode.js?v=12',
+ './display-mode.js?v=13',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=9',
  './admin-page.css?v=2',
- './admin-page.js?v=7',
+ './admin-page.js?v=8',
  './index-page.css?v=4',
- './index-page.js?v=visitor-login-parallel-v69',
+ './index-page.js?v=visitor-music-order-v75',
  './memos-page.css?v=2',
  './memos-page.js?v=2',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=html2',
-  './bgm.js?v=6',
+  './bgm.js?v=7',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
   './broadcasts.js?v=5',
@@ -112,8 +112,8 @@ var STATIC_ASSETS = [
   './chat-links.js?v=html2',
   './chat-links.css?v=1',
   './sidebar-layout.js?v=2',
-  './sidebar-customize.js?v=3',
-  './sidebar-customize.css?v=3',
+  './sidebar-customize.js?v=4',
+  './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=3',
   './site-thumbnails.css?v=4',

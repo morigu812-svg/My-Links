@@ -571,8 +571,40 @@ function watchSessionExpiry(deadline, onExpired) {
     }
   });
 
+  let counterRequest = 0;
+  function clearAdminCounter() {
+    counterRequest++;
+    $('adminCounterToday').textContent = '—';
+    $('adminCounterTotal').textContent = '—';
+    $('adminCounterStatus').textContent = '';
+    $('adminCounterRefresh').disabled = false;
+  }
+  async function refreshAdminCounter() {
+    const token = adminSession.getItem(ADMIN_TOKEN_KEY);
+    if (!token) return;
+    const request = ++counterRequest;
+    const current = () => request === counterRequest && token === adminSession.getItem(ADMIN_TOKEN_KEY);
+    const button = $('adminCounterRefresh'), status = $('adminCounterStatus');
+    button.disabled = true;
+    status.textContent = '集計中…';
+    try {
+      const stats = await serverCall('getVisitorCounterStats');
+      if (!current()) return;
+      if (!Number.isSafeInteger(stats?.today) || !Number.isSafeInteger(stats?.total)) throw Error();
+      $('adminCounterToday').textContent = stats.today.toLocaleString('ja-JP') + '人';
+      $('adminCounterTotal').textContent = stats.total.toLocaleString('ja-JP') + '人';
+      status.textContent = '日本時間・1ブラウザにつき1日1回';
+    } catch {
+      if (current()) status.textContent = '来客数を取得できませんでした。「更新」で再試行できます。';
+    } finally {
+      if (current()) button.disabled = false;
+    }
+  }
+  $('adminCounterRefresh').addEventListener('click', refreshAdminCounter);
+
   let resumeLinkEdit = false;
   function showAdminReauthentication(message) {
+    clearAdminCounter();
     adminVisitorDirectChat.close();
     adminChatRealtime?.stop();
     $('adminHelp').close();
@@ -675,6 +707,7 @@ function watchSessionExpiry(deadline, onExpired) {
     document.body.classList.remove('auth-locked');
     if (authGate) authGate.classList.add('is-hidden');
     authField.value = '';
+    void refreshAdminCounter();
     refreshStaffChat();
     void checkVisitorPersonalChat();
     void refreshLinkReportBadge();
@@ -3854,6 +3887,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       setBusy(false);
       return;
     }
+    void refreshAdminCounter();
     const startedAt = performance.now();
     let bridgeMs = 0;
     let fetchMs = 0;
@@ -3900,6 +3934,6 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
   })();
 window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
-window.setupLinkBaseMusic({admin:true,uploadMp3:(base64,token)=>serverCall('uploadBgmMp3',base64,token),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
+window.setupLinkBaseMusic({getIdentity:()=>staffBrowserId,admin:true,uploadMp3:(base64,token)=>serverCall('uploadBgmMp3',base64,token),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
 
 })();

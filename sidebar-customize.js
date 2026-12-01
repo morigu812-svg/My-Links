@@ -1,41 +1,15 @@
 /* Per-browser identity sidebar layout. UI-only: no changes to authentication or requests. */
 (() => {
   'use strict';
-  window.setupLinkBaseSidebarPreferences = (role, getIdentity) => {
-    const root = role === 'visitor' ? document.getElementById('linksPanel') : document.getElementById('finderWindow');
-    const sidebar = root?.querySelector('.sidebar');
-    if (!sidebar || sidebar.dataset.personalizationReady === 'true') return;
-    sidebar.dataset.personalizationReady = 'true';
-    const original = Array.from(sidebar.children);
-    const settings = role === 'visitor' ? sidebar.querySelector('#displayModeSettings')?.closest('details') : null;
-    const fixedSettings = settings?.parentElement === sidebar ? settings : null;
-    const settingsItems = fixedSettings?.querySelector('.sidebar-section-items');
-    const entries = original.filter(node => node.matches('button.side-item,a.side-item,details')).map((node, index) => ({
-      node, id: node.id || node.dataset.view || 'folder-' + index,
-      label: (node.querySelector(':scope > summary > .lb-side-title') || node.querySelector(':scope > .lb-side-title') || node.querySelector(':scope > summary') || node).textContent.trim().replace(/\s+/g, ' ')
-    })).filter(entry => !settingsItems || entry.node !== fixedSettings);
-    const account = sidebar.querySelector('.sidebar-account');
-    const trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'side-item sidebar-customize-trigger';
-    if (settingsItems) {
-      trigger.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">カスタマイズ</span>';
-      settingsItems.append(trigger);
-    } else {
-      trigger.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">サイドバーをカスタマイズ</span>';
-      if (account) sidebar.insertBefore(trigger, account);
-      else sidebar.append(trigger);
-    }
-    trigger.setAttribute('aria-haspopup', 'dialog');
-    const anchor = settingsItems ? fixedSettings : trigger;
+  window.createLinkBaseOrderDialog = ({id, title, hint, canHide = false, getDefaults, onSave}) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'sidebar-customize-dialog';
     const heading = document.createElement('h2');
-    heading.id = 'sidebarCustomizeTitle';
-    heading.textContent = 'サイドバーをカスタマイズ';
+    heading.id = id;
+    heading.textContent = title;
     dialog.setAttribute('aria-labelledby', heading.id);
     const description = document.createElement('p');
-    description.textContent = '左側の取っ手をドラッグするか、上下ボタンで並び替えられます。チェックを外すと非表示になります。設定はこのブラウザの利用者ごとに保存されます。';
+    description.textContent = hint;
     const list = document.createElement('div');
     list.className = 'sidebar-customize-list';
     const status = document.createElement('p');
@@ -55,42 +29,12 @@
     const close = action('close', '閉じる');
     dialog.append(heading, description, list, status, actions);
     document.body.append(dialog);
-    let activeKey = null, saved = [], draft = [], editingKey = null;
-    function key() {
-      const identity = getIdentity();
-      return identity ? 'linkBaseSidebarV1:' + role + ':' + identity : null;
-    }
-    function normalize(value) {
-      const result = [], seen = new Set();
-      if (Array.isArray(value)) for (const item of value) {
-        if (!item || typeof item.id !== 'string' || seen.has(item.id) || !entries.some(entry => entry.id === item.id)) continue;
-        seen.add(item.id);
-        result.push({id: item.id, hidden: item.hidden === true});
-      }
-      for (const entry of entries) if (!seen.has(entry.id)) result.push({id: entry.id, hidden: false});
-      return result;
-    }
-    const defaults = normalize([]);
-    function apply() {
-      for (const item of saved) {
-        const entry = entries.find(entry => entry.id === item.id);
-        if (!entry) continue;
-        entry.node.classList.toggle('sidebar-personal-hidden', item.hidden);
-        sidebar.insertBefore(entry.node, anchor);
-      }
-      if (account) sidebar.append(account);
-    }
-    function sync(force = false) {
-      const next = key();
-      if (!force && next === activeKey) return;
-      activeKey = next;
-      let value = null;
-      if (next) {
-        try { value = JSON.parse(localStorage.getItem(next)); } catch (_) {}
-      }
-      saved = normalize(value);
-      apply();
-      if (dialog.open && next !== editingKey) dialog.close();
+    let draft = [];
+    function edit(items) {
+      finishDrag(true);
+      draft = items.map(item => ({...item}));
+      status.textContent = '';
+      paint();
     }
     let drag = null, scrollFrame = 0;
     function moveDraft(from, to) {
@@ -175,13 +119,17 @@
         handle.textContent = '⠿';
         handle.title = 'ドラッグして並び替え';
         row.append(handle);
-        const label = document.createElement('label');
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.checked = !item.hidden;
-        checkbox.addEventListener('change', () => { item.hidden = !checkbox.checked; });
-        const name = entries.find(entry => entry.id === item.id).label;
-        label.append(checkbox, document.createTextNode(name));
+        const name = item.label;
+        const label = document.createElement(canHide ? 'label' : 'span');
+        label.className = 'order-item-label';
+        if (canHide) {
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = !item.hidden;
+          checkbox.addEventListener('change', () => { item.hidden = !checkbox.checked; });
+          label.append(checkbox);
+        }
+        label.append(document.createTextNode(name));
         row.append(label);
         for (const [text, offset] of [['上へ', -1], ['下へ', 1]]) {
           const button = document.createElement('button');
@@ -202,33 +150,108 @@
         list.append(row);
       });
     }
+    close.addEventListener('click', () => dialog.close());
+    reset.addEventListener('click', () => edit(getDefaults()));
+    save.addEventListener('click', () => {
+      finishDrag();
+      try {
+        onSave(draft);
+        status.textContent = '保存しました。';
+      } catch (error) {
+        status.textContent = error.message || '保存できませんでした。';
+      }
+    });
+    return {
+      open(items) { edit(items); dialog.showModal(); },
+      close() { if (dialog.open) dialog.close(); }
+    };
+  };
+
+  window.setupLinkBaseSidebarPreferences = (role, getIdentity) => {
+    const root = role === 'visitor' ? document.getElementById('linksPanel') : document.getElementById('finderWindow');
+    const sidebar = root?.querySelector('.sidebar');
+    if (!sidebar || sidebar.dataset.personalizationReady === 'true') return;
+    sidebar.dataset.personalizationReady = 'true';
+    const original = Array.from(sidebar.children);
+    const settings = role === 'visitor' ? sidebar.querySelector('#displayModeSettings')?.closest('details') : null;
+    const fixedSettings = settings?.parentElement === sidebar ? settings : null;
+    const settingsItems = fixedSettings?.querySelector('.sidebar-section-items');
+    const entries = original.filter(node => node.matches('button.side-item,a.side-item,details')).map((node, index) => ({
+      node, id: node.id || node.dataset.view || 'folder-' + index,
+      label: (node.querySelector(':scope > summary > .lb-side-title') || node.querySelector(':scope > .lb-side-title') || node.querySelector(':scope > summary') || node).textContent.trim().replace(/\s+/g, ' ')
+    })).filter(entry => !settingsItems || entry.node !== fixedSettings);
+    const account = sidebar.querySelector('.sidebar-account');
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'side-item sidebar-customize-trigger';
+    if (settingsItems) {
+      trigger.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">カスタマイズ</span>';
+      settingsItems.append(trigger);
+    } else {
+      trigger.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">サイドバーをカスタマイズ</span>';
+      if (account) sidebar.insertBefore(trigger, account);
+      else sidebar.append(trigger);
+    }
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    const anchor = settingsItems ? fixedSettings : trigger;
+    let activeKey = null, saved = [], editingKey = null;
+    function key() {
+      const identity = getIdentity();
+      return identity ? 'linkBaseSidebarV1:' + role + ':' + identity : null;
+    }
+    function normalize(value) {
+      const result = [], seen = new Set();
+      if (Array.isArray(value)) for (const item of value) {
+        if (!item || typeof item.id !== 'string' || seen.has(item.id) || !entries.some(entry => entry.id === item.id)) continue;
+        seen.add(item.id);
+        result.push({id: item.id, hidden: item.hidden === true});
+      }
+      for (const entry of entries) if (!seen.has(entry.id)) result.push({id: entry.id, hidden: false});
+      return result;
+    }
+    const defaults = normalize([]);
+    function apply() {
+      for (const item of saved) {
+        const entry = entries.find(entry => entry.id === item.id);
+        if (!entry) continue;
+        entry.node.classList.toggle('sidebar-personal-hidden', item.hidden);
+        sidebar.insertBefore(entry.node, anchor);
+      }
+      if (account) sidebar.append(account);
+    }
+    function sync(force = false) {
+      const next = key();
+      if (!force && next === activeKey) return;
+      activeKey = next;
+      let value = null;
+      if (next) {
+        try { value = JSON.parse(localStorage.getItem(next)); } catch (_) {}
+      }
+      saved = normalize(value);
+      apply();
+      if (next !== editingKey) editor.close();
+    }
+    const withLabels = items => items.map(item => ({...item, label: entries.find(entry => entry.id === item.id).label}));
+    const editor = window.createLinkBaseOrderDialog({
+      id: 'sidebarCustomizeTitle',
+      title: 'サイドバーをカスタマイズ',
+      hint: '左側の取っ手をドラッグするか、上下ボタンで並び替えられます。チェックを外すと非表示になります。設定はこのブラウザの利用者ごとに保存されます。',
+      canHide: true,
+      getDefaults: () => withLabels(defaults),
+      onSave(draft) {
+        if (key() !== editingKey) { sync(true); return; }
+        if (!activeKey) throw Error('利用者情報を確認できません。ログイン後にもう一度お試しください。');
+        const next = normalize(draft);
+        try { localStorage.setItem(activeKey, JSON.stringify(next)); }
+        catch { throw Error('保存できませんでした。ブラウザの保存設定を確認してください。'); }
+        saved = next;
+        apply();
+      }
+    });
     trigger.addEventListener('click', () => {
       sync();
       editingKey = activeKey;
-      draft = saved.map(item => ({...item}));
-      status.textContent = '';
-      paint();
-      dialog.showModal();
-    });
-    close.addEventListener('click', () => dialog.close());
-    reset.addEventListener('click', () => { finishDrag(true); draft = defaults.map(item => ({...item})); paint(); });
-    save.addEventListener('click', () => {
-      if (key() !== editingKey) { sync(true); return; }
-      finishDrag();
-      const next = normalize(draft);
-      if (!activeKey) {
-        status.textContent = '利用者情報を確認できません。ログイン後にもう一度お試しください。';
-        return;
-      }
-      try {
-        localStorage.setItem(activeKey, JSON.stringify(next));
-      } catch (_) {
-        status.textContent = '保存できませんでした。ブラウザの保存設定を確認してください。';
-        return;
-      }
-      saved = next;
-      apply();
-      status.textContent = '保存しました。';
+      editor.open(withLabels(saved));
     });
     window.addEventListener('storage', event => {
       if (event.key === activeKey || event.key === null) sync(true);

@@ -49,7 +49,7 @@
 <link rel="stylesheet" href="./filter-access.css?v=9">
 <script src="./filter-access.js?v=10"></script>
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="./log-dashboard.css?v=5"><script src="./log-dashboard.js?v=7"></script><link rel="stylesheet" href="./ui-admin-settings.css?v=2"><script src="./admin-activity.js?v=2"></script><link rel="stylesheet" href="./site-thumbnails.css?v=4"><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./sidebar-customize.js?v=3"></script><link rel="stylesheet" href="./sidebar-customize.css?v=3"><link rel="stylesheet" href="./sidebar-layout.css?v=2"><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=4"><script src="./broadcasts.js?v=5"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./admin-ux.css?v=1"><meta name="bgm-github-ref" content="main"><link rel="stylesheet" href="./bgm.css?v=3"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=6"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=9">
+<link rel="stylesheet" href="./log-dashboard.css?v=5"><script src="./log-dashboard.js?v=7"></script><link rel="stylesheet" href="./ui-admin-settings.css?v=2"><script src="./admin-activity.js?v=2"></script><link rel="stylesheet" href="./site-thumbnails.css?v=4"><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./sidebar-customize.js?v=4"></script><link rel="stylesheet" href="./sidebar-customize.css?v=4"><link rel="stylesheet" href="./sidebar-layout.css?v=2"><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=4"><script src="./broadcasts.js?v=5"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./admin-ux.css?v=1"><meta name="bgm-github-ref" content="main"><link rel="stylesheet" href="./bgm.css?v=3"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=7"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=9">
 <link rel="stylesheet" href="./admin-navigation.css?v=2">
 
 </head>
@@ -144,6 +144,12 @@
     <div class="section-heading">
       <div><span class="section-kicker">MY DESKTOP / LINK LIBRARY</span><h2 id="viewTitle">My Desktop</h2></div>
       <span class="section-note">ICON VIEW</span>
+    </div>
+    <div class="visitor-counter-strip" aria-label="来客カウンター" role="group">
+      <span>今日の来客 <strong id="adminCounterToday">—</strong></span>
+      <span>総来客 <strong id="adminCounterTotal">—</strong></span>
+      <button id="adminCounterRefresh" class="btn" type="button">↻ 更新</button>
+      <span id="adminCounterStatus" class="visitor-counter-detail" role="status"></span>
     </div>
     <div class="bar">
       <button id="addBtn" class="btn primary" type="button"><span class="plus" aria-hidden="true">＋</span> リンクを追加</button>
@@ -410,7 +416,7 @@
   <div class="memo-overlay-head"><span class="memo-overlay-title">LINK BASE / メモ帳</span><button id="closeMemoOverlay" class="memo-overlay-close" type="button">← リンク管理に戻る</button></div>
   <iframe id="memoFrame" class="memo-overlay-frame" title="メモ帳" src="about:blank"></iframe>
 </section>
-<script src="./admin-page.js?v=7"></script>
+<script src="./admin-page.js?v=8"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=1">
 <div id="lc-page-guide-overlay" aria-hidden="true">
@@ -559,7 +565,7 @@
 })();
 </script>
 
-<link rel="stylesheet" href="./display-mode.css?v=18">
+<link rel="stylesheet" href="./display-mode.css?v=19">
 <link rel="stylesheet" href="./ui-interaction.css?v=5">
 <dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
  <form method="dialog" class="lb-display-form">
@@ -569,13 +575,17 @@
    <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="standard"><span class="lb-display-preview lb-display-preview-standard" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>通常モード</strong><small>今まで通りのデザイン。軽快な動作を優先します。</small></span></label>
    <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="luxury" checked><span class="lb-display-preview lb-display-preview-luxury" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>豪華モード <em>LIQUID GLASS</em></strong><small>背景がくっきり透けるクリアガラス。控えめな輪郭、浮かぶナビゲーション、ぷるんと弾む操作感。</small></span></label>
   </fieldset>
+  <fieldset id="lbSeasonSettings" class="lb-wallpaper-options">
+   <legend>季節の背景（豪華モード）</legend>
+   <label class="lb-season-choice"><input id="lbSeasonEnabled" type="checkbox" checked> 季節のアニメーションを表示</label>
+  </fieldset>
   <fieldset id="lbWallpaperSettings" class="lb-wallpaper-options"><legend>壁紙（豪華モード）</legend><div id="lbWallpaperChoices" class="lb-wallpaper-grid"></div><p class="lb-wallpaper-hint">壁紙は即時反映され、同じブラウザに保存されます。</p></fieldset>
   <p class="lb-display-note">豪華モードではGPU・バッテリーの使用量が増える場合があります。動作が重いときは通常モードへ戻してください。暗所モードや端末の視差効果を減らす設定が優先されます。</p>
   <p id="displayModeStatus" role="status" aria-live="polite"></p>
   <button class="lb-display-done" type="submit">完了</button>
  </form>
 </dialog>
-<script src="./display-mode.js?v=12"></script>
+<script src="./display-mode.js?v=13"></script>
 
 <link id="lb-terms-simulation-style" rel="stylesheet" href="./ui-admin-terms.css?v=1">
 <dialog id="lbTermsSimulation" aria-labelledby="lbTermsSimulationTitle">

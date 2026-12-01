@@ -85,7 +85,7 @@ function showClickLogNotice(message,isError){
 
 let links=[],categories=[],view='all',selectedCategory='',visitorToken='';
 window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
-window.setupLinkBaseMusic({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
+window.setupLinkBaseMusic({getIdentity:getNoticeBrowserId,getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
 
 
 const visitorWarningDialog=document.createElement('dialog');visitorWarningDialog.id='visitorWarningScreen';visitorWarningDialog.innerHTML='<div class="visitor-warning-symbol" aria-hidden="true">⚠️</div><h2>管理者からの警告</h2><p id="visitorWarningText"></p><button type="button" id="visitorWarningAcknowledge">確認しました</button>';document.body.append(visitorWarningDialog);
@@ -1367,6 +1367,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 }, { once: true });
+window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
 })();
 
 /* Dismiss search focus when the user taps anywhere outside the search control (including iOS Safari). */
@@ -1396,6 +1397,3 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 })();
-
-
-window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
