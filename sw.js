@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-game-cards-v79';
+var CACHE_VERSION = 'link-base-collection-first-v80';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -36,7 +36,7 @@ var STATIC_ASSETS = [
  './ui-visitor-share.css?v=1',
  './ui-visitor-terms.css?v=1',
  './display-mode.css?v=19',
- './virtual/games-library.css?v=3',
+ './virtual/games-library.css?v=4',
  './ui-interaction.css?v=5',
  './toolbar-search.js?v=1',
  './assets/liquid-glass-wallpaper.svg?v=3',

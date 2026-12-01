@@ -36,7 +36,7 @@ body.lb-games-page{margin:0;background:#0a1420;min-height:100vh;min-height:100dv
 @media(max-width:760px){.lb-games-page .featured{display:flex}.lb-games-page .featured img{height:auto;min-height:0;max-height:none;aspect-ratio:16/9}.lb-games-page .featured .details{padding:16px}}
 @media(max-width:520px){.lb-games-page .games{grid-template-columns:minmax(0,1fr);gap:12px}.lb-games-page .game .details{padding:14px}.lb-games-page .game h2{font-size:17px}}
 @media(prefers-reduced-motion:reduce){.lb-games-page .game{transition:none}}
-.lb-games-page #last-game{margin:0 0 20px}
+.lb-games-page #last-game{margin-top:20px}
 .lb-games-page #last-game-title{margin:0 0 8px;font-size:15px}
 .lb-games-page .last-game-link{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;padding:10px 14px;background:#122334;border:1px solid #557875;border-radius:14px}
 .lb-games-page .last-game-link img{width:72px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:5px}
