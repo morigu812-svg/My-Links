@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-visitor-history-v76';
+var CACHE_VERSION = 'link-base-mini-game-count-v77';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -70,6 +70,8 @@ var STATIC_ASSETS = [
   './virtual/arcade/core.mjs',
   './virtual/arcade/fullscreen.mjs',
   './virtual/arcade/catalog.mjs',
+  './virtual/entry-guard.js?v=3',
+  './virtual/visitor-downtime.js?v=2',
   './virtual/arcade/app.mjs?v=original1',
   './virtual/arcade/original-routes.mjs?v=1',
   './virtual/arcade/original-score.js?v=1',

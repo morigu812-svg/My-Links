@@ -15,7 +15,7 @@ test('all eleven games route to nine original top-level documents without embedd
   if(['shogi','othello','chess'].includes(game.id))assert.equal(url.searchParams.get('game'),game.id);
   url.search='';files.add(url.href);
   const html=await readFile(url,'utf8');
-  assert.match(html,/original-score\.js\?v=1/);assert.match(html,/original-host\.mjs\?v=3/);assert.match(html,/entry-guard\.js\?v=2/);
+  assert.match(html,/original-score\.js\?v=1/);assert.match(html,/original-host\.mjs\?v=3/);assert.match(html,/entry-guard\.js\?v=3/);
   assert.match(html,/ArcadeScore\?\.start\(/);assert.match(html,/ArcadeScore\?\.finish\(/);
   assert.doesNotMatch(html,/<iframe\b|srcdoc\s*=/);
   for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(!/\bsrc\s*=|\btype\s*=\s*["']module/i.test(m[1]))assert.doesNotThrow(()=>new Function(m[2]));
