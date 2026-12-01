@@ -49,7 +49,7 @@
 <link rel="stylesheet" href="./filter-access.css?v=9">
 <script src="./filter-access.js?v=10"></script>
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="./log-dashboard.css?v=5"><script src="./log-dashboard.js?v=7"></script><link rel="stylesheet" href="./ui-admin-settings.css?v=2"><script src="./admin-activity.js?v=2"></script><link rel="stylesheet" href="./site-thumbnails.css?v=4"><script src="./site-thumbnails.js?v=3" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./sidebar-customize.js?v=3"></script><link rel="stylesheet" href="./sidebar-customize.css?v=3"><link rel="stylesheet" href="./sidebar-layout.css?v=2"><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=4"><script src="./broadcasts.js?v=5"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./admin-ux.css?v=1"><meta name="bgm-github-ref" content="main"><link rel="stylesheet" href="./bgm.css?v=3"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=6"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=9">
+<link rel="stylesheet" href="./log-dashboard.css?v=5"><script src="./log-dashboard.js?v=7"></script><link rel="stylesheet" href="./ui-admin-settings.css?v=2"><script src="./admin-activity.js?v=2"></script><link rel="stylesheet" href="./site-thumbnails.css?v=4"><script src="./site-thumbnails.js?v=4" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./sidebar-customize.js?v=3"></script><link rel="stylesheet" href="./sidebar-customize.css?v=3"><link rel="stylesheet" href="./sidebar-layout.css?v=2"><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=4"><script src="./broadcasts.js?v=5"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./admin-ux.css?v=1"><meta name="bgm-github-ref" content="main"><link rel="stylesheet" href="./bgm.css?v=3"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=6"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=9">
 <link rel="stylesheet" href="./admin-navigation.css?v=2">
 
 </head>
@@ -341,6 +341,13 @@
     <label for="fCat">フォルダー（階層は「/」で区切る）</label>
     <input id="fCat" type="text" maxlength="50" list="catList" placeholder="例：ブログ/技術">
     <datalist id="catList"></datalist>
+    <fieldset id="thumbnailSettings"><legend>サムネイル</legend>
+      <img id="fThumbnailPreview" alt="サムネイルのプレビュー" width="320" height="180" hidden>
+      <label for="fThumbnailFile">画像ファイル</label><input id="fThumbnailFile" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="thumbnailStatus">
+      <label for="fThumbnailUrl">画像URL</label><input id="fThumbnailUrl" type="text" inputmode="url" maxlength="2000" placeholder="https://example.com/image.jpg" aria-describedby="thumbnailStatus">
+      <button type="button" class="btn" id="removeThumbnail">選択を解除</button>
+      <p id="thumbnailStatus" role="status"></p>
+    </fieldset>
     <label for="fMemo">メモ</label>
     <textarea id="fMemo" rows="3"></textarea>
     <label class="check"><input id="fNew" type="checkbox"> 利用者ページにNEWラベルを表示する</label>
@@ -410,7 +417,8 @@
   <div class="memo-overlay-head"><span class="memo-overlay-title">LINK BASE / メモ帳</span><button id="closeMemoOverlay" class="memo-overlay-close" type="button">← リンク管理に戻る</button></div>
   <iframe id="memoFrame" class="memo-overlay-frame" title="メモ帳" src="about:blank"></iframe>
 </section>
-<script src="./admin-page.js?v=8"></script>
+<link rel="stylesheet" href="./thumbnail-editor.css?v=1"><script src="./thumbnail-editor.js?v=1"></script>
+<script src="./admin-page.js?v=9"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=1">
 <div id="lc-page-guide-overlay" aria-hidden="true">

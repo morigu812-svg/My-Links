@@ -141,7 +141,7 @@
   }
 
   function serverCall(method, ...args) {
-    const protectedMethods = ['uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
+    const protectedMethods = ['uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
         'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY) || '';
@@ -153,7 +153,7 @@
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error('GASから' + (GAS_TIMEOUT_MS / 1000) + '秒以内に応答がありませんでした。GASの実行ログとデプロイ版を確認してください。'));
-      }, method === 'uploadBgmMp3' ? 120000 : GAS_TIMEOUT_MS);
+      }, ['uploadBgmMp3','uploadLinkThumbnail'].includes(method) ? 120000 : GAS_TIMEOUT_MS);
 
       pending.set(id, {
         resolve: value => { clearTimeout(timer); resolve(value); },
@@ -757,6 +757,7 @@ document.getElementById('authSubmit').disabled = false;
   }
 
   function apply(data) {
+    state.thumbnailSupportVersion=data.thumbnailSupportVersion||0;
     if(data.publicationRulesVersion===1){state.publicationRulesReady=true;state.publicationFilters=Array.isArray(data.publicationFilters)?data.publicationFilters:[];}
 
     state.links = data.links;window.LinkBaseChatLinks?.setLinks(state.links);
@@ -829,7 +830,7 @@ document.getElementById('authSubmit').disabled = false;
     const linkHtml = links.map(link => {
       const href = safeHref(link.url);
       return `
-      <div class="item lc-link-card ${link.visibleToVisitors === true ? 'visitor-visible' : 'visitor-hidden'}" data-id="${esc(link.id)}">
+      <div class="item lc-link-card ${link.visibleToVisitors === true ? 'visitor-visible' : 'visitor-hidden'}" data-id="${esc(link.id)}" data-thumbnail-url="${esc(link.thumbnailUrl||'')}">
         <div class="lc-link-info lc-card-heading"><div class="lc-link-main"><a class="title" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(link.title)}</a></div></div>
         <div class="lc-card-media"><span class="lc-thumbnail-placeholder">サムネイル未設定</span></div>
         ${link.memo ? `<div class="lc-card-description"><div class="memo">${esc(link.memo)}</div><button type="button" class="lc-description-toggle" data-description-toggle aria-expanded="false" hidden>もっと見る</button></div>` : ''}
@@ -872,6 +873,8 @@ document.getElementById('authSubmit').disabled = false;
   }
   $('fVisible').addEventListener('change',syncPublicationControls);$('fPublicationScope').addEventListener('change',syncPublicationControls);
   $('addExcludedFilter').addEventListener('click',()=>{const name=$('fCustomFilter').value.trim();if(!name)return;let option=[...$('fExcludedFilters').options].find(o=>o.value===name);if(!option){option=new Option(name,name);$('fExcludedFilters').append(option);}option.selected=true;$('fCustomFilter').value='';});
+  const thumbnailEditor=window.createLinkBaseThumbnailEditor(base64=>serverCall('uploadLinkThumbnail',base64));
+  $('dlg').addEventListener('close',()=>thumbnailEditor.close());
   function openForm(link) {
     if (state.busy) return;
     $('form').reset();
@@ -884,6 +887,7 @@ document.getElementById('authSubmit').disabled = false;
     $('fNew').checked = link ? link.isNew === true : false;
     $('fVisible').checked = link ? link.visibleToVisitors === true : false;
     fillPublicationControls(link);
+    thumbnailEditor.open(link,state.thumbnailSupportVersion===1);
     $('dlgTitle').textContent = link ? 'リンクを編集' : 'リンクを追加';
     $('saveBtn').textContent = link ? '変更を保存' : '保存する';
     $('dlg').showModal();
@@ -928,11 +932,14 @@ document.getElementById('authSubmit').disabled = false;
       }
     }
     setBusy(true);
-    const fields = $('form').querySelectorAll('input, textarea, select, #cancelBtn, #addExcludedFilter');
+    const fields = $('form').querySelectorAll('input, textarea, select, #cancelBtn, #addExcludedFilter, #removeThumbnail');
     fields.forEach(field => { field.disabled = true; });
     const status = $('linkSaveStatus');
     status.textContent = '保存中…';
     try {
+      const thumbnailUrl=await thumbnailEditor.prepare();
+      if(thumbnailUrl!==undefined)input.thumbnailUrl=thumbnailUrl;
+      status.textContent='リンクを保存中…';
       apply(await serverCall('saveLink', input));
       $('dlg').close();
       setStatus('保存しました。', '');
@@ -940,7 +947,7 @@ document.getElementById('authSubmit').disabled = false;
       status.textContent = '保存に失敗しました：' + error.message;
     } finally {
       fields.forEach(field => { field.disabled = false; });
-      setBusy(false);syncPublicationControls();
+      setBusy(false);syncPublicationControls();thumbnailEditor.sync();
     }
   });
 

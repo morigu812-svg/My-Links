@@ -15,7 +15,8 @@ const HEADERS = [
   '利用者に公開',
   '開き方',
   'NEWラベル',
-  '非公開フィルター'
+  '非公開フィルター',
+  'サムネイルURL'
 ];
 
 /**
@@ -192,6 +193,7 @@ function rowToLink_(row, columns) {
     url: String(get('URL') || ''),
     category: String(get('カテゴリ') || ''),
     memo: String(get('メモ') || ''),
+    thumbnailUrl: String(get('サムネイルURL') || ''),
     favorite: favorite === true || String(favorite).toLowerCase() === 'true',
     // 公開フラグが明示的に true の場合だけ公開する（空欄・不明値は非公開）。
     visibleToVisitors: get('利用者に公開') === true || String(get('利用者に公開')).toLowerCase() === 'true',
@@ -280,7 +282,7 @@ function removeChunkedJsonCache_(key) {
   cache.removeAll(keys);
 }
 function invalidateLinksCache_() {
-  removeChunkedJsonCache_('LINK_CORE_LINKS_ALL_V3');
+  removeChunkedJsonCache_('LINK_CORE_LINKS_ALL_V4');
 }
 function invalidateChatCache_() {
   CacheService.getScriptCache().remove('LINK_CORE_CHAT_MESSAGES_V1');
@@ -292,21 +294,21 @@ function readLinksFromData_(data) {
   const columns = {};
   headers.forEach((header, index) => { if (header) columns[header] = index + 1; });
   HEADERS.forEach(header => {
-    if (header!=='非公開フィルター'&&!columns[header]) throw new Error('必要な列がありません: ' + header + '。管理者画面を開いてシート構成を確認してください。');
+    if (header!=='非公開フィルター'&&header!=='サムネイルURL'&&!columns[header]) throw new Error('必要な列がありません: ' + header + '。管理者画面を開いてシート構成を確認してください。');
   });
   const links = data.slice(1)
     .filter(row => row[columns['ID'] - 1] !== '' && row[columns['ID'] - 1] != null)
     .map(row => rowToLink_(row, columns));
   const categories = Array.from(new Set(links.map(link => link.category).filter(Boolean)))
     .sort((a, b) => a.localeCompare(b, 'ja'));
-  return { links: links, categories: categories };
+  return { links: links, categories: categories, thumbnailSupportVersion: 1 };
 }
 function readLinks_(sheet, columns) {
   return readLinksFromData_(sheet.getDataRange().getValues());
 }
 function refreshLinksCacheFromSheet_(sheet) {
   const result = readLinks_(sheet);
-  writeChunkedJsonCache_('LINK_CORE_LINKS_ALL_V3', result, LINKS_CACHE_TTL_SECONDS);
+  writeChunkedJsonCache_('LINK_CORE_LINKS_ALL_V4', result, LINKS_CACHE_TTL_SECONDS);
   return result;
 }
 function readLinksForDisplay_() {
@@ -971,7 +973,7 @@ function getLinksForToken_(viewerToken, knownIsAdmin, performanceData, knownProf
   if (!isAdmin && (knownProfile ? !visitorProfileComplete_(knownProfile) : visitorProfileRequired_(viewerToken))) return {links:[], categories:[], profileRequired:true};
   if (!isAdmin && visitorReplyGate_(viewerToken)) return {links:[], categories:[], replyRequired:true};
   const cacheStartedAt = Date.now();
-  let result = readChunkedJsonCache_('LINK_CORE_LINKS_ALL_V3');
+  let result = readChunkedJsonCache_('LINK_CORE_LINKS_ALL_V4');
   if (performanceData) {
     performanceData.cacheReadMs = Date.now() - cacheStartedAt;
     performanceData.cacheHit = !!result;
@@ -982,7 +984,7 @@ function getLinksForToken_(viewerToken, knownIsAdmin, performanceData, knownProf
     result = readLinksForDisplay_();
     if (performanceData) performanceData.sheetReadMs = Date.now() - sheetStartedAt;
     const cacheWriteStartedAt = Date.now();
-    writeChunkedJsonCache_('LINK_CORE_LINKS_ALL_V3', result, LINKS_CACHE_TTL_SECONDS);
+    writeChunkedJsonCache_('LINK_CORE_LINKS_ALL_V4', result, LINKS_CACHE_TTL_SECONDS);
     if (performanceData) performanceData.cacheWriteMs = Date.now() - cacheWriteStartedAt;
   } else if (performanceData) {
     performanceData.sheetReadMs = 0;
@@ -1244,6 +1246,7 @@ function saveLink(input, adminToken) {
       'URL': url,
       'カテゴリ': safeCell_(category),
       'メモ': safeCell_(memo),
+      'サムネイルURL': input.thumbnailUrl===undefined ? String(rowValues[columns['サムネイルURL']-1]||'') : normalizeThumbnailUrl_(input.thumbnailUrl),
       '利用者に公開': input.visibleToVisitors !== false,
       '非公開フィルター': JSON.stringify(normalizeExcludedFilters_(input.excludedFilters===undefined?(parseExcludedFilters_(rowValues[columns['非公開フィルター']-1])||[]):input.excludedFilters)),
       '開き方': input.openMode === 'external' ? 'external' : 'internal',
@@ -1379,7 +1382,7 @@ function deleteLink(id, adminToken) {
 /* ゴミ箱：削除したリンクを Trash シートへ退避し、復元・完全削除できるようにする。
    対象は通常リンクのみ。公式リンク（OfficialLinks）の削除は従来どおり即削除のまま。 */
 const TRASH_SHEET_NAME = 'Trash';
-const TRASH_HEADERS = ['ID', 'タイトル', 'URL', 'カテゴリ', 'メモ', 'お気に入り', '作成日時', '更新日時', '利用者に公開', '開き方', 'NEWラベル', '削除日時', '非公開フィルター'];
+const TRASH_HEADERS = ['ID', 'タイトル', 'URL', 'カテゴリ', 'メモ', 'お気に入り', '作成日時', '更新日時', '利用者に公開', '開き方', 'NEWラベル', '削除日時', '非公開フィルター', 'サムネイルURL'];
 
 function ensureTrashSheet_() {
   const spreadsheetId = PropertiesService
@@ -1448,6 +1451,7 @@ function trashRowToItem_(row, columns) {
     url: String(get('URL') || ''),
     category: String(get('カテゴリ') || ''),
     memo: String(get('メモ') || ''),
+    thumbnailUrl: String(get('サムネイルURL') || ''),
     favorite: favorite === true || String(favorite).toLowerCase() === 'true',
     visibleToVisitors: get('利用者に公開') === true || String(get('利用者に公開')).toLowerCase() === 'true',
     excludedFilters: parseExcludedFilters_(get('非公開フィルター')),
@@ -5273,4 +5277,39 @@ function uploadBgmMp3(base64, adminToken) {
     }
   }
   throw new Error('GitHubへの保存に失敗しました（HTTP ' + code + '）。トークンのContents書き込み権限、またはブランチ設定を確認してください。');
+}
+
+/** Thumbnail uploads use the same repository credential as music uploads. */
+function normalizeThumbnailUrl_(value) {
+  const url=cleanText_(value,2000);
+  if(!url)return '';
+  if(/^\.\/assets\/site-thumbnails\/[a-zA-Z0-9_-]+\.(?:webp|png|jpg|jpeg)$/.test(url))return url;
+  if(!/^https:\/\/[^\s<>"'\\]+$/i.test(url)||/^https:\/\/[^/]*@/i.test(url))throw new Error('サムネイルにはHTTPSの画像URLを入力してください。');
+  return url;
+}
+function uploadLinkThumbnail(base64, adminToken) {
+  requireAdmin_(adminToken,'uploadLinkThumbnail');
+  const limit=2*1024*1024;
+  if(typeof base64!=='string'||!base64||base64.length>Math.ceil(limit/3)*4||base64.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(base64))throw new Error('画像データが不正、または2 MiBを超えています。');
+  const bytes=Utilities.base64Decode(base64),b=bytes.map(v=>v&255);
+  let ext='';
+  if(b[0]===255&&b[1]===216&&b[2]===255)ext='jpg';
+  else if([137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v))ext='png';
+  else if(b[0]===82&&b[1]===73&&b[2]===70&&b[3]===70&&b[8]===87&&b[9]===69&&b[10]===66&&b[11]===80)ext='webp';
+  if(!ext||bytes.length>limit)throw new Error('JPEG・PNG・WebP画像を選択してください。');
+  const props=PropertiesService.getScriptProperties();
+  const secret=props.getProperty('LINK_BASE_THUMBNAIL_GITHUB_TOKEN')||props.getProperty('LINK_BASE_BGM_GITHUB_TOKEN');
+  if(!secret)throw new Error('画像保存用のGitHubトークンが未設定です。画像URLで追加するか、管理者が保存先を設定してください。');
+  const hash=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes).map(v=>(v&255).toString(16).padStart(2,'0')).join('');
+  const path='assets/site-thumbnails/upload-'+hash+'.'+ext;
+  const url='https://api.github.com/repos/morigu812-svg/My-Links/contents/'+path;
+  const headers={Authorization:'Bearer '+secret,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  const response=UrlFetchApp.fetch(url,{method:'put',headers:headers,contentType:'application/json',payload:JSON.stringify({message:'Add link thumbnail '+hash.slice(0,12),content:base64,branch:'main'}),muteHttpExceptions:true,followRedirects:false});
+  const code=response.getResponseCode();
+  if(code===201)return {url:'./'+path};
+  if(code===409||code===422){
+    const existing=UrlFetchApp.fetch(url+'?ref=main',{headers:headers,muteHttpExceptions:true,followRedirects:false});
+    if(existing.getResponseCode()===200){const item=JSON.parse(existing.getContentText());if(item.path===path&&item.size===bytes.length)return {url:'./'+path};}
+  }
+  throw new Error('画像の保存に失敗しました（HTTP '+code+'）。もう一度お試しください。');
 }

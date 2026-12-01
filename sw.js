@@ -9,12 +9,14 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-game-hub-v81';
+var CACHE_VERSION = 'link-base-thumbnails-v82';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+ './thumbnail-editor.js?v=1',
+ './thumbnail-editor.css?v=1',
  './ui-admin-auth.css?v=2',
  './ui-admin-directory-history.css?v=1',
  './ui-admin-finder-chat.css?v=2',
@@ -54,9 +56,9 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=9',
  './admin-page.css?v=2',
- './admin-page.js?v=8',
+ './admin-page.js?v=9',
  './index-page.css?v=4',
- './index-page.js?v=chat-saved-v76',
+ './index-page.js?v=thumbnails-v77',
  './memos-page.css?v=2',
  './memos-page.js?v=2',
  './chat-html.js?v=1',
@@ -117,7 +119,7 @@ var STATIC_ASSETS = [
   './sidebar-customize.js?v=3',
   './sidebar-customize.css?v=3',
   './sidebar-layout.css?v=2',
-  './site-thumbnails.js?v=3',
+  './site-thumbnails.js?v=4',
   './site-thumbnails.css?v=4',
   './log-dashboard.js?v=7',
   './log-dashboard.css?v=5',
