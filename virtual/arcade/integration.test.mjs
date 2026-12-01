@@ -15,7 +15,7 @@ test('all eleven games route to nine original top-level documents without embedd
   if(['shogi','othello','chess'].includes(game.id))assert.equal(url.searchParams.get('game'),game.id);
   url.search='';files.add(url.href);
   const html=await readFile(url,'utf8');
-  assert.match(html,/original-score\.js\?v=1/);assert.match(html,/original-host\.mjs\?v=3/);assert.match(html,/entry-guard\.js\?v=3/);
+  assert.match(html,/original-score\.js\?v=3/);assert.match(html,/original-host\.mjs\?v=3/);assert.match(html,/entry-guard\.js\?v=3/);
   assert.match(html,/ArcadeScore\?\.start\(/);assert.match(html,/ArcadeScore\?\.finish\(/);
   assert.doesNotMatch(html,/<iframe\b|srcdoc\s*=/);
   for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(!/\bsrc\s*=|\btype\s*=\s*["']module/i.test(m[1]))assert.doesNotThrow(()=>new Function(m[2]));
@@ -27,12 +27,14 @@ test('all eleven games route to nine original top-level documents without embedd
  const matter=await readFile(new URL('games/suika/matter.min.js',import.meta.url),'utf8');assert.match(matter,/matter-js 0\.19\.0/);
 });
 test('original score hooks emit a fresh run once, reject imported runs and support board selection',async()=>{
- const code=await readFile(new URL('original-score.js',import.meta.url),'utf8'),ctx={};let n=0;
- new Function('globalThis','location','crypto',code)(ctx,{pathname:'/virtual/arcade/games/board-games/index.html',search:'?game=shogi'},{randomUUID:()=>String(++n)});
+ const code=await readFile(new URL('original-score.js',import.meta.url),'utf8'),ctx={},storage=new Map();let n=0;
+ new Function('globalThis','location','crypto','localStorage',code)(ctx,{pathname:'/virtual/arcade/games/board-games/index.html',search:'?game=shogi'},{randomUUID:()=>String(++n)},{setItem:(key,value)=>storage.set(key,value)});
+ assert.equal(storage.get('linkBaseLastPlayedGameV1'),'shogi');
  const api=ctx.ArcadeScore,events=[];
  api.start('level-5','shogi');api.finish(1);api.finish(1);api.selectGame('chess');api.start('level-20','chess');api.invalidate();api.finish(1);api.connect(e=>events.push(e));
  assert.deepEqual(events.map(e=>[e.type,e.game]),[['start','shogi'],['finish','shogi'],['select','chess'],['start','chess'],['invalid','chess']]);
  api.start('level-1','chess');api.finish(0);assert.equal(events.at(-1).points,0);
+ assert.equal(storage.get('linkBaseLastPlayedGameV1'),'chess');
 });
 test('original-format save restore does not delete an incompatible native snapshot or invalid transfer',async()=>{
  const code=await readFile(new URL('original-progress.js',import.meta.url),'utf8'),ctx={ArcadeScore:{invalidate(){}}},values=new Map([['lb-native-suika','native backup'],['lb-import-code:suika','SUIKA7-incompatible']]),storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};

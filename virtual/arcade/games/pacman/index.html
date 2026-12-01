@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="../../../entry-guard.js?v=3"></script><script src="../../original-score.js?v=1"></script><script src="../../original-progress.js?v=1"></script>
+<head><script src="../../../entry-guard.js?v=3"></script><script src="../../original-score.js?v=3"></script><script src="../../original-progress.js?v=1"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080b20">
@@ -214,7 +214,13 @@ $('copy').addEventListener('click',async()=>{
 $('load').addEventListener('click',()=>{try{game.restore(decodeSave($('savecode').value));resetClock();$('save-status').textContent=game.state==='over'?'ゲーム終了時の状態を読み込みました。':'読み込みました。RESUMEで再開できます。';}catch{$('save-status').textContent='コードが正しくないか、対応していません。';}});
 globalThis.ArcadeProgress?.register("pacman",{
  snapshot:()=>game.state==='idle'?null:encodeSave(game.snapshot()),
- restore:code=>{game.restore(decodeSave(code));resetClock();$('savecode').value=code;$('save-status').textContent='読み込みました。RESUMEで再開できます。';return true;},
+ restore:code=>{
+  game.restore(decodeSave(code));resetClock();$('savecode').value=code;
+  const resume=new URLSearchParams(location.search).get('resume')==='1'&&game.state==='paused'&&!document.hidden;
+  if(resume)game.togglePause();
+  $('save-status').textContent=game.state==='over'?'ゲーム終了時の状態を読み込みました。':resume?'保存したゲームを再開しました。':'読み込みました。RESUMEで再開できます。';
+  return true;
+ },
  status:text=>{$('save-status').textContent=text;}
 });
 requestAnimationFrame(frame);
