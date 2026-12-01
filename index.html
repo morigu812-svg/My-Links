@@ -404,24 +404,120 @@ html body #linksPanel .sidebar .side-item:focus-visible {
 }
 </style>
 
+<style id="lb-seasonal-emoji-style">
+#displayModeDialog .lb-seasonal-option{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;color:#edf4ff;border:1px solid #364760;border-radius:13px;background:#152235;padding:12px;margin:0;min-width:0}
+#displayModeDialog .lb-seasonal-option:focus-within{border-color:#93b5ff}
+html body #displayModeDialog #lbSeasonalEmojiToggle{appearance:auto!important;accent-color:#93b5ff;inline-size:22px!important;block-size:22px!important;margin:0!important;padding:0!important;flex:none}
+.workspace.lb-seasonal-active{isolation:isolate}
+#lbSeasonalEmojiAnchor{position:sticky;top:0;height:0;z-index:-1;pointer-events:none}
+#lbSeasonalEmojiAnchor[hidden]{display:none!important}
+#lbSeasonalEmojiLayer{position:absolute;inset-inline:0;top:0;block-size:var(--lb-season-height,75vh);overflow:hidden;pointer-events:none;user-select:none;contain:strict}
+#lbSeasonalEmojiLayer span{position:absolute;top:-40px;left:var(--lb-emoji-x);font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:var(--lb-emoji-size);line-height:1;opacity:.32;animation:lb-seasonal-fall var(--lb-emoji-time) linear var(--lb-emoji-delay) infinite}
+@keyframes lb-seasonal-fall{to{transform:translate3d(var(--lb-emoji-drift),calc(var(--lb-season-height,75vh) + 60px),0) rotate(var(--lb-emoji-turn))}}
+@media (prefers-reduced-motion:reduce){#lbSeasonalEmojiAnchor{display:none!important}}
+</style>
 <link rel="stylesheet" href="./display-mode.css?v=18">
 <link rel="stylesheet" href="./ui-interaction.css?v=5">
 <dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
  <form method="dialog" class="lb-display-form">
   <header class="lb-display-header"><div><p class="lb-display-eyebrow">LINK BASE / APPEARANCE</p><h2 id="displayModeTitle">表示設定</h2></div><button type="submit" class="lb-display-close" aria-label="閉じる">×</button></header>
   <p class="lb-display-intro">端末の性能や好みに合わせて表示モードを選択できます。機能やデータは変わりません。</p>
+  <label class="lb-seasonal-option" for="lbSeasonalEmojiToggle"><span class="lb-display-copy"><strong>季節の絵文字</strong><small id="lbSeasonalEmojiHint">その月の絵文字が背景を上から降ります。</small></span><input type="checkbox" id="lbSeasonalEmojiToggle" aria-describedby="lbSeasonalEmojiHint"></label>
   <fieldset class="lb-display-options"><legend>表示モード</legend>
    <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="standard"><span class="lb-display-preview lb-display-preview-standard" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>通常モード</strong><small>今まで通りのデザイン。軽快な動作を優先します。</small></span></label>
    <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="luxury" checked><span class="lb-display-preview lb-display-preview-luxury" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>豪華モード <em>LIQUID GLASS</em></strong><small>背景がくっきり透けるクリアガラス。控えめな輪郭、浮かぶナビゲーション、ぷるんと弾む操作感。</small></span></label>
   </fieldset>
   <fieldset id="lbWallpaperSettings" class="lb-wallpaper-options"><legend>壁紙（豪華モード）</legend><div id="lbWallpaperChoices" class="lb-wallpaper-grid"></div><p class="lb-wallpaper-hint">壁紙は即時反映され、同じブラウザに保存されます。</p></fieldset>
-  
   <p class="lb-display-note">豪華モードではGPU・バッテリーの使用量が増える場合があります。動作が重いときは通常モードへ戻してください。暗所モードや端末の視差効果を減らす設定が優先されます。</p>
   <p id="displayModeStatus" role="status" aria-live="polite"></p>
   <button class="lb-display-done" type="submit">完了</button>
  </form>
 </dialog>
 <script src="./display-mode.js?v=12"></script>
+<script id="lb-seasonal-emoji-script">
+(()=>{
+ 'use strict';
+ const toggle=document.getElementById('lbSeasonalEmojiToggle');
+ const host=document.querySelector('#linksPanel .finder-content');
+ const workspace=host?.querySelector('.workspace');
+ if(!toggle||!workspace)return;
+ const key='linkBaseSeasonalEmojiV1';
+ const seasons=[
+  ['🎍','⛩️','🗻','🐉','🎌'], ['👹','🫘','🍫','💝','⛄️'],
+  ['🎎','🍡','🍑','🎓','🌱'], ['🌸','🎒','🏫','🐝','🌷'],
+  ['🎏','🎌','🍵','🍃','🐦'], ['☔️','🐌','🐸','💧','🌈'],
+  ['🎋','🌌','⭐️','🎐','🍧'], ['🎆','🏮','🍉','🌻','🏖️'],
+  ['🌕','🐇','🎑','🌾','🍇'], ['🎃','👻','🦇','🍠','🌰'],
+  ['🍁','🍂','🦌','🍄','🍊'], ['🎄','🎅','🎁','🔔','❄️']
+ ];
+ const formatter=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tokyo',month:'numeric'});
+ const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const anchor=document.createElement('div');
+ anchor.id='lbSeasonalEmojiAnchor';
+ anchor.hidden=true;
+ anchor.setAttribute('aria-hidden','true');
+ const layer=document.createElement('div');
+ layer.id='lbSeasonalEmojiLayer';
+ anchor.append(layer);
+ workspace.prepend(anchor);
+ let timer=null,lastMonth=0,lastCount=0;
+ function preference(){try{return localStorage.getItem(key)==='1';}catch{return false;}}
+ function setSize(){
+  if(anchor.hidden)return;
+  const viewport=window.innerHeight||document.documentElement.clientHeight;
+  layer.style.setProperty('--lb-season-height',Math.min(viewport,host.clientHeight||viewport)+'px');
+ }
+ function paint(){
+  const month=Number(formatter.format(new Date()));
+  const count=window.innerWidth<600?10:15;
+  setSize();
+  if(month===lastMonth&&count===lastCount)return;
+  lastMonth=month;
+  lastCount=count;
+  const fragment=document.createDocumentFragment();
+  for(let i=0;i<count;i++){
+   const emoji=document.createElement('span');
+   emoji.textContent=seasons[month-1][i%5];
+   const duration=12+Math.random()*9;
+   emoji.style.setProperty('--lb-emoji-x',((i+.25+Math.random()*.4)*96/count)+'%');
+   emoji.style.setProperty('--lb-emoji-size',(17+Math.random()*12)+'px');
+   emoji.style.setProperty('--lb-emoji-time',duration+'s');
+   emoji.style.setProperty('--lb-emoji-delay',(-duration*((i*.618)%1))+'s');
+   emoji.style.setProperty('--lb-emoji-drift',(-26+Math.random()*52)+'px');
+   emoji.style.setProperty('--lb-emoji-turn',(-30+Math.random()*60)+'deg');
+   fragment.append(emoji);
+  }
+  layer.replaceChildren(fragment);
+ }
+ function sync(){
+  const active=toggle.checked&&!motion.matches&&!document.hidden;
+  anchor.hidden=!active;
+  workspace.classList.toggle('lb-seasonal-active',active);
+  if(active){
+   paint();
+   if(timer===null)timer=setInterval(paint,60000);
+  }else{
+   if(timer!==null){clearInterval(timer);timer=null;}
+   layer.replaceChildren();lastMonth=0;lastCount=0;
+  }
+ }
+ toggle.checked=preference();
+ toggle.addEventListener('change',()=>{
+  let saved=false;
+  try{localStorage.setItem(key,toggle.checked?'1':'0');saved=true;}catch{}
+  sync();
+  const status=document.getElementById('displayModeStatus');
+  if(status)status.textContent=(toggle.checked?(motion.matches?'オンにしました。端末の動きを減らす設定が有効なため、演出は停止中です。':'季節の絵文字をオンにしました。'):'季節の絵文字をオフにしました。')+(saved?'':' このブラウザでは保存できないため、今回のみ適用します。');
+ });
+ document.addEventListener('visibilitychange',sync);
+ window.addEventListener('resize',()=>{if(!anchor.hidden)paint();});
+ window.addEventListener('pageshow',sync);
+ window.addEventListener('storage',event=>{if(event.key===key||event.key===null){toggle.checked=preference();sync();}});
+ if(motion.addEventListener)motion.addEventListener('change',sync);else motion.addListener?.(sync);
+ if(typeof ResizeObserver==='function')new ResizeObserver(setSize).observe(host);
+ sync();
+})();
+</script>
 <link id="lb-page-horizontal-lock" rel="stylesheet" href="./ui-visitor-glass-final.css?v=7">
 <script src="./toolbar-search.js?v=1"></script>
 </body></html>
