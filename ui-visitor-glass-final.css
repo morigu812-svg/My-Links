@@ -93,13 +93,15 @@ html[data-lb-display="luxury"] body.lb-glass-active .visitor-site-footer .site-f
   }
   html body:has(#linksPanel:not(.hidden):not([hidden])) > main.wrap {
     padding:0!important;
+    width:100%!important;
+    max-width:none!important;
   }
   html body #linksPanel.finder-window:not(.hidden):not([hidden]) {
     display:flex!important;
     flex-direction:column;
     position:relative!important;
     inset:auto!important;
-    width:min(1240px,100%)!important;
+    width:100%!important;
     max-width:100%!important;
     height:calc(100vh - var(--lb-visitor-top) - var(--lb-visitor-bottom) - 52px)!important;
     height:calc(100dvh - var(--lb-visitor-top) - var(--lb-visitor-bottom) - 52px)!important;
