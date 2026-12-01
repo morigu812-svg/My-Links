@@ -885,7 +885,7 @@ $('list').addEventListener('click',async event=>{
   $('favoriteStatus').textContent='';
   pending.delete(id);
   const restoreFocus=document.activeElement===button;
-  render();
+  render({preservePanels:true});
   if(restoreFocus)($('list').querySelector('[data-link-id="'+CSS.escape(id)+'"] [data-visitor-favorite]')||document.querySelector('[data-view="favorites"]')).focus({preventScroll:true});
  }catch(error){
   if(token!==visitorToken)return;
@@ -1323,7 +1323,7 @@ $('refreshLinks').addEventListener('click',async()=>{
    const path=folderPath(link.category);
    return selectedCategory==='__uncategorized__'?!path:path===selectedCategory||path.startsWith(selectedCategory+'/');
   }))selectedCategory='';
-  render();
+  render({preservePanels:true});
   void refreshLinkViewCounts(true);
   $('loadStatus').textContent='リンク一覧を更新しました。';
   if(!favoritesReady)void loadVisitorFavorites(token);
@@ -1371,6 +1371,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 }, { once: true });
+window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
 })();
 
 /* Dismiss search focus when the user taps anywhere outside the search control (including iOS Safari). */
@@ -1400,6 +1401,3 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 })();
-
-
-window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);

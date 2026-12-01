@@ -916,6 +916,7 @@ document.getElementById('authSubmit').disabled = false;
     const excludedFilters=except?[...$('fExcludedFilters').selectedOptions].map(option=>option.value):[];
     if(except&&!state.publicationRulesReady){$('linkSaveStatus').textContent='先にGASを更新して再デプロイしてください。';return;}
     if(except&&$('fVisible').checked&&!excludedFilters.length){$('linkSaveStatus').textContent='除外するフィルターを1つ以上選んでください。';return;}
+    const saveToken=adminSession.getItem(ADMIN_TOKEN_KEY);
     const idField = $('fId');
     // 通信が途切れても、再試行時は同じ行に保存する。
     if (!idField.value) idField.value = (crypto.randomUUID && crypto.randomUUID()) || ('link-' + Date.now() + '-' + Math.random().toString(36).slice(2));
@@ -946,13 +947,16 @@ document.getElementById('authSubmit').disabled = false;
     status.textContent = '保存中…';
     try {
       const thumbnailUrl=await thumbnailEditor.prepare();
+      if(saveToken!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
       if(thumbnailUrl!==undefined)input.thumbnailUrl=thumbnailUrl;
       status.textContent='リンクを保存中…';
-      apply(await serverCall('saveLink', input));
+      const saved=await serverCall('saveLink', input);
+      if(saveToken!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
+      apply(saved);
       $('dlg').close();
       setStatus('保存しました。', '');
     } catch (error) {
-      status.textContent = '保存に失敗しました：' + error.message;
+      if(saveToken===adminSession.getItem(ADMIN_TOKEN_KEY))status.textContent = '保存に失敗しました：' + error.message;
     } finally {
       fields.forEach(field => { field.disabled = false; });
       setBusy(false);syncPublicationControls();thumbnailEditor.sync();
