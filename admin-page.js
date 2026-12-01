@@ -2874,9 +2874,15 @@ $('closeChat').addEventListener('click', closeMainChat);
             }
             const imageMimes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
             const preview = imageMimes.includes(item.attachment.mime)
-              ? staffImagePreviews.create(item.id, item.attachment.name || '添付画像', async () => {
+              ? staffImagePreviews.create(item.id, item.attachment.name || '添付画像', async isPreviewCurrent => {
                 const result = await fetchAttachment();
-                return result?.base64 && imageMimes.includes(result.mime) ? 'data:' + result.mime + ';base64,' + result.base64 : null;
+                if (!result) return null;
+                const browserArgs = staffOwnMailbox ? [staffBrowserId] : [];
+                return window.readChatImageAttachment(result,
+                  offset => serverCall('getStaffChatAttachmentChunk', item.id, offset, ...browserArgs),
+                  () => isPreviewCurrent() && generation === staffOpenGeneration &&
+                    token === adminSession.getItem(ADMIN_TOKEN_KEY),
+                  STAFF_MAX_FILE_BYTES);
               }) : null;
             const download = document.createElement('button');
             download.type = 'button';

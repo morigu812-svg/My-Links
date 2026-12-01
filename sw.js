@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-thumbnails-v82';
+var CACHE_VERSION = 'link-base-chat-image-chunks-v83';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -56,7 +56,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=9',
  './admin-page.css?v=2',
- './admin-page.js?v=9',
+ './admin-page.js?v=10',
  './index-page.css?v=4',
  './index-page.js?v=thumbnails-v77',
  './memos-page.css?v=2',
@@ -136,7 +136,7 @@ var STATIC_ASSETS = [
   './chat-realtime.js',
   './chat-reply.js?v=links1',
   './chat-reply.css?v=2',
-  './chat-preview.js',
+  './chat-preview.js?v=chunks1',
   './chat-preview.css',
   './visitor-direct-chat.js',
   './visitor-direct-chat.css?v=polish2',
