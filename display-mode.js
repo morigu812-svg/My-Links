@@ -53,12 +53,22 @@
  const panel=document.getElementById('linksPanel')||document.getElementById('finderWindow')||(body.matches('.lb-memo-page,.lb-games-page,.lb-arcade-page,.lb-transfer-page,.lb-entry-page')?body:null);
  if(!panel)return;
  const seasonKey='linkBaseSeasonEffectsV1';
- const toggle=document.getElementById('lbSeasonEnabled');
  const settings=document.getElementById('lbSeasonSettings');
+ const choices=settings?.querySelectorAll('input[name="lb-season-effect"]')||[];
+ const status=document.getElementById('displayModeStatus');
+ const intensities={
+  calm:{count:16,size:5,sizeRange:6,drift:48,duration:14,durationRange:8},
+  intense:{count:40,size:7,sizeRange:10,drift:132,duration:6,durationRange:5}
+ };
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
- let enabled=readSeasonPreference(), layer=null, midnightTimer;
+ let effect=readSeasonPreference(), layer=null, midnightTimer;
  function readSeasonPreference(){
-  try{return !document.cookie.split(';').some(item=>item.trim()===seasonKey+'=off');}catch{return true;}
+  try{
+   const stored=document.cookie.split(';').map(item=>item.trim()).find(item=>item.startsWith(seasonKey+'='))?.slice(seasonKey.length+1);
+   if(stored==='on'||stored==='calm')return 'calm';
+   if(stored==='intense')return 'intense';
+  }catch{}
+  return 'off';
  }
  function seasonFor(date){
   return ['winter','spring','summer','autumn'][Math.floor(((date.getMonth()+1)%12)/3)];
@@ -74,42 +84,46 @@
   const next=luxury&&!body.classList.contains('night-mode');
   if(body.classList.contains('lb-glass-active')!==next)body.classList.toggle('lb-glass-active',next);
   if(settings)settings.disabled=!luxury;
-  if(toggle)toggle.checked=enabled;
-  if(!next||!enabled||motion.matches||document.hidden){
+  for(const choice of choices)choice.checked=choice.value===effect;
+  const intensity=intensities[effect];
+  const show=next&&intensity&&!motion.matches&&!document.hidden;
+  if(!show||layer?.dataset.intensity!==effect){
    clearTimeout(midnightTimer);
    layer?.remove();
    layer=null;
-   return;
   }
-  if(layer)return;
+  if(!show||layer)return;
   layer=document.createElement('div');
   layer.className='lb-season-layer';
+  layer.dataset.intensity=effect;
   layer.setAttribute('aria-hidden','true');
-  for(let i=0;i<24;i++){
+  for(let i=0;i<intensity.count;i++){
    const particle=document.createElement('i');
-   particle.style.left=(Math.random()+i)/24*100+'%';
-   particle.style.setProperty('--size',(6+Math.random()*8)+'px');
-   particle.style.setProperty('--drift',(Math.random()*64-32)+'px');
-   particle.style.setProperty('--duration',(9+Math.random()*8)+'s');
-   particle.style.animationDelay=(-Math.random()*17)+'s';
+   const duration=intensity.duration+Math.random()*intensity.durationRange;
+   particle.style.left=(Math.random()+i)/intensity.count*100+'%';
+   particle.style.setProperty('--size',(intensity.size+Math.random()*intensity.sizeRange)+'px');
+   particle.style.setProperty('--drift',((Math.random()-.5)*intensity.drift)+'px');
+   particle.style.setProperty('--duration',duration+'s');
+   particle.style.animationDelay=(-Math.random()*duration)+'s';
    layer.append(particle);
   }
   body.prepend(layer);
   updateSeason();
  }
- toggle?.addEventListener('change',()=>{
-  enabled=toggle.checked;
+ for(const choice of choices)choice.addEventListener('change',()=>{
+  if(!choice.checked)return;
+  effect=choice.value;
   const path=new URL('./',location.href).pathname;
   let saved=false;
   try{
-   document.cookie=seasonKey+'='+(enabled?'on':'off')+'; Max-Age=31536000; Path='+path+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
-   saved=readSeasonPreference()===enabled;
+   document.cookie=seasonKey+'='+effect+'; Max-Age=31536000; Path='+path+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
+   saved=readSeasonPreference()===effect;
   }catch{}
   sync();
-  document.getElementById('displayModeStatus').textContent=saved?'季節の背景設定を保存しました。':'季節の背景設定を今回の表示に適用しました。';
+  status.textContent=saved?'季節の背景設定を保存しました。':'季節の背景設定を今回の表示に適用しました。';
  });
  if(motion.addEventListener)motion.addEventListener('change',sync);else motion.addListener?.(sync);
- window.addEventListener('pageshow',event=>{if(event.persisted){enabled=readSeasonPreference();sync();}});
+ window.addEventListener('pageshow',event=>{if(event.persisted){effect=readSeasonPreference();sync();}});
  document.addEventListener('visibilitychange',sync);
  const observer=new MutationObserver(sync);
  observer.observe(root,{attributes:true,attributeFilter:['data-lb-display']});

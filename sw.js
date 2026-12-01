@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-collection-first-v80';
+var CACHE_VERSION = 'link-base-season-modes-v81';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -35,7 +35,7 @@ var STATIC_ASSETS = [
  './ui-visitor-mobile.css?v=1',
  './ui-visitor-share.css?v=1',
  './ui-visitor-terms.css?v=1',
- './display-mode.css?v=19',
+ './display-mode.css?v=20',
  './virtual/games-library.css?v=4',
  './ui-interaction.css?v=5',
  './toolbar-search.js?v=1',
@@ -49,7 +49,7 @@ var STATIC_ASSETS = [
  './assets/wallpapers/midnight.svg?v=1',
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
- './display-mode.js?v=13',
+ './display-mode.js?v=14',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=9',

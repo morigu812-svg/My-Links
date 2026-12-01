@@ -405,7 +405,7 @@ html body #linksPanel .sidebar .side-item:focus-visible {
 }
 </style>
 
-<link rel="stylesheet" href="./display-mode.css?v=19">
+<link rel="stylesheet" href="./display-mode.css?v=20">
 <link rel="stylesheet" href="./ui-interaction.css?v=5">
 <dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
  <form method="dialog" class="lb-display-form">
@@ -417,7 +417,11 @@ html body #linksPanel .sidebar .side-item:focus-visible {
   </fieldset>
   <fieldset id="lbSeasonSettings" class="lb-wallpaper-options">
    <legend>季節の背景（豪華モード）</legend>
-   <label class="lb-season-choice"><input id="lbSeasonEnabled" type="checkbox" checked> 季節のアニメーションを表示</label>
+   <div class="lb-season-choices">
+    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="off" checked> オフ</label>
+    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="calm"> おとなしい</label>
+    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="intense"> 激しい</label>
+   </div>
   </fieldset>
   <fieldset id="lbWallpaperSettings" class="lb-wallpaper-options"><legend>壁紙（豪華モード）</legend><div id="lbWallpaperChoices" class="lb-wallpaper-grid"></div><p class="lb-wallpaper-hint">壁紙は即時反映され、同じブラウザに保存されます。</p></fieldset>
   
@@ -426,7 +430,7 @@ html body #linksPanel .sidebar .side-item:focus-visible {
   <button class="lb-display-done" type="submit">完了</button>
  </form>
 </dialog>
-<script src="./display-mode.js?v=13"></script>
+<script src="./display-mode.js?v=14"></script>
 <link id="lb-page-horizontal-lock" rel="stylesheet" href="./ui-visitor-glass-final.css?v=5">
 <script src="./toolbar-search.js?v=1"></script>
 </body></html>

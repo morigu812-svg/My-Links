@@ -565,7 +565,7 @@
 })();
 </script>
 
-<link rel="stylesheet" href="./display-mode.css?v=19">
+<link rel="stylesheet" href="./display-mode.css?v=20">
 <link rel="stylesheet" href="./ui-interaction.css?v=5">
 <dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
  <form method="dialog" class="lb-display-form">
@@ -577,7 +577,11 @@
   </fieldset>
   <fieldset id="lbSeasonSettings" class="lb-wallpaper-options">
    <legend>季節の背景（豪華モード）</legend>
-   <label class="lb-season-choice"><input id="lbSeasonEnabled" type="checkbox" checked> 季節のアニメーションを表示</label>
+   <div class="lb-season-choices">
+    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="off" checked> オフ</label>
+    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="calm"> おとなしい</label>
+    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="intense"> 激しい</label>
+   </div>
   </fieldset>
   <fieldset id="lbWallpaperSettings" class="lb-wallpaper-options"><legend>壁紙（豪華モード）</legend><div id="lbWallpaperChoices" class="lb-wallpaper-grid"></div><p class="lb-wallpaper-hint">壁紙は即時反映され、同じブラウザに保存されます。</p></fieldset>
   <p class="lb-display-note">豪華モードではGPU・バッテリーの使用量が増える場合があります。動作が重いときは通常モードへ戻してください。暗所モードや端末の視差効果を減らす設定が優先されます。</p>
@@ -585,7 +589,7 @@
   <button class="lb-display-done" type="submit">完了</button>
  </form>
 </dialog>
-<script src="./display-mode.js?v=13"></script>
+<script src="./display-mode.js?v=14"></script>
 
 <link id="lb-terms-simulation-style" rel="stylesheet" href="./ui-admin-terms.css?v=1">
 <dialog id="lbTermsSimulation" aria-labelledby="lbTermsSimulationTitle">

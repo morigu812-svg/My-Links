@@ -639,7 +639,8 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(.lb-games-page .game img
 }
 
 /* Seasonal particles sit between the wallpaper and the interactive page. */
-.lb-season-choice{display:flex;align-items:center;gap:.6em;cursor:pointer}
+.lb-season-choices{display:flex;flex-wrap:wrap;gap:4px 16px}
+.lb-season-choice{min-height:36px;display:flex;align-items:center;gap:.6em;cursor:pointer}
 .lb-season-choice input{width:1.1em;height:1.1em;margin:0}
 body.lb-glass-active:has(> .lb-season-layer){isolation:isolate}
 .lb-season-layer{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
