@@ -454,7 +454,7 @@ function showVisitorLogin(message){
   visitorChatProfile=null;
   document.getElementById('visitorNicknameDialog')?.close();
   document.querySelectorAll('.visitor-view-count').forEach(node=>node.remove());
-  links=[];
+  links=[];window.LinkBaseChatLinks?.setLinks(links);
   categories=[];
   browserBlockedLinks.reset();
   favoriteIds=new Set();
@@ -566,7 +566,7 @@ function setVisitorReplyGate(required) {
  document.body.classList.toggle('reply-required-locked', required);
  replyGateBanner.hidden = !required;
  if (required) {
-  links = []; categories = [];
+  links = [];window.LinkBaseChatLinks?.setLinks(links); categories = [];
   document.querySelector('#list')?.replaceChildren();
   if (visitorToken && !document.querySelector('.visitor-dm')?.open) viewerDirectChat.open();
  } else if (wasLocked && visitorToken) {
@@ -760,7 +760,7 @@ async function ensureVisitorChatProfileImpl(edit=false,mandatory=false){
      if(!result?.school?.trim()||!result?.filter?.trim())throw new Error('学校名とフィルターの保存を確認できませんでした。');
      const previousFilter=visitorChatProfile?.filter;visitorChatProfile={...visitorChatProfile,...result};
      if(previousFilter!==visitorChatProfile.filter){
-      links=[];categories=[];renderedSidebarLinks=null;render({preservePanels:true});
+      links=[];window.LinkBaseChatLinks?.setLinks(links);categories=[];renderedSidebarLinks=null;render({preservePanels:true});
       // Mandatory login already fetches fresh links after the form closes.
       if(!mandatory)void call('getLinks',token).then(data=>{if(token!==visitorToken)return;applyVisitorLinks(data);render({preservePanels:true});}).catch(error=>{if(token===visitorToken)$('loadStatus').textContent='公開範囲を再取得できませんでした。リンクを更新してください。';});
      }
@@ -978,7 +978,7 @@ function applyVisitorLinks(data){
  setVisitorReplyGate(!!data?.replyRequired);
  if(data?.termsRequired)throw new Error('利用規約が更新されました。再読み込みしてご確認ください。');
  if(!data||!Array.isArray(data.links))throw new Error('リンク一覧を取得できませんでした。');
- links=publicLinks(data.links);
+ links=publicLinks(data.links);window.LinkBaseChatLinks?.setLinks(links);
  browserBlockedLinks.configure(getNoticeBrowserId(),visitorChatProfile?.filter||'',data.blockedLinkIds);
  renderedSidebarLinks=null;
  categories=Array.from(new Set(links.map(x=>x.category).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ja'));
@@ -1083,7 +1083,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
   loading.textContent = 'リンクを読み込み中…';
   window.closeLinkBaseVisitorPanels?.();
   document.querySelector('#linksPanel .workspace').hidden = false;
-  links = [];
+  links = [];window.LinkBaseChatLinks?.setLinks(links);
   categories = [];
   renderedSidebarLinks = null;
   list.replaceChildren(loading);

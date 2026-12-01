@@ -759,7 +759,7 @@ document.getElementById('authSubmit').disabled = false;
   function apply(data) {
     if(data.publicationRulesVersion===1){state.publicationRulesReady=true;state.publicationFilters=Array.isArray(data.publicationFilters)?data.publicationFilters:[];}
 
-    state.links = data.links;
+    state.links = data.links;window.LinkBaseChatLinks?.setLinks(state.links);
     state.categories = data.categories;
     adminViewCountsAt=0;
     if (state.category === '__uncategorized__') {
@@ -1574,7 +1574,7 @@ document.getElementById('authSubmit').disabled = false;
     if(!token)throw new Error('管理者ログインが必要です。');
     setBusy(true);let link;
     try{const data=await serverCall('getLinks');if(token!==adminSession.getItem(ADMIN_TOKEN_KEY)||!panel?.open)return null;
-      state.links=data.links;state.categories=data.categories;link=state.links.find(item=>String(item.id)===String(id));
+      state.links=data.links;window.LinkBaseChatLinks?.setLinks(state.links);state.categories=data.categories;link=state.links.find(item=>String(item.id)===String(id));
       if(!link)throw new Error('このリンクは削除されています。報告一覧を更新してください。');
     }finally{setBusy(false);}
     if(!link)return null;

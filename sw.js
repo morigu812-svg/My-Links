@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-games-reliability-v75';
+var CACHE_VERSION = 'link-base-chat-saved-v76';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -54,9 +54,9 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=9',
  './admin-page.css?v=2',
- './admin-page.js?v=7',
+ './admin-page.js?v=8',
  './index-page.css?v=4',
- './index-page.js?v=visitor-login-parallel-v69',
+ './index-page.js?v=chat-saved-v76',
  './memos-page.css?v=2',
  './memos-page.js?v=2',
  './chat-html.js?v=1',
@@ -110,8 +110,8 @@ var STATIC_ASSETS = [
   './virtual/arcade/hub.mjs?v=2',
   './admin-visitor-session.js?v=1',
   './blocked-links.js?v=1',
-  './chat-links.js?v=html2',
-  './chat-links.css?v=1',
+  './chat-links.js?v=saved1',
+  './chat-links.css?v=saved1',
   './sidebar-layout.js?v=2',
   './sidebar-customize.js?v=3',
   './sidebar-customize.css?v=3',
