@@ -74,9 +74,16 @@ $('sound').onclick=toggleSound;
 function reset(nextMode){if(nextMode==='race'&&!tutorialActive)globalThis.ArcadeScore?.start('normal');else globalThis.ArcadeScore?.invalidate();cpuPace=calculateCpuPace(recentTimes);aiStatus.textContent='1周・約 '+Math.round(length/207)+' 秒 / CPU '+(recentTimes.length||previousPace?'あなたの記録に合わせて調整':'初回スタンダード')+' · 目安 '+Math.round(cpuPace*3.6)+' km/h';eventSeen.clear();for(const e of raceEvents)e.mesh.visible=true;sector=-1;jumpTime=0;rewardId=crypto.randomUUID();mode=nextMode;progress=0;speed=0;lane=0;laneV=0;energy=100;time=0;lapStarted=0;lastLap=0;bestLap=Infinity;padCooldown=0;collisionCooldown=0;count=3.2;ready=0;clearDrive();messageTimer=0;$('message').textContent='';rivals.forEach((r,i)=>{r.progress=30+i*22;r.lane=(i%3-1)*20;r.mesh.visible=mode==='race';});state='countdown';$('menu').hidden=true;$('footer').hidden=true;$('overlay').hidden=true;$('hud').hidden=false;$('pause').hidden=false;document.body.classList.add('racing');$('countdown').textContent='3';$('rank').textContent='6';}
 const requestedAudio=new URLSearchParams(location.search).get('audio');
 let audioChosen=requestedAudio==='on'||requestedAudio==='off';
+const resumeRequested=new URLSearchParams(location.search).get('resume')==='1';
+let resumeSavedRace;
+function chooseAudio(enabled){
+ audioChosen=true;if(sound!==enabled)toggleSound();
+ $('raceAudioGate').hidden=true;
+ if(resumeRequested)resumeSavedRace?.();
+}
 if(audioChosen)$('raceAudioGate').hidden=true;
-$('raceSoundOn').onclick=()=>{audioChosen=true;if(!sound)toggleSound();$('raceAudioGate').hidden=true;};
-$('raceSoundOff').onclick=()=>{audioChosen=true;if(sound)toggleSound();$('raceAudioGate').hidden=true;};
+$('raceSoundOn').onclick=()=>chooseAudio(true);
+$('raceSoundOff').onclick=()=>chooseAudio(false);
 
 let tutorialDone=savedRace?.tutorialVersion===1,tutorialActive=false,tutorialStep=0,tutorialHeld=0,tutorialNext='race';
 const tutorialPanel=document.createElement('section');tutorialPanel.id='raceTutorial';tutorialPanel.hidden=true;tutorialPanel.innerHTML='<small>操作チュートリアル <span id="tutorialCount"></span></small><h2 id="tutorialTitle"></h2><p id="tutorialHelp"></p><div class="tutorial-track"><i id="tutorialProgress"></i></div><button id="tutorialFinish" hidden>レースをはじめる</button>';document.body.append(tutorialPanel);
@@ -139,14 +146,16 @@ function validRun(run){
 }
 if(savedRace?.trackVersion===2&&validRun(savedRace?.run)){
   const resumeRace=document.createElement('button');resumeRace.textContent='保存したレースの続きから';resumeRace.style.marginTop='12px';
-  resumeRace.onclick=()=>{
+  resumeSavedRace=()=>{
     if(!audioChosen){$('raceAudioGate').hidden=false;return;}
     const run=readSave('race')?.run;if(!validRun(run)){message('再開できるレースはありません。',3);return;}if(!tutorialDone){begin(run.mode);return;}begin(run.mode);globalThis.ArcadeScore?.invalidate();
     rewardId=typeof run.rewardId==='string'&&/^[0-9a-f-]{36}$/i.test(run.rewardId)?run.rewardId:crypto.randomUUID();progress=run.progress;speed=run.speed;lane=run.lane;energy=run.energy;time=run.time;lapStarted=run.lapStarted;lastLap=run.lastLap;bestLap=positive(run.bestLap)||Infinity;
     state=run.phase==='countdown'?'countdown':'racing';count=state==='countdown'&&Number.isFinite(run.countdown)?THREE.MathUtils.clamp(run.countdown,0,3.2):0;ready=state==='racing'?1:0;$('countdown').textContent=state==='countdown'?String(Math.max(1,Math.ceil(count))):'';eventSeen=new Set(Array.isArray(run.eventSeen)?run.eventSeen.filter(Number.isInteger):[]);run.rivals.forEach((r,i)=>Object.assign(rivals[i],r));
     persistRace();
   };
+  resumeRace.onclick=resumeSavedRace;
   $('menu').append(resumeRace);
+  if(resumeRequested&&audioChosen)resumeSavedRace();
 }
 addEventListener('pagehide',persistRace);
 

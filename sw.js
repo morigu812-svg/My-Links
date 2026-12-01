@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-chat-saved-v76';
+var CACHE_VERSION = 'link-base-main-game-hub-v81';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -36,7 +36,7 @@ var STATIC_ASSETS = [
  './ui-visitor-share.css?v=1',
  './ui-visitor-terms.css?v=1',
  './display-mode.css?v=18',
- './virtual/games-library.css?v=1',
+ './virtual/games-library.css?v=4',
  './ui-interaction.css?v=5',
  './toolbar-search.js?v=1',
  './assets/liquid-glass-wallpaper.svg?v=3',
@@ -73,12 +73,12 @@ var STATIC_ASSETS = [
   './virtual/arcade/app.mjs?v=original1',
   './virtual/arcade/original-routes.mjs?v=1',
       './virtual/arcade/world-ranking.mjs?v=1',
-  './virtual/arcade/original-score.js?v=3',
+  './virtual/arcade/original-score.js?v=4',
   './virtual/arcade/original-host.mjs?v=4',
   './virtual/game-input.js?v=4',
   './virtual/game-interaction.js?v=2',
   './virtual/race/index.html',
-  './virtual/race/game.js?v=15',
+  './virtual/race/game.js?v=16',
   './virtual/factory/index.html',
   './virtual/factory/quarry.html',
   './virtual/factory/quarry-game.js?v=4',
@@ -107,7 +107,8 @@ var STATIC_ASSETS = [
   './virtual/arcade/index.html',
   './virtual/arcade/style.css?v=native2',
   './virtual/arcade/rankings.mjs?v=2',
-  './virtual/arcade/hub.mjs?v=2',
+  './virtual/arcade/hub.mjs?v=3',
+  './virtual/arcade/last-game.mjs',
   './admin-visitor-session.js?v=1',
   './blocked-links.js?v=1',
   './chat-links.js?v=saved1',
