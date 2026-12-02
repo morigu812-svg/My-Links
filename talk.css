@@ -859,3 +859,24 @@ body dialog.talk-dialog .btn.primary {
   background: rgba(65, 127, 187, 0.18);
   border-color: #719cc6;
 }
+.talk-context-only {
+  display: none !important;
+}
+.talk-context-dialog > .talk-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.talk-context-dialog > .talk-actions > .btn {
+  text-align: left;
+  justify-content: flex-start;
+  width: 100%;
+}
+.talk-context-dialog > .btn:last-child {
+  margin-top: 12px;
+}
+.talk-message:focus-visible {
+  outline: 2px solid #91c6ff;
+  outline-offset: 3px;
+}

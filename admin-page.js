@@ -2808,6 +2808,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     trigger.setAttribute('aria-expanded', 'false');
     trigger.addEventListener('click', event => toggleStaffMessageActions(trigger, actions, event.detail === 0));
     line.append(trigger);
+    window.LinkBaseChatTools?.registerOriginalMenu(line.closest(".staff-message"),trigger,actions);
   }
 
   function toggleStaffMessageActions(trigger, actions, keyboard) {

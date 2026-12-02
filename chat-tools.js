@@ -2,6 +2,7 @@
 (() => {
   const original = window.bindChatReply;
   const entries = new Set();
+  const originalMenus = new WeakMap();
   let timer = null;
   const el = (tag, text) => {
     const e = document.createElement(tag);
@@ -18,6 +19,12 @@
       } catch (e) {
         const area = b.closest("article")?.querySelector(".chat-tools-status");
         if (area) area.textContent = e.message;
+        b.dispatchEvent(
+          new CustomEvent("chat-tools-error", {
+            bubbles: true,
+            detail: e.message,
+          }),
+        );
       }
     };
     return b;
@@ -61,36 +68,68 @@
           : root?.classList.contains("visitor-dm-main")
             ? "visitor"
             : "public");
-      const tools = el("details"),
-        summary = el("summary", "…"),
-        row = el("div");
-      summary.setAttribute("aria-label", "メッセージの操作");
-      tools.className = "chat-tools";
-      row.className = "talk-actions";
-      tools.append(summary, row);
-      window.bindLinkBaseTalkMenu?.(bubble, tools);
-      tools.addEventListener("click", (event) => {
-        if (!event.target.closest("button")) return;
-        tools.open = false;
-        if (tools.contains(document.activeElement))
-          summary.focus({ preventScroll: true });
-      });
-      for (const reply of bubble.querySelectorAll(":scope > .lc-reply-button"))
-        row.append(reply);
+      const card = bubble.closest(".staff-message") || bubble;
+      const original = originalMenus.get(card);
       const existing = bubble.querySelector(".visitor-dm-actions");
-      if (existing) {
-        for (const control of existing.querySelectorAll("button"))
+      const tools = existing || el("details");
+      const summary = existing?.querySelector("summary") || el("summary", "…");
+      const row = el("div");
+      row.className = "talk-actions";
+      summary.setAttribute("aria-label", "メッセージの操作");
+      if (!existing) {
+        tools.className = "chat-tools talk-context-only";
+        tools.append(summary, row);
+      } else {
+        tools.classList.add("chat-tools");
+        for (const control of tools.querySelectorAll("button"))
           row.append(control);
-        existing.remove();
+        tools.append(row);
       }
+      for (const reply of bubble.querySelectorAll(
+        ":scope > .lc-reply-button",
+      )) {
+        if (
+          original &&
+          [...original.actions.querySelectorAll("button")].some(
+            (b) => b.textContent === "返信",
+          )
+        )
+          reply.remove();
+        else row.prepend(reply);
+      }
+      if (original) {
+        original.actions.append(row);
+        window.bindLinkBaseTalkMenu?.(card, original.actions, () => {
+          if (original.trigger.getAttribute("aria-expanded") !== "true")
+            original.trigger.click();
+        });
+        row.addEventListener("click", (event) => {
+          if (
+            event.target.closest("button") &&
+            original.trigger.getAttribute("aria-expanded") === "true"
+          )
+            original.trigger.click();
+        });
+      } else window.bindLinkBaseTalkMenu?.(card, tools);
       const status = el("span");
       status.className = "chat-tools-status";
       status.setAttribute("role", "status");
-      bubble.append(tools, status);
+      row.addEventListener("chat-tools-error", (event) => {
+        status.textContent = event.detail;
+      });
+      if (!existing && !original) bubble.append(tools);
+      bubble.append(status);
       const reactions = el("div");
       reactions.className = "talk-reactions";
       bubble.append(reactions);
-      const record = { bubble, item, scope: actual, reactions };
+      const record = {
+        bubble,
+        item,
+        scope: actual,
+        reactions,
+        controls: row,
+        openMenu: () => (original ? original.trigger.click() : summary.click()),
+      };
       entries.add(record);
       row.append(
         button("本文をコピー", async () => {
@@ -306,8 +345,8 @@
             d.append(
               button("自分のリアクションを変更", () => {
                 d.close();
-                entry.bubble.querySelector(".chat-tools").open = true;
-                [...entry.bubble.querySelectorAll(".chat-tools button")]
+                entry.openMenu();
+                [...entry.controls.querySelectorAll("button")]
                   .find((b) => b.textContent === "リアクション")
                   ?.click();
               }),
@@ -355,7 +394,12 @@
     original(bubble, item, ...args);
     decorate(bubble, item);
   };
-  window.LinkBaseChatTools = { decorate };
+  window.LinkBaseChatTools = {
+    decorate,
+    registerOriginalMenu(card, trigger, actions) {
+      if (card) originalMenus.set(card, { trigger, actions });
+    },
+  };
   document.addEventListener("lb-talk-session-reset", () => {
     clearTimeout(timer);
     for (const d of document.querySelectorAll(".chat-tools-dialog")) d.close();

@@ -267,6 +267,10 @@ fs.mkdirSync(output, { recursive: true });
             .getByRole("button", { name: "閉じる", exact: true })
             .last()
             .click();
+          assert.equal(
+            await p.locator(".talk-message details>summary:visible").count(),
+            0,
+          );
           const card = p.locator(".talk-message").first();
           await card.dispatchEvent("pointerdown", {
             pointerType: "touch",
@@ -277,14 +281,14 @@ fs.mkdirSync(output, { recursive: true });
           await card.dispatchEvent("pointercancel");
           await p.waitForTimeout(510);
           assert.equal(
-            await card.locator("details").evaluate((e) => e.open),
-            false,
+            await p.locator(".talk-context-dialog[open]").count(),
+            0,
             "cancelled hold",
           );
           await card.dispatchEvent("contextmenu", { button: 2 });
           assert.equal(
-            await card.locator("details").evaluate((e) => e.open),
-            true,
+            await p.locator(".talk-context-dialog[open]").count(),
+            1,
           );
           await p.keyboard.press("Escape");
           await card.dispatchEvent("pointerdown", {
@@ -295,8 +299,8 @@ fs.mkdirSync(output, { recursive: true });
           });
           await p.waitForTimeout(530);
           assert.equal(
-            await card.locator("details").evaluate((e) => e.open),
-            true,
+            await p.locator(".talk-context-dialog[open]").count(),
+            1,
             "touch hold opens actions",
           );
           await card.dispatchEvent("pointerup");
@@ -414,7 +418,7 @@ fs.mkdirSync(output, { recursive: true });
         },
       };
     });
-    for (const file of ["chat-reply.js", "chat-tools.js"])
+    for (const file of ["talk.js", "chat-reply.js", "chat-tools.js"])
       await p.addScriptTag({ path: path.join(root, file) });
     await p.evaluate(() => {
       const holder = document.querySelector(".chat-messages");
@@ -445,7 +449,10 @@ fs.mkdirSync(output, { recursive: true });
     assert.equal(await p.locator("article:visible").count(), 1);
     await p.getByRole("button", { name: "条件をクリア・非表示を戻す" }).click();
     assert.equal(await p.locator("article:visible").count(), 2);
-    await p.locator(".chat-tools summary").first().click();
+    await p
+      .locator(".chat-message")
+      .first()
+      .dispatchEvent("contextmenu", { button: 2 });
     await p
       .getByRole("button", { name: "このブラウザに保存", exact: true })
       .first()
@@ -469,11 +476,9 @@ fs.mkdirSync(output, { recursive: true });
       () => !document.querySelector(".chat-tools-dialog"),
     );
     await p
-      .locator(".chat-tools")
+      .locator(".chat-message")
       .first()
-      .evaluate((e) => {
-        e.open = true;
-      });
+      .dispatchEvent("contextmenu", { button: 2 });
     await p
       .getByRole("button", { name: "リアクション", exact: true })
       .first()
@@ -489,6 +494,60 @@ fs.mkdirSync(output, { recursive: true });
             p.emoji === "👍",
         ),
       ),
+    );
+    await p.evaluate(() => {
+      const card = document.createElement("article");
+      card.className = "staff-message";
+      const bubble = document.createElement("div");
+      bubble.textContent = "元のメニュー確認";
+      card.append(bubble);
+      const trigger = document.createElement("button");
+      trigger.className = "staff-message-more";
+      trigger.textContent = "…";
+      trigger.setAttribute("aria-expanded", "false");
+      card.append(trigger);
+      const actions = document.createElement("div");
+      actions.className = "staff-message-actions";
+      const remove = document.createElement("button");
+      remove.textContent = "元の削除";
+      remove.onclick = () => (window.originalDeleteRan = true);
+      actions.append(remove);
+      trigger.onclick = () => {
+        const open = trigger.getAttribute("aria-expanded") === "true";
+        trigger.setAttribute("aria-expanded", String(!open));
+        if (open) actions.remove();
+        else document.body.append(actions);
+      };
+      document.querySelector("#chatOverlay .chat-messages").append(card);
+      LinkBaseChatTools.registerOriginalMenu(card, trigger, actions);
+      bindChatReply(
+        bubble,
+        { id: "original", message: "本文", createdAt: "2026-12-02" },
+        { select() {} },
+        true,
+      );
+    });
+    await p.locator(".staff-message-more").click();
+    assert.equal(
+      await p
+        .locator(".staff-message-actions")
+        .getByRole("button", { name: "このブラウザに保存", exact: true })
+        .count(),
+      1,
+    );
+    assert.equal(
+      await p.locator(".staff-message details").count(),
+      0,
+      "reuse original menu without adding another",
+    );
+    await p.getByRole("button", { name: "元の削除", exact: true }).click();
+    assert.equal(await p.evaluate(() => window.originalDeleteRan), true);
+    await p
+      .locator(".staff-message")
+      .dispatchEvent("contextmenu", { button: 2 });
+    assert.equal(
+      await p.locator(".staff-message-more").getAttribute("aria-expanded"),
+      "true",
     );
     assert.deepEqual(errors, []);
     fs.writeFileSync(

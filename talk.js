@@ -1,5 +1,7 @@
 /* Context actions supplement the keyboard-accessible ellipsis; scrolling cancels a touch hold. */
-window.bindLinkBaseTalkMenu = (card, menu) => {
+window.bindLinkBaseTalkMenu = (card, menu, openOriginal) => {
+  if (card.dataset.contextBound) return;
+  card.dataset.contextBound = "1";
   let timer, start;
   const cancel = () => {
     clearTimeout(timer);
@@ -12,13 +14,70 @@ window.bindLinkBaseTalkMenu = (card, menu) => {
   const open = () => {
     if (!card.isConnected || document.hidden || !card.getClientRects().length)
       return;
-    menu.open = true;
-    menu.querySelector("summary").focus({ preventScroll: true });
-    menu.scrollIntoView({ block: "nearest" });
+    if (openOriginal) {
+      openOriginal();
+      return;
+    }
+    if (document.querySelector(".talk-context-dialog[open]")) return;
+    const content = menu.querySelector(":scope > .talk-actions");
+    if (!content) return;
+    const dialog = document.createElement("dialog");
+    dialog.className = "talk-dialog talk-context-dialog chat-tools-dialog";
+    const title = document.createElement("h2");
+    title.id = "talkContextTitle";
+    title.textContent = "メッセージの操作";
+    dialog.setAttribute("aria-labelledby", title.id);
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "btn";
+    close.textContent = "閉じる";
+    close.onclick = () => dialog.close();
+    dialog.append(title, content, close);
+    document.body.append(dialog);
+    dialog.addEventListener("click", (event) => {
+      if (event.target.closest("button")) dialog.close();
+      else if (event.target === dialog) {
+        const r = dialog.getBoundingClientRect();
+        if (
+          event.clientX < r.left ||
+          event.clientX > r.right ||
+          event.clientY < r.top ||
+          event.clientY > r.bottom
+        )
+          dialog.close();
+      }
+    });
+    dialog.addEventListener("close", () => {
+      menu.append(content);
+      menu.open = false;
+      dialog.remove();
+      if (card.isConnected && !document.querySelector("dialog[open]"))
+        card.focus({ preventScroll: true });
+    });
+    dialog.showModal();
   };
+  const summary = menu.querySelector(":scope > summary");
+  if (summary)
+    summary.addEventListener("click", (event) => {
+      event.preventDefault();
+      open();
+    });
+  if (!card.hasAttribute("tabindex")) card.tabIndex = 0;
+  if (!openOriginal) card.setAttribute("aria-haspopup", "dialog");
+  card.addEventListener("keydown", (event) => {
+    if (
+      event.key === "ContextMenu" ||
+      (event.shiftKey && event.key === "F10") ||
+      (event.key === "Enter" && event.target === card)
+    ) {
+      event.preventDefault();
+      open();
+    }
+  });
   card.addEventListener("contextmenu", (event) => {
     if (!event.shiftKey && eligible(event.target)) {
       event.preventDefault();
+      cancel();
       open();
     }
   });
@@ -730,7 +789,8 @@ window.setupLinkBaseTalk = function ({
     const key = JSON.stringify(result.messages);
     const interacting =
       messagesArea.contains(document.activeElement) ||
-      !!messagesArea.querySelector("details[open]");
+      !!messagesArea.querySelector("details[open]") ||
+      !!document.querySelector(".talk-context-dialog[open]");
     if (key !== lastRendered && (!interacting || force)) {
       const atBottom =
           scrollArea.scrollHeight -
@@ -926,6 +986,7 @@ window.setupLinkBaseTalk = function ({
       }
       messageRow.append(reactions);
       const tools = actionMenu(card);
+      tools.parentElement.classList.add("talk-context-only");
       window.bindLinkBaseTalkMenu(card, tools.parentElement);
       for (const [name, fn] of [
         ["返信", () => setReply(m)],

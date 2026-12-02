@@ -9,16 +9,16 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-talk-menus-v92';
+var CACHE_VERSION = 'link-base-talk-context-v93';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
- './talk.css?v=2',
+ './talk.css?v=3',
  './talk-api.js?v=1',
- './talk.js?v=2',
- './chat-tools.js?v=2',
+ './talk.js?v=3',
+ './chat-tools.js?v=3',
  './thumbnail-editor.js?v=2',
  './thumbnail-editor.css?v=1',
  './ui-admin-auth.css?v=3',
@@ -60,7 +60,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=talk-v91',
+ './admin-page.js?v=talk-context-v93',
  './index-page.css?v=4',
  './index-page.js?v=talk-v91',
  './memos-page.css?v=2',
