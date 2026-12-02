@@ -62,11 +62,27 @@
             ? "visitor"
             : "public");
       const tools = el("details"),
-        summary = el("summary", "その他の操作"),
+        summary = el("summary", "…"),
         row = el("div");
+      summary.setAttribute("aria-label", "メッセージの操作");
       tools.className = "chat-tools";
       row.className = "talk-actions";
       tools.append(summary, row);
+      window.bindLinkBaseTalkMenu?.(bubble, tools);
+      tools.addEventListener("click", (event) => {
+        if (!event.target.closest("button")) return;
+        tools.open = false;
+        if (tools.contains(document.activeElement))
+          summary.focus({ preventScroll: true });
+      });
+      for (const reply of bubble.querySelectorAll(":scope > .lc-reply-button"))
+        row.append(reply);
+      const existing = bubble.querySelector(".visitor-dm-actions");
+      if (existing) {
+        for (const control of existing.querySelectorAll("button"))
+          row.append(control);
+        existing.remove();
+      }
       const status = el("span");
       status.className = "chat-tools-status";
       status.setAttribute("role", "status");
@@ -150,8 +166,13 @@
     });
   }
   function toolbar(root) {
+    const disclosure = el("details");
+    disclosure.className = "chat-tools-toolbar";
+    const summary = el("summary", "…");
+    summary.setAttribute("aria-label", "チャットの検索・保存操作");
     const bar = el("div");
     bar.className = "chat-tools-bar";
+    disclosure.append(summary, bar);
     const label = el("label", "読み込み済みのメッセージを検索"),
       search = el("input");
     search.type = "search";
@@ -240,8 +261,8 @@
       }),
     );
     const target = root.querySelector(".chat-messages,.visitor-dm-messages");
-    if (target) target.before(bar);
-    else root.prepend(bar);
+    if (target) target.before(disclosure);
+    else root.prepend(disclosure);
   }
   async function refresh() {
     for (const entry of entries)
@@ -263,14 +284,54 @@
         entry.reactions.replaceChildren();
         for (const r of item?.reactions || []) {
           const b = button(r.emoji + " " + r.total, async () => {
-            await client.rpc("legacy_react", {
+            const people = await client.rpc("legacy_reaction_members", {
               scope: entry.scope,
               id: entry.item.id,
-              emoji: r.mine ? "" : r.emoji,
             });
-            await refresh();
+            const d = el("dialog");
+            d.className = "talk-dialog chat-tools-dialog";
+            const h = el("h2", "リアクションした人");
+            h.id = "legacyReactionPeople";
+            d.setAttribute("aria-labelledby", h.id);
+            d.append(h);
+            for (const person of people) {
+              const row = el("div");
+              row.className = "talk-reaction-person";
+              row.append(
+                el("span", person.emoji),
+                el("span", person.name + (person.mine ? "（自分）" : "")),
+              );
+              d.append(row);
+            }
+            d.append(
+              button("自分のリアクションを変更", () => {
+                d.close();
+                entry.bubble.querySelector(".chat-tools").open = true;
+                [...entry.bubble.querySelectorAll(".chat-tools button")]
+                  .find((b) => b.textContent === "リアクション")
+                  ?.click();
+              }),
+              button("閉じる", () => d.close()),
+            );
+            d.addEventListener("close", () => {
+              d.remove();
+              if (b.isConnected) b.focus({ preventScroll: true });
+            });
+            document.body.append(d);
+            d.showModal();
           });
-          b.setAttribute("aria-pressed", String(r.mine));
+          const pill = el("span", r.emoji + " " + r.total);
+          pill.className = "talk-reaction-pill";
+          b.replaceChildren(pill);
+          b.setAttribute(
+            "aria-label",
+            r.emoji +
+              "、" +
+              r.total +
+              "件" +
+              (r.mine ? "、自分も反応済み" : ""),
+          );
+          b.dataset.mine = String(r.mine);
           entry.reactions.append(b);
         }
       }

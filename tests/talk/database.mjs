@@ -33,6 +33,15 @@ await db.exec(
     "utf8",
   ),
 );
+await db.exec(
+  fs.readFileSync(
+    new URL(
+      "../../supabase/migrations/20261202093121_link_base_talk_reaction_details.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
 const claims = (i) => ({
   sub: "00000000-0000-4000-8000-00000000000" + i,
   role: "authenticated",
@@ -328,6 +337,24 @@ await denied(() =>
     kind: "event",
     data: { title: "不正な日時", start: "infinity" },
   }),
+);
+await as(2);
+await api("react", { room: r, id: note, emoji: "👍" });
+const reactionPeople = await api("reaction_members", { room: r, id: note });
+assert.equal(reactionPeople[0].name, "新しい名前");
+assert.equal(reactionPeople[0].mine, true);
+checks++;
+await as(4);
+await denied(() => api("reaction_members", { room: r, id: note }));
+await as(3);
+assert.equal(
+  (await api("legacy_reaction_members", { scope: "public", id: "public1" }))[0]
+    .name,
+  "利用者",
+);
+checks++;
+await denied(() =>
+  api("legacy_reaction_members", { scope: "visitor", id: "visitor1" }),
 );
 console.log("PASS " + checks + " database permission and talk checks");
 await db.close();

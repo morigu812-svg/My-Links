@@ -594,3 +594,268 @@ body dialog.talk-dialog .btn.primary {
   border-color: #4d86b8 !important;
   color: #fff !important;
 }
+/* Conversation content stays visible; secondary controls live behind one ellipsis per context. */
+.talk-top,
+.talk-room-heading {
+  position: relative;
+  flex-wrap: nowrap;
+}
+.talk-top h2,
+.talk-room-heading h3 {
+  flex: 1 1 auto;
+  order: 0;
+  white-space: normal;
+}
+.talk-menu {
+  position: relative;
+  margin-top: 0;
+  flex: 0 0 auto;
+}
+.talk-menu > summary,
+.chat-tools > summary,
+.chat-tools-toolbar > summary {
+  display: grid;
+  place-items: center;
+  list-style: none;
+  min-width: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border: 1px solid var(--line, #617286);
+  border-radius: 8px;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  width: 44px;
+  color: inherit;
+  background: rgba(134, 157, 184, 0.08);
+}
+.talk-menu > summary::-webkit-details-marker,
+.chat-tools > summary::-webkit-details-marker,
+.chat-tools-toolbar > summary::-webkit-details-marker {
+  display: none;
+}
+.talk-menu > .talk-actions,
+.chat-tools > .talk-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px;
+}
+.talk-menu > .talk-actions > .btn,
+.chat-tools > .talk-actions > .btn {
+  text-align: left;
+  justify-content: flex-start;
+  width: 100%;
+}
+.talk-top > .talk-menu > .talk-actions,
+.talk-room-heading > .talk-menu > .talk-actions,
+.talk-composer-actions > .talk-menu > .talk-actions {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  top: calc(100% + 6px);
+  width: min(320px, calc(100vw - 64px));
+  box-sizing: border-box;
+  max-height: min(480px, 60dvh);
+  overflow: auto;
+  border: 1px solid #617286;
+  border-radius: 12px;
+  background: #142438;
+  color: #edf4fc;
+  box-shadow: 0 12px 32px #0004;
+}
+.talk-composer-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.talk-composer-actions > .talk-menu > .talk-actions {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: auto;
+}
+.talk-menu .talk-search {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  border-top: 1px solid #617286;
+  padding-top: 10px;
+}
+.talk-menu label {
+  white-space: normal;
+}
+.talk-composer .talk-actions label {
+  min-height: 44px;
+}
+.talk-rooms > .talk-menu {
+  align-self: flex-end;
+}
+.talk-message > .talk-menu {
+  margin-top: 8px;
+}
+.talk-message > .talk-menu > .talk-actions {
+  padding-inline: 0;
+}
+.chat-tools-toolbar {
+  flex-shrink: 0;
+  margin: 8px 14px;
+}
+.chat-tools-toolbar .chat-tools-bar {
+  padding: 10px 0;
+}
+.chat-tools .lc-reply-button {
+  position: static !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: none !important;
+  pointer-events: auto !important;
+  margin: 0 !important;
+}
+.talk-top h2 {
+  font-size: 22px;
+}
+/* A small count badge, with a separate comfortable touch area. */
+:is(
+    #visitorGroupTalkPanel,
+    #adminGroupTalkPanel,
+    #chatOverlay,
+    #staffChatOverlay,
+    .visitor-dm-main
+  )
+  .talk-reactions {
+  gap: 2px;
+  margin-top: 4px;
+  align-items: center;
+}
+:is(
+    #visitorGroupTalkPanel,
+    #adminGroupTalkPanel,
+    #chatOverlay,
+    #staffChatOverlay,
+    .visitor-dm-main
+  )
+  .talk-reactions
+  > .btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 40px !important;
+  min-width: 40px !important;
+  width: auto !important;
+  padding: 4px 2px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 13px !important;
+  line-height: 1 !important;
+  outline: 0 !important;
+}
+.talk-reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 1px solid rgba(155, 178, 204, 0.3);
+  border-radius: 12px;
+  background: rgba(134, 157, 184, 0.08);
+  color: inherit;
+  font-size: 13px !important;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.talk-reactions [aria-pressed="true"] > .talk-reaction-pill {
+  background: rgba(65, 127, 187, 0.18);
+  border-color: #719cc6;
+}
+:is(
+    #visitorGroupTalkPanel,
+    #adminGroupTalkPanel,
+    #chatOverlay,
+    #staffChatOverlay,
+    .visitor-dm-main
+  )
+  .talk-reactions
+  > .btn:focus-visible {
+  outline: 2px solid #91c6ff !important;
+  outline-offset: 1px !important;
+}
+.talk-room-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid #617286;
+  padding-top: 8px;
+}
+.talk-room-options[hidden] {
+  display: none;
+}
+.talk-room-options > .btn {
+  width: 100%;
+  text-align: left;
+}
+.talk-top > .talk-menu .talk-search {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.talk-status:empty {
+  min-height: 0;
+  margin: 6px 0;
+}
+.talk-room-heading {
+  padding-block: 4px;
+}
+.talk-message-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: flex-start;
+  max-width: min(94%, 760px);
+  min-width: 0;
+}
+.talk-message-row.own {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.talk-message-row > .talk-message {
+  max-width: 100%;
+}
+.talk-message-row > .talk-reactions {
+  margin-top: 0 !important;
+}
+.talk-message-row > .talk-message > .talk-menu > summary {
+  border: 0;
+  background: transparent;
+  min-height: 32px;
+  width: 40px;
+  font-size: 20px;
+}
+.talk-reaction-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 0;
+  border-bottom: 1px solid #617286;
+}
+.talk-reaction-person > span:first-child {
+  font-size: 20px;
+}
+@container (max-width:720px) {
+  .talk-message-row {
+    max-width: 97%;
+  }
+}
+.talk-reactions [data-mine="true"] > .talk-reaction-pill {
+  background: rgba(65, 127, 187, 0.18);
+  border-color: #719cc6;
+}

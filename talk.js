@@ -1,3 +1,48 @@
+/* Context actions supplement the keyboard-accessible ellipsis; scrolling cancels a touch hold. */
+window.bindLinkBaseTalkMenu = (card, menu) => {
+  let timer, start;
+  const cancel = () => {
+    clearTimeout(timer);
+    start = null;
+  };
+  const eligible = (target) =>
+    !target.closest(
+      "a,button,input,textarea,select,summary,details,audio,video",
+    );
+  const open = () => {
+    if (!card.isConnected || document.hidden || !card.getClientRects().length)
+      return;
+    menu.open = true;
+    menu.querySelector("summary").focus({ preventScroll: true });
+    menu.scrollIntoView({ block: "nearest" });
+  };
+  card.addEventListener("contextmenu", (event) => {
+    if (!event.shiftKey && eligible(event.target)) {
+      event.preventDefault();
+      open();
+    }
+  });
+  card.addEventListener("pointerdown", (event) => {
+    cancel();
+    if (
+      event.pointerType !== "touch" ||
+      !event.isPrimary ||
+      !eligible(event.target)
+    )
+      return;
+    start = { x: event.clientX, y: event.clientY };
+    timer = setTimeout(open, 500);
+  });
+  card.addEventListener("pointermove", (event) => {
+    if (
+      start &&
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10
+    )
+      cancel();
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+    card.addEventListener(type, cancel);
+};
 /* Participant-only talks. No automatic send, microphone access or geolocation. */
 window.setupLinkBaseTalk = function ({
   admin = false,
@@ -65,7 +110,16 @@ window.setupLinkBaseTalk = function ({
   );
   const top = el("header", undefined, "talk-top"),
     heading = el("h2", "トーク");
-  top.append(heading, btn("リンク一覧に戻る", close));
+  top.append(heading);
+  const topActions = actionMenu(top, "トークの操作");
+  topActions.append(btn("リンク一覧に戻る", close));
+  topActions.append(
+    btn("作成", () => create(false)),
+    btn("招待で参加", () => create(true)),
+  );
+  const roomOptions = el("div", undefined, "talk-room-options");
+  roomOptions.hidden = true;
+  topActions.append(roomOptions);
   const status = el("p", "", "talk-status");
   status.setAttribute("role", "status");
   const layout = el("div", undefined, "talk-layout"),
@@ -155,6 +209,8 @@ window.setupLinkBaseTalk = function ({
     unreadCounts.clear();
     attachmentFiles = [];
     retrySend = null;
+    roomOptions.hidden = true;
+    roomOptions.replaceChildren();
     roomView.replaceChildren();
     list.replaceChildren();
     status.textContent = "";
@@ -277,7 +333,7 @@ window.setupLinkBaseTalk = function ({
   }
   document.getElementById(sideId)?.addEventListener("click", open);
   if ("Notification" in window)
-    top.append(
+    topActions.append(
       btn("この画面の通知設定", async () => {
         if (notify) {
           notify = false;
@@ -333,12 +389,6 @@ window.setupLinkBaseTalk = function ({
   function renderRooms() {
     const focused = document.activeElement?.dataset?.room;
     list.replaceChildren();
-    const actions = el("div", undefined, "talk-actions");
-    actions.append(
-      btn("作成", () => create(false)),
-      btn("招待で参加", () => create(true)),
-    );
-    list.append(actions);
     if (!rooms.length) list.append(el("p", "参加中のトークはありません。"));
     for (const r of rooms) {
       const b = btn(
@@ -423,14 +473,18 @@ window.setupLinkBaseTalk = function ({
     const r = rooms.find((r) => r.id === active);
     if (!r) return;
     const h = el("header", undefined, "talk-room-heading");
-    h.append(
+    h.append(el("h3", r.name));
+    const roomActions = roomOptions;
+    roomOptions.hidden = false;
+    roomOptions.replaceChildren();
+    roomActions.append(
       btn("トーク一覧", () => {
         active = "";
+        roomOptions.hidden = true;
         revision++;
         roomView.replaceChildren(el("p", "トークを選択してください。"));
         renderRooms();
       }),
-      el("h3", r.name),
       btn("メンバー・設定", settings),
     );
     const tools = el("div", undefined, "talk-search");
@@ -448,6 +502,7 @@ window.setupLinkBaseTalk = function ({
       ["saved", "保存"],
       ["media", "写真・ファイル"],
       ["notes", "ノート"],
+      ["albums", "アルバム"],
       ["polls", "投票・日程調整"],
       ["events", "予定"],
     ]) {
@@ -480,6 +535,18 @@ window.setupLinkBaseTalk = function ({
         update();
       }),
     );
+    for (const [value, label] of [
+      ["notes", "ノート"],
+      ["albums", "アルバム"],
+      ["media", "写真・ファイル"],
+    ])
+      roomActions.append(
+        btn(label, () => {
+          tabs.value = value;
+          update();
+        }),
+      );
+    roomActions.append(tools);
     scrollArea = el("div", undefined, "talk-scroll");
     older = btn("以前のメッセージを読み込む", loadOlder);
     older.hidden = true;
@@ -495,7 +562,8 @@ window.setupLinkBaseTalk = function ({
     composer.value = local.get(draftKey(), "");
     composer.placeholder = "メッセージを入力（Shift + Enterで改行）";
     labeled(form, "メッセージ", composer);
-    const actions = el("div", undefined, "talk-actions");
+    const composerActions = el("div", undefined, "talk-composer-actions");
+    const actions = actionMenu(composerActions, "メッセージ作成の操作");
     fileInput = input("file");
     fileInput.accept = "";
     fileInput.hidden = true;
@@ -527,9 +595,9 @@ window.setupLinkBaseTalk = function ({
     labeled(actions, "Enterで送信", enter);
     const send = el("button", "送信", "btn primary");
     send.type = "submit";
-    actions.append(send);
+    composerActions.append(send);
     form.prepend(replyBar);
-    form.append(actions, fileInput, fileLabel);
+    form.append(composerActions, fileInput, fileLabel);
     composer.oninput = () => {
       retrySend = null;
       stickerMode = false;
@@ -597,7 +665,7 @@ window.setupLinkBaseTalk = function ({
         send.disabled = false;
       }
     };
-    roomView.append(h, tools, scrollArea, form);
+    roomView.append(h, scrollArea, form);
     composer.focus({ preventScroll: true });
   }
   function setReply(message) {
@@ -710,15 +778,43 @@ window.setupLinkBaseTalk = function ({
       await read(false, true);
     }
   }
-  function actionMenu(parent) {
+  function actionMenu(parent, label = "メッセージの操作") {
     const details = el("details", undefined, "talk-menu"),
-      summary = el("summary", "操作");
+      summary = el("summary", "…");
+    summary.setAttribute("aria-label", label);
+    summary.title = label;
     details.append(summary);
     const items = el("div", undefined, "talk-actions");
     details.append(items);
     parent.append(details);
     return items;
   }
+  panel.addEventListener("click", (event) => {
+    const selected = event.target.closest("details.talk-menu");
+    for (const menu of panel.querySelectorAll("details.talk-menu[open]")) {
+      if (menu !== selected) menu.open = false;
+    }
+    if (selected && event.target.closest("button")) {
+      selected.open = false;
+      if (selected.contains(document.activeElement))
+        selected.querySelector("summary").focus({ preventScroll: true });
+    }
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!panel.contains(event.target))
+      for (const menu of panel.querySelectorAll("details.talk-menu[open]"))
+        menu.open = false;
+  });
+  panel.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const menu = panel.querySelector("details.talk-menu[open]");
+    if (menu) {
+      event.preventDefault();
+      event.stopPropagation();
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
+  });
   function renderMessages() {
     const focus = document.activeElement?.dataset?.actionId;
     messagesArea.replaceChildren();
@@ -738,6 +834,12 @@ window.setupLinkBaseTalk = function ({
         undefined,
         "talk-message" + (m.own ? " own" : ""),
       );
+      const messageRow = el(
+        "div",
+        undefined,
+        "talk-message-row" + (m.own ? " own" : ""),
+      );
+      messageRow.append(card);
       card.dataset.message = m.id;
       const header = el("header");
       header.append(
@@ -747,7 +849,7 @@ window.setupLinkBaseTalk = function ({
       card.append(header);
       if (m.deleted_at) {
         card.append(el("p", "メッセージの送信が取り消されました。"));
-        messagesArea.append(card);
+        messagesArea.append(messageRow);
         continue;
       }
       if (m.reply_to) {
@@ -803,16 +905,28 @@ window.setupLinkBaseTalk = function ({
       const reactions = el("div", undefined, "talk-reactions");
       for (const reaction of m.reactions) {
         const b = btn(reaction.emoji + " " + reaction.total, () =>
-          mutate("react", {
-            id: m.id,
-            emoji: reaction.mine ? "" : reaction.emoji,
-          }),
+          showReactionDetails(m),
         );
-        b.setAttribute("aria-pressed", String(reaction.mine));
+        const pill = el(
+          "span",
+          reaction.emoji + " " + reaction.total,
+          "talk-reaction-pill",
+        );
+        b.replaceChildren(pill);
+        b.setAttribute(
+          "aria-label",
+          reaction.emoji +
+            "、" +
+            reaction.total +
+            "件" +
+            (reaction.mine ? "、自分も反応済み" : ""),
+        );
+        b.dataset.mine = String(reaction.mine);
         reactions.append(b);
       }
-      card.append(reactions);
+      messageRow.append(reactions);
       const tools = actionMenu(card);
+      window.bindLinkBaseTalkMenu(card, tools.parentElement);
       for (const [name, fn] of [
         ["返信", () => setReply(m)],
         ["リアクション", () => reactionPicker(m)],
@@ -868,7 +982,7 @@ window.setupLinkBaseTalk = function ({
       }
       if (m.own) card.append(el("small", "既読 " + (m.read_count || 0)));
       if (m.edited_at) card.append(el("small", "編集済み"));
-      messagesArea.append(card);
+      messagesArea.append(messageRow);
     }
     if (hiddenIds.size)
       messagesArea.append(
@@ -895,6 +1009,37 @@ window.setupLinkBaseTalk = function ({
         await action();
         d.close();
       });
+    });
+  }
+  function showReactionDetails(m) {
+    const target = active,
+      token = getToken();
+    dialog("リアクションしたメンバー", async (form, s, d) => {
+      s.textContent = "読み込み中…";
+      try {
+        const people = await rpc("reaction_members", {
+          room: target,
+          id: m.id,
+        });
+        if (!d.open || target !== active || token !== getToken()) return;
+        s.textContent = people.length ? "" : "まだリアクションはありません。";
+        for (const person of people) {
+          const row = el("div", undefined, "talk-reaction-person");
+          row.append(
+            el("span", person.emoji),
+            el("span", person.name + (person.mine ? "（自分）" : "")),
+          );
+          form.append(row);
+        }
+        form.append(
+          btn("自分のリアクションを変更", () => {
+            d.close();
+            reactionPicker(m);
+          }),
+        );
+      } catch (error) {
+        if (d.open) s.textContent = error.message;
+      }
     });
   }
   function reactionPicker(m) {

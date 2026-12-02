@@ -118,6 +118,8 @@ fs.mkdirSync(output, { recursive: true });
                 release() {},
                 async rpc(op, p = {}) {
                   window.calls.push([op, p]);
+                  if (op === "reaction_members")
+                    return [{ emoji: "👍", name: "参加者", mine: false }];
                   if (op === "rooms")
                     return {
                       actor,
@@ -200,18 +202,111 @@ fs.mkdirSync(output, { recursive: true });
           await p.locator(".talk-room-item").click();
           await p.waitForSelector(".talk-composer");
           assert.equal(
+            await p
+              .getByRole("button", { name: "添付", exact: true })
+              .isVisible(),
+            false,
+          );
+          assert.equal(await p.locator(".talk-search").isVisible(), false);
+          await p.getByLabel("メッセージ作成の操作", { exact: true }).click();
+          assert.equal(
+            await p
+              .getByRole("button", { name: "添付", exact: true })
+              .isVisible(),
+            true,
+          );
+          await p.keyboard.press("Escape");
+          assert.equal(
+            await p
+              .getByLabel("メッセージ作成の操作", { exact: true })
+              .evaluate((e) => e === document.activeElement),
+            true,
+          );
+          assert.equal(
             await p.evaluate(() => window.bad),
             undefined,
             "message text cannot execute HTML",
           );
-          const geometry = await p
-            .locator(".lb-talk")
+          const reactionSize = await p
+            .locator(".talk-reaction-pill")
+            .first()
             .evaluate((e) => ({
-              scroll: e.scrollWidth,
-              width: e.clientWidth,
-              body: document.documentElement.scrollWidth,
-              viewport: innerWidth,
+              height: e.getBoundingClientRect().height,
+              font: parseFloat(getComputedStyle(e).fontSize),
+              target: e.parentElement.getBoundingClientRect().height,
             }));
+          assert.ok(
+            reactionSize.height <= 28 &&
+              reactionSize.font <= 14 &&
+              reactionSize.target >= 40,
+            JSON.stringify(reactionSize),
+          );
+          if (width === 390 && !admin && theme === "night")
+            await p.screenshot({
+              path: path.join(output, "compact-talk-night390.png"),
+              fullPage: true,
+            });
+          await p.locator(".talk-reactions button").first().click();
+          await p
+            .getByRole("dialog", {
+              name: "リアクションしたメンバー",
+              exact: true,
+            })
+            .waitFor();
+          await p.waitForFunction(() =>
+            document.querySelector(".talk-reaction-person"),
+          );
+          assert.equal(
+            await p.evaluate(
+              () => calls.filter(([op]) => op === "react").length,
+            ),
+            0,
+            "badge must not change a reaction",
+          );
+          await p
+            .getByRole("button", { name: "閉じる", exact: true })
+            .last()
+            .click();
+          const card = p.locator(".talk-message").first();
+          await card.dispatchEvent("pointerdown", {
+            pointerType: "touch",
+            isPrimary: true,
+            clientX: 10,
+            clientY: 10,
+          });
+          await card.dispatchEvent("pointercancel");
+          await p.waitForTimeout(510);
+          assert.equal(
+            await card.locator("details").evaluate((e) => e.open),
+            false,
+            "cancelled hold",
+          );
+          await card.dispatchEvent("contextmenu", { button: 2 });
+          assert.equal(
+            await card.locator("details").evaluate((e) => e.open),
+            true,
+          );
+          await p.keyboard.press("Escape");
+          await card.dispatchEvent("pointerdown", {
+            pointerType: "touch",
+            isPrimary: true,
+            clientX: 10,
+            clientY: 10,
+          });
+          await p.waitForTimeout(530);
+          assert.equal(
+            await card.locator("details").evaluate((e) => e.open),
+            true,
+            "touch hold opens actions",
+          );
+          await card.dispatchEvent("pointerup");
+          await p.keyboard.press("Escape");
+          const geometry = await p.locator(".lb-talk").evaluate((e) => ({
+            scroll: e.scrollWidth,
+            width: e.clientWidth,
+            body: document.documentElement.scrollWidth,
+            viewport: innerWidth,
+          }));
           assert.ok(
             geometry.scroll <= geometry.width + 2,
             JSON.stringify({ admin, width, theme, geometry }),
@@ -220,6 +315,7 @@ fs.mkdirSync(output, { recursive: true });
             geometry.body <= width + 2,
             JSON.stringify({ admin, width, theme, geometry }),
           );
+          await p.getByLabel("トークの操作", { exact: true }).click();
           await p.locator(".talk-search input[type=search]").fill("不存在");
           await p.waitForTimeout(430);
           assert.ok(
@@ -231,6 +327,7 @@ fs.mkdirSync(output, { recursive: true });
             .getByRole("button", { name: "条件をクリア", exact: true })
             .click();
           await p.waitForSelector(".talk-message");
+          await p.getByLabel("メッセージ作成の操作", { exact: true }).click();
           await p
             .getByRole("button", { name: "共有を作成", exact: true })
             .click();
@@ -342,6 +439,7 @@ fs.mkdirSync(output, { recursive: true });
         holder.append(bubble);
       }
     });
+    await p.getByLabel("チャットの検索・保存操作", { exact: true }).click();
     await p.waitForSelector(".chat-tools-bar");
     await p.getByLabel("読み込み済みのメッセージを検索").fill("相談");
     assert.equal(await p.locator("article:visible").count(), 1);
@@ -370,6 +468,12 @@ fs.mkdirSync(output, { recursive: true });
     await p.waitForFunction(
       () => !document.querySelector(".chat-tools-dialog"),
     );
+    await p
+      .locator(".chat-tools")
+      .first()
+      .evaluate((e) => {
+        e.open = true;
+      });
     await p
       .getByRole("button", { name: "リアクション", exact: true })
       .first()
