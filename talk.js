@@ -1,107 +1,411 @@
-/* Context actions supplement the keyboard-accessible ellipsis; scrolling cancels a touch hold. */
-window.bindLinkBaseTalkMenu = (card, menu, openOriginal) => {
-  if (card.dataset.contextBound) return;
-  card.dataset.contextBound = "1";
-  let timer, start;
-  const cancel = () => {
-    clearTimeout(timer);
-    start = null;
+/* One anchored action surface for touch, existing ellipsis controls and keyboards. */
+(() => {
+  let active = null;
+  const motion = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
+  const paths = {
+    返信: "m10 7-5 5 5 5M5 12h9a5 5 0 0 1 5 5",
+    コピー: "M9 8h11v12H9zM15 8V4H4v12h5",
+    保存: "M6 3h12v18l-6-4-6 4z",
+    アナウンス: "m4 10 13-5v14L4 14zM7 15v6",
+    転送: "m14 5 6 7-6 7M20 12H4",
+    非表示: "M3 3l18 18M10 5c5-1 9 4 11 7l-3 4M6 6l-5 6c3 5 8 8 13 6",
+    取り消: "m8 4-5 5 5 5M3 9h10a7 7 0 0 1 0 14",
+    削除: "M3 6h18M8 6V3h8v3M6 6l1 15h10l1-15",
+    編集: "m4 16 12-12 4 4L8 20H4z",
+    リアクション:
+      "M9 9h.01M15 9h.01M8 14q4 5 8 0M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20",
   };
-  const eligible = (target) =>
-    !target.closest(
-      "a,button,input,textarea,select,summary,details,audio,video",
+  function icon(label) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.classList.add("lb-context-icon");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute(
+      "d",
+      Object.entries(paths).find(([key]) => label.includes(key))?.[1] ||
+        "M5 5h14v14H5zM8 9h8M8 13h6",
     );
-  const open = () => {
-    if (!card.isConnected || document.hidden || !card.getClientRects().length)
-      return;
-    if (openOriginal) {
-      openOriginal();
-      return;
-    }
-    if (document.querySelector(".talk-context-dialog[open]")) return;
-    const content = menu.querySelector(":scope > .talk-actions");
-    if (!content) return;
-    const dialog = document.createElement("dialog");
-    dialog.className = "talk-dialog talk-context-dialog chat-tools-dialog";
-    const title = document.createElement("h2");
-    title.id = "talkContextTitle";
-    title.textContent = "メッセージの操作";
-    dialog.setAttribute("aria-labelledby", title.id);
-    const close = document.createElement("button");
-    close.type = "button";
-    close.className = "btn";
-    close.textContent = "閉じる";
-    close.onclick = () => dialog.close();
-    dialog.append(title, content, close);
-    document.body.append(dialog);
-    dialog.addEventListener("click", (event) => {
-      if (event.target.closest("button")) dialog.close();
-      else if (event.target === dialog) {
-        const r = dialog.getBoundingClientRect();
+    svg.append(path);
+    return svg;
+  }
+  window.bindLinkBaseTalkMenu = (card, menu, openOriginal, options = {}) => {
+    if (card.dataset.contextBound) return;
+    card.dataset.contextBound = "1";
+    const anchor =
+      options.anchor ||
+      card
+        .querySelector(".staff-message-bubble,.visitor-dm-body,.talk-body")
+        ?.closest(".staff-message-bubble,.visitor-dm-body,.talk-message") ||
+      card;
+    const trigger = options.trigger || menu.querySelector(":scope>summary");
+    let holdTimer, pressTimer, start;
+    const cancel = () => {
+      clearTimeout(holdTimer);
+      clearTimeout(pressTimer);
+      start = null;
+      anchor.classList.remove("lb-message-pressing");
+      window.removeEventListener("blur", cancel);
+    };
+    const eligible = (target) =>
+      !target.closest(
+        "a,button,input,textarea,select,summary,details,audio,video",
+      );
+    function open(inputMethod = "pointer") {
+      cancel();
+      if (
+        !card.isConnected ||
+        document.hidden ||
+        !anchor.getClientRects().length
+      )
+        return;
+      if (active) {
+        if (active.card === card) {
+          active.close();
+          return;
+        }
+        active.close(true);
+      }
+      // Original custom menus and details keep their actual controls and handlers.
+      const source = menu.matches("details")
+        ? menu.querySelector(":scope>.talk-actions")
+        : menu;
+      const controls = [...(source?.querySelectorAll("button") || [])];
+      if (!controls.length) {
+        openOriginal?.();
+        return;
+      }
+      let origin = anchor.getBoundingClientRect();
+      const dialog = document.createElement("dialog");
+      dialog.id = "lbMessageContext";
+      dialog.className =
+        "lb-message-context talk-context-dialog chat-tools-dialog";
+      dialog.setAttribute("aria-labelledby", "lbContextTitle");
+      dialog.dataset.keyboard = String(inputMethod === "keyboard");
+      dialog.addEventListener("keydown", (e) => {
+        if (e.key === "Tab") dialog.dataset.keyboard = "true";
+      });
+      const heading = document.createElement("h2");
+      heading.id = "lbContextTitle";
+      heading.className = "lb-context-sr";
+      heading.textContent = "メッセージの操作";
+      const preview = anchor.cloneNode(true);
+      preview.classList.add("lb-context-preview");
+      preview.setAttribute("aria-hidden", "true");
+      preview.inert = true;
+      for (const n of [preview, ...preview.querySelectorAll("*")]) {
+        n.removeAttribute("id");
+        n.removeAttribute("name");
+        n.removeAttribute("for");
+        n.removeAttribute("tabindex");
+      }
+      for (const n of preview.querySelectorAll(
+        "button,input,textarea,select,details,.talk-reactions,.chat-tools-status,iframe,audio,video",
+      ))
+        n.remove();
+      const panel = document.createElement("div");
+      panel.className = "lb-context-panel";
+      const actions = document.createElement("div");
+      actions.className = "lb-context-actions";
+      const restore = [];
+      for (const control of controls) {
+        const marker = document.createComment("context-action");
+        control.before(marker);
+        const fullLabel = control.textContent.trim(),
+          oldNodes = [...control.childNodes],
+          oldAria = control.getAttribute("aria-label");
+        const glyph = icon(fullLabel),
+          label = document.createElement("span");
+        label.className = "lb-context-label";
+        label.textContent =
+          {
+            このブラウザで非表示: "非表示",
+            自分用に保存: "保存",
+            このブラウザに保存: "保存",
+            アナウンスに固定: "アナウンス",
+            アナウンスを解除: "固定解除",
+            本文を転送: "転送",
+            本文をコピー: "コピー",
+            全員への送信を取り消す: "送信取消",
+            ノートを編集: "編集",
+          }[fullLabel] || fullLabel;
+        control.replaceChildren(glyph, label);
+        control.setAttribute("aria-label", oldAria || fullLabel);
+        control.classList.add("lb-context-action");
+        actions.append(control);
+        restore.push({ control, marker, glyph, oldNodes, oldAria });
+      }
+      const quick = document.createElement("div");
+      quick.className = "lb-context-reactions";
+      quick.setAttribute("aria-label", "リアクションを選択");
+      const error = document.createElement("p");
+      error.className = "lb-context-error";
+      error.setAttribute("role", "status");
+      if (options.onReact)
+        for (const emoji of ["👍", "❤️", "😂", "😮", "😢", "🙏"]) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "lb-context-emoji";
+          b.textContent = emoji;
+          b.setAttribute("aria-label", emoji + "でリアクション");
+          b.onclick = async () => {
+            if (b.disabled) return;
+            b.disabled = true;
+            try {
+              await options.onReact(emoji);
+              close();
+            } catch (e) {
+              error.textContent = e.message;
+              b.disabled = false;
+            }
+          };
+          quick.append(b);
+        }
+      const dismiss = document.createElement("button");
+      dismiss.className = "lb-context-dismiss";
+      dismiss.type = "button";
+      dismiss.textContent = "閉じる";
+      dismiss.onclick = () => close();
+      panel.append(actions, quick, error, dismiss);
+      dialog.append(heading, preview, panel);
+      document.body.append(dialog);
+      const bodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      let cleaned = false,
+        closeTimer,
+        closing = false,
+        animations = [];
+      const viewport = () => {
+        const v = window.visualViewport;
+        return {
+          x: v?.offsetLeft || 0,
+          y: v?.offsetTop || 0,
+          w: v?.width || innerWidth,
+          h: v?.height || innerHeight,
+        };
+      };
+      function layout() {
+        const v = viewport(),
+          pad = 12,
+          gap = 10,
+          w = Math.min(320, v.w - pad * 2),
+          ph = Math.min(origin.height, v.h * 0.3, 220),
+          pw = Math.min(origin.width, v.w - pad * 2);
+        preview.style.width = pw + "px";
+        preview.style.height = ph + "px";
+        panel.style.width = w + "px";
+        panel.style.maxHeight = Math.max(100, v.h - ph - pad * 2 - gap) + "px";
+        const mh = panel.getBoundingClientRect().height,
+          total = ph + gap + mh;
+        const top = clamp(origin.top, v.y + pad, v.y + v.h - pad - total);
+        const own =
+          card.matches(".own,.is-own") || card.closest(".own,.is-own");
+        const px = clamp(
+          own ? origin.right - pw : origin.left,
+          v.x + pad,
+          v.x + v.w - pad - pw,
+        );
+        const mx = clamp(
+          own ? px + pw - w : px,
+          v.x + pad,
+          v.x + v.w - pad - w,
+        );
+        preview.style.left = px + "px";
+        preview.style.top = top + "px";
+        panel.style.left = mx + "px";
+        panel.style.top = top + ph + gap + "px";
+        panel.style.transformOrigin =
+          clamp(origin.left + origin.width / 2 - mx, 24, w - 24) + "px 0";
+        return { px, top };
+      }
+      function cleanup() {
+        if (cleaned) return;
+        cleaned = true;
+        clearTimeout(closeTimer);
+        for (const a of animations) a.cancel();
+        for (const { control, marker, glyph, oldNodes, oldAria } of restore) {
+          control.replaceChildren(...oldNodes);
+          if (oldAria === null) control.removeAttribute("aria-label");
+          else control.setAttribute("aria-label", oldAria);
+          control.classList.remove("lb-context-action");
+          marker.replaceWith(control);
+        }
+        anchor.classList.remove("lb-message-selected");
+        menu.open = false;
+        trigger?.setAttribute("aria-expanded", "false");
+        dialog.remove();
+        document.body.style.overflow = bodyOverflow;
+        window.removeEventListener("resize", resized);
+        window.visualViewport?.removeEventListener("resize", resized);
+        window.visualViewport?.removeEventListener("scroll", resized);
+        if (active?.dialog === dialog) active = null;
         if (
-          event.clientX < r.left ||
-          event.clientX > r.right ||
-          event.clientY < r.top ||
-          event.clientY > r.bottom
+          card.isConnected &&
+          !document.querySelector("dialog[open]") &&
+          (document.activeElement === document.body ||
+            dialog.contains(document.activeElement) ||
+            document.activeElement === card ||
+            document.activeElement === trigger)
         )
-          dialog.close();
+          (trigger?.getClientRects().length ? trigger : card).focus({
+            preventScroll: true,
+          });
+      }
+      function close(immediate = false) {
+        if (closing) {
+          if (immediate) cleanup();
+          return;
+        }
+        closing = true;
+        if (immediate || !motion()) {
+          cleanup();
+          return;
+        }
+        dialog.classList.add("is-closing");
+        if (dialog.open) dialog.close();
+        const v = anchor.getBoundingClientRect(),
+          p = preview.getBoundingClientRect();
+        animations.push(
+          preview.animate(
+            [
+              { transform: "none", opacity: 1 },
+              {
+                transform: `translate(${v.left - p.left}px,${v.top - p.top}px) scale(.985)`,
+                opacity: 0,
+              },
+            ],
+            {
+              duration: 130,
+              easing: "cubic-bezier(.3,0,.8,.3)",
+              fill: "forwards",
+            },
+          ),
+        );
+        closeTimer = setTimeout(cleanup, 135);
+      }
+      function resized() {
+        if (closing) return;
+        if (!anchor.isConnected) {
+          close(true);
+          return;
+        }
+        origin = anchor.getBoundingClientRect();
+        layout();
+      }
+      active = { card, dialog, close };
+      dialog.showModal();
+      const dest = layout();
+      anchor.classList.add("lb-message-selected");
+      trigger?.setAttribute("aria-expanded", "true");
+      if (motion()) {
+        animations.push(
+          preview.animate(
+            [
+              {
+                transform: `translate(${origin.left - dest.px}px,${origin.top - dest.top}px) scale(.985)`,
+                opacity: 0.75,
+              },
+              { transform: "none", opacity: 1 },
+            ],
+            { duration: 190, easing: "cubic-bezier(.16,1,.3,1)", fill: "both" },
+          ),
+        );
+        animations.push(
+          panel.animate(
+            [
+              { transform: "translateY(-5px) scale(.94)", opacity: 0 },
+              { transform: "none", opacity: 1 },
+            ],
+            {
+              duration: 180,
+              delay: 35,
+              easing: "cubic-bezier(.16,1,.3,1)",
+              fill: "both",
+            },
+          ),
+        );
+      }
+      dialog.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        close();
+      });
+      dialog.addEventListener("close", () => {
+        if (!closing) close(true);
+      });
+      dialog.addEventListener(
+        "click",
+        (event) => {
+          if (event.target.closest(".lb-context-actions button")) close();
+        },
+        true,
+      );
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) close();
+        else if (event.target.closest(".lb-context-actions button")) close();
+      });
+      window.addEventListener("resize", resized);
+      window.visualViewport?.addEventListener("resize", resized);
+      window.visualViewport?.addEventListener("scroll", resized);
+      requestAnimationFrame(() => {
+        if (!closing)
+          actions.querySelector("button")?.focus({ preventScroll: true });
+      });
+    }
+    trigger?.addEventListener(
+      "click",
+      (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        open(event.detail === 0 ? "keyboard" : "pointer");
+      },
+      true,
+    );
+    if (!card.hasAttribute("tabindex")) card.tabIndex = 0;
+    card.setAttribute("aria-haspopup", "dialog");
+    card.addEventListener("keydown", (event) => {
+      if (
+        event.key === "ContextMenu" ||
+        (event.shiftKey && event.key === "F10") ||
+        (event.key === "Enter" && event.target === card)
+      ) {
+        event.preventDefault();
+        open("keyboard");
       }
     });
-    dialog.addEventListener("close", () => {
-      menu.append(content);
-      menu.open = false;
-      dialog.remove();
-      if (card.isConnected && !document.querySelector("dialog[open]"))
-        card.focus({ preventScroll: true });
+    card.addEventListener("contextmenu", (event) => {
+      if (!event.shiftKey && eligible(event.target)) {
+        event.preventDefault();
+        open();
+      }
     });
-    dialog.showModal();
+    card.addEventListener("pointerdown", (event) => {
+      cancel();
+      if (
+        event.pointerType !== "touch" ||
+        !event.isPrimary ||
+        !eligible(event.target)
+      )
+        return;
+      start = { x: event.clientX, y: event.clientY };
+      window.addEventListener("blur", cancel, { once: true });
+      pressTimer = setTimeout(
+        () => anchor.classList.add("lb-message-pressing"),
+        110,
+      );
+      holdTimer = setTimeout(open, 460);
+    });
+    card.addEventListener("pointermove", (event) => {
+      if (
+        start &&
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9
+      )
+        cancel();
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+      card.addEventListener(type, cancel);
   };
-  const summary = menu.querySelector(":scope > summary");
-  if (summary)
-    summary.addEventListener("click", (event) => {
-      event.preventDefault();
-      open();
-    });
-  if (!card.hasAttribute("tabindex")) card.tabIndex = 0;
-  if (!openOriginal) card.setAttribute("aria-haspopup", "dialog");
-  card.addEventListener("keydown", (event) => {
-    if (
-      event.key === "ContextMenu" ||
-      (event.shiftKey && event.key === "F10") ||
-      (event.key === "Enter" && event.target === card)
-    ) {
-      event.preventDefault();
-      open();
-    }
-  });
-  card.addEventListener("contextmenu", (event) => {
-    if (!event.shiftKey && eligible(event.target)) {
-      event.preventDefault();
-      cancel();
-      open();
-    }
-  });
-  card.addEventListener("pointerdown", (event) => {
-    cancel();
-    if (
-      event.pointerType !== "touch" ||
-      !event.isPrimary ||
-      !eligible(event.target)
-    )
-      return;
-    start = { x: event.clientX, y: event.clientY };
-    timer = setTimeout(open, 500);
-  });
-  card.addEventListener("pointermove", (event) => {
-    if (
-      start &&
-      Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10
-    )
-      cancel();
-  });
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
-    card.addEventListener(type, cancel);
-};
+})();
 /* Participant-only talks. No automatic send, microphone access or geolocation. */
 window.setupLinkBaseTalk = function ({
   admin = false,
@@ -240,6 +544,11 @@ window.setupLinkBaseTalk = function ({
     recordingStream = null;
     recording = null;
   }
+  function overviewHeader() {
+    top.hidden = false;
+    top.append(topActions.parentElement);
+    roomOptions.hidden = true;
+  }
   function close() {
     revision++;
     clearTimeout(refreshTimer);
@@ -262,12 +571,15 @@ window.setupLinkBaseTalk = function ({
     modal?.close();
     client.reset();
     active = "";
+    overviewHeader();
     actor = "";
     data = null;
     rooms = [];
     unreadCounts.clear();
     attachmentFiles = [];
     retrySend = null;
+    top.hidden = false;
+    top.append(topActions.parentElement);
     roomOptions.hidden = true;
     roomOptions.replaceChildren();
     roomView.replaceChildren();
@@ -373,6 +685,7 @@ window.setupLinkBaseTalk = function ({
     status.textContent = "読み込み中…";
     try {
       await refreshRooms();
+      if (!active) overviewHeader();
       if (!active)
         roomView.replaceChildren(
           el("h3", "トークを選択"),
@@ -439,6 +752,7 @@ window.setupLinkBaseTalk = function ({
     renderRooms();
     if (active && !rooms.some((r) => r.id === active)) {
       active = "";
+      overviewHeader();
       data = null;
       roomView.replaceChildren(
         el("p", "退出、または参加権限が変更されました。"),
@@ -532,14 +846,18 @@ window.setupLinkBaseTalk = function ({
     const r = rooms.find((r) => r.id === active);
     if (!r) return;
     const h = el("header", undefined, "talk-room-heading");
-    h.append(el("h3", r.name));
+    top.hidden = true;
+    h.append(el("h3", r.name), topActions.parentElement);
     const roomActions = roomOptions;
     roomOptions.hidden = false;
     roomOptions.replaceChildren();
     roomActions.append(
       btn("トーク一覧", () => {
         active = "";
+        overviewHeader();
         roomOptions.hidden = true;
+        top.hidden = false;
+        top.append(topActions.parentElement);
         revision++;
         roomView.replaceChildren(el("p", "トークを選択してください。"));
         renderRooms();
@@ -616,7 +934,7 @@ window.setupLinkBaseTalk = function ({
     replyBar = el("div", "", "talk-reply");
     replyBar.hidden = true;
     composer = el("textarea");
-    composer.rows = 3;
+    composer.rows = 1;
     composer.maxLength = 4000;
     composer.value = local.get(draftKey(), "");
     composer.placeholder = "メッセージを入力（Shift + Enterで改行）";
@@ -658,6 +976,8 @@ window.setupLinkBaseTalk = function ({
     form.prepend(replyBar);
     form.append(composerActions, fileInput, fileLabel);
     composer.oninput = () => {
+      composer.style.height = "auto";
+      composer.style.height = Math.min(composer.scrollHeight, 120) + "px";
       retrySend = null;
       stickerMode = false;
       if (!local.set(draftKey(), composer.value))
@@ -706,6 +1026,7 @@ window.setupLinkBaseTalk = function ({
         await rpc("send", payload);
         if (current(target, token, rev)) {
           composer.value = "";
+          composer.style.height = "44px";
           local.set(draftKey(), "");
           attachmentFiles = [];
           fileInput.value = "";
@@ -725,6 +1046,8 @@ window.setupLinkBaseTalk = function ({
       }
     };
     roomView.append(h, scrollArea, form);
+    composer.style.height = "auto";
+    composer.style.height = Math.min(composer.scrollHeight, 120) + "px";
     composer.focus({ preventScroll: true });
   }
   function setReply(message) {
@@ -987,7 +1310,15 @@ window.setupLinkBaseTalk = function ({
       messageRow.append(reactions);
       const tools = actionMenu(card);
       tools.parentElement.classList.add("talk-context-only");
-      window.bindLinkBaseTalkMenu(card, tools.parentElement);
+      window.bindLinkBaseTalkMenu(card, tools.parentElement, null, {
+        onReact: (emoji) =>
+          mutate("react", {
+            id: m.id,
+            emoji: m.reactions.some((r) => r.mine && r.emoji === emoji)
+              ? ""
+              : emoji,
+          }),
+      });
       for (const [name, fn] of [
         ["返信", () => setReply(m)],
         ["リアクション", () => reactionPicker(m)],
@@ -1719,6 +2050,7 @@ window.setupLinkBaseTalk = function ({
             async () => {
               await rpc("leave", { room: target });
               active = "";
+              overviewHeader();
               revision++;
               await refreshRooms();
               roomView.replaceChildren(el("p", "退出しました。"));

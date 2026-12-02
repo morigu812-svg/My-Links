@@ -99,9 +99,15 @@
       }
       if (original) {
         original.actions.append(row);
-        window.bindLinkBaseTalkMenu?.(card, original.actions, () => {
-          if (original.trigger.getAttribute("aria-expanded") !== "true")
-            original.trigger.click();
+        window.bindLinkBaseTalkMenu?.(card, original.actions, null, {
+          trigger: original.trigger,
+          anchor: bubble,
+          onReact: (emoji) =>
+            window.linkBaseTalk.client.rpc("legacy_react", {
+              scope: actual,
+              id: item.id,
+              emoji,
+            }),
         });
         row.addEventListener("click", (event) => {
           if (
@@ -110,7 +116,16 @@
           )
             original.trigger.click();
         });
-      } else window.bindLinkBaseTalkMenu?.(card, tools);
+      } else
+        window.bindLinkBaseTalkMenu?.(card, tools, null, {
+          anchor: bubble.querySelector(".visitor-dm-body") || bubble,
+          onReact: (emoji) =>
+            window.linkBaseTalk.client.rpc("legacy_react", {
+              scope: actual,
+              id: item.id,
+              emoji,
+            }),
+        });
       const status = el("span");
       status.className = "chat-tools-status";
       status.setAttribute("role", "status");

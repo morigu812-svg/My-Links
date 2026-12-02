@@ -43,9 +43,13 @@ fs.mkdirSync(output, { recursive: true });
       }
     });
     const results = [];
-    for (const admin of [false, true])
-      for (const width of [320, 390, 820, 1440])
-        for (const theme of ["standard", "night", "glass"]) {
+    for (const admin of process.env.TALK_SMOKE ? [false] : [false, true])
+      for (const width of process.env.TALK_SMOKE
+        ? [390]
+        : [320, 390, 820, 1440])
+        for (const theme of process.env.TALK_SMOKE
+          ? [process.env.TALK_THEME || "night"]
+          : ["standard", "night", "glass"]) {
           console.log("checking", admin, width, theme);
           await p.setViewportSize({ width, height: 900 });
           await p.goto(
@@ -58,6 +62,8 @@ fs.mkdirSync(output, { recursive: true });
               document.getElementById("loginPanel")?.classList.add("hidden");
               document.getElementById("linksPanel")?.classList.remove("hidden");
               document.body.classList.toggle("night-mode", theme === "night");
+              document.documentElement.dataset.lbDisplay =
+                theme === "glass" ? "luxury" : "standard";
               document.body.classList.toggle(
                 "lb-glass-active",
                 theme === "glass",
@@ -216,12 +222,24 @@ fs.mkdirSync(output, { recursive: true });
             true,
           );
           await p.keyboard.press("Escape");
+          await p.waitForFunction(
+            () => !document.querySelector(".lb-message-context"),
+          );
           assert.equal(
             await p
               .getByLabel("メッセージ作成の操作", { exact: true })
               .evaluate((e) => e === document.activeElement),
             true,
           );
+          if (process.env.TALK_SMOKE) {
+            await p.getByLabel("トークの操作", { exact: true }).click();
+            await p
+              .getByRole("button", { name: "トーク一覧", exact: true })
+              .click();
+            assert.equal(await p.locator(".talk-top").isVisible(), true);
+            await p.locator(".talk-room-item").click();
+            await p.waitForSelector(".talk-composer");
+          }
           assert.equal(
             await p.evaluate(() => window.bad),
             undefined,
@@ -234,7 +252,10 @@ fs.mkdirSync(output, { recursive: true });
               height: e.getBoundingClientRect().height,
               font: parseFloat(getComputedStyle(e).fontSize),
               target: e.parentElement.getBoundingClientRect().height,
+              targetBackground: getComputedStyle(e.parentElement)
+                .backgroundColor,
             }));
+          assert.equal(reactionSize.targetBackground, "rgba(0, 0, 0, 0)");
           assert.ok(
             reactionSize.height <= 28 &&
               reactionSize.font <= 14 &&
@@ -291,6 +312,9 @@ fs.mkdirSync(output, { recursive: true });
             1,
           );
           await p.keyboard.press("Escape");
+          await p.waitForFunction(
+            () => !document.querySelector(".lb-message-context"),
+          );
           await card.dispatchEvent("pointerdown", {
             pointerType: "touch",
             isPrimary: true,
@@ -305,6 +329,101 @@ fs.mkdirSync(output, { recursive: true });
           );
           await card.dispatchEvent("pointerup");
           await p.keyboard.press("Escape");
+          await p.waitForFunction(
+            () => !document.querySelector(".lb-message-context"),
+          );
+          const position = await p.evaluate(() => {
+            const title = document
+                .querySelector(".talk-room-heading h3")
+                .getBoundingClientRect(),
+              more = document
+                .querySelector(".talk-room-heading summary")
+                .getBoundingClientRect(),
+              input = document
+                .querySelector(".talk-composer textarea")
+                .getBoundingClientRect(),
+              attach = document
+                .querySelector(".talk-composer-actions summary")
+                .getBoundingClientRect();
+            return {
+              title: title.toJSON(),
+              more: more.toJSON(),
+              input: input.toJSON(),
+              attach: attach.toJSON(),
+            };
+          });
+          assert.ok(
+            position.more.x >= position.title.right - 1,
+            "room ellipsis follows title",
+          );
+          assert.ok(
+            position.attach.right <= position.input.x + 1,
+            "compose ellipsis sits left of input",
+          );
+          await card.dispatchEvent("contextmenu", { button: 2 });
+          await p.waitForTimeout(240);
+          const surface = await p.locator("#lbMessageContext").evaluate((e) => {
+            const r = e
+                .querySelector(".lb-context-panel")
+                .getBoundingClientRect(),
+              v = e
+                .querySelector(".lb-context-preview")
+                .getBoundingClientRect();
+            return {
+              actionFont: getComputedStyle(
+                e.querySelector(".lb-context-action"),
+              ).fontSize,
+              actionBackground: getComputedStyle(
+                e.querySelector(".lb-context-action"),
+              ).backgroundColor,
+              emojiFont: getComputedStyle(e.querySelector(".lb-context-emoji"))
+                .fontSize,
+              panel: r.toJSON(),
+              preview: v.toJSON(),
+              w: innerWidth,
+              h: innerHeight,
+              animation: e
+                .getAnimations({ subtree: true })
+                .map((a) => a.effect.getTiming().duration),
+            };
+          });
+          assert.equal(surface.actionFont, "11px");
+          assert.equal(surface.actionBackground, "rgba(0, 0, 0, 0)");
+          assert.equal(surface.emojiFont, "24px");
+          if (width === 390 && !admin && process.env.AXE_CORE_PATH) {
+            await p.addScriptTag({ path: process.env.AXE_CORE_PATH });
+            const contextAudit = await p.evaluate(() =>
+              axe.run(document.querySelector("#lbMessageContext"), {
+                runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
+              }),
+            );
+            assert.deepEqual(
+              contextAudit.violations.map((v) => ({
+                id: v.id,
+                nodes: v.nodes.map((n) => n.html),
+              })),
+              [],
+            );
+          }
+          assert.ok(
+            surface.panel.left >= 10 &&
+              surface.panel.right <= surface.w - 10 &&
+              surface.panel.top >= 10 &&
+              surface.panel.bottom <= surface.h - 10,
+            JSON.stringify(surface),
+          );
+          assert.ok(
+            surface.panel.top >= surface.preview.bottom + 7,
+            "actions follow selected bubble",
+          );
+          if (width === 390 && !admin && theme === "night")
+            await p.screenshot({
+              path: path.join(output, "anchored-context-night390.png"),
+            });
+          await p.keyboard.press("Escape");
+          await p.waitForFunction(
+            () => !document.querySelector(".lb-message-context"),
+          );
           const geometry = await p.locator(".lb-talk").evaluate((e) => ({
             scroll: e.scrollWidth,
             width: e.clientWidth,
@@ -530,7 +649,7 @@ fs.mkdirSync(output, { recursive: true });
     await p.locator(".staff-message-more").click();
     assert.equal(
       await p
-        .locator(".staff-message-actions")
+        .locator(".lb-context-actions")
         .getByRole("button", { name: "このブラウザに保存", exact: true })
         .count(),
       1,
@@ -542,6 +661,9 @@ fs.mkdirSync(output, { recursive: true });
     );
     await p.getByRole("button", { name: "元の削除", exact: true }).click();
     assert.equal(await p.evaluate(() => window.originalDeleteRan), true);
+    await p.waitForFunction(
+      () => !document.querySelector(".lb-message-context"),
+    );
     await p
       .locator(".staff-message")
       .dispatchEvent("contextmenu", { button: 2 });
@@ -549,13 +671,72 @@ fs.mkdirSync(output, { recursive: true });
       await p.locator(".staff-message-more").getAttribute("aria-expanded"),
       "true",
     );
+    for (const own of [false, true])
+      for (const quoted of [false, true]) {
+        await p.setViewportSize({ width: 390, height: 844 });
+        await p.evaluate(
+          ({ own, quoted }) => {
+            const panel = document.createElement("section");
+            panel.className = "visitor-dm visitor-dm-main";
+            panel.id = "privatePositionFixture";
+            panel.style.cssText = "display:block;width:340px;margin:16px";
+            const card = document.createElement("article");
+            card.className = "visitor-dm-message" + (own ? " own" : "");
+            if (quoted) {
+              const q = document.createElement("blockquote");
+              q.className = "visitor-dm-quote";
+              q.textContent = "返信先の長い文章を表示します。";
+              card.append(q);
+            }
+            const body = document.createElement("div");
+            body.className = "visitor-dm-body";
+            body.textContent = "長いメッセージで確認します。".repeat(6);
+            const time = document.createElement("time");
+            time.textContent = "12:30";
+            const more = document.createElement("details");
+            more.className = "visitor-dm-actions";
+            const summary = document.createElement("summary");
+            summary.textContent = "…";
+            more.append(summary);
+            card.append(body, time, more);
+            panel.append(card);
+            document.body.append(panel);
+          },
+          { own, quoted },
+        );
+        const geometry = await p
+          .locator("#privatePositionFixture")
+          .evaluate((e) => {
+            const b = e
+                .querySelector(".visitor-dm-body")
+                .getBoundingClientRect(),
+              t = e.querySelector("summary").getBoundingClientRect();
+            return { bubble: b.toJSON(), trigger: t.toJSON() };
+          });
+        assert.ok(
+          Math.abs(
+            geometry.trigger.y +
+              geometry.trigger.height / 2 -
+              geometry.bubble.y -
+              geometry.bubble.height / 2,
+          ) < 2,
+          "private ellipsis centered beside bubble",
+        );
+        assert.ok(
+          own
+            ? geometry.trigger.right <= geometry.bubble.left
+            : geometry.trigger.left >= geometry.bubble.right,
+          "private ellipsis has a separate side slot",
+        );
+        await p.locator("#privatePositionFixture").evaluate((e) => e.remove());
+      }
     assert.deepEqual(errors, []);
     fs.writeFileSync(
       path.join(output, "talk-ui.json"),
       JSON.stringify(results, null, 2),
     );
     console.log(
-      "PASS 24 user/admin viewport and theme states, search, safe text, drafts, send, labeled dialogs and legacy search/save/reaction/session cleanup",
+      `PASS ${results.length} user/admin viewport and theme states, search, safe text, drafts, send, labeled dialogs and legacy search/save/reaction/session cleanup`,
     );
   } finally {
     await browser.close();

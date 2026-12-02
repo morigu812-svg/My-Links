@@ -35,3 +35,10 @@ Static navigation uses an 18px outline icon, separately wrapping label and trail
 - 送信など主要操作は単色で区別。危険・選択・無効・再生中の意味は残す。
 - カスタムの説明・共有モーダルは背景を inert にし、Tab 循環、Escape、開いたボタンへのフォーカス復帰を備える。元から inert の状態は閉じても維持する。
 - 検証は320pxのスマホから1920pxのPC、iPadの縦横、標準・暗所・Liquid Glass、長い日本語・空・読込・エラーを含める。Chromium の模擬画面を Safari 実機の確認と呼ばない。
+
+## Message context interaction
+The existing message ellipsis stays beside its bubble; the active room menu belongs at the trailing edge of the room title, and the compose menu sits to the left of the input on the same baseline as Send. Do not add another visible action trigger to each message.
+
+A held message and its actions share an anchored presentation. Begin subtle press feedback after 110 ms; activate at 460 ms, lifting a non-interactive preview into the available viewport space. Reveal a compact icon grid beneath it and a separate six-emoji reaction row. Use 190 ms for preview movement, 180 ms for menu appearance and 130 ms for dismissal. These are LINK BASE tuning values, not timings published by LINE. Reduce motion removes scaling and transition delays. Cancel the hold on movement, pointer cancellation or window blur. Restore the original controls, focus and body scrolling on dismissal.
+
+Use the `linkbase-controls` layer in buttons.css for the icon-cell exceptions; adding more unlayered `!important` selectors cannot override layered important controls. Keep a single readable surface and short labels, preserve full accessible names and real action handlers, and keep the menu inside the visual viewport during resize/keyboard changes.
