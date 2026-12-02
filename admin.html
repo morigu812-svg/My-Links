@@ -32,12 +32,12 @@
 <meta name="robots" content="noindex, nofollow, noarchive">
 <link id="link-core-folder-visual-fix" rel="stylesheet" href="./ui-admin-finder-chat.css?v=2">
 <link rel="stylesheet" href="./chat-reply.css?v=2">
-<script src="./chat-links.js?v=saved1"></script><link rel="stylesheet" href="./chat-links.css?v=saved1"><script src="./chat-reply.js?v=links1"></script>
+<script src="./chat-links.js?v=saved1"></script><link rel="stylesheet" href="./chat-links.css?v=saved1"><script src="./chat-reply.js?v=links1"></script><link rel="stylesheet" href="./talk.css?v=1"><script src="./talk-api.js?v=1"></script><script src="./talk.js?v=1"></script><script src="./chat-tools.js?v=1"></script>
 <link rel="stylesheet" href="./chat-preview.css">
 <script src="./chat-preview.js?v=chunks1"></script>
 <script src="./chat-realtime.js?v=staff-relay-1"></script>
 <link rel="stylesheet" href="./visitor-direct-chat.css?v=polish3">
-<script src="./visitor-direct-chat.js?v=html2"></script>
+<script src="./visitor-direct-chat.js?v=talk-v91"></script>
 <script src="./chat-screenshot.js?v=clipboard1" defer></script>
 <style id="visitor-counter-style">
 .visitor-counter-strip{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;margin:11px 0 13px;padding:11px 14px;border:1px solid rgba(53,217,255,.28);border-radius:10px;background:rgba(14,38,51,.65);font-size:12px;color:#a9c7d4}
@@ -92,6 +92,7 @@
           <button class="side-item" type="button" id="sideStaffChat"><span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span><span class="lb-side-title">管理者専用チャット</span> <span id="staffUnreadCount" class="new-badge" hidden></span></button>
           <button class="side-item" type="button" id="sideVisitorPersonalChat"><span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span><span class="lb-side-title">利用者個人チャット</span></button>
           <button class="side-item" type="button" id="sideChat"><span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20 11a7 7 0 0 1-7 7H8l-4 3v-5a7 7 0 0 1 4-12h5a7 7 0 0 1 7 7Z"/><path d="M8 10h8M8 13h5"/></svg></span><span class="lb-side-title">利用者チャット</span> <span class="new-badge" id="chatUnreadBadge" hidden></span></button>
+          <button class="side-item" type="button" id="sideGroupTalk" data-default-after="sideChat"><span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11a7 7 0 0 1-7 7H8l-5 3v-5a7 7 0 0 1 4-12h7a7 7 0 0 1 7 7Z"/><path d="M8 10h8M8 13h5"/></svg></span><span class="lb-side-title">グループ・友だち</span></button>
         </div>
       </details>
 <a class="side-item" id="sideVirtualGame" href="./virtual/"><span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M7 7h10l4 8a3 3 0 0 1-5 3l-2-2h-4l-2 2a3 3 0 0 1-5-3l4-8Z"/><path d="M7 10v4m-2-2h4m7-1h.01M18 13h.01"/></svg></span><span class="lb-side-title">LINK BASE GAMES</span></a>
@@ -424,7 +425,7 @@
   <iframe id="memoFrame" class="memo-overlay-frame" title="メモ帳" src="about:blank"></iframe>
 </section>
 <link rel="stylesheet" href="./thumbnail-editor.css?v=1"><script src="./thumbnail-editor.js?v=2"></script>
-<script src="./admin-page.js?v=combined-v89"></script>
+<script src="./admin-page.js?v=talk-v91"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=2">
 <div id="lc-page-guide-overlay" aria-hidden="true">

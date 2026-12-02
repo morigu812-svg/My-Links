@@ -1,0 +1,403 @@
+/* Real renderer + local participant fixtures, with all external traffic blocked. */
+const fs = require("node:fs"),
+  path = require("node:path"),
+  assert = require("node:assert/strict"),
+  { chromium } = require("playwright");
+const root = path.resolve(__dirname, "../.."),
+  output = process.env.UI_OUTPUT || "/tmp/talk-ui";
+fs.mkdirSync(output, { recursive: true });
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_EXECUTABLE || undefined,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+  });
+  try {
+    const p = await browser.newPage();
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.route("**/*", async (r) => {
+      const u = new URL(r.request().url());
+      if (u.hostname !== "talk.test") return r.abort();
+      const f = path.resolve(root, u.pathname.slice(1));
+      if (!f.startsWith(root + "/")) return r.abort();
+      try {
+        let body = fs.readFileSync(f);
+        const ext = path.extname(f);
+        if (ext === ".html")
+          body = body
+            .toString()
+            .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+        await r.fulfill({
+          body,
+          contentType:
+            {
+              ".html": "text/html",
+              ".css": "text/css",
+              ".js": "text/javascript",
+              ".svg": "image/svg+xml",
+              ".png": "image/png",
+            }[ext] || "application/octet-stream",
+        });
+      } catch {
+        await r.fulfill({ status: 404, body: "" });
+      }
+    });
+    const results = [];
+    for (const admin of [false, true])
+      for (const width of [320, 390, 820, 1440])
+        for (const theme of ["standard", "night", "glass"]) {
+          console.log("checking", admin, width, theme);
+          await p.setViewportSize({ width, height: 900 });
+          await p.goto(
+            "https://talk.test/" + (admin ? "admin.html" : "index.html"),
+          );
+          await p.evaluate(
+            ({ theme }) => {
+              document.getElementById("authGate")?.remove();
+              document.body.classList.remove("auth-locked");
+              document.getElementById("loginPanel")?.classList.add("hidden");
+              document.getElementById("linksPanel")?.classList.remove("hidden");
+              document.body.classList.toggle("night-mode", theme === "night");
+              document.body.classList.toggle(
+                "lb-glass-active",
+                theme === "glass",
+              );
+              document.documentElement.classList.toggle(
+                "lb-glass-active",
+                theme === "glass",
+              );
+            },
+            { theme },
+          );
+          for (const file of ["visitor-main-panels.js", "talk.js"])
+            await p.addScriptTag({ path: path.join(root, file) });
+          await p.evaluate(
+            ({ admin }) => {
+              const actor = "v-test-browser",
+                room = "00000000-0000-4000-8000-000000000001";
+              window.calls = [];
+              window.testMessages = [
+                {
+                  id: "00000000-0000-4000-8000-000000000002",
+                  seq: 1,
+                  actor: "other",
+                  author: "参加者",
+                  body: "<script>window.bad=true</script> サイトの相談 https://example.com",
+                  kind: "message",
+                  payload: {},
+                  reactions: [{ emoji: "👍", total: 1, mine: false }],
+                  votes: [],
+                  rsvps: [],
+                  read_count: 1,
+                  created_at: new Date().toISOString(),
+                  own: false,
+                },
+                {
+                  id: "00000000-0000-4000-8000-000000000003",
+                  seq: 2,
+                  actor,
+                  author: "自分",
+                  body: "予定の相談",
+                  kind: "poll",
+                  payload: {
+                    question: "集まる日",
+                    options: ["月曜日", "火曜日"],
+                    multiple: true,
+                    anonymous: true,
+                  },
+                  reactions: [],
+                  votes: [],
+                  rsvps: [],
+                  read_count: 1,
+                  created_at: new Date().toISOString(),
+                  own: true,
+                },
+              ];
+              window.createLinkBaseTalkClient = () => ({
+                reset() {},
+                release() {},
+                async rpc(op, p = {}) {
+                  window.calls.push([op, p]);
+                  if (op === "rooms")
+                    return {
+                      actor,
+                      rooms: [
+                        {
+                          id: room,
+                          name: "開発メンバー",
+                          kind: "group",
+                          owner: actor,
+                          member_count: 2,
+                          nickname: "自分",
+                          unread: 0,
+                        },
+                      ],
+                    };
+                  if (op === "read")
+                    return {
+                      actor,
+                      room: { id: room, name: "開発メンバー", owner: actor },
+                      members: [
+                        { actor, name: "自分", owner: true },
+                        { actor: "other", name: "参加者" },
+                      ],
+                      messages: window.testMessages.filter(
+                        (m) => !p.q || m.body.includes(p.q),
+                      ),
+                      before: null,
+                    };
+                  if (op === "send") {
+                    window.testMessages.push({
+                      id: p.id,
+                      seq: 3,
+                      body: p.body || "",
+                      kind: p.kind || "message",
+                      payload: p.data || {},
+                      own: true,
+                      author: "自分",
+                      actor,
+                      reactions: [],
+                      votes: [],
+                      rsvps: [],
+                      created_at: new Date().toISOString(),
+                    });
+                  }
+                  if (op === "invite") return { invite: "a".repeat(72) };
+                  return { ok: true };
+                },
+              });
+              const mount = admin
+                ? (panel, title) => {
+                    panel.hidden = true;
+                    document.querySelector(".finder-content").append(panel);
+                    Object.defineProperty(panel, "open", {
+                      get: () => !panel.hidden,
+                    });
+                    panel.showModal = () => {
+                      document.querySelector(".workspace").hidden = true;
+                      panel.hidden = false;
+                    };
+                    panel.close = () => {
+                      panel.hidden = true;
+                    };
+                  }
+                : undefined;
+              window.testTalk = window.setupLinkBaseTalk({
+                admin,
+                mountPanel: mount,
+                getToken: () => (window.loggedOut ? "" : "token"),
+                issueSession: () => {},
+              });
+            },
+            { admin },
+          );
+          assert.equal(
+            await p.evaluate(() => calls.length),
+            0,
+            "no cold-start request",
+          );
+          await p.evaluate(() => testTalk.open());
+          await p.locator(".talk-room-item").click();
+          await p.waitForSelector(".talk-composer");
+          assert.equal(
+            await p.evaluate(() => window.bad),
+            undefined,
+            "message text cannot execute HTML",
+          );
+          const geometry = await p
+            .locator(".lb-talk")
+            .evaluate((e) => ({
+              scroll: e.scrollWidth,
+              width: e.clientWidth,
+              body: document.documentElement.scrollWidth,
+              viewport: innerWidth,
+            }));
+          assert.ok(
+            geometry.scroll <= geometry.width + 2,
+            JSON.stringify({ admin, width, theme, geometry }),
+          );
+          assert.ok(
+            geometry.body <= width + 2,
+            JSON.stringify({ admin, width, theme, geometry }),
+          );
+          await p.locator(".talk-search input[type=search]").fill("不存在");
+          await p.waitForTimeout(430);
+          assert.ok(
+            (await p.locator(".talk-messages").textContent()).includes(
+              "条件に一致",
+            ),
+          );
+          await p
+            .getByRole("button", { name: "条件をクリア", exact: true })
+            .click();
+          await p.waitForSelector(".talk-message");
+          await p
+            .getByRole("button", { name: "共有を作成", exact: true })
+            .click();
+          await p.getByRole("button", { name: "ノート", exact: true }).click();
+          await p.getByLabel("題名", { exact: true }).fill("ノート");
+          await p.getByLabel("本文", { exact: true }).fill("本文");
+          if (process.env.AXE_CORE_PATH) {
+            await p.addScriptTag({ path: process.env.AXE_CORE_PATH });
+            const audit = await p.evaluate(() =>
+              axe.run(document.querySelector(".talk-dialog"), {
+                runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
+              }),
+            );
+            if (audit.violations.length) {
+              await p.screenshot({
+                path: path.join(output, "audit-failure.png"),
+              });
+              console.log(
+                await p
+                  .locator(".talk-dialog")
+                  .last()
+                  .evaluate((e) => ({
+                    bg: getComputedStyle(e).backgroundColor,
+                    fg: getComputedStyle(e).color,
+                    h: getComputedStyle(e.querySelector("h2")).color,
+                  })),
+              );
+            }
+            assert.deepEqual(
+              audit.violations.map((x) => x.id),
+              [],
+              JSON.stringify(
+                audit.violations.map((x) => ({
+                  id: x.id,
+                  nodes: x.nodes.map((n) => n.html),
+                })),
+              ),
+            );
+          }
+          await p
+            .getByRole("button", { name: "閉じる", exact: true })
+            .last()
+            .click();
+          const composer = p.locator(".talk-composer textarea");
+          await composer.fill("送信テスト");
+          await p.locator(".talk-composer button[type=submit]").click();
+          await p.waitForFunction(
+            () =>
+              document.querySelector(".talk-composer textarea").value === "",
+          );
+          assert.ok(
+            await p.evaluate(() =>
+              calls.some(([op, p]) => op === "send" && p.body === "送信テスト"),
+            ),
+          );
+          await composer.fill("残る下書き");
+          await p.evaluate(() => testTalk.panel.close());
+          await p.evaluate(() => testTalk.open());
+          await p.waitForFunction(
+            () =>
+              document.querySelector(".talk-composer textarea")?.value ===
+              "残る下書き",
+          );
+          if (width === 390 && !admin && theme === "night")
+            await p.screenshot({
+              path: path.join(output, "talk-night-390.png"),
+              fullPage: true,
+            });
+          results.push({ admin, width, theme, geometry });
+        }
+    await p.goto("https://talk.test/index.html");
+    await p.evaluate(() => {
+      document.body.innerHTML =
+        '<main><section id="chatOverlay"><div class="chat-messages"></div></section></main>';
+      window.legacyCalls = [];
+      window.linkBaseTalk = {
+        client: {
+          async rpc(op, payload) {
+            legacyCalls.push([op, payload]);
+            if (op === "identity") return { actor: "test-legacy" };
+            if (op === "legacy_meta") return [];
+            return { ok: true };
+          },
+        },
+      };
+    });
+    for (const file of ["chat-reply.js", "chat-tools.js"])
+      await p.addScriptTag({ path: path.join(root, file) });
+    await p.evaluate(() => {
+      const holder = document.querySelector(".chat-messages");
+      for (const item of [
+        {
+          id: "first",
+          message: "相談の本文",
+          createdAt: "2026-12-01T03:00:00Z",
+          author: "参加者",
+        },
+        {
+          id: "second",
+          message: "別の本文",
+          createdAt: "2026-12-02T03:00:00Z",
+          author: "管理者",
+        },
+      ]) {
+        const bubble = document.createElement("article");
+        bubble.className = "chat-message";
+        bubble.textContent = item.message;
+        window.bindChatReply(bubble, item, { select() {} }, true);
+        holder.append(bubble);
+      }
+    });
+    await p.waitForSelector(".chat-tools-bar");
+    await p.getByLabel("読み込み済みのメッセージを検索").fill("相談");
+    assert.equal(await p.locator("article:visible").count(), 1);
+    await p.getByRole("button", { name: "条件をクリア・非表示を戻す" }).click();
+    assert.equal(await p.locator("article:visible").count(), 2);
+    await p.locator(".chat-tools summary").first().click();
+    await p
+      .getByRole("button", { name: "このブラウザに保存", exact: true })
+      .first()
+      .click();
+    await p.waitForFunction(() =>
+      document
+        .querySelector(".chat-tools-status")
+        .textContent.includes("保存しました"),
+    );
+    await p.getByRole("button", { name: "このブラウザの保存を見る" }).click();
+    assert.equal(
+      await p
+        .getByRole("dialog", { name: "このブラウザの保存", exact: true })
+        .count(),
+      1,
+    );
+    await p.evaluate(() =>
+      document.dispatchEvent(new Event("lb-talk-session-reset")),
+    );
+    await p.waitForFunction(
+      () => !document.querySelector(".chat-tools-dialog"),
+    );
+    await p
+      .getByRole("button", { name: "リアクション", exact: true })
+      .first()
+      .click();
+    await p.getByRole("button", { name: "👍", exact: true }).click();
+    assert.ok(
+      await p.evaluate(() =>
+        legacyCalls.some(
+          ([op, p]) =>
+            op === "legacy_react" &&
+            p.scope === "public" &&
+            p.id === "first" &&
+            p.emoji === "👍",
+        ),
+      ),
+    );
+    assert.deepEqual(errors, []);
+    fs.writeFileSync(
+      path.join(output, "talk-ui.json"),
+      JSON.stringify(results, null, 2),
+    );
+    console.log(
+      "PASS 24 user/admin viewport and theme states, search, safe text, drafts, send, labeled dialogs and legacy search/save/reaction/session cleanup",
+    );
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

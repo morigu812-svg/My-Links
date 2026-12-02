@@ -3967,6 +3967,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
   })();
 window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
+window.linkBaseTalk=window.setupLinkBaseTalk({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
 window.setupLinkBaseMusic({getIdentity:()=>staffBrowserId,admin:true,uploadMp3:(base64,token)=>serverCall('uploadBgmMp3',base64,token),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
 
 })();

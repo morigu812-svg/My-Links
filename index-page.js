@@ -85,6 +85,7 @@ function showClickLogNotice(message,isError){
 
 let links=[],categories=[],view='all',selectedCategory='',visitorToken='';
 window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
+window.linkBaseTalk=window.setupLinkBaseTalk({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
 window.setupLinkBaseMusic({getIdentity:getNoticeBrowserId,getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
 
 

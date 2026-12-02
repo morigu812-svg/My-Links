@@ -220,6 +220,7 @@
         const card = document.createElement('article');
         card.dataset.contentKey = contentKey;
         card.className = 'visitor-dm-message' + (item.own ? ' own' : '');
+        window.LinkBaseChatTools?.decorate(card,item,'visitor');
         card.dataset.messageId = item.id;
         const body = document.createElement('div');
         window.LinkBaseChatLinks.render(body,item.message);
