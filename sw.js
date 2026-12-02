@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-combined-v89';
+var CACHE_VERSION = 'link-base-dynamic-ui-v90';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -22,19 +22,19 @@ var STATIC_ASSETS = [
  './ui-admin-finder-chat.css?v=2',
  './ui-admin-guide-share.css?v=2',
  './ui-admin-history-card.css?v=1',
- './ui-admin-mobile.css?v=1',
+ './ui-admin-mobile.css?v=2',
  './ui-admin-navigation-final.css?v=1',
  './ui-admin-settings.css?v=2',
  './ui-admin-terms.css?v=1',
- './ui-mobile-sidebar.js?v=1',
- './ui-page-guide.js?v=2',
+ './ui-mobile-sidebar.js?v=2',
+ './ui-page-guide.js?v=3',
  './ui-qrcode.js?v=1',
  './ui-viewport.js?v=1',
  './ui-visitor-chat-and-status.css?v=2',
  './ui-visitor-finder.css?v=4',
  './ui-visitor-glass-final.css?v=combined-v89',
  './ui-visitor-guide.css?v=1',
- './ui-visitor-mobile.css?v=1',
+ './ui-visitor-mobile.css?v=2',
  './ui-visitor-share.css?v=1',
  './ui-visitor-terms.css?v=1',
  './display-mode.css?v=20',
@@ -60,14 +60,14 @@ var STATIC_ASSETS = [
  './index-page.css?v=4',
  './index-page.js?v=combined-v89',
  './memos-page.css?v=2',
- './memos-page.js?v=2',
- './chat-html.js?v=1',
- './chat-html.css?v=1',
+ './memos-page.js?v=3',
+ './chat-html.js?v=2',
+ './chat-html.css?v=2',
  './visitor-direct-chat.js?v=html2',
   './bgm.js?v=combined-v89',
-  './bgm.css?v=3',
+  './bgm.css?v=4',
   './visitor-main-panels.js?v=1',
-  './broadcasts.js?v=5',
+  './broadcasts.js?v=6',
   './broadcasts.css?v=4',
   './virtual/arcade/core.mjs',
   './virtual/arcade/fullscreen.mjs',
@@ -118,7 +118,7 @@ var STATIC_ASSETS = [
   './chat-links.js?v=saved1',
   './chat-links.css?v=saved1',
   './sidebar-layout.js?v=2',
-  './sidebar-customize.js?v=combined-v89',
+  './sidebar-customize.js?v=ui-next-v90',
   './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=5',

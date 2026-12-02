@@ -9,10 +9,12 @@
   sessions.delete(overlay);
   session.background.forEach(([node,inert])=>{node.inert=inert;});
   if(session.addedTabindex)session.dialog.removeAttribute('tabindex');
-  if(session.trigger?.isConnected&&!session.trigger.closest('[inert]'))session.trigger.focus();
+  if(session.trigger?.isConnected&&!session.trigger.closest('[inert]')&&session.trigger.getClientRects().length)session.trigger.focus();
+  else document.querySelector('.mobile-menu-toggle:not([hidden])')?.focus();
  }
  function open(overlay,trigger){
   if(sessions.has(overlay))return;
+  window.dispatchEvent(new Event('linkbase-close-mobile-menu'));
   const dialog=overlay.querySelector('[role="dialog"]')||overlay;
   const background=[];
   for(let branch=overlay;branch.parentElement&&branch!==document.body;branch=branch.parentElement){

@@ -20,7 +20,7 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  const dialog=el(admin?'section':'dialog',undefined,'lb-broadcast-dialog');if(admin){dialog.id='broadcastManagementPanel';if(mountPanel)mountPanel(dialog,'お知らせ・アンケート','broadcastManagementTab');else{dialog.hidden=true;document.querySelector('.finder-content').append(dialog);Object.defineProperty(dialog,'open',{get:()=>!dialog.hidden});dialog.showModal=()=>{document.querySelector('.workspace').hidden=true;dialog.hidden=false;};dialog.close=()=>{dialog.hidden=true;document.querySelector('.workspace').hidden=false;};document.querySelectorAll('.sidebar [data-type]').forEach(b=>b.addEventListener('click',()=>dialog.close()));}}else document.body.append(dialog);
  const status=el('p','','lb-broadcast-status');status.setAttribute('role','status');
  const close=()=>{dialogRevision++;dialog.close();};
- function open(title){const revision=++dialogRevision;dialog.replaceChildren(button('閉じる',close),el('h2',title),status);status.textContent='';if(!dialog.open)dialog.showModal();return revision;}
+ function open(title){const revision=++dialogRevision;const heading=el('h2',title);heading.id=admin?'lbBroadcastAdminTitle':'lbBroadcastVisitorTitle';dialog.setAttribute('aria-labelledby',heading.id);dialog.replaceChildren(button('閉じる',close),heading,status);status.textContent='';if(!dialog.open)dialog.showModal();return revision;}
  const currentDialog=revision=>dialog.open&&revision===dialogRevision;
  function fail(e){status.textContent=e.message||String(e);}
  const announcementPanel=!admin?el('section'):null;
@@ -68,7 +68,7 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
    if(!announcements.length)announcementPanel.append(el('p','現在、お知らせはありません。'));
    for(const item of announcements){const card=el('article',undefined,'lb-broadcast-card lb-notice-list-card');card.tabIndex=-1;card.dataset.noticeId=item.id;card.append(el('h3',item.title),el('small',new Date(item.created_at).toLocaleString('ja-JP')),el('p',item.body));announcementPanel.append(card);if(item.id===focusId)target=card;}
    if(target)requestAnimationFrame(()=>{if(!current()||!target.isConnected)return;target.focus({preventScroll:true});target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});});
-  }catch(e){if(current())announcementStatus.textContent=e.message||'読み込めませんでした。';}
+  }catch(e){if(current()){announcementStatus.textContent=e.message||'読み込めませんでした。';announcementPanel.append(button('再読み込み',()=>showAnnouncements(focusId)));}}
  }
  async function manage(){const revision=open(reviewer?'お知らせ・アンケートの承認':'お知らせ・アンケートの配信申請');status.textContent='読み込み中…';try{const data=await rpc('list');if(!currentDialog(revision))return;items=data;status.textContent='';}catch(e){if(currentDialog(revision))fail(e);return;}
   dialog.append(el('p',reviewer?'内容を確認して承認すると利用者へ配信されます。':'最高管理者の承認後に利用者へ配信されます。'));const tabs=el('div',undefined,'lb-broadcast-actions');tabs.append(button('お知らせを作成',()=>compose('notice')),button('アンケートを作成',()=>compose('survey')),button('更新',manage));dialog.append(tabs);
@@ -87,7 +87,8 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   function add(){if(questions.length>=20)return;const row=el('fieldset');const legend=el('legend','質問 '+(questions.length+1));const question=el('input');question.placeholder='質問文';question.required=true;question.maxLength=300;
    const type=el('select');[['text','自由記述'],['choice','単一選択']].forEach(([v,t])=>{const o=el('option',t);o.value=v;type.append(o);});
    const options=el('textarea');options.placeholder='選択肢を1行に1つ入力（2〜10個）';options.hidden=true;type.onchange=()=>{options.hidden=type.value!=='choice';options.required=!options.hidden;};
-   row.append(legend,question,type,options,button('この質問を削除',()=>{questions.splice(questions.indexOf(q),1);row.remove();}));const q={question,type,options};questions.push(q);holder.append(row);
+   const questionLabel=el('label','質問文'),typeLabel=el('label','回答形式'),optionsLabel=el('label','選択肢（1行に1つ）');questionLabel.append(question);typeLabel.append(type);optionsLabel.append(options);optionsLabel.hidden=true;type.onchange=()=>{options.hidden=type.value!=='choice';optionsLabel.hidden=options.hidden;options.required=!options.hidden;};
+   row.append(legend,questionLabel,typeLabel,optionsLabel,button('この質問を削除',()=>{questions.splice(questions.indexOf(q),1);row.remove();}));const q={question,type,options};questions.push(q);holder.append(row);
   }
   if(kind==='survey'){add();form.append(button('質問を追加',add));}
   const send=el('button','最高管理者に配信を申請','btn primary');send.type='submit';form.append(send);dialog.append(form);
