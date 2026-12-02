@@ -194,3 +194,47 @@ html body.night-mode #lbVisitorTerms#lbVisitorTerms #lbtsStatus {color:#ffb9c4!i
     background:#34485d!important;
   }
 }
+
+/* Larger touch actions without changing desktop density or game pads. */
+@media (pointer:coarse), (max-width:760px) {
+ html body :is(#finderWindow,#linksPanel,.lb-broadcast-dialog,.admin-settings-page,.lb-memo-page .panel) :is(button.btn,button.primary,button.secondary,.toolbar-tools button,.lb-player-controls button,.lb-track-menu summary,.lb-library-track>button) {min-height:44px;min-width:44px}
+}
+html body :is(#finderWindow,#linksPanel) .link-feed-privacy-note {box-shadow:none!important}
+html body :is(#finderWindow,#linksPanel) :is(.chat-compose,.chat-main-compose,.staff-compose) button[type=submit] {background:#28649b!important;color:#fff!important;box-shadow:none!important}
+html body :is(#lc-page-guide-dialog,#lc-share-dialog) {max-height:calc(100dvh - 24px);overscroll-behavior:contain}
+html body :is(#lc-page-guide-dialog,#lc-share-dialog) :is(button,a):focus-visible {outline:2px solid var(--lb-focus-ring);outline-offset:-2px}
+@media (max-height:500px) {
+ html body :is(#lc-page-guide-overlay,#lc-share-overlay) {padding:12px;align-items:safe center}
+}
+@media (forced-colors:active) {
+ html body :is(#finderWindow,#linksPanel) .sidebar .side-item:is(.selected,.active,[aria-current="page"]) {outline:2px solid Highlight!important;outline-offset:-2px}
+}
+
+/* Give the controls and search their own tracks in every display theme. */
+#finderWindow > .finder-toolbar {
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(140px, 220px);
+  grid-template-rows: minmax(44px, auto);
+  column-gap: 12px;
+  height: auto;
+  min-height: 58px;
+}
+#finderWindow > .finder-toolbar > .traffic-lights { grid-area: 1 / 1; }
+#finderWindow > .finder-toolbar > .finder-title { grid-area: 1 / 2; min-width: 0; max-width: 100%; flex-wrap: wrap; justify-content: center; }
+#finderWindow > .finder-toolbar > .finder-title > * { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#finderWindow > .finder-toolbar > .toolbar-tools { display: flex; grid-area: 1 / 3; justify-self: end; flex-shrink: 0; }
+#finderWindow > .finder-toolbar > .toolbar-tools > button { min-width: 44px; min-height: 44px; }
+#finderWindow > .finder-toolbar > .toolbar-search { grid-area: 1 / 4; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; margin: 0; }
+
+@media (max-width: 760px) {
+  #finderWindow > .finder-toolbar {
+    grid-template-columns: 60px minmax(0, 1fr) auto;
+    grid-template-rows: minmax(44px, auto) auto;
+    height: auto;
+    padding: 4px 10px 8px;
+  }
+  #finderWindow > .finder-toolbar > .toolbar-tools { grid-area: 1 / 3; }
+  #finderWindow > .finder-toolbar > .toolbar-search { grid-area: 2 / 1 / auto / -1; min-width: 0; }
+}
+
+html[data-lb-display="luxury"] body.lb-glass-active #loginPanel .brand {color:var(--lg-muted)!important}
+.audit-table-wrap:focus-visible {outline:2px solid var(--lb-focus-ring);outline-offset:2px}

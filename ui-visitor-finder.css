@@ -76,7 +76,7 @@ html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{padding-bottom:max(28px,env(safe-area-inset-bottom))!important}
 
 /* ── ウィンドウ ── */
-html body #linksPanel.finder-window,html body #loginPanel.finder-window{border:1px solid #1b5570!important;box-shadow:0 0 0 1px #35d9ff10,0 30px 80px #000a,0 0 60px #00cfff0f!important}
+html body #linksPanel.finder-window,html body #loginPanel.finder-window{border:1px solid #1b5570!important;box-shadow:0 18px 48px #0005!important}
 html body #linksPanel.finder-window,html body #loginPanel.finder-window{border-radius:18px!important}
 /* 元CSSは body と main の余白が二重にかかり、ウィンドウが右へ寄っていた。内側いっぱいに取り、左右を揃える */
 html body #linksPanel.finder-window{width:100%!important;max-width:none!important;min-width:0;margin-left:auto;margin-right:auto}
@@ -125,7 +125,7 @@ html body #loginPanel.finder-window{width:min(1240px,100%);margin-left:auto;marg
 #linksPanel #refreshLinks{margin-inline-start:auto!important;min-height:32px;padding:6px 13px!important;border-radius:9px!important;font-size:12px;transition:border-color .15s,background .15s}
 
 /* ── お知らせ・来客数（目立ちすぎないように整理） ── */
-#linksPanel .link-feed-privacy-note{margin:0 0 12px!important;padding:11px 14px!important;border-radius:12px!important;background:#35d9ff0a!important;border:1px solid var(--lc-line)!important;box-shadow:inset 3px 0 #35d9ff88!important}
+#linksPanel .link-feed-privacy-note{margin:0 0 12px!important;padding:11px 14px!important;border-radius:12px!important;background:#35d9ff0a!important;border:1px solid var(--lc-line)!important;box-shadow:none!important}
 #linksPanel .link-feed-privacy-note p{font-size:12.5px!important;font-weight:650!important;margin-bottom:5px!important}
 #linksPanel .link-feed-privacy-note a{font-size:11.5px!important;color:#8fe9ff!important}
 #linksPanel .visitor-counter-strip{gap:8px 18px!important;margin:0 0 16px!important;padding:8px 12px!important;border-radius:12px!important;background:#0a1b2f!important;border:1px solid var(--lc-line-soft)!important;font-size:12px!important}
@@ -138,8 +138,8 @@ html body #linksPanel .workspace{background:transparent!important;border:0!impor
 
 /* ── リンクカード ── */
 
-html body #linksPanel #list .lc-link-card{position:relative;min-height:0!important;border-radius:14px!important;border:1px solid #1f4d66!important;background:linear-gradient(160deg,#0f2038,#0a1527)!important;box-shadow:inset 0 1px #ffffff08!important;transition:border-color .16s,background .16s!important;cursor:pointer}
-html body #linksPanel #list .lc-link-card:hover:where(html[data-lc-hover="true"] *){border-color:var(--lc-accent)!important;background:linear-gradient(160deg,#122846,#0b1a31)!important;box-shadow:inset 0 1px #ffffff0c!important;transform:none}
+html body #linksPanel #list .lc-link-card{position:relative;min-height:0!important;border-radius:14px!important;border:1px solid #1f4d66!important;background:#102035!important;box-shadow:inset 0 1px #ffffff08!important;transition:border-color .16s,background .16s!important;cursor:pointer}
+html body #linksPanel #list .lc-link-card:hover:where(html[data-lc-hover="true"] *){border-color:var(--lc-accent)!important;background:#14283d!important;box-shadow:inset 0 1px #ffffff0c!important;transform:none}
 html body #linksPanel #list .lc-link-card:has(.title:focus-visible){border-color:#a9c4df!important;outline:2px solid #a9c4df!important;outline-offset:-2px;box-shadow:none!important}
 @media(hover:none){html body #linksPanel #list .lc-link-card:active{background:#12294a!important;border-color:var(--lc-accent)!important}}
 #linksPanel .lc-link-info{gap:12px!important;padding:14px 15px 15px!important;align-items:flex-start}

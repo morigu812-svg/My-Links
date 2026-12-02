@@ -38,8 +38,8 @@ html body #displayModeDialog .lb-display-done{background:#405b9d!important;font-
 [data-lb-wallpaper="midnight"], .lb-wallpaper-swatch[data-wallpaper="midnight"] { --lg-wallpaper: url("./assets/wallpapers/midnight.svg?v=1"); }
 [data-lb-wallpaper="lagoon"], .lb-wallpaper-swatch[data-wallpaper="lagoon"] { --lg-wallpaper: url("./assets/wallpapers/lagoon.svg?v=1"); }
 [data-lb-wallpaper="dune"], .lb-wallpaper-swatch[data-wallpaper="dune"] { --lg-wallpaper: url("./assets/wallpapers/dune.svg?v=1"); }
-#lbWallpaperSettings {border:0;margin:0;padding:0;min-width:0}
-#lbWallpaperSettings:disabled {opacity:.55}
+#lbWallpaperSettings, #lbSeasonSettings {border:0;margin:0;padding:0;min-width:0}
+#lbWallpaperSettings:disabled, #lbSeasonSettings:disabled {opacity:.55}
 #lbWallpaperChoices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #lbWallpaperChoices .lb-wallpaper-choice {position:relative;display:grid!important;gap:6px;margin:0!important;padding:7px!important;border:1px solid #739dca60;border-radius:12px;cursor:pointer;background:#10233c;color:#eff8ff!important}
 #lbWallpaperChoices .lb-wallpaper-choice:has(input:checked){border-color:#c4ecff;box-shadow:inset 0 0 0 1px #c4ecff}
@@ -637,3 +637,45 @@ html[data-lb-display="luxury"] body.lb-glass-active :is(.lb-games-page .game img
   html[data-lb-display="luxury"] body.lb-glass-active :is(#loginPanel,#authForm,.auth-card,.ban-frame,.undo-toast,.visitor-dm-notification,.visitor-reply-gate,.audit-overview>div,.audit-section,.audit-table-wrap,#chatOverlay,#staffChatOverlay,dialog[open],#displayModeDialog#displayModeDialog) {background:#173b70!important}
   html[data-lb-display="luxury"] body.lb-glass-active :is(#lbVisitorTerms#lbVisitorTerms,#lbTermsSimulation#lbTermsSimulation) {background:#173b70!important}
 }
+
+/* Seasonal particles sit between the wallpaper and the interactive page. */
+.lb-season-choices{display:flex;flex-wrap:wrap;gap:4px 16px}
+.lb-season-choice{min-height:36px;display:flex;align-items:center;gap:.6em;cursor:pointer}
+.lb-season-choice input{width:1.1em;height:1.1em;margin:0}
+body.lb-glass-active:has(> .lb-season-layer){isolation:isolate}
+.lb-season-layer{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.lb-season-layer i{
+  position:absolute;top:-24px;width:var(--size);height:var(--size);
+  animation:lb-season-fall var(--duration) linear infinite;
+}
+.lb-season-layer i::before{
+  content:"";display:block;width:100%;height:100%;
+  animation:lb-season-sway 4s ease-in-out infinite alternate;
+  animation-delay:inherit;
+}
+.lb-season-layer[data-season="winter"] i::before{
+  width:70%;height:70%;border-radius:50%;
+  background:radial-gradient(circle at 40% 35%,white 20%,#e1f4ffbb 65%,#e1f4ff33);
+}
+.lb-season-layer[data-season="spring"] i::before{
+  border-radius:80% 12% 75% 28%;background:linear-gradient(125deg,#fff1f7,#f19bb7);
+  clip-path:polygon(0 0,82% 0,77% 20%,100% 10%,100% 100%,0 100%);
+}
+.lb-season-layer[data-season="summer"] i::before{
+  width:24%;height:145%;border-radius:80% 30% 55% 55%;
+  background:linear-gradient(transparent,#a7e6ffc9);transform:rotate(12deg);animation:none;
+}
+.lb-season-layer[data-season="autumn"] i::before{
+  background:linear-gradient(50deg,#ed982c,#df5431);
+  clip-path:polygon(47% 84%,7% 65%,27% 62%,6% 35%,37% 47%,32% 17%,45% 31%,53% 0,63% 37%,79% 23%,73% 52%,99% 42%,86% 66%,97% 67%,57% 83%,50% 100%,44% 99%);
+}
+@keyframes lb-season-fall{
+  from{transform:translate(0,0)}
+  to{transform:translate(var(--drift),calc(100vh + 48px))}
+}
+@keyframes lb-season-sway{
+  from{transform:translateX(-8px) rotate(-22deg)}
+  to{transform:translateX(8px) rotate(48deg)}
+}
+@media(max-width:600px){.lb-season-layer i:nth-child(even){display:none}}
+@media(prefers-reduced-motion:reduce){.lb-season-layer{display:none}}
