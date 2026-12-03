@@ -83,8 +83,8 @@
   const luxury=root.dataset.lbDisplay==='luxury';
   const next=luxury&&!body.classList.contains('night-mode');
   if(body.classList.contains('lb-glass-active')!==next)body.classList.toggle('lb-glass-active',next);
-  if(settings)settings.disabled=!luxury;
-  for(const choice of choices)choice.checked=choice.value===effect;
+  if(settings&&settings.disabled===luxury)settings.disabled=!luxury;
+  for(const choice of choices){const checked=choice.value===effect;if(choice.checked!==checked)choice.checked=checked;}
   const intensity=intensities[effect];
   const show=next&&intensity&&!motion.matches&&!document.hidden;
   if(!show||layer?.dataset.intensity!==effect){
