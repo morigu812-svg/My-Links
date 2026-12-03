@@ -9,12 +9,13 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-recovery-v1';
+var CACHE_VERSION = 'link-base-startup-fix-v2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+ './startup-features.js?v=startup-fix1',
  './thumbnail-editor.js?v=2',
  './thumbnail-editor.css?v=1',
  './ui-admin-auth.css?v=3',
@@ -56,9 +57,9 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=recovery-v1',
+ './admin-page.js?v=startup-fix1',
  './index-page.css?v=4',
- './index-page.js?v=recovery-v1',
+ './index-page.js?v=startup-fix1',
  './memos-page.css?v=2',
  './memos-page.js?v=2',
  './chat-html.js?v=1',
@@ -204,6 +205,13 @@ self.addEventListener('activate', function (event) {
   );
 });
 
+// A filter/proxy error page must not become the next visit's cached JavaScript/CSS.
+function usableStaticResponse(response,url){
+ if(!response||!response.ok)return false;
+ var type=response.headers&&response.headers.get?response.headers.get('content-type')||'':'';
+ return !(/\.(?:m?js|css)$/i.test(url.pathname)&&/(?:text\/html|application\/xhtml\+xml)/i.test(type));
+}
+
 self.addEventListener('fetch', function (event) {
   var request = event.request;
   if (request.method !== 'GET') return;
@@ -238,17 +246,18 @@ self.addEventListener('fetch', function (event) {
   }
   if (isStaticAsset(request)) {
     event.respondWith(caches.open(STATIC_CACHE).then(function(cache) {
-      return cache.match(request).then(function(cached) {
+      return cache.match(request).then(async function(cached) {
+        if(cached && !usableStaticResponse(cached,url)) {if(cache.delete)await cache.delete(request).catch(function(){});cached=null;}
         if(cached) {
           // Versioned files and artwork refresh with the service-worker version.
           if(url.searchParams.has('v') || /\.(?:svg|png|jpg|jpeg|webp|ico)$/.test(url.pathname)) return cached;
           event.waitUntil(fetch(request).then(function(response) {
-            if(response && response.ok)return cache.put(request,response);
+            if(usableStaticResponse(response,url))return cache.put(request,response);
           }).catch(function(){}));
           return cached;
         }
         return fetch(request).then(function(response) {
-          if(response && response.ok) {
+          if(usableStaticResponse(response,url)) {
             var copy=response.clone();
             event.waitUntil(cache.put(request,copy).catch(function(){}));
           }
