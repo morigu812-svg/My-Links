@@ -264,9 +264,8 @@
       if (event.key === activeKey || event.key === null) sync(true);
     });
     window.addEventListener('pageshow', () => sync(true));
-    // The login page announces canonical identity and session changes.
-    window.addEventListener('linkbase-session-change',()=>sync());
-    window.addEventListener('linkbase-identity-change',()=>sync());
+    // The existing visitor identity can be updated without a navigation.
     sync();
+    window.setInterval(() => sync(), 1000);
   };
 })();

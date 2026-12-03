@@ -62,16 +62,12 @@
       try { return sessionStorage.getItem(key); } catch (_) { return null; }
     },
     setItem(key, value) {
-      const changed=key===ADMIN_TOKEN_KEY&&this.getItem(key)!==value;
       adminPageSession.set(key, value);
       try { sessionStorage.setItem(key, value); } catch (_) {}
-      if(changed)queueMicrotask(()=>window.dispatchEvent(new Event('linkbase-session-change')));
     },
     removeItem(key) {
-      const changed=key===ADMIN_TOKEN_KEY&&!!this.getItem(key);
       adminPageSession.set(key, null);
       try { sessionStorage.removeItem(key); } catch (_) {}
-      if(changed)queueMicrotask(()=>window.dispatchEvent(new Event('linkbase-session-change')));
     }
   };
 
@@ -1818,23 +1814,9 @@ document.getElementById('authSubmit').disabled = false;
         const row = document.createElement('tr');
         const cell = row.insertCell();
         cell.colSpan = history.columns.length;
-        const updateVisitorRanking = window.renderLogDashboard(cell, result);
+        window.renderLogDashboard(cell, result);
         $('otherHistoryRows').replaceChildren(row);
         status.textContent = '直近30日の集計（日本時間）';
-        // New GAS returns the visitor ranking with the dashboard. The existing directory
-        // API is a one-request compatibility path for deployments that have not upgraded.
-        if (!Array.isArray(result.topVisitors) && typeof updateVisitorRanking === 'function') {
-          const current = () => request === historyRequest && token === adminSession.getItem(ADMIN_TOKEN_KEY) && activeHistory === history && cell.isConnected && !clickLogPanel.hidden;
-          try {
-            const directory = await serverCall('getVisitorDirectory', {});
-            if (!current()) return;
-            if (!Array.isArray(directory?.logs)) throw new Error('利用者一覧の応答形式が不正です。');
-            const items = directory.logs.filter(item=>/^[A-Za-z0-9_-]{8,100}$/.test(String(item.browserId||''))&&Number.isFinite(item.clickCount)&&item.clickCount>0).map(item=>({browserId:item.browserId,label:item.browserName||item.browserId,count:item.clickCount}));
-            updateVisitorRanking(items,{period:'all'});
-          } catch (error) {
-            if (current()) updateVisitorRanking([],{period:'all',status:'利用者別のクリック数を取得できませんでした。「再読み込み」で再試行できます。'});
-          }
-        }
         return;
       }
       const isCounter = history.key === 'visitorCounter';
@@ -2468,6 +2450,7 @@ document.getElementById('authSubmit').disabled = false;
 
 $('closeChat').addEventListener('click', closeMainChat);
   setInterval(()=>{if(document.visibilityState==='visible'&&adminSession.getItem(ADMIN_TOKEN_KEY))refreshAdminChat();},30000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&adminSession.getItem(ADMIN_TOKEN_KEY))refreshAdminChat();});
   const screenshotButton = $('chatScreenshot');
   const screenshotInput = $('chatScreenshotFile');
   const screenshotStatus = $('chatScreenshotStatus');
@@ -3452,7 +3435,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       // 次回の定期確認で再試行する。
     } finally { personalChatChecking = false; }
   }
-  setInterval(() => { if(!document.hidden&&adminSession.getItem(ADMIN_TOKEN_KEY))void checkVisitorPersonalChat(); },15000);
+  setInterval(() => { void checkVisitorPersonalChat(); },15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkVisitorPersonalChat(); });
   function openVisitorPersonalChatList() {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;

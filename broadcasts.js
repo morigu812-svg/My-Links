@@ -45,7 +45,7 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   busy=true;
   try{const data=await rpc('list');if(token!==getToken())return;const json=JSON.stringify(data);if(json!==last){items=data;last=json;if(!admin)render();}}
   catch(e){if(admin&&dialog.open)fail(e);}
-  finally{busy=false;if(token!==getToken()&&getToken()&&!admin&&!document.hidden)void refresh();}
+  finally{busy=false;}
  }
  function answer(item){
   const revision=open(item.title);dialog.append(el('p',item.body));const form=el('form');
@@ -99,14 +99,11 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  }catch(e){if(currentDialog(revision))fail(e);}}
  if(!admin){const sidebar=document.querySelector('#linksPanel .sidebar');let b=document.getElementById('visitorAnnouncementsTab');if(b){b.onclick=()=>showAnnouncements();}else{b=button('お知らせ',()=>showAnnouncements());b.classList.add('side-item');b.id='visitorAnnouncementsTab';const anchor=sidebar?.querySelector('.sidebar-section');if(anchor)anchor.before(b);else sidebar?.append(b);}}
  if(admin){const sidebar=document.querySelector('#finderWindow .sidebar')||document.querySelector('.sidebar');const b=button('お知らせ・アンケート',manage);b.classList.add('side-item');b.id='broadcastManagementTab';const management=document.querySelector('#sidebarManagementFolder .sidebar-log-items');(management||sidebar)?.append(b);}
- // Visitor notices stay live; administration lists refresh on open, save and manual refresh.
- function syncLogin(){const t=getToken();if(t!==pending){pending=t;generation++;dialogRevision++;announcementRevision++;items=[];last='';session=null;sessionToken='';render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();if(t&&!admin&&!document.hidden)void refresh();}}
- function refreshVisible(){syncLogin();if(!admin&&!document.hidden&&getToken())void refresh();}
- window.addEventListener('linkbase-session-change',syncLogin);
- window.addEventListener('pageshow',refreshVisible);
- document.addEventListener('visibilitychange',refreshVisible);
- if(!admin)setInterval(refreshVisible,20000);
- if(!admin&&getToken()&&!document.hidden)void refresh();
+ setInterval(()=>{if(!document.hidden)void refresh();},20000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
+ // Login changes are observed without starting any unauthenticated network request.
+ setInterval(()=>{const t=getToken();if(t!==pending){pending=t;generation++;dialogRevision++;announcementRevision++;items=[];last='';session=null;sessionToken='';render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();void refresh();}},1500);
+ void refresh();
 };
 
 

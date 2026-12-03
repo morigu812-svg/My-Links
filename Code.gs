@@ -4790,7 +4790,7 @@ function getSecurityEvents(adminToken) {
 /** Aggregates only anonymous totals. Reads at most the last 50,000 rows per source. */
 function getLogDashboard(adminToken) {
   requireAdmin_(adminToken);
-  const cacheKey = 'LINK_BASE_LOG_DASHBOARD_V5_' + (PropertiesService.getScriptProperties().getProperty('LINK_BASE_PAGE_GROUP_VERSION')||'0');
+  const cacheKey = 'LINK_BASE_LOG_DASHBOARD_V4_' + (PropertiesService.getScriptProperties().getProperty('LINK_BASE_PAGE_GROUP_VERSION')||'0');
   const cached = readChunkedJsonCache_(cacheKey);
   if (cached) return cached;
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
@@ -4802,9 +4802,7 @@ function getLogDashboard(adminToken) {
     const item = {date:date,logins:0,clicks:0,visitors:0,security:0,operations:0,reports:0,appeals:0};
     days.push(item);byDay[date]=item;
   }
-  const truncated = [], missing = [], links = new Map(), events = new Map(), visitKeys = new Set(), visitorClicks = new Map();
-  let unidentifiedVisitorClicks = 0;
-  const browserNames = getClickBrowserNames_(ss);
+  const truncated = [], missing = [], links = new Map(), events = new Map(), visitKeys = new Set();
   const profiles = visitorChatProfilesByBrowser_(ss);
   const pageGroups=linkPageGroups_(ss);
   const schools = new Map(), filters = new Map(), operations = new Map(), severities = new Map();
@@ -4833,9 +4831,6 @@ function getLogDashboard(adminToken) {
   rows(CLICK_LOG_SHEET_NAME,6,row=>{
     const day=byDay[dateKey(row[4])];if(!day)return;
     day.clicks++;classify(row[5],row[4]);
-    const browserId = String(row[5] || '').trim();
-    if (/^[A-Za-z0-9_-]{8,100}$/.test(browserId)) visitorClicks.set(browserId,(visitorClicks.get(browserId)||0)+1);
-    else unidentifiedVisitorClicks++;
     const page=linkPageIdentity_(row[1],row[2],pageGroups);
     const key=page.key;
     const item=links.get(key) || {label:page.label,count:0};
@@ -4860,8 +4855,6 @@ function getLogDashboard(adminToken) {
   const totals=days.reduce((sum,day)=>{['logins','clicks','visitors','security','operations','reports','appeals'].forEach(key=>sum[key]+=day[key]);return sum;},{logins:0,clicks:0,visitors:0,security:0,operations:0,reports:0,appeals:0});
   const result={days:days,totals:totals,pageCount:links.size,pageGrouping:true,
     topLinks:Array.from(links.values()).sort((a,b)=>b.count-a.count),
-    topVisitors:Array.from(visitorClicks,([browserId,count])=>({browserId,label:browserNames.get(browserId)||browserId,count})).sort((a,b)=>b.count-a.count||a.browserId.localeCompare(b.browserId)),
-    unidentifiedVisitorClicks:unidentifiedVisitorClicks,
     securityTypes:Array.from(events,([label,count])=>({label:label,count:count})).sort((a,b)=>b.count-a.count),
     schoolActivity:ranks(schools),filterActivity:ranks(filters),hourlyActivity:hours,operationTypes:ranks(operations),securityLevels:ranks(severities),
     missing:missing,truncated:truncated,generatedAt:new Date().toISOString()};
