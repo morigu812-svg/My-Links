@@ -162,10 +162,20 @@ let previous=0,accumulator=0,swipe=null,uiSignature='';
 function drawCopies(a,paint){
  const p=position(a);for(const ox of [-N,0,N])for(const oy of [-N,0,N]){const x=(p.x+ox)*S,y=(p.y+oy)*S;if(x>=-S&&x<=600+S&&y>=-S&&y<=600+S)paint(x,y);}
 }
+// Walls are immutable for a stage; rebuild the backing canvas only when the map changes.
+const mazeLayer=document.createElement('canvas');mazeLayer.width=mazeLayer.height=600;
+const mazeCtx=mazeLayer.getContext('2d');let cachedMap=null;
+function paintMaze(){
+ if(cachedMap===game.map)return;
+ mazeCtx.fillStyle='#02030a';mazeCtx.fillRect(0,0,600,600);
+ mazeCtx.fillStyle='#101b65';mazeCtx.strokeStyle='#526cff';mazeCtx.lineWidth=1;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(game.map[y][x]){mazeCtx.fillRect(x*S,y*S,S,S);mazeCtx.strokeRect(x*S+3,y*S+3,S-6,S-6);}
+ cachedMap=game.map;
+}
 function draw(now){
- ctx.clearRect(0,0,600,600);ctx.fillStyle='#02030a';ctx.fillRect(0,0,600,600);
- for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(game.map[y][x]){ctx.fillStyle='#101b65';ctx.fillRect(x*S,y*S,S,S);ctx.strokeStyle='#526cff';ctx.lineWidth=1;ctx.strokeRect(x*S+3,y*S+3,S-6,S-6);}
- ctx.fillStyle='#ffe9b0';for(const k of game.pellets){ctx.beginPath();ctx.arc((k%N+.5)*S,(Math.floor(k/N)+.5)*S,2.5,0,Math.PI*2);ctx.fill();}
+ paintMaze();ctx.drawImage(mazeLayer,0,0);
+ // Batch the static-size pellets into one path rather than hundreds of canvas fills.
+ ctx.fillStyle='#ffe9b0';ctx.beginPath();for(const k of game.pellets){const x=(k%N+.5)*S,y=(Math.floor(k/N)+.5)*S;ctx.moveTo(x+2.5,y);ctx.arc(x,y,2.5,0,Math.PI*2);}ctx.fill();
  ctx.fillStyle='#fff';for(const k of game.powerPellets){ctx.beginPath();ctx.arc((k%N+.5)*S,(Math.floor(k/N)+.5)*S,5.5+Math.sin(now/170),0,Math.PI*2);ctx.fill();}
  for(const g of game.ghosts)drawCopies(g,(x,y)=>{
   ctx.globalAlpha=g.cooldown>0?.45:1;ctx.fillStyle=game.powerTime>0?(game.powerTime<2&&Math.floor(now/180)%2?'#fff':'#315aff'):g.color;
@@ -184,10 +194,14 @@ function draw(now){
  const signature=[game.score,game.life,game.stage,game.state,game.notice].join('|');
  if(signature!==uiSignature){uiSignature=signature;$('score').textContent=game.score;$('life').textContent=game.life;$('stage').textContent=game.stage;$('pause').disabled=!['playing','paused'].includes(game.state);$('pause').textContent=game.state==='paused'?'▶ RESUME':'Ⅱ PAUSE';$('pause').setAttribute('aria-pressed',String(game.state==='paused'));$('message').textContent=game.state==='paused'?'一時停止中 — RESUMEで再開':game.notice;}
 }
+let lastPaint=-Infinity,lastPaintState='';
 function frame(now){
  const elapsed=previous?Math.max(0,Math.min((now-previous)/1000,.1)):0;previous=now;
  if(game.state==='playing'&&!globalThis.ArcadeInput?.paused){accumulator+=elapsed;while(accumulator>=STEP){game.update(STEP);accumulator-=STEP;if(game.state!=='playing'){accumulator=0;break;}}}else accumulator=0;
- draw(now);requestAnimationFrame(frame);
+ const active=game.state==='playing'&&!globalThis.ArcadeInput?.paused;
+ const paintState=game.state+':'+active;
+ if(!document.hidden&&(active||paintState!==lastPaintState||now-lastPaint>=67)){draw(now);lastPaint=now;lastPaintState=paintState;}
+ requestAnimationFrame(frame);
 }
 function resetClock(){previous=0;accumulator=0;}
 function pause(){game.togglePause();resetClock();}
