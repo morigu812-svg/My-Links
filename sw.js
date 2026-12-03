@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-perf-v1';
+var CACHE_VERSION = 'link-base-recovery-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -51,20 +51,20 @@ var STATIC_ASSETS = [
  './assets/wallpapers/midnight.svg?v=1',
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
- './display-mode.js?v=perf-v1',
+ './display-mode.js?v=combined-v89',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=perf-v1',
+ './admin-page.js?v=recovery-v1',
  './index-page.css?v=4',
- './index-page.js?v=perf-v1',
+ './index-page.js?v=recovery-v1',
  './memos-page.css?v=2',
  './memos-page.js?v=2',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=html2',
-  './bgm.js?v=perf-v1',
+  './bgm.js?v=recovery-v1',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
   './broadcasts.js?v=recovery-v1',
@@ -121,7 +121,7 @@ var STATIC_ASSETS = [
   './sidebar-customize.js?v=recovery-v1',
   './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
-  './site-thumbnails.js?v=perf-v1',
+  './site-thumbnails.js?v=5',
   './site-thumbnails.css?v=5',
   './log-dashboard.js?v=recovery-v1',
   './log-dashboard.css?v=recovery-v1',

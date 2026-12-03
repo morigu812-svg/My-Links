@@ -520,8 +520,7 @@ function watchSessionExpiry(deadline, onExpired) {
         const media=card.querySelector('.lc-card-media');if(!media)continue;
         node=document.createElement('div');node.className='admin-view-count';media.append(node);
       }
-      const text='閲覧数 '+count.toLocaleString('ja-JP')+'回';
-      if(node.textContent!==text)node.textContent=text;
+      node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
     }
   }
   function fetchAdminViewCounts(force=false){
@@ -1358,7 +1357,6 @@ document.getElementById('authSubmit').disabled = false;
   let clickLogsRevision = 0;
   const clickHistoryPageSize = 100;
   let clickHistoryPage = 0, clickHistoryFiltered = [], clickHistorySearchTimer;
-  let lastClickHistoryRows = [], lastClickHistoryFirstRow = null;
   const clickHistoryPager = document.createElement('nav');
   clickHistoryPager.className = 'click-log-actions';
   clickHistoryPager.setAttribute('aria-label', 'クリック履歴のページ');
@@ -1393,21 +1391,16 @@ document.getElementById('authSubmit').disabled = false;
       const date = new Date(value);
       return Number.isFinite(date.getTime()) ? Math.floor((date.getTime() + 9 * 3600000) / 86400000) : null;
     };
-    const today = period === 'all' ? null : japanDay(Date.now());
-    const visible = [], browsers = new Set(), links = new Set();
-    // One pass; do not normalize text or parse dates when those filters are inactive.
-    for(const log of clickHistoryLogs){
-      if(period !== 'all'){
-        const day=japanDay(log.clickedAt);
-        if(day===null||day>today||day<today-(period==='week'?6:0))continue;
-      }
-      if(query&&![log.title,log.url,log.browserName,log.browserId].some(value=>String(value||'').toLocaleLowerCase().includes(query)))continue;
-      visible.push(log);
-      if(log.browserId)browsers.add(log.browserId);
-      if(log.url)links.add(log.url);
-    }
+    const today = japanDay(Date.now());
+    const visible = clickHistoryLogs.filter(log => {
+      const day = japanDay(log.clickedAt);
+      const matchesPeriod = period === 'all' || (day !== null && day <= today && day >= today - (period === 'week' ? 6 : 0));
+      return matchesPeriod && [log.title,log.url,log.browserName,log.browserId].some(value => String(value || '').toLocaleLowerCase().includes(query));
+    });
     clickHistoryFiltered = visible;
     showClickHistoryPage();
+    const browsers = new Set(visible.map(log => log.browserId).filter(Boolean));
+    const links = new Set(visible.map(log => log.url).filter(Boolean));
     $('clickHistorySummary').textContent = visible.length + '件のクリック ／ ' + browsers.size + 'ブラウザ ／ ' + links.size + 'リンク';
   }
   $('clickHistorySearch').addEventListener('input', () => {
@@ -1426,12 +1419,7 @@ document.getElementById('authSubmit').disabled = false;
 
   function renderClickLogs(logs, remember = true){
     if (remember) { clickHistoryLogs = logs; updateClickHistory(); return; }
-    const body=$('clickLogRows');
-    // Older pages append records without changing the visible page. Preserve its DOM,
-    // focus, open controls and event listeners unless its actual record objects change.
-    if(logs.length&&lastClickHistoryRows.length===logs.length&&body.firstElementChild===lastClickHistoryFirstRow&&body.childElementCount===logs.length&&logs.every((log,i)=>log===lastClickHistoryRows[i]))return;
-    lastClickHistoryRows=[];lastClickHistoryFirstRow=null;
-    body.replaceChildren();
+    const body=$('clickLogRows');body.replaceChildren();
     const fragment = document.createDocumentFragment();
     if(!logs.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=4;td.className='click-log-empty';td.textContent=clickHistoryLogs.length?'条件に一致する履歴はありません。':'まだクリック履歴はありません。';tr.appendChild(td);body.appendChild(tr);return;}
     logs.forEach(log=>{
@@ -1526,7 +1514,6 @@ document.getElementById('authSubmit').disabled = false;
       tr.append(title,browserCell,time,actionCell);fragment.appendChild(tr);
     });
     body.appendChild(fragment);
-    lastClickHistoryRows=logs.slice();lastClickHistoryFirstRow=body.firstElementChild;
   }
   async function refreshClickLogs(addMore = false){
     addMore = addMore === true;
@@ -1545,7 +1532,6 @@ document.getElementById('authSubmit').disabled = false;
     status.textContent = addMore ? '以前の履歴を読み込んでいます…' : '履歴を読み込んでいます…';
     if (!addMore) clickHistoryPage = 0;
     let cursor = addMore ? clickLogsCursor : null;
-    const ids = new Set(cursor ? clickHistoryLogs.map(log=>log.id) : []);
     let restarted = false;
     try {
       do {
@@ -1561,14 +1547,13 @@ document.getElementById('authSubmit').disabled = false;
         if (result?.pageSize !== 500 || !Array.isArray(result.logs)) throw new Error('GASのCode.gsを最新版に置き換え、デプロイを更新してください。');
         if (cursor && result.nextCursor && cursor.beforeRow === result.nextCursor.beforeRow &&
             cursor.anchor === result.nextCursor.anchor) throw new Error('履歴の取得位置が進みませんでした。');
-        if(!cursor)ids.clear();
+        const ids = new Set(cursor ? clickHistoryLogs.map(log => log.id) : []);
         const page = result.logs.filter(log => {
           if (ids.has(log.id)) return false;
           ids.add(log.id);
           return true;
         });
-        if(cursor){clickHistoryLogs.push(...page);updateClickHistory();}
-        else renderClickLogs(page);
+        renderClickLogs(cursor ? [...clickHistoryLogs, ...page] : page);
         cursor = result.nextCursor || null;
         clickLogsCursor = cursor;
         clickLogsLoaded = true;

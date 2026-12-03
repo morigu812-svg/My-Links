@@ -1003,7 +1003,6 @@ function draw() {
   }
 }
 
-let lastIdlePaint=-Infinity,lastIdleState='';
 function frame(time) {
   refreshLayout();
 
@@ -1013,7 +1012,7 @@ function frame(time) {
   );
 
   lastFrame = time;
-  if(globalThis.ArcadeInput?.paused){accumulator=0;if(!document.hidden&&(lastIdleState!=='paused'||time-lastIdlePaint>=67)){draw();lastIdlePaint=time;lastIdleState='paused';}requestAnimationFrame(frame);return;}
+  if(globalThis.ArcadeInput?.paused){accumulator=0;draw();requestAnimationFrame(frame);return;}
 
   while (!gameOver && accumulator >= STEP) {
     if (cooldown > 0) {
@@ -1038,7 +1037,8 @@ function frame(time) {
     accumulator = 0;
   }
 
-  if(!document.hidden&&(!gameOver||lastIdleState!=='over'||time-lastIdlePaint>=67)){draw();lastIdlePaint=time;lastIdleState=gameOver?'over':'playing';}
+  draw();
+
   requestAnimationFrame(frame);
 }
 
