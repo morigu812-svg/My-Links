@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-power-rank-v1';
+var CACHE_VERSION = 'link-base-power-rank-v2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -56,7 +56,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=power-v1',
+ './admin-page.js?v=power-rank-v2',
  './index-page.css?v=4',
  './index-page.js?v=power-v1',
  './memos-page.css?v=2',
@@ -123,8 +123,8 @@ var STATIC_ASSETS = [
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=5',
   './site-thumbnails.css?v=5',
-  './log-dashboard.js?v=8',
-  './log-dashboard.css?v=6',
+  './log-dashboard.js?v=9',
+  './log-dashboard.css?v=7',
   './mobile-layout.css?v=2',
   './mobile-layout.js?v=1',
   './filter-access.js?v=10',
