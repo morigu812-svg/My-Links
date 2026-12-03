@@ -84,6 +84,11 @@ function showClickLogNotice(message,isError){
 }
 
 let links=[],categories=[],view='all',selectedCategory='',visitorToken='';
+function setVisitorToken(token){
+ if(visitorToken===token)return;
+ visitorToken=token;
+ queueMicrotask(()=>window.dispatchEvent(new Event('linkbase-session-change')));
+}
 window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
 window.setupLinkBaseMusic({getIdentity:getNoticeBrowserId,getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
 
@@ -134,7 +139,7 @@ async function checkVisitorDowntime(){
  finally{checkingDowntime=false;$('visitorDowntimeRetry').disabled=false;}
 }
 $('visitorDowntimeRetry').onclick=()=>void checkVisitorDowntime();
-setInterval(()=>void checkVisitorDowntime(),30000);
+setInterval(()=>{if(!document.hidden&&visitorDowntimeDialog.open)void checkVisitorDowntime();},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkVisitorDowntime();});
 
 let favoriteIds=new Set(), favoritesReady=false;
@@ -393,20 +398,21 @@ setInterval(checkActiveViewerSession, 30000);
 function watchSessionExpiry(deadline, onExpired) {
   let stopped = false;
   function checkExpiry() {
-    if (stopped || Date.now() < deadline) return;
+    if (stopped) return;
+    const remaining=deadline-Date.now();
+    if(remaining>0){clearTimeout(timer);timer=setTimeout(checkExpiry,remaining);return;}
     stopWatching();
     onExpired();
   }
   function stopWatching() {
     stopped = true;
     clearTimeout(timer);
-    clearInterval(interval);
     document.removeEventListener('visibilitychange', checkExpiry);
     window.removeEventListener('pageshow', checkExpiry);
     window.removeEventListener('focus', checkExpiry);
   }
-  const timer = setTimeout(checkExpiry, Math.max(0, deadline - Date.now()));
-  const interval = setInterval(checkExpiry, 1000);
+  // The deadline timer and focus/wake checks replace one-second polling.
+  let timer = setTimeout(checkExpiry, Math.max(0, deadline - Date.now()));
   document.addEventListener('visibilitychange', checkExpiry);
   window.addEventListener('pageshow', checkExpiry);
   window.addEventListener('focus', checkExpiry);
@@ -459,13 +465,13 @@ function showVisitorLogin(message){
   clearVisitorSession();
   if (visitorToken) void call('pulseVisitorOnline', false, visitorToken).catch(() => {});
   if (!$('visitorBanPanel').hidden) return;
-  visitorToken='';
+  setVisitorToken('');
   viewerDirectChat?.close();
   viewerChatRealtime?.stop();
   viewerReply?.clear();
   stopViewerExpiry();
   $('visitorLogout').disabled = false;
-  visitorToken='';
+  setVisitorToken('');
   if($('chatProfileDialog').open)$('chatProfileDialog').close();
   visitorChatProfile=null;
   document.getElementById('visitorNicknameDialog')?.close();
@@ -518,7 +524,7 @@ function sendViewerChat(message, token) {
  return viewerChatRealtime?.send('public', message, '', fallback, target?.id) ?? fallback();
 }
 async function refreshChat(){
- const token=visitorToken;if(!token||chatLoading||visitorDowntimeDialog.open)return;
+ const token=visitorToken;if(!token||chatLoading||visitorDowntimeDialog.open||document.hidden)return;
  chatLoading=true;
  try{const r=await readViewerChat(token);if(token!==visitorToken)return;renderChat(Array.isArray(r.messages)?r.messages.filter(item=>!item.private):[]);chatLoaded=true;}
  catch(e){if(token!==visitorToken)return;if(isVisitorAuthError(e))showVisitorLogin('ログインの有効期限が切れました。もう一度サイトのパスワードを入力してください。');else{viewerMessagesKey='';chatMessages.textContent='読み込みに失敗しました：'+(e.message||'通信エラー');}}
@@ -641,7 +647,7 @@ async function checkVisitorDmNotice() {
   // 通知確認の失敗は、次回の確認で再試行する。
  } finally { visitorDmChecking = false; }
 }
-setInterval(() => { void checkVisitorDmNotice(); }, 15000);
+setInterval(() => { if(!document.hidden&&visitorToken)void checkVisitorDmNotice(); }, 15000);
 document.addEventListener('visibilitychange', () => {
  if (!document.hidden) void checkVisitorDmNotice();
 });
@@ -652,6 +658,9 @@ function openVisitorPrivateChat() {
 }
 $('openVisitorDirectChat').addEventListener('click', openVisitorPrivateChat);
 $('openPrivateChat').addEventListener('click', openVisitorPrivateChat);
+// Navigation can close chat without its close button. Release that idle subscription.
+let chatWasOpen=chatOverlay.classList.contains('open');
+new MutationObserver(()=>{const open=chatOverlay.classList.contains('open');if(chatWasOpen&&!open)viewerChatRealtime?.stop();chatWasOpen=open;}).observe(chatOverlay,{attributes:true,attributeFilter:['class']});
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && visitorToken && chatOverlay.classList.contains('open')) {
     viewerChatRealtime?.start();
@@ -1112,9 +1121,10 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
   visitorTermsReadyToken='';visitorTermsAccepted=false;
   if (expiresAt <= Date.now()) throw new Error('ログインの有効期限が切れました。');
   if(typeof auth.browserId==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(auth.browserId)){
-   noticeBrowserId=auth.browserId;writeNoticeStorage(NOTICE_BROWSER_KEY,noticeBrowserId);
+   const identityChanged=noticeBrowserId!==auth.browserId;noticeBrowserId=auth.browserId;writeNoticeStorage(NOTICE_BROWSER_KEY,noticeBrowserId);
+   if(identityChanged)queueMicrotask(()=>window.dispatchEvent(new Event('linkbase-identity-change')));
   }
-  visitorToken=auth.token;
+  setVisitorToken(auth.token);
   visitorChatProfile=auth.profile && typeof auth.profile.school === 'string' && typeof auth.profile.filter === 'string' ? auth.profile : null;
   saveVisitorSession(auth.token, expiresAt);
   stopViewerExpiry();
@@ -1261,7 +1271,7 @@ $('loginForm').addEventListener('submit',async event=>{
  }catch(error){
   if (isVisitorBanError(error)) { showVisitorBan(); return; }
   clearVisitorSession(); stopViewerExpiry();
-  visitorToken='';
+  setVisitorToken('');
   $('linksPanel').classList.add('hidden');
   $('loginPanel').classList.remove('hidden');
   $('loginError').textContent=error.message||'ログインできませんでした。';
@@ -1336,7 +1346,7 @@ async function restoreVisitorSession() {
   await finishVisitorLogin({token:saved.token,browserId:saved.browserId,termsStatus:sessionStatus?.termsStatus},saved.expiresAt);
  } catch(error) {
   stopViewerExpiry();
-  visitorToken='';
+  setVisitorToken('');
   $('linksPanel').classList.add('hidden');
   $('loginPanel').classList.remove('hidden');
   if (isVisitorBanError(error)) { showVisitorBan(); return; }

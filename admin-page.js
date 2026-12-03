@@ -62,12 +62,16 @@
       try { return sessionStorage.getItem(key); } catch (_) { return null; }
     },
     setItem(key, value) {
+      const changed=key===ADMIN_TOKEN_KEY&&this.getItem(key)!==value;
       adminPageSession.set(key, value);
       try { sessionStorage.setItem(key, value); } catch (_) {}
+      if(changed)queueMicrotask(()=>window.dispatchEvent(new Event('linkbase-session-change')));
     },
     removeItem(key) {
+      const changed=key===ADMIN_TOKEN_KEY&&!!this.getItem(key);
       adminPageSession.set(key, null);
       try { sessionStorage.removeItem(key); } catch (_) {}
+      if(changed)queueMicrotask(()=>window.dispatchEvent(new Event('linkbase-session-change')));
     }
   };
 
@@ -2450,7 +2454,6 @@ document.getElementById('authSubmit').disabled = false;
 
 $('closeChat').addEventListener('click', closeMainChat);
   setInterval(()=>{if(document.visibilityState==='visible'&&adminSession.getItem(ADMIN_TOKEN_KEY))refreshAdminChat();},30000);
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&adminSession.getItem(ADMIN_TOKEN_KEY))refreshAdminChat();});
   const screenshotButton = $('chatScreenshot');
   const screenshotInput = $('chatScreenshotFile');
   const screenshotStatus = $('chatScreenshotStatus');
@@ -3435,7 +3438,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       // 次回の定期確認で再試行する。
     } finally { personalChatChecking = false; }
   }
-  setInterval(() => { void checkVisitorPersonalChat(); },15000);
+  setInterval(() => { if(!document.hidden&&adminSession.getItem(ADMIN_TOKEN_KEY))void checkVisitorPersonalChat(); },15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkVisitorPersonalChat(); });
   function openVisitorPersonalChatList() {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
