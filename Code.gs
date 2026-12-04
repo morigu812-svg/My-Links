@@ -23,6 +23,9 @@ const HEADERS = [
  * ?mode=bridge なら GitHub Pages 用の通信窓口、それ以外はGAS画面を返す。
  */
 function doGet(e) {
+  if (e && e.parameter && e.parameter.mode === 'emojiBroadcast') {
+    return emojiBroadcastResponse_(e.parameter.callback);
+  }
   if (e && e.parameter && e.parameter.mode === 'bridge') {
     return HtmlService
       .createHtmlOutputFromFile('bridge')
@@ -5312,4 +5315,60 @@ function uploadLinkThumbnail(base64, adminToken) {
     if(existing.getResponseCode()===200){const item=JSON.parse(existing.getContentText());if(item.path===path&&item.size===bytes.length)return {url:'./'+path};}
   }
   throw new Error('画像の保存に失敗しました（HTTP '+code+'）。もう一度お試しください。');
+}
+
+// Shared presentation preferences. The web app exposes only this display data.
+const EMOJI_BROADCAST_PROPERTY = 'LINK_BASE_EMOJI_BROADCAST_V1';
+const EMOJI_BROADCAST_TARGETS = ['non-chat', 'public-chat', 'visitor-direct', 'staff-group', 'staff-direct'];
+const BROADCAST_EMOJI = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?)$/u;
+
+function readEmojiBroadcast_(properties) {
+  const inactive = {enabled:false, emoji:'', target:'non-chat'};
+  const raw = properties.getProperty(EMOJI_BROADCAST_PROPERTY);
+  if (!raw) return inactive;
+  try {
+    const value = JSON.parse(raw);
+    const validEmoji = typeof value.emoji === 'string' && value.emoji.length <= 32 && BROADCAST_EMOJI.test(value.emoji);
+    const validTarget = EMOJI_BROADCAST_TARGETS.includes(value.target);
+    return validEmoji ? {
+      enabled:value.enabled === true && validTarget,
+      emoji:value.emoji,
+      target:validTarget ? value.target : 'non-chat'
+    } : inactive;
+  } catch (_) {
+    return inactive;
+  }
+}
+
+function emojiBroadcastResponse_(callback) {
+  if (typeof callback !== 'string' || !/^linkBaseEmojiBroadcast_[0-9]+_[a-z0-9]+$/.test(callback) || callback.length > 80) {
+    return ContentService.createTextOutput('Invalid callback').setMimeType(ContentService.MimeType.TEXT);
+  }
+  const config = readEmojiBroadcast_(PropertiesService.getScriptProperties());
+  return ContentService.createTextOutput(callback + '(' + JSON.stringify(config) + ');')
+    .setMimeType(ContentService.MimeType.JAVASCRIPT);
+}
+
+function saveEmojiBroadcast(input, adminToken) {
+  requireAdmin_(adminToken, 'saveEmojiBroadcast');
+  if (!input || typeof input.enabled !== 'boolean') throw new Error('配信設定が不正です。');
+  let emoji;
+  let target;
+  if (input.enabled) {
+    emoji = typeof input.emoji === 'string' ? input.emoji.trim() : '';
+    if (emoji.length > 32 || !BROADCAST_EMOJI.test(emoji)) throw new Error('絵文字を1つ入力してください。');
+    target = input.target;
+    if (!EMOJI_BROADCAST_TARGETS.includes(target)) throw new Error('配信先が不正です。');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const properties = PropertiesService.getScriptProperties();
+    const config = input.enabled ? {enabled:true, emoji, target} : {...readEmojiBroadcast_(properties), enabled:false};
+    properties.setProperty(EMOJI_BROADCAST_PROPERTY, JSON.stringify(config));
+    return config;
+  } finally {
+    lock.releaseLock();
+  }
 }

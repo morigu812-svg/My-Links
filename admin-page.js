@@ -155,7 +155,7 @@
   }
   function serverCallRaw(method, ...args) {
     const protectedMethods = ['uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
-        'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
+        'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'saveEmojiBroadcast', 'getVisitorWarning', 'setVisitorWarning', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY) || '';
       // 呼び出し元（埋め込みメモ帳など）が既にトークンを渡している場合は二重追加しない。
@@ -3322,6 +3322,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     updateChatSendStatus('staffChatSendStatus', '');
     if (room !== staffActiveRoom || reset) staffImagePreviews.clear();
     staffActiveRoom = room;
+    staffChat.dataset.emojiChat = room === null ? '' : room ? 'staff-direct' : 'staff-group';
     showStaffPeerPresence(null);
     if (room) void refreshStaffPresence();
     staffTalkApiReady = false;
@@ -3375,6 +3376,14 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
   );
   const adminVisitorDirectChat = window.createVisitorDirectChat(params => serverCall('visitorDirectChatProxy', params), true, {
+    getSession:()=>adminSession.getItem(ADMIN_TOKEN_KEY) || '',
+    loadClickActivity:async browserId=>{
+      const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+      if(!token)throw new Error('管理者ログインが必要です。');
+      const result=await serverCall('getClickLogs',{browserId});
+      if(token!==adminSession.getItem(ADMIN_TOKEN_KEY))throw new Error('ログインが変更されました。');
+      return result;
+    },
     loadNames:async()=>{
       const result=await serverCall('getClickBrowserNames');
       if(!Array.isArray(result.names))throw new Error('ブラウザ名の取得結果が不正です。');
@@ -3966,6 +3975,10 @@ $('closeChat').addEventListener('click', closeMainChat);
       setBusy(false);
     }
   })();
+window.setupLinkBaseEmojiBroadcast?.({
+ getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',
+ saveBroadcast:input=>serverCall('saveEmojiBroadcast',input)
+});
 {const start=()=>window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
 {const start=()=>window.setupLinkBaseMusic({getIdentity:()=>staffBrowserId,admin:true,uploadMp3:(base64,token)=>serverCall('uploadBgmMp3',base64,token),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('music',start,[{src:document.querySelector('script[src*="bgm.js"]')?.src||'./bgm.js',available:()=>typeof window.setupLinkBaseMusic==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] musicを初期化できませんでした。',error);}}}
 

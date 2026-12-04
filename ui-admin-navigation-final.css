@@ -23,6 +23,29 @@
     border-left: 1px solid rgba(93, 153, 190, .24);
   }
 }
+/* Keep the desktop Finder at viewport height. Otherwise a long link list
+   expands the entire document and the browser scrolls the page instead of
+   the content pane. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  #finderWindow {
+    height: calc(100dvh - 105px);
+    min-height: 380px !important;
+  }
+  #finderWindow > .finder-layout {
+    min-height: 0 !important;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  #finderWindow .finder-layout > .sidebar {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  #finderWindow .finder-layout > .finder-content {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
 #finderWindow .sidebar .side-label {
   display: flex;
   align-items: center;

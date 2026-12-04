@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-startup-fix-v2';
+var CACHE_VERSION = 'link-base-merged-main-test-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -24,7 +24,7 @@ var STATIC_ASSETS = [
  './ui-admin-guide-share.css?v=2',
  './ui-admin-history-card.css?v=1',
  './ui-admin-mobile.css?v=1',
- './ui-admin-navigation-final.css?v=1',
+ './ui-admin-navigation-final.css?v=scroll1',
  './ui-admin-settings.css?v=2',
  './ui-admin-terms.css?v=1',
  './ui-mobile-sidebar.js?v=1',
@@ -40,8 +40,8 @@ var STATIC_ASSETS = [
  './ui-visitor-terms.css?v=1',
  './display-mode.css?v=20',
  './virtual/games-library.css?v=4',
- './ui-interaction.css?v=6',
- './toolbar-search.js?v=1',
+ './ui-interaction.css?v=scroll2',
+ './toolbar-search.js?v=power-idle1',
  './assets/liquid-glass-wallpaper.svg?v=3',
  './assets/wallpapers/aurora.svg?v=1',
  './assets/wallpapers/amethyst.svg?v=1',
@@ -57,18 +57,20 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=startup-fix1',
+ './admin-page.js?v=click-activity1',
+ './emoji-broadcast.js?v=3',
+ './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
  './index-page.js?v=startup-fix1',
  './memos-page.css?v=2',
  './memos-page.js?v=2',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
- './visitor-direct-chat.js?v=html2',
-  './bgm.js?v=recovery-v1',
+ './visitor-direct-chat.js?v=click-activity1',
+  './bgm.js?v=power-idle1',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
-  './broadcasts.js?v=recovery-v1',
+  './broadcasts.js?v=power-idle1',
   './broadcasts.css?v=4',
   './virtual/arcade/core.mjs',
   './virtual/arcade/fullscreen.mjs',
@@ -122,7 +124,7 @@ var STATIC_ASSETS = [
   './sidebar-customize.js?v=recovery-v1',
   './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
-  './site-thumbnails.js?v=5',
+  './site-thumbnails.js?v=scroll-perf1',
   './site-thumbnails.css?v=5',
   './log-dashboard.js?v=recovery-v1',
   './log-dashboard.css?v=recovery-v1',
@@ -142,17 +144,19 @@ var STATIC_ASSETS = [
   './chat-preview.js?v=chunks1',
   './chat-preview.css',
   './visitor-direct-chat.js',
-  './visitor-direct-chat.css?v=polish3',
+  './visitor-direct-chat.css?v=click-activity1',
   './linkcore-knowledge.js',
   './memos.html',
   './bridge.html',
   './manifest.webmanifest',
   './link-core-icon.svg',
+  './favicon.png',
+  './chat-enter-submit.js?v=1',
   './apple-touch-icon.png'
 ];
 
 // Only the small app shells are prefetched; games and artwork cache on use.
-var INSTALL_ASSETS = ['./', './index.html', './admin.html', './manifest.webmanifest', './link-core-icon.svg', './apple-touch-icon.png'];
+var INSTALL_ASSETS = ['./', './index.html', './admin.html', './manifest.webmanifest', './link-core-icon.svg', './apple-touch-icon.png', './favicon.png'];
 var STATIC_URLS = new Set(STATIC_ASSETS.map(function(asset) { return new URL(asset,self.location.href).href; }));
 
 function isGasUrl(url) {
