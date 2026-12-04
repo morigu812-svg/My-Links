@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-scroll-perf-v2';
+var CACHE_VERSION = 'link-base-admin-scroll-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -24,7 +24,7 @@ var STATIC_ASSETS = [
  './ui-admin-guide-share.css?v=2',
  './ui-admin-history-card.css?v=1',
  './ui-admin-mobile.css?v=1',
- './ui-admin-navigation-final.css?v=1',
+ './ui-admin-navigation-final.css?v=scroll1',
  './ui-admin-settings.css?v=2',
  './ui-admin-terms.css?v=1',
  './ui-mobile-sidebar.js?v=1',
