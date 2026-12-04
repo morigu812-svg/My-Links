@@ -4,7 +4,7 @@ create table public.link_core_visitor_chat_identity (
 );
 alter table public.link_core_visitor_chat_identity enable row level security;
 revoke all on public.link_core_visitor_chat_identity from public, anon, authenticated;
-grant select, insert on public.link_core_visitor_chat_identity to service_role;
+grant select, insert, update on public.link_core_visitor_chat_identity to service_role;
 
 create function public.link_core_bind_visitor_chat(browser text, inbox_id text)
 returns boolean language plpgsql security invoker set search_path = '' as $$

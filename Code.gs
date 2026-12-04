@@ -428,8 +428,8 @@ function createVisitorSession_(browserId,browserSecret,deferInitial,parallelKey)
     }
     if (bound !== true) {
       securityEvent_('identity_mismatch', 'VISITOR');
-      securityEvent_('auth_failed', 'VISITOR');
-      throw new Error('ブラウザの識別情報が一致しません。同じブラウザからログインしてください。');
+      const code = createVisitorIdentityRecovery_(browserId, inbox);
+      throw new Error('ブラウザの識別情報が一致しません。管理者に復旧コードを伝えてください。復旧コード: ' + code);
     }
     directBound = true;
   }
@@ -439,6 +439,8 @@ function createVisitorSession_(browserId,browserSecret,deferInitial,parallelKey)
   bindings['LINK_CORE_VISITOR_BROWSER_' + token] = browserId;
   bindings['LINK_CORE_VISITOR_PROFILE_' + token] = browserId;
   if (directBound) bindings['LINK_CORE_VISITOR_DM_' + token] = browserId;
+  if (directBound) bindings['LINK_CORE_VISITOR_DM_VERSION_' + token] =
+    PropertiesService.getScriptProperties().getProperty('LINK_CORE_VISITOR_DM_VERSION_' + browserId) || 'initial';
   CacheService.getScriptCache().putAll(bindings, SESSION_TTL_SECONDS);
 
   // Preserve durable login/counter writes before returning authentication.
@@ -471,6 +473,53 @@ function createVisitorSession_(browserId,browserSecret,deferInitial,parallelKey)
   return {
     ok: true, token: token, browserId:browserId, profile:profile, warning:visitorWarning_(browserId), termsStatus:visitorTermsStatusForBrowser_(browserId), expiresIn: SESSION_TTL_SECONDS
   };
+}
+
+// Password verification may request recovery, but only an administrator can
+// replace the private-chat binding. The browser secret never leaves the client.
+function createVisitorIdentityRecovery_(browserId, inbox) {
+  const cache = CacheService.getScriptCache();
+  const code = Utilities.getUuid().replace(/-/g, '').toLowerCase();
+  cache.put('LINK_CORE_IDENTITY_RECOVERY_' + code,
+    JSON.stringify({browserId:browserId, inbox:inbox, createdAt:new Date().toISOString()}), 600);
+  cache.put('LINK_CORE_IDENTITY_RECOVERY_CURRENT_' + browserId, code, 600);
+  return code;
+}
+function visitorIdentityRecovery_(code) {
+  if (typeof code !== 'string' || !/^[0-9a-f]{32}$/.test(code)) throw new Error('復旧コードを確認してください。');
+  const cache = CacheService.getScriptCache();
+  let request;
+  try { request = JSON.parse(cache.get('LINK_CORE_IDENTITY_RECOVERY_' + code) || 'null'); } catch (_) {}
+  if (!request || !/^[A-Za-z0-9_-]{8,100}$/.test(request.browserId) ||
+      !/^dm_[0-9a-f]{64}$/.test(request.inbox) ||
+      cache.get('LINK_CORE_IDENTITY_RECOVERY_CURRENT_' + request.browserId) !== code) {
+    throw new Error('復旧コードの期限が切れました。利用者にもう一度ログインを試してもらってください。');
+  }
+  return request;
+}
+function getVisitorIdentityRecovery(code, adminToken) {
+  requireAdmin_(adminToken);
+  const request = visitorIdentityRecovery_(code);
+  return {browserId:request.browserId, createdAt:request.createdAt};
+}
+function approveVisitorIdentityRecovery(code, adminToken) {
+  requireAdmin_(adminToken, 'approveVisitorIdentityRecovery');
+  const request = visitorIdentityRecovery_(code);
+  const path = 'link_core_visitor_chat_identity?browser_id=eq.' + encodeURIComponent(request.browserId);
+  const rows = supabaseChatRequest_('get', path + '&select=inbox&limit=1');
+  if (!Array.isArray(rows) || rows.length !== 1 || !/^dm_[0-9a-f]{64}$/.test(rows[0].inbox)) {
+    throw new Error('既存の識別情報を確認できませんでした。');
+  }
+  const changed = supabaseChatRequest_('patch', path + '&inbox=eq.' + encodeURIComponent(rows[0].inbox),
+    {inbox:request.inbox}, 'return=representation');
+  if (!Array.isArray(changed) || changed.length !== 1) throw new Error('識別情報が更新されました。申請を確認し直してください。');
+  const cache = CacheService.getScriptCache();
+  cache.remove('LINK_CORE_IDENTITY_RECOVERY_' + code);
+  cache.remove('LINK_CORE_IDENTITY_RECOVERY_CURRENT_' + request.browserId);
+  PropertiesService.getScriptProperties().setProperty('LINK_CORE_VISITOR_DM_VERSION_' + request.browserId,
+    Utilities.getUuid());
+  securityEvent_('identity_recovered', 'VISITOR');
+  return {ok:true, browserId:request.browserId};
 }
 
 function authenticateVisitorFromAdmin(browserId,browserSecret,adminToken){
@@ -3952,6 +4001,11 @@ function supabaseStaffChatMessages_(opts, mailbox, metadata, limit) {
   return Object.assign({messages, nextCursor:hasMore ? page[page.length-1].seq : null}, metadata);
 }
 
+function visitorDmSessionCurrent_(browser, token) {
+  const saved = CacheService.getScriptCache().get('LINK_CORE_VISITOR_DM_VERSION_' + token) || 'initial';
+  const current = PropertiesService.getScriptProperties().getProperty('LINK_CORE_VISITOR_DM_VERSION_' + browser) || 'initial';
+  return saved === current;
+}
 function getChatRealtimeSession(viewerToken, browserSecret, staffBrowserId) {
   requireLinkViewer_(viewerToken);
   if (supabaseChatMode_() !== 'supabase') return {enabled:false};
@@ -3979,7 +4033,7 @@ function getChatRealtimeSession(viewerToken, browserSecret, staffBrowserId) {
     }
   } else {
     const browser = CacheService.getScriptCache().get('LINK_CORE_VISITOR_DM_' + viewerToken);
-    if (browser && /^[A-Za-z0-9_-]{8,100}$/.test(browser)) {
+    if (browser && /^[A-Za-z0-9_-]{8,100}$/.test(browser) && visitorDmSessionCurrent_(browser, viewerToken)) {
       directClaims.link_core_visitor_browser = browser;
       topics.push('lc-chat-direct-vb_' + browser);
     }
@@ -4049,6 +4103,9 @@ function visitorDirectChatProxy(parameters, viewerToken) {
   const ownBrowser = isAdmin ? '' : CacheService.getScriptCache().get('LINK_CORE_VISITOR_DM_' + viewerToken);
   if (!isAdmin && (!ownBrowser || !/^[A-Za-z0-9_-]{8,100}$/.test(ownBrowser))) {
     throw new Error('個人トークの登録を確認できません。利用者ページから再ログインしてください。');
+  }
+  if (!isAdmin && !visitorDmSessionCurrent_(ownBrowser, viewerToken)) {
+    throw new Error('個人トークの識別情報が更新されました。再ログインしてください。');
   }
   const peer = isAdmin ? browser : ownBrowser;
   const base = 'link_core_chat?kind=eq.direct&recipient=eq.' + encodeURIComponent('vb_' + peer);
@@ -4745,7 +4802,8 @@ function securityEvent_(code, scope, count) {
     auth_locked:['警告','認証の試行制限中に再試行'],
     admin_denied:['確認','管理者認証がない・期限切れの操作'],
     viewer_denied:['確認','閲覧認証がない・期限切れの操作'],
-    identity_mismatch:['警告','ログイン済み情報とブラウザの識別情報が不一致']
+    identity_mismatch:['警告','ログイン済み情報とブラウザの識別情報が不一致'],
+    identity_recovered:['確認','管理者がブラウザ識別情報の復旧を承認']
   };
   if (!Object.prototype.hasOwnProperty.call(definitions, code)) return;
   if (!['ADMIN','AUDIT','VISITOR','MEMO','AUTH'].includes(scope)) scope = 'AUTH';

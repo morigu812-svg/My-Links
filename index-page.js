@@ -486,6 +486,7 @@ function showVisitorLogin(message){
   $('sitePassword').value='';
   $('loginButton').disabled=false;
   $('loginRetry').classList.add('hidden');
+  $('identityRecoveryCopy').classList.add('hidden');
   $('loginError').textContent=message||'ログインの有効期限が切れました。もう一度サイトのパスワードを入力してください。';
   $('sitePassword').focus();
   if (message !== 'ログアウトしました。') void checkVisitorBanStatus();
@@ -1247,6 +1248,7 @@ $('loginForm').addEventListener('submit',async event=>{
  button.disabled=true;
  $('loginError').textContent='認証中…';
  $('loginRetry').classList.add('hidden');
+ $('identityRecoveryCopy').classList.add('hidden');
  try{
   try{sessionStorage.removeItem('linkBaseSkipAdminSsoV1');}catch(_){}
   const loginStartedAt = Date.now();
@@ -1262,7 +1264,14 @@ $('loginForm').addEventListener('submit',async event=>{
   $('linksPanel').classList.add('hidden');
   $('loginPanel').classList.remove('hidden');
   $('loginError').textContent=error.message||'ログインできませんでした。';
-  $('loginRetry').classList.toggle('hidden',!password.value);
+  const recoveryCode=/復旧コード:\s*([0-9a-f]{32})/.exec(error.message||'')?.[1]||'';
+  $('identityRecoveryCopy').classList.toggle('hidden',!recoveryCode);
+  $('identityRecoveryCopy').textContent='復旧コードをコピー';
+  $('identityRecoveryCopy').onclick=async()=>{
+    try{await navigator.clipboard.writeText(recoveryCode);$('identityRecoveryCopy').textContent='コピーしました';}
+    catch(_){$('identityRecoveryCopy').textContent='エラー文中のコードを選択してコピーしてください';}
+  };
+  $('loginRetry').classList.toggle('hidden',!password.value||!!recoveryCode);
   password.focus();
  }finally{button.disabled=false;}
 });
