@@ -3376,6 +3376,14 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
   );
   const adminVisitorDirectChat = window.createVisitorDirectChat(params => serverCall('visitorDirectChatProxy', params), true, {
+    getSession:()=>adminSession.getItem(ADMIN_TOKEN_KEY) || '',
+    loadClickActivity:async browserId=>{
+      const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+      if(!token)throw new Error('管理者ログインが必要です。');
+      const result=await serverCall('getClickLogs',{browserId});
+      if(token!==adminSession.getItem(ADMIN_TOKEN_KEY))throw new Error('ログインが変更されました。');
+      return result;
+    },
     loadNames:async()=>{
       const result=await serverCall('getClickBrowserNames');
       if(!Array.isArray(result.names))throw new Error('ブラウザ名の取得結果が不正です。');

@@ -11,6 +11,20 @@
 .visitor-dm[open] { display: flex; flex-direction: column; gap: 10px; }
 .visitor-dm [hidden] { display: none !important; }
 .visitor-dm::backdrop { background: #040913b8; }
+/* Compact administrator activity strip. History expands without replacing chat. */
+html body .visitor-dm .visitor-dm-clicks {min-width:0;padding:12px 14px;border:1px solid #35516b;border-radius:12px;background:rgba(19,40,62,.65);color:inherit;font-size:13px}
+html body .visitor-dm .visitor-dm-clicks-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+html body .visitor-dm .visitor-dm-clicks-heading strong {font-size:13px}
+html body .visitor-dm .visitor-dm-clicks-heading button {font-size:12px;padding:5px 9px;min-height:36px}
+html body .visitor-dm .visitor-dm-clicks-latest {display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:8px 0 4px;min-width:0}
+html body .visitor-dm .visitor-dm-clicks a {color:#9edbff;text-underline-offset:3px}
+html body .visitor-dm .visitor-dm-clicks :is(a,li>span) {min-width:0;overflow-wrap:anywhere}
+html body .visitor-dm .visitor-dm-clicks time {flex:none;color:#b1c7dc;font-size:11px;white-space:nowrap}
+html body .visitor-dm .visitor-dm-clicks-status,html body .visitor-dm .visitor-dm-clicks-hint {margin:4px 0;color:#b1c7dc;font-size:11px;line-height:1.6}
+html body .visitor-dm .visitor-dm-clicks summary {cursor:pointer;min-height:36px;line-height:36px;font-size:12px}
+html body .visitor-dm .visitor-dm-clicks ol {list-style:none;margin:6px 0 0;padding:0;max-height:180px;overflow:auto;overscroll-behavior:contain}
+html body .visitor-dm .visitor-dm-clicks li {display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid #829bb530}
+@media(max-width:600px){html body .visitor-dm .visitor-dm-clicks-latest,html body .visitor-dm .visitor-dm-clicks li{flex-direction:column;gap:3px}html body .visitor-dm .visitor-dm-clicks-heading button,html body .visitor-dm .visitor-dm-clicks summary{min-height:44px}html body .visitor-dm .visitor-dm-clicks ol{max-height:150px}}
 .visitor-dm header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .visitor-dm h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
 .visitor-dm button { min-height: 36px; }

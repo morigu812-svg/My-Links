@@ -35,6 +35,11 @@ const root = path.resolve(__dirname, "../..");
       );
       await p.route("**/*", async (route) => {
         const url = new URL(route.request().url());
+        if (url.hostname === "script.google.com" && url.searchParams.get('mode') === 'emojiBroadcast') {
+          const callback = url.searchParams.get('callback');
+          if (!/^linkBaseEmojiBroadcast_[a-zA-Z0-9_]+$/.test(callback || '')) return route.abort();
+          return route.fulfill({contentType:'text/javascript', body:callback + '({enabled:false,emoji:"",target:"non-chat"});'});
+        }
         if (url.hostname === "script.google.com")
           return route.fulfill({
             contentType: "text/html;charset=utf-8",

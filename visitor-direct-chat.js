@@ -1,4 +1,129 @@
 (() => {
+  // Administrator-only view of the existing authenticated click history.
+  // One request at a time, only for the visible conversation; no visitor polling.
+  function createClickActivity(panel, thread, layout) {
+    const box = document.createElement('section');
+    box.className = 'visitor-dm-clicks';
+    box.hidden = true;
+    box.setAttribute('aria-label', '相手のクリック状況');
+    box.innerHTML = '<div class="visitor-dm-clicks-heading"><strong>クリック状況</strong><button type="button" class="btn" data-click-pause>自動更新を停止</button></div>' +
+      '<p class="visitor-dm-clicks-latest" data-click-latest aria-live="polite" aria-atomic="true"></p>' +
+      '<p class="visitor-dm-clicks-status" data-click-status role="status"></p>' +
+      '<details><summary>直近の履歴（最大10件）</summary><p class="visitor-dm-clicks-hint">LINK BASEのリンク集で開いたリンクです。表示中は5秒ごとに更新します。</p><ol data-click-list></ol></details>';
+    thread.before(box);
+    const latest = box.querySelector('[data-click-latest]');
+    const status = box.querySelector('[data-click-status]');
+    const list = box.querySelector('[data-click-list]');
+    const pause = box.querySelector('[data-click-pause]');
+    const date = new Intl.DateTimeFormat('ja-JP', {timeZone:'Asia/Tokyo', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false});
+    let browser = '', session = '', revision = 0, pending = false, timer = null;
+    let paused = false, suspended = false, signature = '', failures = 0, checked = '';
+    const setText = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+    const visible = () => panel.open && !panel.hidden && (!layout.main || panel.classList.contains('open')) && !document.hidden;
+    const eligible = () => browser && session && session === layout.getSession() && visible() && !paused && !suspended;
+    function cancelTimer() { clearTimeout(timer); timer = null; }
+    function clearRows() { signature = ''; checked = ''; latest.replaceChildren(); list.replaceChildren(); }
+    function describe() {
+      setText(status, !session ? '管理者ログインが必要です。' : paused ? '自動更新を停止中' :
+        checked ? '自動更新中 · 5秒間隔（日本時間）' : 'クリック履歴を確認中…');
+    }
+    function link(item) {
+      let url;
+      try { const parsed = new URL(item.url); if (['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password) url = parsed.href; } catch (_) {}
+      const node = document.createElement(url ? 'a' : 'span');
+      node.textContent = item.title || item.url || '名称未登録';
+      if (url) { node.href = url; node.target = '_blank'; node.rel = 'noopener noreferrer'; }
+      return node;
+    }
+    function timing(item) {
+      const node = document.createElement('time');
+      const value = new Date(item.clickedAt);
+      node.dateTime = value.toISOString();
+      node.textContent = date.format(value);
+      return node;
+    }
+    function render(result) {
+      if (result?.pageSize !== 50 || !Array.isArray(result.logs) || result.logs.some(item =>
+        !item || item.browserId !== browser || typeof item.id !== 'string' ||
+        typeof item.title !== 'string' || typeof item.url !== 'string' ||
+        typeof item.clickedAt !== 'string' || !Number.isFinite(Date.parse(item.clickedAt)))) {
+        throw new Error('クリック履歴の形式を確認できません。');
+      }
+      const seen = new Set();
+      const items = result.logs.filter(item => { if (seen.has(item.id)) return false; seen.add(item.id); return true; })
+        .sort((a,b) => Date.parse(b.clickedAt) - Date.parse(a.clickedAt)).slice(0,10);
+      const next = JSON.stringify(items.map(({id,title,url,clickedAt}) => [id,title,url,clickedAt]));
+      if (signature === next) return;
+      signature = next;
+      latest.replaceChildren();
+      if (items.length) latest.append(link(items[0]), timing(items[0]));
+      else latest.textContent = 'クリック履歴はまだありません。';
+      list.replaceChildren(...items.map(item => {
+        const row = document.createElement('li');
+        row.append(link(item), timing(item));
+        return row;
+      }));
+    }
+    async function refresh() {
+      cancelTimer();
+      if (session !== (layout.getSession() || '')) {
+        revision++; session = layout.getSession() || ''; clearRows(); describe();
+      }
+      if (pending || !eligible()) return;
+      pending = true;
+      const own = revision, target = browser, token = session;
+      try {
+        const result = await layout.loadClickActivity(target);
+        if (own !== revision || token !== layout.getSession() || !eligible()) return;
+        render(result);
+        failures = 0;
+        checked = date.format(new Date());
+        describe();
+      } catch (_) {
+        if (own === revision && eligible()) {
+          failures++;
+          setText(status, 'クリック履歴を更新できません。再試行します。' + (checked ? ' 最終確認 ' + checked : ''));
+        }
+      } finally {
+        pending = false;
+        if (eligible()) timer = setTimeout(refresh, own !== revision ? 0 : Math.min(30000, 5000 * 2 ** Math.min(failures,3)));
+      }
+    }
+    function sync() {
+      cancelTimer();
+      const token = layout.getSession() || '';
+      if (token !== session) { revision++; session = token; clearRows(); describe(); }
+      if (eligible()) void refresh();
+    }
+    pause.addEventListener('click', () => {
+      paused = !paused;
+      revision++;
+      setText(pause, paused ? '自動更新を再開' : '自動更新を停止');
+      describe(); sync();
+    });
+    document.addEventListener('visibilitychange', () => { revision++; sync(); });
+    window.addEventListener('pagehide', () => { suspended = true; revision++; cancelTimer(); });
+    window.addEventListener('pageshow', () => { suspended = false; sync(); });
+    let observedVisible = visible();
+    new MutationObserver(() => {
+      const next = visible();
+      if (next === observedVisible) return;
+      observedVisible = next;
+      if (!next) {
+        revision++; cancelTimer();
+      } else sync();
+    }).observe(panel, {attributes:true, attributeFilter:['open','hidden','class']});
+    return {
+      open(id) {
+        cancelTimer(); revision++;
+        browser = typeof id === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(id) ? id : '';
+        session = layout.getSession() || ''; paused = false; failures = 0;
+        clearRows(); box.hidden = !browser; box.querySelector('details').open = false;
+        setText(pause, '自動更新を停止'); describe(); sync();
+      },
+      close() { cancelTimer(); revision++; browser = ''; clearRows(); box.hidden = true; }
+    };
+  }
   window.createVisitorDirectChat = function (request, isAdmin, layout = {}) {
     const panel = document.createElement('dialog');
     panel.className = 'visitor-dm' + (layout.main ? ' visitor-dm-main click-log-panel chat-main-panel' : '');
@@ -38,6 +163,8 @@
       renderedRooms = '';
       if (isAdmin && browser === id) title.textContent = (resolveBrowserName(id) || id) + 'とのトーク';
     }
+    const clickActivity = isAdmin && typeof layout.loadClickActivity === 'function' &&
+      typeof layout.getSession === 'function' ? createClickActivity(panel, thread, layout) : null;
     let browser = null;
     let generation = 0;
     let polling = false;
@@ -460,6 +587,7 @@
       older.hidden = true;
       status.textContent = '読み込み中…';
       if (!panel.open) { if (layout.main) { layout.onOpen?.(panel); panel.show(); } else panel.showModal(); }
+      clickActivity?.open(browser);
       // Each list/read response already includes the canonical browser name.
       void refresh(); void updatePresence();
     }
@@ -470,7 +598,7 @@
       panel.close(); layout.onClose?.();
     });
     back.addEventListener('click', () => open());
-    panel.addEventListener('close', () => { if(panel.open)return; mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); readObserver.disconnect(); visibleMessages.clear(); clearTimeout(readTimer); generation++; renderedRooms=''; history.replaceChildren(); rooms.replaceChildren(); input.value=''; });
+    panel.addEventListener('close', () => { if(panel.open)return; clickActivity?.close(); mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); readObserver.disconnect(); visibleMessages.clear(); clearTimeout(readTimer); generation++; renderedRooms=''; history.replaceChildren(); rooms.replaceChildren(); input.value=''; });
     older.addEventListener('click', async () => {
       if (older.disabled || !nextCursor || browser === null) return;
       const current = generation;
@@ -540,7 +668,7 @@
     setInterval(() => { if (panel.open) void refresh(); }, 5000);
     setInterval(() => { void updatePresence(); }, 30000);
     window.addEventListener('pagehide', () => { mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); });
-    return {open, refresh, setBrowserName, close:() => { if (panel.open) panel.close(); }};
+    return {open, refresh, setBrowserName, close:() => { clickActivity?.close(); if (panel.open) panel.close(); }};
   };
 })();
 
