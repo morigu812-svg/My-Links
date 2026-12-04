@@ -1,0 +1,51 @@
+name: Survey Forms v2
+on:
+  push:
+    branches: [test, main]
+    paths:
+      - 'survey-forms.*'
+      - 'broadcasts.js'
+      - 'sql/**'
+      - 'tests/survey-forms.cjs'
+      - 'tests/sql/**'
+      - '.github/workflows/survey-forms.yml'
+  pull_request:
+    paths:
+      - 'survey-forms.*'
+      - 'broadcasts.js'
+      - 'sql/**'
+      - 'tests/survey-forms.cjs'
+      - 'tests/sql/**'
+      - '.github/workflows/survey-forms.yml'
+permissions:
+  contents: read
+jobs:
+  forms:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: linkbase_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/survey-forms.cjs
+      - run: node tests/broadcast-response-races.cjs
+      - name: PostgreSQL fixture and integration tests
+        env:
+          PGPASSWORD: fixture
+        run: |
+          command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          psql -h 127.0.0.1 -U postgres -d linkbase_test -v ON_ERROR_STOP=1 -f tests/sql/survey-fixture.sql -f sql/broadcasts.sql -f sql/broadcast-approvals.sql -f sql/survey-forms-v2.sql -f tests/sql/survey-forms-v2.sql

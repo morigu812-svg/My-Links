@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-maintenance-session-window-v1';
+var CACHE_VERSION = 'link-base-forms-v2-test1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -71,7 +71,9 @@ var STATIC_ASSETS = [
   './bgm.js?v=power-idle1',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
-  './broadcasts.js?v=power-idle1',
+  './broadcasts.js?v=forms-v2',
+  './survey-forms.js?v=1',
+  './survey-forms.css?v=1',
   './broadcasts.css?v=4',
   './virtual/arcade/core.mjs',
   './virtual/arcade/fullscreen.mjs',

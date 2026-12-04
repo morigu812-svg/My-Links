@@ -1,0 +1,20 @@
+/* Forms v2, scoped to the existing broadcast dialog / management panel. */
+.lb-broadcast-dialog :is(.lb-form-editor,.lb-form-respondent,.lb-form-results){--lb-form-accent:#3478c6;display:grid;gap:14px;min-width:0;max-width:100%;color:inherit}
+.lb-broadcast-dialog .lb-form-section,.lb-broadcast-dialog .lb-form-question,.lb-broadcast-dialog .lb-form-settings{min-width:0;max-width:100%;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:12px;padding:14px;margin:0;overflow-wrap:anywhere}
+.lb-broadcast-dialog .lb-form-section{border-top:4px solid var(--lb-form-accent);display:grid;gap:9px}
+.lb-broadcast-dialog .lb-form-question legend{font-weight:650;padding:0 5px;max-width:95%;white-space:normal}
+.lb-broadcast-dialog .lb-form-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.lb-broadcast-dialog .lb-form-actions button{min-height:44px;white-space:normal;max-width:100%}
+.lb-broadcast-dialog .lb-form-field{display:block;margin:7px 0}
+.lb-broadcast-dialog :is(.lb-form-toggle,.lb-form-option){display:flex!important;align-items:center;gap:10px;min-height:44px;margin:2px 0;cursor:pointer}
+.lb-broadcast-dialog :is(.lb-form-toggle,.lb-form-option,.lb-form-grid) input:is([type=radio],[type=checkbox]){appearance:auto!important;display:inline-block!important;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;max-width:20px!important;margin:0!important;padding:0!important;accent-color:var(--lb-form-accent);box-shadow:none!important;flex:0 0 20px}
+.lb-broadcast-dialog .lb-form-description{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;margin:6px 0}
+.lb-broadcast-dialog .lb-form-grid-scroll{overflow:auto;max-width:100%}
+.lb-broadcast-dialog .lb-form-grid{width:100%;border-collapse:collapse;font-size:13px}
+.lb-broadcast-dialog .lb-form-grid :is(td,th){padding:8px;text-align:center;min-width:44px;height:44px;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+.lb-broadcast-dialog .lb-form-grid th[scope=row]{text-align:left}
+.lb-broadcast-dialog progress{width:100%;height:12px;accent-color:var(--lb-form-accent)}
+.lb-broadcast-dialog .lb-form-chart-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,1fr) auto;align-items:center;gap:8px}
+.lb-broadcast-dialog .lb-form-answer-control{display:grid;gap:4px}
+.lb-broadcast-dialog .lb-form-settings summary,.lb-broadcast-dialog .lb-form-question summary{cursor:pointer;min-height:32px}
+@media(max-width:600px){.lb-broadcast-dialog .lb-form-section,.lb-broadcast-dialog .lb-form-question{padding:11px}.lb-broadcast-dialog .lb-form-chart-row{grid-template-columns:1fr auto}.lb-broadcast-dialog .lb-form-chart-row progress{grid-column:1/-1;grid-row:2}}
