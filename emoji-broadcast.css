@@ -23,7 +23,7 @@
  top:-32px;
  opacity:.7;
  font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
- animation:lb-season-fall linear infinite;
+ animation:lb-emoji-broadcast-fall linear infinite;
 }
 body.lb-emoji-broadcast-active .lb-season-layer,
 body.lb-emoji-broadcast-active #lbSeasonalEmojiLayer {visibility:hidden}
@@ -32,4 +32,24 @@ body.lb-emoji-broadcast-active #lbSeasonalEmojiLayer {visibility:hidden}
 }
 @media (prefers-reduced-motion:reduce) {
  .lb-emoji-broadcast {display:none}
+}
+#emojiBroadcastDialog {
+ width:min(440px,calc(100% - 24px));
+ max-height:calc(100vh - 24px);
+ padding:20px;
+ color:var(--text,#edf6ff);
+ background:var(--panel,#15253b);
+ border:1px solid #517190;
+ border-radius:14px;
+}
+#emojiBroadcastDialog::backdrop {background:#07101c88}
+#emojiBroadcastDialog header {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+#emojiBroadcastDialog h2 {margin:0}
+#emojiBroadcastChatField {margin:0 0 10px}
+#emojiBroadcastChat {min-height:40px;max-width:100%}
+.lb-emoji-broadcast[data-chat] {position:absolute}
+.lb-emoji-broadcast-host {position:relative}
+@keyframes lb-emoji-broadcast-fall {
+ from {transform:translate(0,0)}
+ to {transform:translate(var(--drift),calc(100vh + 48px))}
 }

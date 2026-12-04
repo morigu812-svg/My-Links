@@ -2,9 +2,8 @@
  'use strict';
 
  const gasUrl = 'https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec';
- const screen = document.body.matches('.lb-games-page,.lb-arcade-page') ? 'games'
-  : document.getElementById('finderWindow') ? 'admin' : 'visitor';
- const visitorPanel = document.getElementById('linksPanel');
+ const chatTargets = ['public-chat', 'visitor-direct', 'staff-group', 'staff-direct'];
+ const chatSelector = '#chatOverlay, #staffChatOverlay, .visitor-dm';
  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
  const emojiPattern = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?)$/u;
  const refreshDelay = 20000;
@@ -15,15 +14,20 @@
  let readPending = false;
  let version = 0;
 
- function canDisplay() {
-  if (screen === 'admin') return !!admin?.getToken();
-  return screen === 'games' || !!(visitorPanel && !visitorPanel.hidden && !visitorPanel.classList.contains('hidden'));
+ function chatScreen() {
+  const host = document.querySelector('.visitor-dm[open]') || document.querySelector('#staffChatOverlay.open, #chatOverlay.open');
+  if (!host) return { target: 'non-chat', host: document.body };
+  const target = host.id === 'staffChatOverlay' ? host.dataset.emojiChat
+   : host.id === 'chatOverlay' ? 'public-chat' : 'visitor-direct';
+  return { target, host };
  }
 
  function syncLayer() {
-  const emoji = canDisplay() && !document.hidden && !reducedMotion.matches && current?.enabled &&
-   current.screens.includes(screen) && emojiPattern.test(current.emoji) ? current.emoji : '';
-  if (layer?.dataset.emoji === emoji) return;
+  const { target, host } = chatScreen();
+  const emoji = !document.hidden && !reducedMotion.matches && current?.enabled &&
+   current.target === target && emojiPattern.test(current.emoji) ? current.emoji : '';
+  if (layer?.dataset.emoji === emoji && layer.parentNode === host) return;
+  layer?.parentElement?.classList.remove('lb-emoji-broadcast-host');
   layer?.remove();
   layer = null;
   document.body.classList.toggle('lb-emoji-broadcast-active', !!emoji);
@@ -31,6 +35,8 @@
 
   layer = document.createElement('div');
   layer.className = 'lb-emoji-broadcast';
+  layer.toggleAttribute('data-chat', host !== document.body);
+  if (host !== document.body && getComputedStyle(host).position === 'static') host.classList.add('lb-emoji-broadcast-host');
   layer.dataset.emoji = emoji;
   layer.setAttribute('aria-hidden', 'true');
   for (let i = 0; i < 20; i++) {
@@ -44,7 +50,7 @@
    particle.style.setProperty('--drift', (Math.random() * 72 - 36) + 'px');
    layer.append(particle);
   }
-  document.body.prepend(layer);
+  host.prepend(layer);
  }
 
  function readBroadcast() {
@@ -66,7 +72,7 @@
     script.remove();
    }
    window[callback] = row => {
-    if (!row || typeof row.enabled !== 'boolean' || typeof row.emoji !== 'string' || !Array.isArray(row.screens)) {
+    if (!row || typeof row.enabled !== 'boolean' || typeof row.emoji !== 'string' || typeof row.target !== 'string') {
      fail();
      return;
     }
@@ -81,7 +87,7 @@
 
  async function refresh() {
   admin?.update();
-  if (readPending || document.hidden || !canDisplay() || admin?.saving) return;
+  if (readPending || document.hidden || admin?.saving) return;
   const revision = version;
   readPending = true;
   try {
@@ -104,10 +110,15 @@
 
  window.setupLinkBaseEmojiBroadcast = ({ getToken, saveBroadcast }) => {
   const setup = () => {
-   const dialog = document.getElementById('displayModeDialog');
+   const dialog = document.getElementById('emojiBroadcastDialog');
+   const trigger = document.getElementById('openEmojiBroadcast');
    const settings = document.getElementById('emojiBroadcastSettings');
    const emoji = document.getElementById('emojiBroadcastValue');
-   const checkboxes = Array.from(settings.querySelectorAll('[name="emoji-broadcast-screen"]'));
+   const destinations = Array.from(settings.querySelectorAll('[name="emoji-broadcast-destination"]'));
+   const chatField = document.getElementById('emojiBroadcastChatField');
+   const chat = document.getElementById('emojiBroadcastChat');
+   const isChat = () => destinations.some(option => option.value === 'chat' && option.checked);
+   const syncDestination = () => { chatField.hidden = !isChat(); };
    const publish = document.getElementById('emojiBroadcastPublish');
    const stop = document.getElementById('emojiBroadcastStop');
    const status = document.getElementById('emojiBroadcastStatus');
@@ -119,15 +130,18 @@
     saving: false,
     update(error) {
      if (error !== undefined) lastError = error;
-     settings.hidden = !getToken();
-     if (settings.hidden) return;
-     settings.disabled = admin.saving || !current;
+     const signedIn = !!getToken();
+     settings.disabled = !signedIn || admin.saving || !current;
      stop.disabled = !current?.enabled;
      if (!dirty && current) {
       emoji.value = current.emoji;
-      for (const box of checkboxes) box.checked = current.screens.includes(box.value);
+      const chatSelected = chatTargets.includes(current.target);
+      for (const option of destinations) option.checked = option.value === (chatSelected ? 'chat' : 'non-chat');
+      chat.value = chatSelected ? current.target : '';
      }
-     status.textContent = admin.saving ? '送信中…'
+     syncDestination();
+     status.textContent = !signedIn ? '管理者としてログインすると配信できます。'
+      : admin.saving ? '送信中…'
       : current ? (current.enabled ? current.emoji + ' を配信中' : '配信停止中')
       : lastError || '配信設定を読み込み中…';
     }
@@ -137,15 +151,15 @@
     const token = getToken();
     if (!token || !current || admin.saving) return;
     const value = emoji.value.trim();
-    const screens = checkboxes.filter(box => box.checked).map(box => box.value);
+    const target = isChat() ? chat.value : 'non-chat';
     if (enabled && (value.length > 32 || !emojiPattern.test(value))) {
      status.textContent = '絵文字を1つ入力してください。';
      emoji.focus();
      return;
     }
-    if (enabled && !screens.length) {
-     status.textContent = '配信する画面を1つ以上選んでください。';
-     checkboxes[0].focus();
+    if (enabled && isChat() && !chatTargets.includes(target)) {
+     status.textContent = '配信するチャットを選んでください。';
+     chat.focus();
      return;
     }
 
@@ -154,7 +168,7 @@
     admin.update();
     let errorMessage = '';
     try {
-     const row = await saveBroadcast(enabled ? { enabled, emoji: value, screens } : { enabled });
+     const row = await saveBroadcast(enabled ? { enabled, emoji: value, target } : { enabled });
      if (token !== getToken()) return;
      current = row;
      dirty = false;
@@ -168,7 +182,11 @@
     }
    }
 
-   settings.addEventListener('input', () => { dirty = true; });
+   settings.addEventListener('input', () => { dirty = true; syncDestination(); });
+   trigger.addEventListener('click', () => {
+    if (!dialog.open) dialog.showModal();
+    void refresh();
+   });
    publish.addEventListener('click', () => void save(true));
    stop.addEventListener('click', () => void save(false));
    new MutationObserver(() => {
@@ -182,15 +200,11 @@
   else setup();
  };
 
- if (visitorPanel) {
-  let visitorReady = canDisplay();
-  new MutationObserver(() => {
-   const ready = canDisplay();
-   if (ready === visitorReady) return;
-   visitorReady = ready;
-   syncLayer();
-   if (ready) void refresh();
-  }).observe(visitorPanel, { attributes: true, attributeFilter: ['class', 'hidden'] });
+ const observer = new MutationObserver(changes => {
+  if (changes.some(change => change.target.matches(chatSelector))) syncLayer();
+ });
+ if (document.getElementById('finderWindow') || document.getElementById('linksPanel')) {
+  observer.observe(document.body, {subtree:true, attributes:true, attributeFilter:['class', 'open', 'data-emoji-chat']});
  }
  if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', syncLayer);
  else reducedMotion.addListener(syncLayer);

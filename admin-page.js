@@ -3322,6 +3322,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     updateChatSendStatus('staffChatSendStatus', '');
     if (room !== staffActiveRoom || reset) staffImagePreviews.clear();
     staffActiveRoom = room;
+    staffChat.dataset.emojiChat = room === null ? '' : room ? 'staff-direct' : 'staff-group';
     showStaffPeerPresence(null);
     if (room) void refreshStaffPresence();
     staffTalkApiReady = false;

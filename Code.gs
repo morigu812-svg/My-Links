@@ -5319,18 +5319,22 @@ function uploadLinkThumbnail(base64, adminToken) {
 
 // Shared presentation preferences. The web app exposes only this display data.
 const EMOJI_BROADCAST_PROPERTY = 'LINK_BASE_EMOJI_BROADCAST_V1';
-const EMOJI_BROADCAST_SCREENS = ['visitor', 'admin', 'games'];
+const EMOJI_BROADCAST_TARGETS = ['non-chat', 'public-chat', 'visitor-direct', 'staff-group', 'staff-direct'];
 const BROADCAST_EMOJI = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?)$/u;
 
 function readEmojiBroadcast_(properties) {
-  const inactive = {enabled:false, emoji:'', screens:[]};
+  const inactive = {enabled:false, emoji:'', target:'non-chat'};
   const raw = properties.getProperty(EMOJI_BROADCAST_PROPERTY);
   if (!raw) return inactive;
   try {
     const value = JSON.parse(raw);
     const validEmoji = typeof value.emoji === 'string' && value.emoji.length <= 32 && BROADCAST_EMOJI.test(value.emoji);
-    const screens = Array.isArray(value.screens) ? EMOJI_BROADCAST_SCREENS.filter(screen => value.screens.includes(screen)) : [];
-    return validEmoji ? {enabled:value.enabled === true && screens.length > 0, emoji:value.emoji, screens} : inactive;
+    const validTarget = EMOJI_BROADCAST_TARGETS.includes(value.target);
+    return validEmoji ? {
+      enabled:value.enabled === true && validTarget,
+      emoji:value.emoji,
+      target:validTarget ? value.target : 'non-chat'
+    } : inactive;
   } catch (_) {
     return inactive;
   }
@@ -5349,23 +5353,19 @@ function saveEmojiBroadcast(input, adminToken) {
   requireAdmin_(adminToken, 'saveEmojiBroadcast');
   if (!input || typeof input.enabled !== 'boolean') throw new Error('配信設定が不正です。');
   let emoji;
-  let screens;
+  let target;
   if (input.enabled) {
     emoji = typeof input.emoji === 'string' ? input.emoji.trim() : '';
     if (emoji.length > 32 || !BROADCAST_EMOJI.test(emoji)) throw new Error('絵文字を1つ入力してください。');
-    if (!Array.isArray(input.screens) || input.screens.length > EMOJI_BROADCAST_SCREENS.length ||
-        input.screens.some(screen => !EMOJI_BROADCAST_SCREENS.includes(screen))) {
-      throw new Error('配信する画面が不正です。');
-    }
-    screens = EMOJI_BROADCAST_SCREENS.filter(screen => input.screens.includes(screen));
-    if (!screens.length) throw new Error('配信する画面を1つ以上選んでください。');
+    target = input.target;
+    if (!EMOJI_BROADCAST_TARGETS.includes(target)) throw new Error('配信先が不正です。');
   }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const properties = PropertiesService.getScriptProperties();
-    const config = input.enabled ? {enabled:true, emoji, screens} : {...readEmojiBroadcast_(properties), enabled:false};
+    const config = input.enabled ? {enabled:true, emoji, target} : {...readEmojiBroadcast_(properties), enabled:false};
     properties.setProperty(EMOJI_BROADCAST_PROPERTY, JSON.stringify(config));
     return config;
   } finally {
