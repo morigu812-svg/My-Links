@@ -424,7 +424,8 @@
   <iframe id="memoFrame" class="memo-overlay-frame" title="メモ帳" src="about:blank"></iframe>
 </section>
 <link rel="stylesheet" href="./thumbnail-editor.css?v=1"><script src="./thumbnail-editor.js?v=2"></script>
-<script src="./admin-page.js?v=startup-fix1"></script>
+<script src="./emoji-broadcast.js?v=1"></script>
+<script src="./admin-page.js?v=emoji-broadcast1"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=2">
 <div id="lc-page-guide-overlay" aria-hidden="true">
@@ -576,6 +577,7 @@
 </script>
 
 <link rel="stylesheet" href="./display-mode.css?v=20">
+<link rel="stylesheet" href="./emoji-broadcast.css?v=1">
 <link rel="stylesheet" href="./ui-interaction.css?v=6">
 <dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
  <form method="dialog" class="lb-display-form">
@@ -592,6 +594,24 @@
     <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="calm"> おとなしい</label>
     <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="intense"> 激しい</label>
    </div>
+  </fieldset>
+  <fieldset id="emojiBroadcastSettings" hidden disabled>
+   <legend>全員に絵文字を降らせる</legend>
+   <label for="emojiBroadcastValue">絵文字</label>
+   <input id="emojiBroadcastValue" maxlength="32" placeholder="❄️" autocomplete="off">
+   <fieldset class="lb-emoji-broadcast-screens">
+    <legend>配信する画面</legend>
+    <div class="lb-season-choices">
+     <label class="lb-season-choice"><input type="checkbox" name="emoji-broadcast-screen" value="visitor"> 利用者画面</label>
+     <label class="lb-season-choice"><input type="checkbox" name="emoji-broadcast-screen" value="admin"> 管理者画面</label>
+     <label class="lb-season-choice"><input type="checkbox" name="emoji-broadcast-screen" value="games"> ゲームハブ</label>
+    </div>
+   </fieldset>
+   <div class="lb-emoji-broadcast-actions">
+    <button id="emojiBroadcastPublish" type="button" class="btn">配信する</button>
+    <button id="emojiBroadcastStop" type="button" class="btn">配信を停止</button>
+   </div>
+   <p id="emojiBroadcastStatus" role="status"></p>
   </fieldset>
   <fieldset id="lbWallpaperSettings" class="lb-wallpaper-options"><legend>壁紙（豪華モード）</legend><div id="lbWallpaperChoices" class="lb-wallpaper-grid"></div><p class="lb-wallpaper-hint">壁紙は即時反映され、同じブラウザに保存されます。</p></fieldset>
   <p class="lb-display-note">豪華モードではGPU・バッテリーの使用量が増える場合があります。動作が重いときは通常モードへ戻してください。暗所モードや端末の視差効果を減らす設定が優先されます。</p>

@@ -1,0 +1,35 @@
+#emojiBroadcastSettings {
+ margin:0;
+ padding:0;
+ border:0;
+ min-width:0;
+}
+#emojiBroadcastSettings legend {margin-bottom:.5rem;font-weight:700}
+#emojiBroadcastValue {width:7rem;min-height:36px;font-size:1.1rem;text-align:center}
+.lb-emoji-broadcast-screens {border:0;margin:.55rem 0;padding:0}
+.lb-emoji-broadcast-screens legend {font-size:.9rem}
+.lb-emoji-broadcast-actions {display:flex;flex-wrap:wrap;gap:8px}
+#emojiBroadcastStatus {margin:.5rem 0 0;min-height:1.4em}
+.lb-emoji-broadcast {
+ position:fixed;
+ inset:0;
+ overflow:hidden;
+ z-index:25;
+ pointer-events:none;
+ user-select:none;
+}
+.lb-emoji-broadcast span {
+ position:absolute;
+ top:-32px;
+ opacity:.7;
+ font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+ animation:lb-season-fall linear infinite;
+}
+body.lb-emoji-broadcast-active .lb-season-layer,
+body.lb-emoji-broadcast-active #lbSeasonalEmojiLayer {visibility:hidden}
+@media (max-width:600px) {
+ .lb-emoji-broadcast span:nth-child(even) {display:none}
+}
+@media (prefers-reduced-motion:reduce) {
+ .lb-emoji-broadcast {display:none}
+}
