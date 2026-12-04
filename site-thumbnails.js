@@ -55,14 +55,13 @@ root.addEventListener('click',event=>{
  button.textContent=expanded?'閉じる':'もっと見る';
  scheduleMeasure(section);
 });
-if(typeof ResizeObserver!=='undefined'){
- let lastWidth=root.clientWidth;
- new ResizeObserver(()=>{
-  const width=root.clientWidth;
-  if(width!==lastWidth){lastWidth=width;scheduleMeasure();}
- }).observe(root);
+let lastWidth=root.clientWidth;
+function measureOnWidthChange(){
+ const width=root.clientWidth;
+ if(width!==lastWidth){lastWidth=width;scheduleMeasure();}
 }
-addEventListener('resize',scheduleMeasure,{passive:true});
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(measureOnWidthChange).observe(root);
+else addEventListener('resize',measureOnWidthChange,{passive:true});
 function scan(node){
  if(node.nodeType!==1)return;
  if(node.matches('.lc-link-card'))decorate(node);
