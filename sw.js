@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-startup-fix-v2';
+var CACHE_VERSION = 'link-base-power-idle-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -41,7 +41,7 @@ var STATIC_ASSETS = [
  './display-mode.css?v=20',
  './virtual/games-library.css?v=4',
  './ui-interaction.css?v=6',
- './toolbar-search.js?v=1',
+ './toolbar-search.js?v=power-idle1',
  './assets/liquid-glass-wallpaper.svg?v=3',
  './assets/wallpapers/aurora.svg?v=1',
  './assets/wallpapers/amethyst.svg?v=1',
@@ -65,10 +65,10 @@ var STATIC_ASSETS = [
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=html2',
-  './bgm.js?v=recovery-v1',
+  './bgm.js?v=power-idle1',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
-  './broadcasts.js?v=recovery-v1',
+  './broadcasts.js?v=power-idle1',
   './broadcasts.css?v=4',
   './virtual/arcade/core.mjs',
   './virtual/arcade/fullscreen.mjs',

@@ -99,7 +99,7 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  }catch(e){if(currentDialog(revision))fail(e);}}
  if(!admin){const sidebar=document.querySelector('#linksPanel .sidebar');let b=document.getElementById('visitorAnnouncementsTab');if(b){b.onclick=()=>showAnnouncements();}else{b=button('お知らせ',()=>showAnnouncements());b.classList.add('side-item');b.id='visitorAnnouncementsTab';const anchor=sidebar?.querySelector('.sidebar-section');if(anchor)anchor.before(b);else sidebar?.append(b);}}
  if(admin){const sidebar=document.querySelector('#finderWindow .sidebar')||document.querySelector('.sidebar');const b=button('お知らせ・アンケート',manage);b.classList.add('side-item');b.id='broadcastManagementTab';const management=document.querySelector('#sidebarManagementFolder .sidebar-log-items');(management||sidebar)?.append(b);}
- setInterval(()=>{if(!document.hidden)void refresh();},20000);
+ setInterval(()=>{if(!document.hidden&&getToken())void refresh();},20000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
  // Login changes are observed without starting any unauthenticated network request.
  setInterval(()=>{const t=getToken();if(t!==pending){pending=t;generation++;dialogRevision++;announcementRevision++;items=[];last='';session=null;sessionToken='';render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();void refresh();}},1500);

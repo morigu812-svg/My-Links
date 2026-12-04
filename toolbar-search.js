@@ -33,20 +33,21 @@
   if(input.disabled)input.disabled=false;
   const title=rule?(scope.getAttribute('aria-label')||scope.querySelector('h2')?.textContent||'この画面'):'リンク';
   const placeholder=title.slice(0,30)+'を検索';if(input.placeholder!==placeholder)input.placeholder=placeholder;
-  input.setAttribute('aria-label',placeholder);
+  if(input.getAttribute('aria-label')!==placeholder)input.setAttribute('aria-label',placeholder);
   if(!rule)return;
   const query=input.value.trim();
   const own=Array.from(scope.querySelectorAll('input[type=search]')).find(n=>n!==input&&!n.disabled&&shown(n));
   if(own){
    restore();if(query||local===own){if(own.value!==query){own.value=query;own.dispatchEvent(new Event('input',{bubbles:true}));}local=own;localValue=query;}return;
   }
+  if(!query){restore();return;}
   const rows=Array.from(scope.querySelectorAll(rule)).filter(n=>!n.parentElement?.closest('[data-lb-toolbar-filtered]')||filtered.has(n));
   const nextFiltered=new Set();
   if(query)for(const row of rows){if(!matches(searchText(row),query)){nextFiltered.add(row);if(!row.hasAttribute('data-lb-toolbar-filtered'))row.setAttribute('data-lb-toolbar-filtered','');}}
   for(const row of filtered)if(!nextFiltered.has(row))row.removeAttribute('data-lb-toolbar-filtered');
   filtered=nextFiltered;
  }
- function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;update();});}
+ function schedule(){if(document.hidden)return;if(!frame)frame=requestAnimationFrame(()=>{frame=0;update();});}
  input.addEventListener('input',event=>{
   const current=locate();
   if(!current.rows){if(scope!==current.node||scopeKey!==current.key){restore();scope=current.node;scopeKey=current.key;rule=null;local=null;localValue='';}return;}
@@ -55,8 +56,18 @@
   update();
  },true);
  root.addEventListener('input',event=>{const current=locate();const target=event.target;if(current.rows&&target.matches?.('input[type=search]')&&current.node.contains(target)&&shown(target)){input.value=target.value;local=target;localValue=target.value;const clear=document.querySelector('.lc-search-clear');if(clear)clear.hidden=!input.value;schedule();}});
- new MutationObserver(schedule).observe(root,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','open','class','style','aria-label']});
+ // Text-only counters and the music clock cannot change the active panel. With no
+ // search, avoid walking panels/rows for each tick. Structural changes still do.
+ new MutationObserver(records=>{
+  const query=input.value.trim();
+  if(records.some(record=>{
+   if(record.type==='attributes')return record.oldValue!==record.target.getAttribute(record.attributeName);
+   if(record.type==='childList'&&[...record.addedNodes,...record.removedNodes].some(node=>node.nodeType===1))return true;
+   return (query&&scope?.contains(record.target))||record.target.closest?.('h2');
+  }))schedule();
+ }).observe(root,{subtree:true,childList:true,characterData:true,attributes:true,attributeOldValue:true,attributeFilter:['hidden','open','class','style','aria-label']});
  new MutationObserver(schedule).observe(input,{attributes:true,attributeFilter:['disabled','placeholder']});
  document.addEventListener('click',schedule,true);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule();});
  update();
 })();
