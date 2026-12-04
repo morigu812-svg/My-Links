@@ -49,6 +49,11 @@ html[data-lb-display="luxury"] body.lb-glass-active #lbVisitorTerms#lbVisitorTer
 
 /* Shared interaction states. Keep a single quiet selection material and an
    unmistakable, non-glowing keyboard indicator. Native game canvases are excluded. */
+#list > .lc-link-card,
+#list > .folder-card {
+  /* Isolate each card's paint so scrolling a long grid does not repaint its siblings. */
+  contain:paint;
+}
 body { --lb-focus-ring:#a9c4df; --lb-selection:#243d59; }
 body.night-mode { --lb-focus-ring:#b8c5d1; --lb-selection:#252b33; }
 html[data-lb-display="luxury"] body.lb-glass-active {

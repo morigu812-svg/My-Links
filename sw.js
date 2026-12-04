@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-scroll-perf-v1';
+var CACHE_VERSION = 'link-base-scroll-perf-v2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -40,7 +40,7 @@ var STATIC_ASSETS = [
  './ui-visitor-terms.css?v=1',
  './display-mode.css?v=20',
  './virtual/games-library.css?v=4',
- './ui-interaction.css?v=6',
+ './ui-interaction.css?v=scroll2',
  './toolbar-search.js?v=power-idle1',
  './assets/liquid-glass-wallpaper.svg?v=3',
  './assets/wallpapers/aurora.svg?v=1',
