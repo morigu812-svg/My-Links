@@ -226,14 +226,3 @@ html[data-lb-display="luxury"] body.lb-glass-active.lb-arcade-page :is(.game-too
   --lb-button-border:#83b4df;
  }
 }
-
-/* Message context actions are icon cells, not the ordinary filled app buttons. */
-@layer linkbase-controls {
- html body #lbMessageContext#lbMessageContext button {background:transparent!important;box-shadow:none!important;border:0!important;outline:0!important;color:#edf4fc!important;transform:none!important;line-height:1.35!important;transition:background-color .12s!important}
- html body #lbMessageContext#lbMessageContext button.lb-context-action {font-size:11px!important;font-weight:500!important;padding:8px 3px!important;border-radius:9px!important}
- html body #lbMessageContext#lbMessageContext button.lb-context-action.danger {color:#ffaaaa!important}
- html body #lbMessageContext#lbMessageContext button.lb-context-emoji {font-size:24px!important;padding:4px!important;border-radius:10px!important}
- html body #lbMessageContext#lbMessageContext button.lb-context-dismiss {font-size:12px!important;padding:6px 12px!important;color:#bed1e3!important}
- html body #lbMessageContext#lbMessageContext[data-keyboard=true] button:focus-visible {outline:2px solid #91c6ff!important;outline-offset:-2px!important;background:#294c6c!important}
- html body #lbMessageContext#lbMessageContext button:active {background:#294c6c!important}
-}

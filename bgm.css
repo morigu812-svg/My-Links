@@ -95,14 +95,3 @@
  :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>.lb-track-menu>summary{min-height:44px;display:grid;place-items:center}
  :is(#visitorMusicPanel,#adminListeningPanel) .lb-player-controls button{min-height:44px}
 }
-
-/* Open track actions have their own row; a long title must not move Play into them. */
-:is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>button {grid-column:3;grid-row:1}
-:is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>.lb-track-menu[open] {grid-column:1/-1;grid-row:2}
-@media(max-width:420px){
- :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>.lb-track-number {grid-column:1;grid-row:1}
- :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>strong {grid-row:1}
- :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>button {grid-column:2;grid-row:2}
- :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>.lb-track-menu>summary {grid-column:3;grid-row:2}
- :is(#visitorMusicPanel,#adminListeningPanel) .lb-library-track>.lb-track-menu[open] {grid-column:1/-1;grid-row:3}
-}

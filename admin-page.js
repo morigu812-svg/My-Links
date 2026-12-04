@@ -2808,7 +2808,6 @@ $('closeChat').addEventListener('click', closeMainChat);
     trigger.setAttribute('aria-expanded', 'false');
     trigger.addEventListener('click', event => toggleStaffMessageActions(trigger, actions, event.detail === 0));
     line.append(trigger);
-    window.LinkBaseChatTools?.registerOriginalMenu(line.closest(".staff-message"),trigger,actions);
   }
 
   function toggleStaffMessageActions(trigger, actions, keyboard) {
@@ -3968,7 +3967,6 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
   })();
 window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
-window.linkBaseTalk=window.setupLinkBaseTalk({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
 window.setupLinkBaseMusic({getIdentity:()=>staffBrowserId,admin:true,uploadMp3:(base64,token)=>serverCall('uploadBgmMp3',base64,token),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});
 
 })();

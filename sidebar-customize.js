@@ -82,7 +82,6 @@
       list.classList.remove('is-dragging');
       if (list.hasPointerCapture(current.pointerId)) list.releasePointerCapture(current.pointerId);
       if (cancel) { draft = current.original; paint(); }
-      else if (draft.some((item, i) => item.id !== current.original[i]?.id)) status.textContent = '並び順を変更しました。保存で反映します。';
     }
     list.addEventListener('pointerdown', event => {
       const handle = event.target.closest('.sidebar-customize-handle');
@@ -109,8 +108,6 @@
       if (drag && event.pointerId === drag.pointerId) finishDrag(true);
     });
     dialog.addEventListener('close', () => finishDrag(true));
-    window.addEventListener('blur', () => finishDrag(true));
-    document.addEventListener('visibilitychange', () => { if (document.hidden) finishDrag(true); });
     function paint() {
       list.replaceChildren();
       draft.forEach((item, index) => {
@@ -129,7 +126,7 @@
           const checkbox = document.createElement('input');
           checkbox.type = 'checkbox';
           checkbox.checked = !item.hidden;
-          checkbox.addEventListener('change', () => { item.hidden = !checkbox.checked; status.textContent = '変更はまだ保存されていません。保存で反映します。'; });
+          checkbox.addEventListener('change', () => { item.hidden = !checkbox.checked; });
           label.append(checkbox);
         }
         label.append(document.createTextNode(name));
@@ -146,10 +143,7 @@
             if (!moveDraft(current, target)) return;
             paint();
             const focusButtons = list.children[target]?.querySelectorAll('button');
-            const preferred = focusButtons?.[offset === -1 ? 0 : 1];
-            const fallback = Array.from(focusButtons || []).find(button => !button.disabled);
-            (preferred && !preferred.disabled ? preferred : fallback)?.focus();
-            status.textContent = name + 'を' + (target + 1) + '番目に移動しました。保存で反映します。';
+            focusButtons?.[offset === -1 ? 0 : 1]?.focus();
           });
           row.append(button);
         }
@@ -157,7 +151,7 @@
       });
     }
     close.addEventListener('click', () => dialog.close());
-    reset.addEventListener('click', () => { edit(getDefaults()); status.textContent = '初期設定の並び順に戻しました。保存で反映します。'; });
+    reset.addEventListener('click', () => edit(getDefaults()));
     save.addEventListener('click', () => {
       finishDrag();
       try {
