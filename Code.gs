@@ -412,7 +412,7 @@ function authenticateVisitor(password, browserId, browserSecret, options) {
     ? parallelVisitorLoginKey_(options.loginAttempt,browserId,browserSecret) : '';
   return createVisitorSession_(browserId,browserSecret,options && options.deferInitial === true,parallelKey);
 }
-function createVisitorSession_(browserId,browserSecret,deferInitial,parallelKey){
+function createVisitorSession_(browserId,browserSecret,deferInitial,parallelKey,sessionOptions){
   if(!/^[A-Za-z0-9_-]{8,100}$/.test(String(browserId||'')))throw new Error('ブラウザIDを確認できません。');
   if(isVisitorBanned_(browserId))throw new Error('このブラウザは利用を停止されています。');
   requireVisitorTimeAllowed_(browserId);
@@ -434,14 +434,13 @@ function createVisitorSession_(browserId,browserSecret,deferInitial,parallelKey)
     directBound = true;
   }
   const token = Utilities.getUuid() + Utilities.getUuid();
-  storeSession_('VISITOR', token);
   const bindings = {};
-  bindings['LINK_CORE_VISITOR_BROWSER_' + token] = browserId;
-  bindings['LINK_CORE_VISITOR_PROFILE_' + token] = browserId;
-  if (directBound) bindings['LINK_CORE_VISITOR_DM_' + token] = browserId;
-  if (directBound) bindings['LINK_CORE_VISITOR_DM_VERSION_' + token] =
+  bindings['LINK_CORE_VISITOR_BROWSER_'] = browserId;
+  bindings['LINK_CORE_VISITOR_PROFILE_'] = browserId;
+  if (directBound) bindings['LINK_CORE_VISITOR_DM_'] = browserId;
+  if (directBound) bindings['LINK_CORE_VISITOR_DM_VERSION_'] =
     PropertiesService.getScriptProperties().getProperty('LINK_CORE_VISITOR_DM_VERSION_' + browserId) || 'initial';
-  CacheService.getScriptCache().putAll(bindings, SESSION_TTL_SECONDS);
+  const session=storeSession_('VISITOR',token,undefined,Object.assign({},sessionOptions,{bindings}));
 
   // Preserve durable login/counter writes before returning authentication.
   // The new client reads the current profile and terms exactly once in getLinks.
@@ -463,7 +462,7 @@ function createVisitorSession_(browserId,browserSecret,deferInitial,parallelKey)
       }catch(_){ /* Fall back to the authenticated sequential getLinks. */ }
     }
     return {ok:true,token:token,browserId:browserId,warning,
-      initialPending:true,parallelLogin,expiresIn:SESSION_TTL_SECONDS};
+      initialPending:true,parallelLogin,...session};
   }
   const profile = getVisitorChatProfile(browserId, token);
   CacheService.getScriptCache().put('LINK_CORE_PROFILE_READY_' + token,
@@ -471,7 +470,7 @@ function createVisitorSession_(browserId,browserSecret,deferInitial,parallelKey)
   recordVisitorLogin_(browserId);
 
   return {
-    ok: true, token: token, browserId:browserId, profile:profile, warning:visitorWarning_(browserId), termsStatus:visitorTermsStatusForBrowser_(browserId), expiresIn: SESSION_TTL_SECONDS
+    ok: true, token: token, browserId:browserId, profile:profile, warning:visitorWarning_(browserId), termsStatus:visitorTermsStatusForBrowser_(browserId), ...session
   };
 }
 
@@ -524,18 +523,114 @@ function approveVisitorIdentityRecovery(code, adminToken) {
 
 function authenticateVisitorFromAdmin(browserId,browserSecret,adminToken){
   requireAdmin_(adminToken);
-  const cache=CacheService.getScriptCache();
-  const parent=cache.get('LINK_CORE_ADMIN_'+adminToken);
-  const deadline=Number(String(parent||'').split(':')[1]);
-  if(!Number.isFinite(deadline)||deadline<=Date.now())throw new Error('管理者ログインの有効期限が切れました。');
-  const auth=createVisitorSession_(browserId,browserSecret);
+  const deadline=cachedSessionDeadline_('ADMIN',adminToken);
+  const auth=createVisitorSession_(browserId,browserSecret,false,'',{parentAdminToken:adminToken,expiresAt:deadline});
   if(!isSessionValid_('ADMIN',adminToken))throw new Error('管理者ログインの有効期限が切れました。');
-  const ttl=Math.max(1,Math.min(SESSION_TTL_SECONDS,Math.floor((deadline-Date.now())/1000)));
-  cache.put('LINK_CORE_VISITOR_'+auth.token,visitorSessionGeneration_()+':'+Math.min(deadline,Date.now()+ttl*1000)+':'+adminToken,ttl);
-  auth.expiresIn=ttl;return auth;
+  return auth;
 }
 
 const SESSION_TTL_SECONDS = 30 * 60;
+// Fixed Japan time; UTC arithmetic avoids the Apps Script project's timezone setting.
+const SESSION_NIGHT_PREFIX_ = 'LINK_BASE_NIGHT_SESSION_V1_';
+const SESSION_CACHE_MAX_SECONDS_ = 21600;
+function sessionLocalMillis_(now) {
+  return ((now + 9*3600000) % 86400000 + 86400000) % 86400000;
+}
+function sessionDeadline_(now) {
+  const local = sessionLocalMillis_(now), midnight = now - local;
+  if (local < 7*3600000) return midnight + 7*3600000;
+  const daytimeDeadline = now + SESSION_TTL_SECONDS*1000;
+  if (daytimeDeadline < midnight + 18*3600000) return daytimeDeadline;
+  return midnight + 31*3600000;
+}
+function nightSessionPossible_(now) {
+  const local = sessionLocalMillis_(now);
+  return local < 7*3600000 || local >= 17.5*3600000;
+}
+function sessionCacheSeconds_(expiresAt) {
+  return Math.max(1, Math.min(SESSION_CACHE_MAX_SECONDS_, Math.ceil((expiresAt-Date.now())/1000)));
+}
+function sessionInfo_(expiresAt) {
+  return {expiresAt, expiresIn:Math.max(0, Math.ceil((expiresAt-Date.now())/1000))};
+}
+function nightSessionKey_(token) {
+  return SESSION_NIGHT_PREFIX_ + Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,token)
+    .map(byte=>(byte&255).toString(16).padStart(2,'0')).join('');
+}
+// Overnight credentials must survive the six-hour CacheService limit. Store only
+// immutable session metadata under a hashed key in the private script properties.
+// Preserve room for other settings and fail back to the original 30-minute lifetime
+// if storage is full or unavailable. Never delete another application's properties.
+function persistNightSession_(token, role, value, bindings, expiresAt) {
+  const key=nightSessionKey_(token), data=JSON.stringify({role,value,bindings,expiresAt});
+  const lock=LockService.getScriptLock();
+  let locked=false;
+  try {
+    lock.waitLock(3000);locked=true;
+    const props=PropertiesService.getScriptProperties(), all=props.getProperties();
+    let total=0, night=0;
+    for (const [k,v] of Object.entries(all)) {
+      if (k.startsWith(SESSION_NIGHT_PREFIX_)) {
+        let record;
+        try { record=JSON.parse(v); } catch (_) {}
+        if (!record || !(Number(record.expiresAt)>Date.now())) {
+          props.deleteProperty(k);
+          continue;
+        }
+        night+=3*(k.length+v.length);
+      }
+      total+=3*(k.length+v.length);
+    }
+    const bytes=3*(key.length+data.length);
+    if (data.length*3>8000 || night+bytes>120000 || total+bytes>420000) return false;
+    props.setProperty(key,data);
+    return true;
+  } catch (_) {
+    console.warn('LINK BASE: overnight session storage unavailable; using short session.');
+    return false;
+  } finally { if(locked)lock.releaseLock(); }
+}
+function readSessionState_(role, token) {
+  const raw=CacheService.getScriptCache().get('LINK_CORE_'+role+'_'+token);
+  if(raw && !raw.endsWith(':night')) return {value:raw,bindings:null};
+  if(!nightSessionPossible_(Date.now())) return null;
+  let record;
+  try {
+    record=JSON.parse(PropertiesService.getScriptProperties().getProperty(nightSessionKey_(token))||'null');
+  } catch (_) { return null; }
+  if(!record || record.role!==role || typeof record.value!=='string' ||
+     !record.value.endsWith(':night') || !(Number(record.expiresAt)>Date.now()) ||
+     Number(record.value.split(':')[1])!==Number(record.expiresAt) ||
+     !record.bindings || typeof record.bindings!=='object') return null;
+  // The property is authoritative even if the long-session cache still exists:
+  // logging out can never be undone by a stale cache entry.
+  return {value:record.value,bindings:record.bindings};
+}
+function restoreNightSessionCache_(role, token, state) {
+  if(!state.bindings)return;
+  const expiresAt=Number(state.value.split(':')[1]);
+  if(!(expiresAt>Date.now()))return;
+  const values={['LINK_CORE_'+role+'_'+token]:state.value};
+  const allowed=role==='VISITOR'?['LINK_CORE_VISITOR_BROWSER_','LINK_CORE_VISITOR_PROFILE_','LINK_CORE_VISITOR_DM_','LINK_CORE_VISITOR_DM_VERSION_']:role==='ADMIN'?['LINK_CORE_ADMIN_ACTIVITY_']:[];
+  for(const key of allowed)if(typeof state.bindings[key]==='string')values[key+token]=state.bindings[key];
+  const cache=CacheService.getScriptCache(), cached=cache.getAll(Object.keys(values)), missing={};
+  for(const [key,value] of Object.entries(values))if(cached[key]!==value)missing[key]=value;
+  if(Object.keys(missing).length)cache.putAll(missing,sessionCacheSeconds_(expiresAt));
+}
+function revokeNightSession_(token) {
+  // Called only for an authenticated token. Also remove the durable record if
+  // its cache entry vanished just before logout.
+  if(!nightSessionPossible_(Date.now()))return;
+  const props=PropertiesService.getScriptProperties(),key=nightSessionKey_(token);
+  if(props.getProperty(key))props.deleteProperty(key);
+}
+function cachedSessionDeadline_(role,token) {
+  const state=readSessionState_(role,token);
+  const expiresAt=Number(String(state?.value||'').split(':')[1]);
+  if(!(expiresAt>Date.now()))throw Error('ログインの有効期限が切れました。');
+  return expiresAt;
+}
+
 const SESSION_GENERATION_PROPERTY = 'LINK_CORE_SESSION_GENERATION';
 
 function visitorSessionGeneration_() {
@@ -555,17 +650,18 @@ function sessionGeneration_() {
 
 function isSessionValid_(role, token) {
   if (typeof token !== 'string' || !/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){2}$/i.test(token)) return false;
-  const savedGeneration = CacheService.getScriptCache().get('LINK_CORE_' + role + '_' + token);
-  if (!savedGeneration) return false;
-  const [generation, expiresAt, parentAdminToken] = savedGeneration.split(':');
+  const state=readSessionState_(role,token);
+  if(!state)return false;
+  const [generation,expiresAt,parentAdminToken]=state.value.split(':');
   if (!(Number(expiresAt) > Date.now() && generation === (role === 'VISITOR' ? visitorSessionGeneration_() : role === 'AUDIT' ? auditGeneration_() : sessionGeneration_()))) return false;
+  if ((role==='VISITOR'||role==='MEMO') && parentAdminToken && !isSessionValid_('ADMIN',parentAdminToken))return false;
+  if (role==='MEMO'&&!parentAdminToken)return false;
   if (role === 'VISITOR') {
-    if(parentAdminToken&&!isSessionValid_('ADMIN',parentAdminToken))return false;
-    const browser = CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + token);
+    const browser=state.bindings?state.bindings['LINK_CORE_VISITOR_BROWSER_']:CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + token);
     if(!browser || isVisitorBanned_(browser))return false;
     requireVisitorTimeAllowed_(browser);
-    return true;
   }
+  restoreNightSessionCache_(role,token,state);
   return true;
 }
 
@@ -744,10 +840,32 @@ function getVisitorDirectory(options, adminToken) {
   return result;
 }
 
-function storeSession_(role, token, generation) {
-  const expiresAt = Date.now() + SESSION_TTL_SECONDS * 1000;
-  CacheService.getScriptCache().put('LINK_CORE_' + role + '_' + token,
-    (role === 'VISITOR' ? visitorSessionGeneration_() : generation) + ':' + expiresAt, SESSION_TTL_SECONDS);
+function storeSession_(role,token,generation,options) {
+  const opts=options||{}, now=Date.now(), parent=opts.parentAdminToken||'';
+  const currentGeneration=role==='VISITOR'?visitorSessionGeneration_():generation;
+  let expiresAt=Math.min(sessionDeadline_(now),Number.isFinite(opts.expiresAt)?opts.expiresAt:Infinity);
+  if(!(expiresAt>now))throw Error('ログインの有効期限が切れました。');
+  let bindings=Object.assign({},opts.bindings||{});
+  let value=currentGeneration+':'+expiresAt+(parent?':'+parent:'');
+  if(expiresAt-now>SESSION_TTL_SECONDS*1000) {
+    const durableBindings=Object.assign({},bindings);
+    let ready=true;
+    if(role==='ADMIN') {
+      try { durableBindings['LINK_CORE_ADMIN_ACTIVITY_']=JSON.stringify(newAdminActivityActor_(opts.activityContext)); }
+      catch (_) { ready=false; }
+    }
+    const durableValue=currentGeneration+':'+expiresAt+':'+parent+':night';
+    if(ready&&persistNightSession_(token,role,durableValue,durableBindings,expiresAt)){
+      value=durableValue;bindings=durableBindings;
+    }else{
+      expiresAt=Math.min(expiresAt,now+SESSION_TTL_SECONDS*1000);
+      value=currentGeneration+':'+expiresAt+(parent?':'+parent:'');
+    }
+  }
+  const cacheValues={['LINK_CORE_'+role+'_'+token]:value};
+  for(const [key,binding] of Object.entries(bindings))cacheValues[key+token]=binding;
+  CacheService.getScriptCache().putAll(cacheValues,sessionCacheSeconds_(expiresAt));
+  return sessionInfo_(expiresAt);
 }
 
 function logoutCurrentSession(token) {
@@ -757,7 +875,8 @@ function logoutCurrentSession(token) {
   if (browser) {
     try { visitorOnlineSnapshot_(token, browser, false, false); } catch (_) { /* Session revocation must still succeed. */ }
   }
-  CacheService.getScriptCache().removeAll(['LINK_CORE_ADMIN_' + token, 'LINK_CORE_ADMIN_ACTIVITY_' + token, 'LINK_CORE_VISITOR_' + token, 'LINK_CORE_VISITOR_DM_' + token, 'LINK_CORE_VISITOR_PROFILE_' + token, 'LINK_CORE_PROFILE_READY_' + token, 'LINK_CORE_VISITOR_BROWSER_' + token]);
+  revokeNightSession_(token);
+  CacheService.getScriptCache().removeAll(['LINK_CORE_ADMIN_' + token, 'LINK_CORE_ADMIN_ACTIVITY_' + token, 'LINK_CORE_VISITOR_' + token, 'LINK_CORE_VISITOR_DM_' + token, 'LINK_CORE_VISITOR_DM_VERSION_' + token, 'LINK_CORE_VISITOR_PROFILE_' + token, 'LINK_CORE_PROFILE_READY_' + token, 'LINK_CORE_VISITOR_BROWSER_' + token]);
   return { ok: true };
 }
 
@@ -817,9 +936,9 @@ function authenticateAdminWithSupabase(accessToken, activityContext) {
   if (status !== 200) throw new Error('Supabaseの管理者認証に接続できませんでした。');
   clearAuthFailures_(rateState);
   const token = Utilities.getUuid() + Utilities.getUuid();
-  storeSession_('ADMIN', token, generation);
+  const session=storeSession_('ADMIN',token,generation,{activityContext});
   auditAdminLogin_(token, activityContext, 'Supabase認証');
-  return {ok:true, token, expiresIn:SESSION_TTL_SECONDS};
+  return {ok:true,token,...session};
 }
 
 function authenticateAdmin(password, includeLinks, activityContext) {
@@ -841,8 +960,8 @@ function authenticateAdmin(password, includeLinks, activityContext) {
     }
     clearAuthFailures_(rateState);
     const auditToken = Utilities.getUuid() + Utilities.getUuid();
-    storeSession_('AUDIT', auditToken, auditGeneration_());
-    return {ok:true, role:'audit', token:auditToken, expiresIn:SESSION_TTL_SECONDS};
+    const session=storeSession_('AUDIT',auditToken,auditGeneration_());
+    return {ok:true,role:'audit',token:auditToken,...session};
   }
   const expected = PropertiesService.getScriptProperties().getProperty('LINK_CORE_ADMIN_PASSWORD');
   if (!expected) throw new Error('管理者パスワードが未設定です。Apps Script のスクリプト プロパティに LINK_CORE_ADMIN_PASSWORD を登録してください。');
@@ -852,14 +971,14 @@ function authenticateAdmin(password, includeLinks, activityContext) {
   }
   clearAuthFailures_(rateState);
   const token = Utilities.getUuid() + Utilities.getUuid();
-  storeSession_('ADMIN', token, generation);
+  const session=storeSession_('ADMIN',token,generation,{activityContext});
   auditAdminLogin_(token, activityContext, 'パスワード認証');
 
   // 管理画面だけ、認証成功後に一覧を同じ応答で返す。メモ帳はトークンだけ受け取る。
   if (includeLinks === true) {
     try {
       const { links, categories } = getLinksForToken_(token, true);
-      return { ok: true, token: token, expiresIn: SESSION_TTL_SECONDS, links: links, categories: categories };
+      return { ok: true, token: token, ...session, links: links, categories: categories };
     } catch (error) {
       console.warn('LINK BASE initial admin links failed:', error);
       // 一覧の一時エラーで認証成功を取り消さない。管理画面から再取得できる。
@@ -868,7 +987,7 @@ function authenticateAdmin(password, includeLinks, activityContext) {
   return {
     ok: true,
     token: token,
-    expiresIn: SESSION_TTL_SECONDS
+    ...session
   };
 }
 
@@ -1796,16 +1915,19 @@ function authenticateMemo(password, adminToken) {
   }
   clearAuthFailures_(state);
   const token = Utilities.getUuid() + Utilities.getUuid();
-  CacheService.getScriptCache().put('LINK_CORE_MEMO_' + token, adminToken, SESSION_TTL_SECONDS);
-  return {token};
+  const session=storeSession_('MEMO',token,sessionGeneration_(),{parentAdminToken:adminToken,expiresAt:cachedSessionDeadline_('ADMIN',adminToken)});
+  return {token,...session};
 }
 
 function requireMemo_(memoToken, adminToken) {
   requireAdmin_(adminToken);
-  if (typeof memoToken !== 'string' || !/^[0-9a-f-]{72}$/i.test(memoToken) ||
-      CacheService.getScriptCache().get('LINK_CORE_MEMO_' + memoToken) !== adminToken) {
+  if (typeof memoToken !== 'string' || !/^[0-9a-f-]{72}$/i.test(memoToken))
     throw new Error('メモ帳の認証が必要です。メモ帳を開き直してください。');
-  }
+  const cache=CacheService.getScriptCache(), key='LINK_CORE_MEMO_'+memoToken;
+  // Old deployment tokens were stored as just the parent token.
+  if(cache.get(key)===adminToken)return;
+  if(!isSessionValid_('MEMO',memoToken)||String(cache.get(key)||'').split(':')[2]!==adminToken)
+    throw new Error('メモ帳の認証が必要です。メモ帳を開き直してください。');
 }
 
 function getMemos(memoToken, adminToken) {
@@ -4039,12 +4161,13 @@ function getChatRealtimeSession(viewerToken, browserSecret, staffBrowserId) {
     }
   }
   const now = Math.floor(Date.now() / 1000);
-  let exp = now + 120;
+  let exp = Math.min(now+120,Math.floor(cachedSessionDeadline_(topics.includes('lc-chat-direct-admin')?'ADMIN':'VISITOR',viewerToken)/1000));
   if(!topics.includes('lc-chat-direct-admin')){
     const browser=CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_'+viewerToken);
     const downtime=visitorDowntimeState_(browser);
     if(downtime.nextStart> Date.now())exp=Math.min(exp,Math.floor(downtime.nextStart/1000));
   }
+  if(exp<=now)throw Error('ログインの有効期限が切れました。');
   const encode = value => Utilities.base64EncodeWebSafe(value).replace(/=+$/, '');
   const header = encode(JSON.stringify({alg:'HS256', typ:'JWT'}));
   const claims = encode(JSON.stringify(Object.assign({role:'authenticated', aud:'authenticated', sub:Utilities.getUuid(),
@@ -5214,10 +5337,11 @@ const ADMIN_ACTIVITY_HEADERS = ['ID','記録日時','管理者ブラウザID','�
 function auditGeneration_(){const value=PropertiesService.getScriptProperties().getProperty(ADMIN_AUDIT_PASSWORD_PROPERTY)||'';return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,value,Utilities.Charset.UTF_8).map(b=>(b&255).toString(16).padStart(2,'0')).join('');}
 function requireAdminAudit_(token){if(!isSessionValid_('AUDIT',token))throw new Error('監査用ログインの有効期限が切れました。専用パスワードでログインし直してください。');}
 function checkAdminAuditSession(token){requireAdminAudit_(token);return {ok:true,role:'audit'};}
-function logoutAdminAuditSession(token){requireAdminAudit_(token);CacheService.getScriptCache().remove('LINK_CORE_AUDIT_'+token);return {ok:true};}
+function logoutAdminAuditSession(token){requireAdminAudit_(token);revokeNightSession_(token);CacheService.getScriptCache().remove('LINK_CORE_AUDIT_'+token);return {ok:true};}
 function auditShortText_(value,max){return String(value||'').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,max);}
 function activityActor_(token){let actor=null;try{actor=JSON.parse(CacheService.getScriptCache().get('LINK_CORE_ADMIN_ACTIVITY_'+token)||'null');}catch(_){}if(!actor)return null;const name=PropertiesService.getScriptProperties().getProperty('LINK_CORE_STAFF_NAME_'+actor.identityId);actor.name=auditShortText_(name||actor.name||'管理者',40);return actor;}
-function bindAdminActivitySession_(token,context){let existing=activityActor_(token);if(existing)return existing;context=context&&typeof context==='object'?context:{};const valid=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(v);const browserId=valid(context.browserId)?context.browserId:'admin-'+Utilities.getUuid();const identityId=valid(context.identityId)?context.identityId:browserId;const name=PropertiesService.getScriptProperties().getProperty('LINK_CORE_STAFF_NAME_'+identityId)||'管理者';const actor={browserId,identityId,name:auditShortText_(name,40),sessionId:Utilities.getUuid()};CacheService.getScriptCache().put('LINK_CORE_ADMIN_ACTIVITY_'+token,JSON.stringify(actor),SESSION_TTL_SECONDS);return actor;}
+function newAdminActivityActor_(context){context=context&&typeof context==='object'?context:{};const valid=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(v);const browserId=valid(context.browserId)?context.browserId:'admin-'+Utilities.getUuid();const identityId=valid(context.identityId)?context.identityId:browserId;const name=PropertiesService.getScriptProperties().getProperty('LINK_CORE_STAFF_NAME_'+identityId)||'管理者';const actor={browserId,identityId,name:auditShortText_(name,40),sessionId:Utilities.getUuid()};return actor;}
+function bindAdminActivitySession_(token,context){let existing=activityActor_(token);if(existing)return existing;const actor=newAdminActivityActor_(context);CacheService.getScriptCache().put('LINK_CORE_ADMIN_ACTIVITY_'+token,JSON.stringify(actor),SESSION_TTL_SECONDS);return actor;}
 function ensureAdminActivitySheet_(){const id=PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY);if(!id)throw new Error('スプレッドシートIDが未設定です。');const ss=SpreadsheetApp.openById(id);const sheet=ss.getSheetByName(ADMIN_ACTIVITY_SHEET)||ss.insertSheet(ADMIN_ACTIVITY_SHEET);if(sheet.getLastRow()===0)sheet.getRange(1,1,1,ADMIN_ACTIVITY_HEADERS.length).setValues([ADMIN_ACTIVITY_HEADERS]);return sheet;}
 function appendAdminActivities_(actor,items){if(!actor||!items.length)return;const lock=LockService.getScriptLock();lock.waitLock(5000);try{const sheet=ensureAdminActivitySheet_();if(items.some(e=>e.id)&&sheet.getLastRow()>1){const last=sheet.getLastRow(),first=Math.max(2,last-499),seen=new Set(sheet.getRange(first,1,last-first+1,1).getValues().map(r=>String(r[0])));items=items.filter(e=>!e.id||!seen.has(e.id));}if(!items.length)return;const now=new Date();const rows=items.map(e=>[e.id||Utilities.getUuid(),now,safeCell_(actor.browserId),safeCell_(actor.name),safeCell_(e.type),safeCell_(e.action),safeCell_(e.target||''),safeCell_(e.url||''),actor.sessionId]);sheet.getRange(sheet.getLastRow()+1,1,rows.length,ADMIN_ACTIVITY_HEADERS.length).setValues(rows);}finally{lock.releaseLock();}}
 function auditAdminLogin_(token,context,method){try{const actor=bindAdminActivitySession_(token,context);appendAdminActivities_(actor,[{type:'login',action:'管理者ログイン',target:method}]);}catch(error){console.error('Admin activity login record failed: '+error.message);}}
@@ -5263,7 +5387,8 @@ function getBroadcastApprovalSession(token) {
   const key=props.getProperty('LINK_CORE_SUPABASE_PUBLISHABLE_KEY');
   const secret=props.getProperty('LINK_CORE_SUPABASE_JWT_SECRET');
   if(!key||!secret)throw new Error('配信承認の接続設定を確認してください。');
-  const now=Math.floor(Date.now()/1000),exp=now+120;
+  const now=Math.floor(Date.now()/1000),exp=Math.min(now+120,Math.floor(cachedSessionDeadline_('AUDIT',token)/1000));
+  if(exp<=now)throw Error('ログインの有効期限が切れました。');
   const encode=value=>Utilities.base64EncodeWebSafe(value).replace(/=+$/,'');
   const header=encode(JSON.stringify({alg:'HS256',typ:'JWT'}));
   const claims=encode(JSON.stringify({role:'authenticated',aud:'authenticated',sub:Utilities.getUuid(),iat:now,exp,link_core_topics:['lc-chat-public'],link_base_reviewer:true}));

@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-chat-favicon-identity-recovery-v1';
+var CACHE_VERSION = 'link-base-maintenance-session-window-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -30,6 +30,7 @@ var STATIC_ASSETS = [
  './ui-mobile-sidebar.js?v=1',
  './ui-page-guide.js?v=2',
  './ui-qrcode.js?v=1',
+ './ui-qrcode-loader.js?v=1',
  './ui-viewport.js?v=1',
  './ui-visitor-chat-and-status.css?v=2',
  './ui-visitor-finder.css?v=4',
@@ -57,13 +58,13 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=identity-recovery1',
+ './admin-page.js?v=session-window1',
  './emoji-broadcast.js?v=3',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=identity-recovery1',
+ './index-page.js?v=session-window1',
  './memos-page.css?v=2',
- './memos-page.js?v=2',
+ './memos-page.js?v=session-window1',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=click-activity1',

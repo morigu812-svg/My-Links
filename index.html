@@ -14,11 +14,12 @@
  document.addEventListener('touchstart',()=>set(false),{capture:true,passive:true});
 })();</script>
 <style id="lc-native-tap">button,a[href],summary,[role="button"],input[type="button"],input[type="submit"],input[type="reset"]{touch-action:manipulation}</style><link rel="preconnect" href="https://script.google.com"><link rel="preconnect" href="https://script.googleusercontent.com">
-<link rel="preconnect" href="https://script.google.com">
+
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;600;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;600;700;900&display=swap" rel="stylesheet"></noscript>
 <title>LINK BASE｜アイフィルターの制限回避に関する共有リンク集</title>
 <meta name="description" content="アイフィルター（i-FILTER）の制限回避に関する共有リンクを探せるLINK BASE。サイトのリンクをカテゴリ別に整理し、フィルター別のアクセス報告を確認できます。リンク一覧の閲覧にはログインが必要です。">
 <link rel="canonical" href="https://my-links-phdf.onrender.com/">
@@ -232,7 +233,7 @@ html body #chatScreenshotStatus{flex-basis:100%}
   <footer class="lbts-footer"><button type="button" class="lbts-secondary" id="lbtsDecline">同意しない</button><button type="button" class="lbts-primary" id="lbtsAccept">同意する</button><button type="button" id="lbtsReadClose" class="lbts-secondary" hidden>閉じる</button></footer>
  </div>
 </dialog>
-<script src="./index-page.js?v=identity-recovery1"></script>
+<script src="./index-page.js?v=session-window1"></script>
 
 
 
@@ -268,7 +269,7 @@ html body #chatScreenshotStatus{flex-basis:100%}
   </div>
  </section>
 </div>
-<script id="lc-qrcode-lib" src="./ui-qrcode.js?v=1"></script>
+<script id="lc-qrcode-loader" src="./ui-qrcode-loader.js?v=1"></script>
 <script id="lc-share-script">
 /* LINK BASE ページ共有（QRコード表示） */
 (function(){
@@ -280,23 +281,36 @@ html body #chatScreenshotStatus{flex-basis:100%}
  var closeBtn=document.getElementById('lc-share-close');
  var triggers=[document.getElementById('toolbarShareBtn'),document.getElementById('sideShare')];
  if(!overlay||!qrBox||!urlText||!copyBtn||!status||!closeBtn)return;
- var lastTrigger=null;
+ var lastTrigger=null, qrRevision=0;
  function shareUrl(){return location.href.split('#')[0];}
  function renderQr(){
-   var url=shareUrl();
+   var url=shareUrl(), revision=++qrRevision;
    urlText.textContent=url;
    qrBox.innerHTML='';
-   if(typeof qrcode==='undefined'){status.textContent='QRコードを作れませんでした。URLをコピーして共有してください。';return;}
-   try{
-     qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
-     var qr=qrcode(0,'M');
-     qr.addData(url);
-     qr.make();
-     qrBox.innerHTML=qr.createSvgTag(5,4);
-     var svg=qrBox.querySelector('svg');
-     if(svg){svg.setAttribute('role','img');svg.setAttribute('aria-label','このページのQRコード');}
-     status.textContent='';
-   }catch(e){qrBox.innerHTML='';status.textContent='QRコードを作れませんでした。URLをコピーして共有してください。';}
+   status.textContent='';
+   var loading='QRコードを読み込み中…';
+   var failure='QRコードを作れませんでした。URLをコピーして共有してください。';
+   function setStatus(text){
+     if(revision===qrRevision&&(!status.textContent||status.textContent===loading))status.textContent=text;
+   }
+   function draw(){
+     if(revision!==qrRevision)return;
+     try{
+       if(typeof qrcode==='undefined')throw Error('QR library unavailable');
+       qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
+       var qr=qrcode(0,'M');
+       qr.addData(url);
+       qr.make();
+       qrBox.innerHTML=qr.createSvgTag(5,4);
+       var svg=qrBox.querySelector('svg');
+       if(svg){svg.setAttribute('role','img');svg.setAttribute('aria-label','このページのQRコード');}
+       setStatus('');
+     }catch(e){qrBox.innerHTML='';setStatus(failure);}
+   }
+   if(typeof qrcode!=='undefined'){draw();return;}
+   status.textContent=loading;
+   if(typeof window.LinkBaseLoadQr!=='function'){setStatus(failure);return;}
+   window.LinkBaseLoadQr().then(draw,()=>setStatus(failure));
  }
  function open(trigger){
    lastTrigger=trigger||null;
@@ -307,6 +321,7 @@ html body #chatScreenshotStatus{flex-basis:100%}
    closeBtn.focus();
  }
  function shut(){
+   qrRevision++;
    window.LinkBaseModalFocus?.close(overlay);
    overlay.classList.remove('is-open');
    overlay.setAttribute('aria-hidden','true');

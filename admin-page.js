@@ -221,6 +221,12 @@
   authField.addEventListener('input', updatePasswordPrefixMode);
   authField.addEventListener('change', updatePasswordPrefixMode);
 
+function loginSessionDeadline(auth,startedAt) {
+  const absolute=Number(auth.expiresAt),maxSeconds=14*3600;
+  if(Number.isFinite(absolute)&&absolute>0)return Math.min(absolute,startedAt+maxSeconds*1000);
+  const seconds=Number(auth.expiresIn);
+  return startedAt+(Number.isFinite(seconds)&&seconds>=0?Math.min(seconds,maxSeconds):1800)*1000;
+}
 function watchSessionExpiry(deadline, onExpired) {
   function checkExpiry() {
     if (Date.now() < deadline) return;
@@ -244,9 +250,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
   function handoffAdminAuditSession(result, startedAt) {
     if (result.role !== 'audit') return false;
-    const seconds=Number(result.expiresIn);
-    const lifetime=Number.isFinite(seconds)&&seconds>0?Math.min(seconds,1800):1800;
-    const deadline=startedAt+lifetime*1000;
+    const deadline=loginSessionDeadline(result,startedAt);
     if (!Number.isFinite(deadline)||deadline<=Date.now()) throw new Error('認証に時間がかかりました。もう一度ログインしてください。');
     try {
       sessionStorage.setItem('linkCoreAuditToken',result.token);
@@ -727,7 +731,8 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       if (!authResult || !authResult.token) throw new Error('認証トークンを受け取れませんでした。');
       if (handoffAdminAuditSession(authResult,loginStartedAtEpoch)) return;
-      const expiry = loginStartedAtEpoch + Math.min(authResult.expiresIn || 1800, 1800) * 1000;
+      const expiry = loginSessionDeadline(authResult,loginStartedAtEpoch);
+      if(!(expiry>Date.now()))throw Error('認証に時間がかかりました。もう一度ログインしてください。');
       adminSession.setItem(ADMIN_EXPIRY_KEY, String(expiry));
       adminSession.setItem(ADMIN_TOKEN_KEY, authResult.token);
       adminSession.setItem(ADMIN_ROLE_PROTOCOL_KEY, '2');

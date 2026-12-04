@@ -387,6 +387,12 @@ async function checkActiveViewerSession() {
 document.addEventListener('visibilitychange', checkActiveViewerSession);
 setInterval(checkActiveViewerSession, 30000);
 
+function loginSessionDeadline(auth,startedAt) {
+  const absolute=Number(auth.expiresAt),maxSeconds=14*3600;
+  if(Number.isFinite(absolute)&&absolute>0)return Math.min(absolute,startedAt+maxSeconds*1000);
+  const seconds=Number(auth.expiresIn);
+  return startedAt+(Number.isFinite(seconds)&&seconds>=0?Math.min(seconds,maxSeconds):1800)*1000;
+}
 function watchSessionExpiry(deadline, onExpired) {
   let stopped = false;
   function checkExpiry() {
@@ -416,7 +422,7 @@ function readVisitorSession() {
   const saved = JSON.parse(sessionStorage.getItem(VISITOR_SESSION_KEY) || 'null');
   if (!saved || typeof saved.token !== 'string' || !saved.token ||
       !Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now() ||
-      saved.expiresAt > Date.now() + 1800000 ||
+      saved.expiresAt > Date.now() + 14*3600000 ||
       typeof saved.browserId !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(saved.browserId)) {
    sessionStorage.removeItem(VISITOR_SESSION_KEY);
    return null;
@@ -1256,7 +1262,7 @@ $('loginForm').addEventListener('submit',async event=>{
   const pendingLogin=startParallelVisitorLogin(password.value,prepared);
   const auth=await pendingLogin.auth;
   if(!auth||!auth.token)throw new Error('閲覧用トークンを取得できませんでした。');
-  await finishVisitorLogin(auth, loginStartedAt + Math.min(auth.expiresIn || 1800,1800)*1000, pendingLogin.links);
+  await finishVisitorLogin(auth, loginSessionDeadline(auth,loginStartedAt), pendingLogin.links);
  }catch(error){
   if (isVisitorBanError(error)) { showVisitorBan(); return; }
   clearVisitorSession(); stopViewerExpiry();
@@ -1321,7 +1327,7 @@ async function restoreFromAdminSession(){
   const prepared=await prepareVisitorLogin(),started=Date.now();
   const auth=adminToken?await call('authenticateVisitorFromAdmin',prepared.browserId,prepared.secret,adminToken):await window.LinkBaseAdminVisitorSession?.request(prepared.browserId,prepared.secret);
   if(!auth?.token)return false;
-  await finishVisitorLogin(auth,started+Math.min(auth.expiresIn||1800,1800)*1000);return !!visitorToken;
+  await finishVisitorLogin(auth,loginSessionDeadline(auth,started));return !!visitorToken;
  }catch(error){if(isVisitorBanError(error)){showVisitorBan();return true;}if(visitorToken)showVisitorLogin('利用者画面を読み込めませんでした。');return false;}
  finally{$('loginButton').disabled=false;}
 }

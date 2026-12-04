@@ -15,7 +15,7 @@
 })();</script>
 <style id="lc-native-tap">button,a[href],summary,[role="button"],input[type="button"],input[type="submit"],input[type="reset"]{touch-action:manipulation}</style>
 <link rel="preconnect" href="https://script.google.com">
-<link rel="preconnect" href="https://script.google.com" crossorigin>
+
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <link rel="dns-prefetch" href="//script.google.com">
 <link rel="dns-prefetch" href="//script.googleusercontent.com">
@@ -425,7 +425,7 @@
 </section>
 <link rel="stylesheet" href="./thumbnail-editor.css?v=1"><script src="./thumbnail-editor.js?v=2"></script>
 <script src="./emoji-broadcast.js?v=3"></script>
-<script src="./admin-page.js?v=identity-recovery1"></script>
+<script src="./admin-page.js?v=session-window1"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=2">
 <div id="lc-page-guide-overlay" aria-hidden="true">
@@ -455,7 +455,7 @@
   </div>
  </section>
 </div>
-<script id="lc-qrcode-lib" src="./ui-qrcode.js?v=1"></script>
+<script id="lc-qrcode-loader" src="./ui-qrcode-loader.js?v=1"></script>
 <script id="lc-page-guide-notes-script" src="./ui-page-guide.js?v=2"></script>
 
 <script id="lc-share-script">
@@ -472,7 +472,7 @@
  var closeBtn=document.getElementById('lc-share-close');
  var triggers=[document.getElementById('toolbarShareBtn'),document.getElementById('sideShare')];
  if(!overlay||!qrBox||!urlText||!copyBtn||!status||!closeBtn)return;
- var lastTrigger=null;
+ var lastTrigger=null, qrRevision=0;
  function viewerUrl(){
    var url=location.href.split('#')[0].split('?')[0];
    if(/admin\.html$/i.test(url))return url.replace(/admin\.html$/i,'index.html');
@@ -480,20 +480,33 @@
    return url;
  }
  function renderQr(){
-   var url=viewerUrl();
+   var url=viewerUrl(), revision=++qrRevision;
    urlText.textContent=url;
    qrBox.innerHTML='';
-   if(typeof qrcode==='undefined'){status.textContent='QRコードを作れませんでした。URLをコピーして共有してください。';return;}
-   try{
-     qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
-     var qr=qrcode(0,'M');
-     qr.addData(url);
-     qr.make();
-     qrBox.innerHTML=qr.createSvgTag(5,4);
-     var svg=qrBox.querySelector('svg');
-     if(svg){svg.setAttribute('role','img');svg.setAttribute('aria-label','閲覧ページのQRコード');}
-     status.textContent='';
-   }catch(e){qrBox.innerHTML='';status.textContent='QRコードを作れませんでした。URLをコピーして共有してください。';}
+   status.textContent='';
+   var loading='QRコードを読み込み中…';
+   var failure='QRコードを作れませんでした。URLをコピーして共有してください。';
+   function setStatus(text){
+     if(revision===qrRevision&&(!status.textContent||status.textContent===loading))status.textContent=text;
+   }
+   function draw(){
+     if(revision!==qrRevision)return;
+     try{
+       if(typeof qrcode==='undefined')throw Error('QR library unavailable');
+       qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
+       var qr=qrcode(0,'M');
+       qr.addData(url);
+       qr.make();
+       qrBox.innerHTML=qr.createSvgTag(5,4);
+       var svg=qrBox.querySelector('svg');
+       if(svg){svg.setAttribute('role','img');svg.setAttribute('aria-label','閲覧ページのQRコード');}
+       setStatus('');
+     }catch(e){qrBox.innerHTML='';setStatus(failure);}
+   }
+   if(typeof qrcode!=='undefined'){draw();return;}
+   status.textContent=loading;
+   if(typeof window.LinkBaseLoadQr!=='function'){setStatus(failure);return;}
+   window.LinkBaseLoadQr().then(draw,()=>setStatus(failure));
  }
  function open(trigger){
    lastTrigger=trigger||null;
@@ -504,6 +517,7 @@
    closeBtn.focus();
  }
  function shut(){
+   qrRevision++;
    window.LinkBaseModalFocus?.close(overlay);
    overlay.classList.remove('is-open');
    overlay.setAttribute('aria-hidden','true');
