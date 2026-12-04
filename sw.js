@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-admin-scroll-v1';
+var CACHE_VERSION = 'link-base-chat-favicon-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -150,11 +150,13 @@ var STATIC_ASSETS = [
   './bridge.html',
   './manifest.webmanifest',
   './link-core-icon.svg',
+  './favicon.png',
+  './chat-enter-submit.js?v=1',
   './apple-touch-icon.png'
 ];
 
 // Only the small app shells are prefetched; games and artwork cache on use.
-var INSTALL_ASSETS = ['./', './index.html', './admin.html', './manifest.webmanifest', './link-core-icon.svg', './apple-touch-icon.png'];
+var INSTALL_ASSETS = ['./', './index.html', './admin.html', './manifest.webmanifest', './link-core-icon.svg', './apple-touch-icon.png', './favicon.png'];
 var STATIC_URLS = new Set(STATIC_ASSETS.map(function(asset) { return new URL(asset,self.location.href).href; }));
 
 function isGasUrl(url) {
