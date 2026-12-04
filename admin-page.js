@@ -155,7 +155,7 @@
   }
   function serverCallRaw(method, ...args) {
     const protectedMethods = ['uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
-        'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'saveEmojiBroadcast', 'getVisitorWarning', 'setVisitorWarning', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
+        'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'saveEmojiBroadcast', 'getVisitorWarning', 'setVisitorWarning', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY) || '';
       // 呼び出し元（埋め込みメモ帳など）が既にトークンを渡している場合は二重追加しない。
@@ -426,33 +426,6 @@ function watchSessionExpiry(deadline, onExpired) {
   $('pageGroupSave').onclick=()=>void savePageGroup(false);$('pageGroupRemove').onclick=()=>void savePageGroup(true);
 
   const warningSettings=document.createElement('section');warningSettings.id='visitorWarningSettings';warningSettings.innerHTML='<form id="visitorWarningForm"><h2>⚠️ 利用者に警告</h2><p>対象のブラウザIDを指定してください。ログインの失敗だけで不正アクセスと断定する機能ではありません。</p><label>ブラウザID<input id="warningBrowserId" required pattern="[A-Za-z0-9_-]{8,100}" maxlength="100" autocomplete="off"></label><label>警告文<textarea id="warningMessage" required maxlength="500" rows="4">ログインの失敗が繰り返されています。パスワードの推測や不正な操作は行わないでください。心当たりがない場合やログインできない場合は、管理者に確認してください。</textarea></label><p id="warningSettingsStatus" role="status"></p><button type="button" id="warningCheck">現在の警告を確認</button><button type="submit" id="warningSend">⚠️ 警告</button><button type="button" id="warningClear">警告を解除</button><button type="button" id="warningSettingsClose">閉じる</button></form>';mountAdminSettingsPanel(warningSettings,'警告','sideVisitorWarning');
-  const identityPanel=document.createElement('section');identityPanel.id='visitorIdentityRecoveryPanel';
-  identityPanel.innerHTML='<h2>ブラウザ識別情報の復旧</h2><p>利用者の画面に表示された復旧コードを入力してください。本人とブラウザIDを確認してから承認します。</p><form id="identityRecoveryForm"><label>復旧コード<input id="identityRecoveryCode" required pattern="[0-9a-f]{32}" maxlength="32" autocomplete="off" spellcheck="false"></label><button type="submit">申請を確認</button></form><p id="identityRecoveryStatus" role="status" aria-live="polite"></p><div id="identityRecoveryReview" hidden><p>対象ブラウザID: <strong id="identityRecoveryBrowser"></strong></p><p>承認すると、このブラウザIDの個人トークを新しい識別情報に紐づけ直します。以前の端末からは再ログインが必要になります。</p><button id="identityRecoveryApprove" type="button">本人を確認して承認</button></div><button id="identityRecoveryClose" type="button">閉じる</button>';
-  mountAdminSettingsPanel(identityPanel,'ブラウザ識別情報の復旧','sideIdentityRecovery');
-  $('sideIdentityRecovery').onclick=()=>identityPanel.showModal();
-  $('identityRecoveryClose').onclick=()=>identityPanel.close();
-  let reviewedRecoveryCode='';
-  $('identityRecoveryCode').addEventListener('input',()=>{reviewedRecoveryCode='';$('identityRecoveryReview').hidden=true;});
-  $('identityRecoveryForm').addEventListener('submit',async event=>{
-    event.preventDefault();const code=$('identityRecoveryCode').value.trim().toLowerCase();
-    const button=event.submitter;button.disabled=true;reviewedRecoveryCode='';$('identityRecoveryReview').hidden=true;
-    $('identityRecoveryStatus').textContent='申請を確認中…';
-    try{const request=await serverCall('getVisitorIdentityRecovery',code);
-      if($('identityRecoveryCode').value.trim().toLowerCase()!==code)return;
-      $('identityRecoveryBrowser').textContent=request.browserId;reviewedRecoveryCode=code;
-      $('identityRecoveryReview').hidden=false;$('identityRecoveryStatus').textContent='本人とブラウザIDを確認してください。';
-    }catch(error){$('identityRecoveryStatus').textContent=error.message||'申請を確認できませんでした。';}
-    finally{button.disabled=false;}
-  });
-  $('identityRecoveryApprove').onclick=async event=>{
-    const code=reviewedRecoveryCode;if(!code||$('identityRecoveryCode').value.trim().toLowerCase()!==code)return;
-    if(!confirm('対象ブラウザIDの本人確認は済んでいますか？ 個人トークの識別情報を更新します。'))return;
-    const button=event.currentTarget;button.disabled=true;$('identityRecoveryStatus').textContent='復旧中…';
-    try{await serverCall('approveVisitorIdentityRecovery',code);reviewedRecoveryCode='';
-      $('identityRecoveryReview').hidden=true;$('identityRecoveryStatus').textContent='復旧しました。利用者に再ログインしてもらってください。';
-    }catch(error){$('identityRecoveryStatus').textContent=error.message||'復旧できませんでした。';}
-    finally{button.disabled=false;}
-  };
   $('sideVisitorWarning').onclick=()=>{if(!warningSettings.open){$('warningSettingsStatus').textContent='';warningSettings.showModal();}};
   $('warningSettingsClose').onclick=()=>warningSettings.close();
   let warningBusy=false;

@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-identity-recovery-v1';
+var CACHE_VERSION = 'link-base-merged-main-test-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -57,11 +57,11 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=identity-recovery1',
+ './admin-page.js?v=click-activity1',
  './emoji-broadcast.js?v=3',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=identity-recovery1',
+ './index-page.js?v=startup-fix1',
  './memos-page.css?v=2',
  './memos-page.js?v=2',
  './chat-html.js?v=1',
