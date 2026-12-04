@@ -95,7 +95,7 @@ if(embedded){
  $('loginButton').disabled = true;
  window.addEventListener('message',async event=>{
   if(event.origin!==location.origin||event.source!==window.parent||!event.data||event.data.type!=='LINK_CORE_ADMIN_TOKEN'||typeof event.data.token!=='string'||!event.data.token)return;
-  if(adminToken&&adminToken!==event.data.token){memoToken='';memoOperation=null;memos=[];closeEditor();render();$('appPanel').classList.add('hidden');$('loginPanel').classList.remove('hidden');}
+  if(adminToken&&adminToken!==event.data.token){stopMemoExpiry();adminDeadline=0;memoToken='';memoOperation=null;memos=[];closeEditor();render();$('appPanel').classList.add('hidden');$('loginPanel').classList.remove('hidden');}
   adminToken=event.data.token;
   $('loginButton').disabled = false;
  });
@@ -114,12 +114,17 @@ $('loginForm').addEventListener('submit',async e=>{
    if (!result?.token) throw new Error('管理者認証を確認できませんでした。');
    adminToken = result.token;
    stopMemoExpiry();
-   stopMemoExpiry = watchSessionExpiry(loginStartedAt + Math.min(result.expiresIn || 1800, 1800) * 1000, () => location.reload());
+   adminDeadline=loginSessionDeadline(result,loginStartedAt);
+   if(!(adminDeadline>Date.now()))throw Error('管理者ログインの有効期限が切れました。');
+   stopMemoExpiry=watchSessionExpiry(adminDeadline,()=>location.reload());
   }
-  const authAdmin=adminToken;
+  const authAdmin=adminToken,memoStartedAt=Date.now();
   const memoAuth = await call('authenticateMemo', $('memoPassword').value, authAdmin);
   if(authAdmin!==adminToken) return;
   if (!memoAuth?.token) throw new Error('メモ帳の認証を確認できませんでした。');
+  const deadline=Math.min(adminDeadline||Infinity,loginSessionDeadline(memoAuth,memoStartedAt));
+  if(!(deadline>Date.now()))throw Error('メモ帳の認証の有効期限が切れました。');
+  stopMemoExpiry();stopMemoExpiry=watchSessionExpiry(deadline,()=>location.reload());
   memoToken = memoAuth.token;
   $('memoPassword').value = '';
   $('password').value = '';
@@ -153,6 +158,12 @@ $('memoList').addEventListener('click',async e=>{
  }
 });
 $('newButton').addEventListener('click',()=>openEditor(null));$('cancelButton').addEventListener('click',()=>{if(!memoOperation)closeEditor();});$('search').addEventListener('input',()=>{if($('memoList').getAttribute('aria-busy')!=='true')render();});
+function loginSessionDeadline(auth,startedAt) {
+  const absolute=Number(auth.expiresAt),maxSeconds=14*3600;
+  if(Number.isFinite(absolute)&&absolute>0)return Math.min(absolute,startedAt+maxSeconds*1000);
+  const seconds=Number(auth.expiresIn);
+  return startedAt+(Number.isFinite(seconds)&&seconds>=0?Math.min(seconds,maxSeconds):1800)*1000;
+}
 function watchSessionExpiry(deadline, onExpired) {
   function checkExpiry() {
     if (Date.now() < deadline) return;
@@ -170,7 +181,7 @@ function watchSessionExpiry(deadline, onExpired) {
   return stopWatching;
 }
 
-let stopMemoExpiry = () => {};
+let stopMemoExpiry = () => {}, adminDeadline=0;
 $('logoutButton').addEventListener('click', async event => {
   event.currentTarget.disabled = true;
   stopMemoExpiry();

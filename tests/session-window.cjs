@@ -1,0 +1,86 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+function run(read){
+ const gas=read('Code.gs'), fn=name=>{const a=gas.indexOf('function '+name+'('),b=gas.indexOf('\n}',a)+2;assert.ok(a>=0&&b>a,name);return gas.slice(a,b)};
+ const helpers=gas.slice(gas.indexOf('const SESSION_TTL_SECONDS ='),gas.indexOf('const SESSION_GENERATION_PROPERTY'));
+ const actors=gas.match(/function newAdminActivityActor_\(context\)\{[^\n]+\}/)[0];
+ const stamp=s=>Date.parse(s+'+09:00');
+ let now=stamp('2026-12-05T07:00:00'),generation='g',visitor='v',audit='audit',ban=false,downtime=false,uuidCounter=0,maxTtl=0;
+ const records=new Map(),properties=new Map([['unrelated','keep']]);
+ const token=n=>String(n).padStart(8,'0')+'-0000-4000-8000-000000000000';
+ const id=n=>token(n)+token(n);
+ const cache={get(k){const v=records.get(k);return v&&v.until>now?v.value:null},getAll(keys){return Object.fromEntries(keys.map(k=>[k,this.get(k)]).filter(([,v])=>v!==null))},put(k,v,seconds){assert.ok(seconds>=1&&seconds<=21600,'GAS cache max');maxTtl=Math.max(maxTtl,seconds);records.set(k,{value:v,until:now+seconds*1000})},putAll(o,seconds){for(const [k,v] of Object.entries(o))this.put(k,v,seconds)},remove(k){records.delete(k)},removeAll(keys){keys.forEach(k=>records.delete(k))}};
+ const props={getProperties:()=>Object.fromEntries(properties),getProperty:k=>properties.get(k)||null,setProperty:(k,v)=>properties.set(k,v),deleteProperty:k=>properties.delete(k)};
+ class Clock extends Date{static now(){return now}}
+ // Only the digest API is mocked; real deployment uses GAS SHA-256.
+ const digest=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return Array.from({length:32},(_,i)=>(h>>>((i%4)*8))^i)};
+ let api;
+ const bindings={'LINK_CORE_VISITOR_BROWSER_':'browser123','LINK_CORE_VISITOR_PROFILE_':'browser123','LINK_CORE_VISITOR_DM_':'browser123','LINK_CORE_VISITOR_DM_VERSION_':'original'};
+ const ctx={Date:Clock,CacheService:{getScriptCache:()=>cache},PropertiesService:{getScriptProperties:()=>props},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},Utilities:{DigestAlgorithm:{SHA_256:1},computeDigest:(_,s)=>digest(s),getUuid:()=>token(++uuidCounter+100)},console:{warn(){}},visitorSessionGeneration_:()=>generation+'|'+visitor,sessionGeneration_:()=>generation,auditGeneration_:()=>audit,isVisitorBanned_:()=>ban,requireVisitorTimeAllowed_:()=>{if(downtime)throw Error('downtime')},auditShortText_:v=>String(v).slice(0,40),requireAdmin_:t=>{if(!api.isSessionValid_('ADMIN',t))throw Error('admin required')},requireLinkViewer_:t=>{if(!api.isSessionValid_('ADMIN',t)&&!api.isSessionValid_('VISITOR',t))throw Error('auth required')},auditAdminOperation_(){},visitorOnlineSnapshot_(){},createVisitorSession_:(_b,_s,_d,_p,opts)=>({token:id(4),...api.storeSession_('VISITOR',id(4),undefined,{...opts,bindings})})};
+ const names=['storeSession_','isSessionValid_','authenticateVisitorFromAdmin','requireMemo_','logoutCurrentSession'];
+ api=new Function('ctx','with(ctx){'+helpers+'\n'+actors+'\n'+names.map(fn).join('\n')+';return {'+names.join(',')+',sessionDeadline_,nightSessionKey_,cachedSessionDeadline_,revokeNightSession_}}')(ctx);
+ const deadline=(start,end)=>assert.equal(api.sessionDeadline_(stamp(start)),stamp(end),start);
+ deadline('2026-12-05T06:59:59','2026-12-05T07:00:00');
+ deadline('2026-12-05T07:00:00','2026-12-05T07:30:00');
+ deadline('2026-12-05T17:29:59','2026-12-05T17:59:59');
+ deadline('2026-12-05T17:30:00','2026-12-06T07:00:00');
+ deadline('2026-12-05T18:00:00','2026-12-06T07:00:00');
+ deadline('2026-12-05T23:59:59','2026-12-06T07:00:00');
+ deadline('2026-12-06T00:00:00','2026-12-06T07:00:00');
+ const daytime=api.storeSession_('VISITOR',id(1),undefined,{bindings});
+ assert.equal(daytime.expiresIn,1800);assert.equal(properties.size,1);
+ assert.ok(api.isSessionValid_('VISITOR',id(1)));
+ now+=1800000;assert.ok(!api.isSessionValid_('VISITOR',id(1)));
+ now=stamp('2026-12-05T18:00:00');
+ const overnight=api.storeSession_('VISITOR',id(2),undefined,{bindings});
+ assert.equal(overnight.expiresIn,46800);assert.equal(overnight.expiresAt,stamp('2026-12-06T07:00:00'));
+ assert.ok(properties.has(api.nightSessionKey_(id(2))));assert.ok(!api.nightSessionKey_(id(2)).includes(id(2)));
+ assert.ok(!api.isSessionValid_('ADMIN',id(2)));
+ now+=7*3600000;records.clear();
+ assert.ok(api.isSessionValid_('VISITOR',id(2)),'valid after cache maximum');
+ assert.equal(cache.get('LINK_CORE_VISITOR_DM_VERSION_'+id(2)),'original');
+ assert.equal(cache.get('LINK_CORE_VISITOR_PROFILE_'+id(2)),'browser123');
+ ban=true;assert.ok(!api.isSessionValid_('VISITOR',id(2)));ban=false;
+ downtime=true;assert.throws(()=>api.isSessionValid_('VISITOR',id(2)),/downtime/);downtime=false;
+ visitor='changed';assert.ok(!api.isSessionValid_('VISITOR',id(2)));visitor='v';
+ // A revoked durable record must not become valid from its stale cache.
+ api.revokeNightSession_(id(2));assert.ok(!api.isSessionValid_('VISITOR',id(2)));
+ records.clear();assert.ok(!api.isSessionValid_('VISITOR',id(2)));
+ now=stamp('2026-12-06T01:01:00');
+ const admin=api.storeSession_('ADMIN',id(3),generation,{activityContext:{browserId:'admin123',identityId:'admin123'}});
+ const actor=cache.get('LINK_CORE_ADMIN_ACTIVITY_'+id(3));
+ const child=api.authenticateVisitorFromAdmin('browser123','secret',id(3));
+ assert.ok(child.expiresAt<=admin.expiresAt);assert.ok(api.isSessionValid_('VISITOR',id(4)));
+ const memo=api.storeSession_('MEMO',id(5),generation,{parentAdminToken:id(3),expiresAt:admin.expiresAt});
+ assert.equal(memo.expiresAt,admin.expiresAt);
+ records.clear();assert.ok(api.isSessionValid_('ADMIN',id(3)));assert.equal(cache.get('LINK_CORE_ADMIN_ACTIVITY_'+id(3)),actor);
+ api.requireMemo_(id(5),id(3));assert.ok(api.isSessionValid_('VISITOR',id(4)));
+ const auditor=api.storeSession_('AUDIT',id(6),audit);
+ assert.ok(api.isSessionValid_('AUDIT',id(6)));assert.ok(!api.isSessionValid_('ADMIN',id(6)));
+ audit='rotated';assert.ok(!api.isSessionValid_('AUDIT',id(6)));
+ api.logoutCurrentSession(id(3));assert.ok(!api.isSessionValid_('ADMIN',id(3)));
+ assert.ok(!api.isSessionValid_('VISITOR',id(4)));assert.throws(()=>api.requireMemo_(id(5),id(3)));
+ now=stamp('2026-12-06T06:50:00');
+ const short=api.storeSession_('VISITOR',id(7),undefined,{bindings});
+ assert.equal(short.expiresIn,600);assert.ok(api.isSessionValid_('VISITOR',id(7)));
+ now=stamp('2026-12-06T07:00:00');
+ assert.ok(!api.isSessionValid_('VISITOR',id(7)));assert.ok(!api.isSessionValid_('AUDIT',id(6)));
+ now=stamp('2026-12-06T18:00:00');
+ api.storeSession_('VISITOR',id(8),undefined,{bindings});
+ assert.ok(!properties.has(api.nightSessionKey_(id(4))),'expired session pruned');
+ assert.equal(properties.get('unrelated'),'keep');
+ properties.set('capacity-fixture','x'.repeat(150000));
+ const fallback=api.storeSession_('VISITOR',id(9),undefined,{bindings});
+ assert.equal(fallback.expiresIn,1800);assert.ok(api.isSessionValid_('VISITOR',id(9)));
+ assert.ok(!properties.has(api.nightSessionKey_(id(9))));assert.equal(maxTtl,21600);
+ for(const p of ['index-page.js','admin-page.js','memos-page.js']){
+  const source=read(p),a=source.indexOf('function loginSessionDeadline('),b=source.indexOf('\n}',a)+2;
+  const expiry=new Function(source.slice(a,b)+';return loginSessionDeadline')();
+  assert.equal(expiry({expiresIn:1800},1000000),2800000);
+  assert.equal(expiry({expiresAt:now+46800000,expiresIn:46800},now),now+46800000);
+  assert.equal(expiry({expiresIn:0},now),now);
+  assert.equal(expiry({},now),now+1800000);
+ }
+ return 'PASS: JST boundaries, cache recovery, roles, BAN/downtime, generations, logout, parent expiry, audit actor, capacity fallback, old/new clients';
+}
+module.exports=run;
+if(require.main===module)console.log(run(p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')));
