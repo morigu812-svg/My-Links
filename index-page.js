@@ -84,9 +84,6 @@ function showClickLogNotice(message,isError){
 }
 
 let links=[],categories=[],view='all',selectedCategory='',visitorToken='';
-window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
-window.setupLinkBaseMusic({getIdentity:getNoticeBrowserId,getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});
-
 
 const visitorWarningDialog=document.createElement('dialog');visitorWarningDialog.id='visitorWarningScreen';visitorWarningDialog.innerHTML='<div class="visitor-warning-symbol" aria-hidden="true">⚠️</div><h2>管理者からの警告</h2><p id="visitorWarningText"></p><button type="button" id="visitorWarningAcknowledge">確認しました</button>';document.body.append(visitorWarningDialog);
 let currentVisitorWarning=null,acknowledgedWarning='';
@@ -141,7 +138,7 @@ let favoriteIds=new Set(), favoritesReady=false;
 let pendingFavorites=new Set();
 const isVisitorFavorite=id=>favoriteIds.has(String(id));
 function paintVisitorFavorites(){
- document.querySelectorAll('#list [data-link-id]').forEach(card=>{const button=card.querySelector('[data-visitor-favorite]');if(!button)return;const id=String(card.dataset.linkId),favorite=isVisitorFavorite(id);const text=favorite?'★':'☆',pressed=String(favorite),label=favorite?'お気に入りから外す':'お気に入りに追加',disabled=!favoritesReady||pendingFavorites.has(id);if(button.textContent!==text)button.textContent=text;if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);if(button.disabled!==disabled)button.disabled=disabled;});
+ document.querySelectorAll('#list [data-link-id]').forEach(card=>{const button=card.querySelector('[data-visitor-favorite]');if(!button)return;const id=String(card.dataset.linkId),favorite=isVisitorFavorite(id);button.textContent=favorite?'★':'☆';button.setAttribute('aria-pressed',String(favorite));button.setAttribute('aria-label',favorite?'お気に入りから外す':'お気に入りに追加');button.disabled=!favoritesReady||pendingFavorites.has(id);});
 }
 
 
@@ -282,8 +279,9 @@ function openedLinks(items){
    .sort((a,b)=>b.openedAt-a.openedAt)
    .map(item=>item.link);
 }
-function visibleLinks(source){
+function visibleLinks(){
  const q=$('search').value.trim().toLowerCase();
+ let source=links.filter(x=>view==='blocked'?browserBlockedLinks.has(x.id):!browserBlockedLinks.has(x.id));
  if(view==='history')source=openedLinks(source);
  if(q)return source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q)));
  let items=source;
@@ -331,7 +329,7 @@ function render({preservePanels=false}={}){
   return;
  }
  const folderChildren=!query&&selectedCategory&&selectedCategory!=='__uncategorized__'?childFolders(selectedCategory,visible):[];
- const currentLinks=visibleLinks(view==='blocked'?links.filter(x=>browserBlockedLinks.has(x.id)):visible);
+ const currentLinks=visibleLinks();
  const linkCards=currentLinks.map(x=>{
   const href=/^https?:\/\//i.test(x.url)?x.url:'#';
   const favorite=isVisitorFavorite(x.id);
@@ -691,8 +689,7 @@ function paintVisitorViewCounts(){
   let node=card.querySelector('.visitor-view-count');const count=visitorViewCounts.get(card.dataset.linkId);
   if(!Number.isFinite(count)){node?.remove();return;}
   if(!node){node=document.createElement('div');node.className='visitor-view-count';card.querySelector('.lc-card-media')?.append(node);}
-  const text='閲覧数 '+count.toLocaleString('ja-JP')+'回';
-  if(node.textContent!==text)node.textContent=text;
+  node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
  });
 }
 let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0;
@@ -1415,6 +1412,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 }, { once: true });
+{const start=()=>window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="visitor-main-panels.js"]')?.src||'./visitor-main-panels.js',available:()=>typeof window.mountLinkBaseVisitorPanel==='function'}, {src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
+{const start=()=>window.setupLinkBaseMusic({getIdentity:getNoticeBrowserId,getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('music',start,[{src:document.querySelector('script[src*="visitor-main-panels.js"]')?.src||'./visitor-main-panels.js',available:()=>typeof window.mountLinkBaseVisitorPanel==='function'}, {src:document.querySelector('script[src*="bgm.js"]')?.src||'./bgm.js',available:()=>typeof window.setupLinkBaseMusic==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] musicを初期化できませんでした。',error);}}}
 window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
 })();
 
