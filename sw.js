@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-emoji-broadcast-v1';
+var CACHE_VERSION = 'link-base-emoji-broadcast-gas-v2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -57,8 +57,8 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=emoji-broadcast1',
- './emoji-broadcast.js?v=1',
+ './admin-page.js?v=emoji-broadcast2',
+ './emoji-broadcast.js?v=2',
  './emoji-broadcast.css?v=1',
  './index-page.css?v=4',
  './index-page.js?v=startup-fix1',

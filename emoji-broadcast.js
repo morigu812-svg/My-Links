@@ -1,9 +1,7 @@
 (() => {
  'use strict';
 
- const project = 'https://bskmgytpfhmjhrclcohf.supabase.co';
- const publishableKey = 'sb_publishable_uSQ9b6y_QL9GQ9gCa8CTMQ_AGs4jRG8';
- const endpoint = project + '/rest/v1/link_base_emoji_broadcast?singleton=eq.true&select=enabled,emoji,screens';
+ const gasUrl = 'https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec';
  const screen = document.body.matches('.lb-games-page,.lb-arcade-page') ? 'games'
   : document.getElementById('finderWindow') ? 'admin' : 'visitor';
  const visitorPanel = document.getElementById('linksPanel');
@@ -49,22 +47,36 @@
   document.body.prepend(layer);
  }
 
- async function request(options = {}) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10000);
-  const headers = { apikey: publishableKey, ...options.headers };
-  try {
-   const response = await fetch(endpoint, { ...options, headers, signal: controller.signal, cache: 'no-store' });
-   if (response.status === 404) throw new Error('絵文字配信のデータベース初期設定が必要です。');
-   if (!response.ok) throw new Error('絵文字配信に接続できませんでした。');
-   const [row] = await response.json();
-   if (!row || typeof row.emoji !== 'string' || !Array.isArray(row.screens)) {
-    throw new Error('絵文字配信の設定を取得できませんでした。');
+ function readBroadcast() {
+  return new Promise((resolve, reject) => {
+   const callback = 'linkBaseEmojiBroadcast_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+   const url = new URL(gasUrl);
+   url.searchParams.set('mode', 'emojiBroadcast');
+   url.searchParams.set('callback', callback);
+   const script = document.createElement('script');
+   const fail = () => {
+    cleanup();
+    reject(new Error('絵文字配信を取得できません。GAS の公開版を確認してください。'));
+   };
+   const timeout = setTimeout(fail, 10000);
+   function cleanup() {
+    clearTimeout(timeout);
+    delete window[callback];
+    script.onerror = script.onload = null;
+    script.remove();
    }
-   return row;
-  } finally {
-   clearTimeout(timeout);
-  }
+   window[callback] = row => {
+    if (!row || typeof row.enabled !== 'boolean' || typeof row.emoji !== 'string' || !Array.isArray(row.screens)) {
+     fail();
+     return;
+    }
+    cleanup();
+    resolve(row);
+   };
+   script.onerror = script.onload = fail;
+   script.src = url.href;
+   document.head.append(script);
+  });
  }
 
  async function refresh() {
@@ -73,7 +85,7 @@
   const revision = version;
   readPending = true;
   try {
-   const row = await request();
+   const row = await readBroadcast();
    if (revision === version) {
     current = row;
     admin?.update();
@@ -90,7 +102,7 @@
   }
  }
 
- window.setupLinkBaseEmojiBroadcast = ({ getToken, issueSession }) => {
+ window.setupLinkBaseEmojiBroadcast = ({ getToken, saveBroadcast }) => {
   const setup = () => {
    const dialog = document.getElementById('displayModeDialog');
    const settings = document.getElementById('emojiBroadcastSettings');
@@ -142,17 +154,7 @@
     admin.update();
     let errorMessage = '';
     try {
-     const credentials = await issueSession();
-     if (token !== getToken() || !credentials?.enabled || !credentials.topics?.includes('lc-chat-direct-admin') ||
-       credentials.url !== project || !credentials.token || credentials.expiresAt <= Date.now()) {
-      throw new Error('管理者としてログインし直してください。');
-     }
-
-     const row = await request({
-      method: 'PATCH',
-      headers: { Authorization: 'Bearer ' + credentials.token, 'Content-Type': 'application/json', Prefer: 'return=representation' },
-      body: JSON.stringify(enabled ? { enabled, emoji: value, screens } : { enabled })
-     });
+     const row = await saveBroadcast(enabled ? { enabled, emoji: value, screens } : { enabled });
      if (token !== getToken()) return;
      current = row;
      dirty = false;
