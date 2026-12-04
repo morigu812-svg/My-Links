@@ -11,6 +11,7 @@ if(!root)return;
 let measureFrame=0;
 function measureDescriptions(){
  measureFrame=0;
+ if(document.hidden||!root.getClientRects().length)return;
  // Read all dimensions before writing visibility, avoiding repeated layouts.
  const updates=[];
  root.querySelectorAll('.lc-card-description').forEach(section=>{
@@ -20,7 +21,7 @@ function measureDescriptions(){
  });
  for(const [button,hidden] of updates)if(button.hidden!==hidden)button.hidden=hidden;
 }
-function scheduleMeasure(){if(!measureFrame)measureFrame=requestAnimationFrame(measureDescriptions)}
+function scheduleMeasure(){if(!measureFrame&&!document.hidden)measureFrame=requestAnimationFrame(measureDescriptions)}
 function decorate(card){
  const id=card.dataset.linkId||card.dataset.id,src=customUrl(card.dataset.thumbnailUrl)||defaultUrl(id);
  if(src&&!card.querySelector('.site-thumbnail')){
@@ -46,12 +47,19 @@ root.addEventListener('click',event=>{
  button.textContent=expanded?'閉じる':'もっと見る';
  scheduleMeasure();
 });
-if(typeof ResizeObserver!=='undefined')new ResizeObserver(scheduleMeasure).observe(root);
+// Height changes from badges or the description button do not change line wrapping.
+// Measure again on width changes, new cards, font readiness and document visibility.
+let lastWidth=-1;
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(entries=>{const width=entries[0]?.contentRect.width;if(width!==lastWidth){lastWidth=width;scheduleMeasure();}}).observe(root);
 addEventListener('resize',scheduleMeasure,{passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleMeasure();});
+addEventListener('pageshow',scheduleMeasure);
+if(document.fonts?.ready)void document.fonts.ready.then(()=>scheduleMeasure());
+new MutationObserver(scheduleMeasure).observe(document.documentElement,{attributes:true,attributeFilter:['data-lb-display']});
 function scan(node){
- if(node.nodeType!==1)return;
- if(node.matches('.lc-link-card'))decorate(node);
- node.querySelectorAll('.lc-link-card').forEach(decorate);
+ if(node.nodeType!==1||!root.contains(node))return;
+ if(node.matches('.lc-link-card')){decorate(node);return;}
+ if(node.childElementCount)node.querySelectorAll('.lc-link-card').forEach(decorate);
 }
 root.querySelectorAll('.lc-link-card').forEach(decorate);
 new MutationObserver(records=>{
