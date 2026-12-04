@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-click-activity-v1';
+var CACHE_VERSION = 'link-base-desktop-perf-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -124,7 +124,7 @@ var STATIC_ASSETS = [
   './sidebar-customize.js?v=recovery-v1',
   './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
-  './site-thumbnails.js?v=5',
+  './site-thumbnails.js?v=desktop-perf1',
   './site-thumbnails.css?v=5',
   './log-dashboard.js?v=recovery-v1',
   './log-dashboard.css?v=recovery-v1',

@@ -9,18 +9,27 @@ Object.assign(files,{"c7b8ff15-2719-43d3-8f4e-59d5bdb700df":"c7b8ff15-2719-43d3-
 const root=document.getElementById('list');
 if(!root)return;
 let measureFrame=0;
-function measureDescriptions(){
+let pendingSections=new Set(),measureAll=false;
+function measureDescriptions(sections=root.querySelectorAll('.lc-card-description')){
  measureFrame=0;
- // Read all dimensions before writing visibility, avoiding repeated layouts.
+ // Read dimensions before writing visibility, avoiding repeated layouts.
  const updates=[];
- root.querySelectorAll('.lc-card-description').forEach(section=>{
+ sections.forEach(section=>{
   const memo=section.querySelector('.memo'),button=section.querySelector('[data-description-toggle]');
   if(!memo||!button)return;
   updates.push([button,!section.classList.contains('is-expanded')&&memo.scrollHeight<=memo.clientHeight+1]);
  });
  for(const [button,hidden] of updates)if(button.hidden!==hidden)button.hidden=hidden;
 }
-function scheduleMeasure(){if(!measureFrame)measureFrame=requestAnimationFrame(measureDescriptions)}
+function flushMeasure(){
+ const sections=measureAll?root.querySelectorAll('.lc-card-description'):[...pendingSections].filter(section=>section.isConnected);
+ pendingSections.clear();measureAll=false;measureDescriptions(sections);
+}
+function scheduleMeasure(section){
+ if(section?.classList?.contains('lc-card-description'))pendingSections.add(section);
+ else measureAll=true;
+ if(!measureFrame)measureFrame=requestAnimationFrame(flushMeasure);
+}
 function decorate(card){
  const id=card.dataset.linkId||card.dataset.id,src=customUrl(card.dataset.thumbnailUrl)||defaultUrl(id);
  if(src&&!card.querySelector('.site-thumbnail')){
@@ -34,7 +43,7 @@ function decorate(card){
   card.classList.add('has-site-thumbnail');
   if(media)media.prepend(image);else card.prepend(image);
  }
- scheduleMeasure();
+ const section=card.querySelector('.lc-card-description');if(section)scheduleMeasure(section);
 }
 root.addEventListener('click',event=>{
  const button=event.target.closest('[data-description-toggle]');
@@ -44,9 +53,15 @@ root.addEventListener('click',event=>{
  const expanded=section.classList.toggle('is-expanded');
  button.setAttribute('aria-expanded',String(expanded));
  button.textContent=expanded?'閉じる':'もっと見る';
- scheduleMeasure();
+ scheduleMeasure(section);
 });
-if(typeof ResizeObserver!=='undefined')new ResizeObserver(scheduleMeasure).observe(root);
+if(typeof ResizeObserver!=='undefined'){
+ let lastWidth=root.clientWidth;
+ new ResizeObserver(()=>{
+  const width=root.clientWidth;
+  if(width!==lastWidth){lastWidth=width;scheduleMeasure();}
+ }).observe(root);
+}
 addEventListener('resize',scheduleMeasure,{passive:true});
 function scan(node){
  if(node.nodeType!==1)return;
