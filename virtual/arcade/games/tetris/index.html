@@ -84,6 +84,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 <section id="gameScreen" class="screen">
  <div class="topbar">
   <button onclick="backToMenu()">← メニュー</button>
+  <button type="button" id="toggleAi" aria-pressed="false">AI開始</button>
   <b id="modeName">テトリス</b>
   <button onclick="restartGame()">やり直す</button>
  </div>
@@ -152,6 +153,7 @@ let piece=null;
 let score=0,lines=0,best=0;
 let running=false,paused=false,gameOver=false;
 let animationId=null,lastTime=0;
+let autoPlay=false,autoDelay=0;
 let normalTimer=0,elapsed=0,normalInterval=700;
 
 let occupancy=new Uint8Array(TOTAL);
@@ -160,6 +162,18 @@ try{best=Number(localStorage.getItem('rainbowTetrisBest')||0)}catch(e){}
 
 function idx(x,y){return y*SW+x}
 function inside(x,y){return x>=0&&x<SW&&y>=0&&y<SH}
+
+function setAutoPlay(enabled){
+ autoPlay=enabled;
+ autoDelay=0;
+ const button=document.getElementById('toggleAi');
+ button.setAttribute('aria-pressed',String(enabled));
+ button.textContent=enabled?'AI停止':'AI開始';
+ if(enabled)globalThis.ArcadeScore?.invalidate();
+}
+document.getElementById('toggleAi').addEventListener('click',()=>{
+ if(running&&!paused&&!gameOver)setAutoPlay(!autoPlay);
+});
 
 function startGame(m){
  mode=m;
@@ -185,7 +199,7 @@ function backToMenu(){
  document.getElementById('menuScreen').classList.add('active');
 }
 
-function restartGame(){globalThis.ArcadeScore?.start(mode);
+function restartGame(){setAutoPlay(false);globalThis.ArcadeScore?.start(mode);
  board=Array.from({length:H},()=>Array(W).fill(0));
  sand.fill(0);
  particles=[];
@@ -790,6 +804,11 @@ function loop(time){
 
  if(!paused&&!gameOver&&!globalThis.ArcadeInput?.paused){
   elapsed+=delta*1000;
+  if(autoPlay){
+   autoDelay-=delta*1000;
+   if(autoDelay<=0){autoPlacePiece();autoDelay=mode==='sand'?1100:380;}
+  }
+  if(gameOver){draw();return;}
 
   if(mode==='normal'){
    normalTimer+=delta*1000;
@@ -869,9 +888,9 @@ document.addEventListener('visibilitychange',()=>{lastTime=performance.now();poi
 document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
 
-draw();
 document.getElementById('best').textContent=best;
 </script>
+<script src="autoplay.js"></script>
 <script type="module" src="../../original-host.mjs?v=4"></script></body>
 </html>
 

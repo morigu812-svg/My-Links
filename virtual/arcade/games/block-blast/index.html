@@ -126,6 +126,11 @@ h1{font-size:clamp(28px,7vw,42px);margin:5px;text-shadow:0 0 20px #48cfff}
  filter:drop-shadow(0 5px 10px #0009)
 }
 #dragGhost[hidden]{display:none}
+#dragGhost.auto-drag{left:0;top:0;transform-origin:top left;will-change:transform}
+.auto-running .piece:not(.used){opacity:1}
+.auto-running .lifting .shape{opacity:.2}
+.hold-slot.drop-target{outline:2px solid #a4eeff;background:#b1eaff35}
+.auto-running #autoStop{position:fixed;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:21;box-shadow:0 3px 14px #0006}
 button:disabled{opacity:.35}
 .help{margin:10px 0}
 
@@ -147,6 +152,17 @@ button:disabled{opacity:.35}
 }
 #gemStat,.stage-info{display:none}
 .stage-info{color:#8ff4ff;font-weight:800;margin:-5px 0 8px}
+
+.auto-panel{background:#ffffff10;border:1px solid #ffffff30;border-radius:14px;padding:14px;text-align:left}
+.auto-panel h2{font-size:18px;margin:0 0 6px}
+.auto-panel p{font-size:13px;color:#d8dcff;margin:6px 0}
+.auto-panel .controls{margin:8px 0}
+.auto-panel label{font-size:13px}
+.auto-panel select,.auto-panel input{font:inherit;border-radius:8px;padding:7px}
+.auto-panel input{width:100%;margin-top:5px}
+.auto-panel button{cursor:pointer}
+.auto-panel button:disabled{cursor:default}
+#autoStop{background:#634260}
 
 @media(max-width:380px){
  #board{gap:3px;padding:6px}
@@ -201,6 +217,18 @@ button:disabled{opacity:.35}
  <button id="restartButton">🔄 もう一度遊ぶ</button>
  <button id="menuButton">🏠 モード選択</button>
 </div>
+
+<section class="auto-panel" aria-labelledby="autoTitle">
+ <h2 id="autoTitle">🤖 天才AI 自動プレイ</h2>
+ <p>手持ちと保留の置く順番を読み、次に出る全12種類のブロックも考えて選ぶよ。</p>
+ <label>速度 <select id="autoSpeed"><option value="turbo">最強・爆速</option><option value="strong">最強・じっくり</option><option value="normal">標準</option><option value="fast">高速</option></select></label>
+ <div class="controls">
+  <button type="button" id="autoStart">▶ 自動プレイ開始</button>
+  <button type="button" id="autoStop" disabled>■ ストップ</button>
+ </div>
+ <p id="autoStatus" role="status">停止中</p>
+ <p id="autoThinking" aria-live="off"></p>
+</section>
 
 <p class="help">
 ブロックを盤面にドラッグして配置！<br>
@@ -412,7 +440,7 @@ function render(){
    (selected?.type==="hand"&&selected.index===i?" selected":"")+
    (!p?" used":"");
 
-  el.disabled=!p||state.busy||state.over;
+  el.disabled=!p||state.busy||state.over||blastAuto.running;
 
   if(p){
    el.append(makeShape(p,Math.min(19,Math.floor((piecesEl.clientWidth/3-24)/4))));
@@ -421,7 +449,7 @@ function render(){
   el.addEventListener("pointerdown",e=>startDrag(e,{type:"hand",index:i}));
 
   el.addEventListener("click",()=>{
-   if(!p||state.busy||state.over)return;
+   if(!p||state.busy||state.over||blastAuto.running)return;
    selected={type:"hand",index:i};
    render();
    message("盤面に置くか、保留枠へドラッグしてね！");
@@ -455,7 +483,7 @@ function renderHolds(){
    back.type="button";
    back.className="return-btn";
    back.textContent="↩ 手元に戻す";
-   back.disabled=state.busy||state.over||!state.hand.some(x=>!x);
+   back.disabled=blastAuto.running||state.busy||state.over||!state.hand.some(x=>!x);
 
    back.addEventListener("pointerdown",e=>e.stopPropagation());
    back.addEventListener("click",e=>{
@@ -547,6 +575,7 @@ function clearPreview(){
 }
 
 function burst(index,color){
+ if(blastAuto.fast)return;
  const rect=cells[index].getBoundingClientRect();
 
  for(let n=0;n<7;n++){
@@ -599,7 +628,7 @@ function putInHold(piece,index,source){
 }
 
 function returnToHand(index){
- if(state.busy||state.over)return;
+ if(blastAuto.running||state.busy||state.over)return;
 
  const empty=state.hand.findIndex(x=>!x);
 
@@ -684,7 +713,7 @@ function place(r,c,source){
   turnTimer=null;
   boardEl.classList.remove("impact");
   finishTurn();
- },count?800:280);
+ },blastAuto.fast ? (count?75:25) : (count?800:280));
 
  return true;
 }
@@ -704,10 +733,11 @@ function finishTurn(){
 
  if(state.over){globalThis.ArcadeScore?.finish(state.score);message("ゲームオーバー！もう一度遊ぼう！");}
  else message("次のブロックを置こう！");
+ blastAuto.afterTurn();
 }
 
 function startDrag(e,source){
- if(e.button!==0||state.busy||state.over||drag)return;
+ if(blastAuto.running||e.button!==0||state.busy||state.over||drag)return;
 
  const p=getPiece(source);
  if(!p)return;
@@ -851,7 +881,7 @@ window.addEventListener("blur",()=>{
 });
 
 boardEl.addEventListener("click",e=>{
- if(state.busy||state.over)return;
+ if(blastAuto.running||state.busy||state.over)return;
 
  const cell=e.target.closest(".cell");
  if(!cell)return;
@@ -865,7 +895,7 @@ boardEl.addEventListener("click",e=>{
  place(Math.floor(i/8),i%8,selected);
 });
 
-function restart(){globalThis.ArcadeScore?.start(currentMode);
+function restart(){if(!blastAuto.running)globalThis.ArcadeScore?.start(currentMode);
  stage=1;collectedGems=0;gemGoal=5;
  gameVersion++;
  clearTimeout(turnTimer);
@@ -923,6 +953,8 @@ $("gemMode").addEventListener("click",()=>startMode("gems"));
 $("restartButton").addEventListener("click",restart);
 $("menuButton").addEventListener("click",showModeMenu);
 </script>
+<script src="solver.js"></script>
+<script src="autoplay.js?v=direct1"></script>
 <script type="module" src="../../original-host.mjs?v=4"></script></body>
 </html>
 

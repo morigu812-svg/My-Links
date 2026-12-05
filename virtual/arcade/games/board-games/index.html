@@ -16,14 +16,17 @@ button,select{font:inherit}button{border:0;border-radius:12px;padding:11px 17px;
 .chess-board{grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));grid-auto-rows:1fr;border-color:#66452b}.chess-board .square.light{background:#f0d9b5}.chess-board .square.dark{background:#b58863}.chess-board .piece{font-family:"Segoe UI Symbol","DejaVu Sans",serif;font-size:clamp(25px,6vw,56px)}.chess-board .whitepiece{color:#fffdf4;text-shadow:0 1px 2px #222,1px 1px #222}.chess-board .blackpiece{color:#171717;text-shadow:0 1px 1px #eee}
 .selected-square{box-shadow:inset 0 0 0 5px #ffd43b!important}.last-move{background-image:linear-gradient(#f6e65b55,#f6e65b55)}.anim-fly{position:fixed;z-index:99;pointer-events:none;font-size:42px;animation:fly .75s cubic-bezier(.15,.75,.25,1) forwards;filter:drop-shadow(0 8px 5px #0008)}@keyframes fly{0%{transform:translate(0,0) rotateX(0) scale(1)}55%{transform:translate(var(--dx),var(--dy)) rotateX(55deg) rotateZ(180deg) scale(1.35)}100%{transform:translate(var(--dx),var(--dy)) rotateX(0) rotateZ(360deg) scale(.5);opacity:.1}}
 @media(max-width:760px){.game-layout{grid-template-columns:1fr}.sidepanel{grid-template-columns:1fr 1fr}.board{width:min(94vw,600px)}.screen{padding:16px 10px 35px}.panel{padding:15px}}@media(max-width:420px){.sidepanel{grid-template-columns:1fr}.level-grid{grid-template-columns:repeat(4,1fr)}}
+.spectator-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:16px}
+.spectator-levels select{width:100%;padding:10px 12px;border:1px solid #60728d;border-radius:10px;background:var(--panel2);color:var(--text)}
+.spectating .square{cursor:default}.spectating .square.last-move{box-shadow:inset 0 0 0 3px var(--gold)}
 </style><link rel="stylesheet" href="board-3d.css?v=2"></head>
 <body>
 <section id="menu" class="screen active">
  <div class="brand"><h1>♟ 3つのボードゲーム</h1><p>好きなゲームを選んでCPUに挑戦しよう！</p></div>
  <div class="cards">
-  <article class="game-card"><div class="emoji">☗</div><h2>将棋</h2><p>駒を動かして王を詰ませよう。取った駒も使える！</p><button onclick="showRules('shogi')">ルールを見る</button><button onclick="chooseGame('shogi')">将棋を始める</button></article>
-  <article class="game-card"><div class="emoji">⚫</div><h2>オセロ</h2><p>相手の石を挟んでひっくり返そう。</p><button onclick="showRules('othello')">ルールを見る</button><button onclick="chooseGame('othello')">オセロを始める</button></article>
-  <article class="game-card"><div class="emoji">♜</div><h2>チェス</h2><p>駒の動きを考えて相手のキングをチェックメイト！</p><button onclick="showRules('chess')">ルールを見る</button><button onclick="chooseGame('chess')">チェスを始める</button></article>
+  <article class="game-card"><div class="emoji">☗</div><h2>将棋</h2><p>駒を動かして王を詰ませよう。取った駒も使える！</p><button onclick="showRules('shogi')">ルールを見る</button><button onclick="chooseGame('shogi')">将棋を始める</button><button class="secondary" onclick="chooseSpectator('shogi')">観戦モード</button></article>
+  <article class="game-card"><div class="emoji">⚫</div><h2>オセロ</h2><p>相手の石を挟んでひっくり返そう。</p><button onclick="showRules('othello')">ルールを見る</button><button onclick="chooseGame('othello')">オセロを始める</button><button class="secondary" onclick="chooseSpectator('othello')">観戦モード</button></article>
+  <article class="game-card"><div class="emoji">♜</div><h2>チェス</h2><p>駒の動きを考えて相手のキングをチェックメイト！</p><button onclick="showRules('chess')">ルールを見る</button><button onclick="chooseGame('chess')">チェスを始める</button><button class="secondary" onclick="chooseSpectator('chess')">観戦モード</button></article>
  </div>
 </section>
 <section id="rules" class="screen"><div class="topbar"><h2 id="rulesTitle">ルール説明</h2><button class="secondary" onclick="goMenu()">メニューへ戻る</button></div><div class="panel"><div id="rulesText"></div><div class="actions"><button onclick="chooseGame(currentGame)">このゲームを始める</button></div></div></section>
@@ -31,23 +34,64 @@ button,select{font:inherit}button{border:0;border-radius:12px;padding:11px 17px;
  <div class="field"><label>CPUの強さ（レベル1～20）</label><div id="levels" class="level-grid"></div></div>
  <div class="field"><label>先攻・後攻</label><div class="choices" id="turnChoices"><button data-v="first" class="selected">先攻</button><button data-v="second">後攻</button></div></div>
  <div class="field" id="colorField"><label>石の色</label><div class="choices" id="colorChoices"><button data-v="black" class="selected">黒</button><button data-v="white">白</button></div></div>
- <p class="cpu-level-guide">CPU 1〜4：入門 · 5〜8：初級 · 9〜12：中級 · 13〜16：上級 · 17〜20：最上級。独自の20段階です。</p><p class="hint" id="settingHint">レベルが高いほどCPUが強くなります。</p><div class="actions"><button class="secondary" onclick="goMenu()">戻る</button><button onclick="startGame()">対局開始！</button></div>
+ <p class="cpu-level-guide">CPU 1〜4：入門 · 5〜8：初級 · 9〜12：中級 · 13〜16：上級 · 17〜20：最上級。独自の20段階です。</p><p class="hint" id="settingHint">レベルが高いほどCPUが強くなります。</p><div class="actions"><button class="secondary" onclick="goMenu()">戻る</button><button onclick="startGame()">対局開始！</button><button class="secondary" onclick="chooseSpectator(currentGame)">観戦モード</button></div>
 </div></section>
+<section id="spectatorSettings" class="screen">
+ <div class="topbar"><h2 id="spectatorTitle"></h2><button class="secondary" onclick="goMenu()">メニューへ戻る</button></div>
+ <div class="panel settings">
+  <div class="spectator-levels">
+   <div class="field"><label id="firstAiLabel" for="firstAiLevel"></label><select id="firstAiLevel"></select></div>
+   <div class="field"><label id="secondAiLabel" for="secondAiLevel"></label><select id="secondAiLevel"></select></div>
+  </div>
+  <div class="actions"><button onclick="startSpectatorGame()">観戦を始める</button></div>
+ </div>
+</section>
 <section id="play" class="screen"><div class="topbar"><h2 id="playTitle">対局中</h2><button class="secondary" onclick="goMenu()">⌂ メニューへ戻る</button></div>
  <div class="game-layout"><div class="board-wrap"><div id="board" class="board"></div></div><div class="sidepanel">
   <div class="status"><div id="turnStatus">あなたの番</div><div id="scoreStatus"></div></div>
   <div id="hands"></div>
-  <div class="panel"><h3 style="margin-top:0">対局メニュー</h3><div class="actions"><button class="secondary" onclick="undoMove()">↶ 待った</button><button class="secondary" onclick="restartGame()">最初から</button></div><p class="hint" id="playHint">●の場所に移動できます。</p></div>
+  <div class="panel"><h3 style="margin-top:0">対局メニュー</h3><div class="actions"><button id="undoButton" class="secondary" onclick="undoMove()">↶ 待った</button><button class="secondary" onclick="restartGame()">最初から</button></div><p class="hint" id="playHint">●の場所に移動できます。</p></div>
  </div></div>
 </section>
 <script>
 const $=id=>document.getElementById(id);
 let runId=0;
 let currentGame='shogi',level=5,first='first',othelloColor='black',game=null,history=[],selected=null,legalTargets=[],thinking=false,flipSquares={},lastMove=null,othelloAnimating=false;
-const screens=['menu','rules','settings','play'];
+const screens=['menu','rules','settings','spectatorSettings','play'];
+const gameInfo={
+ shogi:{name:'将棋',first:'b',sides:['先手','後手']},
+ othello:{name:'オセロ',first:'B',sides:['黒','白']},
+ chess:{name:'チェス',first:'w',sides:['白','黒']}
+};
+let spectating=false, spectatorLevels=[5,5];
+
+function chooseSpectator(kind){
+ globalThis.ArcadeScore?.invalidate();globalThis.ArcadeScore?.selectGame(kind);
+ currentGame=kind;
+ const info=gameInfo[kind];
+ $('spectatorTitle').textContent=info.name+' · 観戦モード';
+ ['first','second'].forEach((prefix,index)=>{
+  $(prefix+'AiLabel').textContent=info.sides[index]+'のAI';
+  const select=$(prefix+'AiLevel');
+  if(!select.options.length){
+   for(let n=1;n<=20;n++)select.add(new Option('レベル '+n,String(n)));
+  }
+  select.value=String(spectatorLevels[index]);
+ });
+ screen('spectatorSettings');
+}
+function startSpectatorGame(){
+ spectatorLevels=[Number($('firstAiLevel').value),Number($('secondAiLevel').value)];
+ spectating=true;
+ startGame();
+}
+function sideIndex(side){return side===gameInfo[currentGame].first?0:1}
+function currentSide(){return currentGame==='chess'?game.turn():game.turn}
+function aiLabel(index){return gameInfo[currentGame].sides[index]+' AI Lv.'+spectatorLevels[index]}
+function activeLevel(){return spectating?spectatorLevels[sideIndex(currentSide())]:level}
 function screen(id){screens.forEach(x=>$(x).classList.toggle('active',x===id))}
-function goMenu(){globalThis.ArcadeScore?.invalidate();window.BoardCpu?.cancel();othelloAnimating=false;flipSquares={};runId++;window.clearBoardResult?.();thinking=false;screen('menu')}
-function chooseGame(g){globalThis.ArcadeScore?.invalidate();globalThis.ArcadeScore?.selectGame(g);window.BoardCpu?.cancel();thinking=false;othelloAnimating=false;flipSquares={};selected=null;legalTargets=[];runId++;window.clearBoardResult?.();currentGame=g;if(g==='othello'){othelloColor=first==='first'?'black':'white';[...$('colorChoices').children].forEach(x=>x.classList.toggle('selected',x.dataset.v===othelloColor));}screen('settings');$('settingsTitle').textContent=({shogi:'将棋の設定',othello:'オセロの設定',chess:'チェスの設定'})[g];$('colorField').style.display=g==='othello'?'block':'none';$('settingHint').textContent=g==='shogi'?'先手は下側、後手は上側です。':g==='othello'?'黒が先攻です。白を選ぶとCPUが黒になります。':'白が先攻です。';$('levels').innerHTML='';for(let i=1;i<=20;i++){let b=document.createElement('button');b.textContent=i;b.className=i===level?'selected':'';b.onclick=()=>{level=i;[...$('levels').children].forEach(x=>x.classList.toggle('selected',+x.textContent===i))};$('levels').append(b)}}
+function goMenu(){spectating=false;globalThis.ArcadeScore?.invalidate();window.BoardCpu?.cancel();othelloAnimating=false;flipSquares={};runId++;window.clearBoardResult?.();thinking=false;screen('menu')}
+function chooseGame(g){spectating=false;globalThis.ArcadeScore?.invalidate();globalThis.ArcadeScore?.selectGame(g);window.BoardCpu?.cancel();thinking=false;othelloAnimating=false;flipSquares={};selected=null;legalTargets=[];runId++;window.clearBoardResult?.();currentGame=g;if(g==='othello'){othelloColor=first==='first'?'black':'white';[...$('colorChoices').children].forEach(x=>x.classList.toggle('selected',x.dataset.v===othelloColor));}screen('settings');$('settingsTitle').textContent=({shogi:'将棋の設定',othello:'オセロの設定',chess:'チェスの設定'})[g];$('colorField').style.display=g==='othello'?'block':'none';$('settingHint').textContent=g==='shogi'?'先手は下側、後手は上側です。':g==='othello'?'黒が先攻です。白を選ぶとCPUが黒になります。':'白が先攻です。';$('levels').innerHTML='';for(let i=1;i<=20;i++){let b=document.createElement('button');b.textContent=i;b.className=i===level?'selected':'';b.onclick=()=>{level=i;[...$('levels').children].forEach(x=>x.classList.toggle('selected',+x.textContent===i))};$('levels').append(b)}}
 $('turnChoices').addEventListener('click',e=>{let b=e.target.closest('button[data-v]');if(!b)return;first=b.dataset.v;if(currentGame==='othello'){othelloColor=first==='first'?'black':'white';[...$('colorChoices').children].forEach(x=>x.classList.toggle('selected',x.dataset.v===othelloColor))}[...$('turnChoices').children].forEach(x=>x.classList.toggle('selected',x===b))});
 $('colorChoices').addEventListener('click',e=>{let b=e.target.closest('button[data-v]');if(!b)return;othelloColor=b.dataset.v;first=othelloColor==='black'?'first':'second';[...$('turnChoices').children].forEach(x=>x.classList.toggle('selected',x.dataset.v===first));[...$('colorChoices').children].forEach(x=>x.classList.toggle('selected',x===b))});
 function showRules(g){currentGame=g;let data={
@@ -55,13 +99,53 @@ function showRules(g){currentGame=g;let data={
  othello:['オセロのルール',['黒が先攻です。空いているマスに置き、相手の石を縦・横・斜めに挟むと裏返せます。','置ける場所がないときは自動でパスします。両者が置けなくなると終了です。','最後に石の数が多い方が勝ちです。'] ],
  chess:['チェスのルール',['白が先攻です。駒ごとに動き方が違います。●が表示された場所へ動かせます。','キングが攻撃されるとチェック。逃げ道がなくなるとチェックメイトで負けです。','ポーンは前に1マス（初回は2マスも可）、斜め前に相手の駒を取ります。最後の段に着くとクイーンなどに昇格します。','ナイトはL字、ビショップは斜め、ルークは縦横、クイーンは全方向、キングは1マス動きます。'] ]
  };$('rulesTitle').textContent=data[g][0]+'のルール';$('rulesText').innerHTML='<ul>'+data[g][1].map(x=>'<li style="margin:12px 0;line-height:1.7">'+x+'</li>').join('')+'</ul>';screen('rules')}
-function startGame(){if(currentGame==='chess'&&!window.Chess){alert('チェスのルールエンジンを読み込めませんでした。再読み込みしてください。');return;}globalThis.ArcadeScore?.start('level-'+level,currentGame);window.BoardCpu?.cancel();othelloAnimating=false;flipSquares={};runId++;window.clearBoardResult?.();selected=null;legalTargets=[];thinking=false;history=[];lastMove=null;if(currentGame==='shogi'){game=initialShogi();}else if(currentGame==='othello'){game=initialOthello();}else{if(!window.Chess){alert('チェスのルールエンジンを読み込めませんでした。ネット接続を確認してください。');return}game=new Chess()}history=[snapshot()];$('playTitle').textContent=({shogi:'将棋',othello:'オセロ',chess:'チェス'})[currentGame]+' · CPU レベル'+level;screen('play');render();if(cpuTurn())scheduleCpu(450)}
+function startGame(){
+ runId++;
+ window.BoardCpu?.cancel();
+ window.clearBoardResult?.();
+ thinking=false;othelloAnimating=false;flipSquares={};selected=null;legalTargets=[];lastMove=null;
+ if(currentGame==='shogi')game=initialShogi();
+ else if(currentGame==='othello')game=initialOthello();
+ else{
+  if(!window.Chess){alert('チェスのルールエンジンを読み込めませんでした。ネット接続を確認してください。');return}
+  game=new Chess();
+ }
+ if(!spectating)globalThis.ArcadeScore?.start('level-'+level,currentGame);
+ history=[snapshot()];
+ if(spectating&&currentGame==='shogi')resetShogiRepetition();
+ $('playTitle').textContent=gameInfo[currentGame].name+(spectating?' · 観戦モード':' · CPU レベル'+level);
+ $('play').classList.toggle('spectating',spectating);
+ $('undoButton').hidden=spectating;
+ screen('play');render();
+ if(cpuTurn())scheduleCpu(450);
+}
 function clone(x){return JSON.parse(JSON.stringify(x))}
 function snapshot(){return currentGame==='chess'?game.fen():clone(game)}
 function restore(s){if(currentGame==='chess')game=new Chess(s);else game=clone(s)}
-function pushHistory(){history.push(snapshot());if(history.length>300)history.shift()}
+let shogiVisits,quietMoves,shogiRepeatResult;
+function shogiPositionKey(){
+ const board=game.board.flat().map(piece=>piece?piece.s+piece.p:'.');
+ const hands=['b','w'].flatMap(side=>S_PIECES.map(piece=>game.hands[side][piece]||0));
+ return [game.turn,...board,...hands].join(',');
+}
+function resetShogiRepetition(){
+ quietMoves={b:0,w:0};
+ shogiVisits=new Map([[shogiPositionKey(),{count:1,quiet:{...quietMoves}}]]);
+ shogiRepeatResult=null;
+}
+function recordShogiPosition(){
+ const mover=game.turn==='b'?'w':'b';
+ if(!shogiInCheck(game,game.turn))quietMoves[mover]++;
+ const key=shogiPositionKey(),entry=shogiVisits.get(key);
+ if(!entry){shogiVisits.set(key,{count:1,quiet:{...quietMoves}});return}
+ if(++entry.count===4){
+  const checker=[mover,game.turn].find(side=>quietMoves[side]===entry.quiet[side]);
+  shogiRepeatResult=checker?gameResult(checker==='b'?'w':'b','連続王手の千日手'):gameResult(null,'千日手');
+ }
+}
+function pushHistory(){if(spectating){if(currentGame==='shogi')recordShogiPosition();return}history.push(snapshot());if(history.length>300)history.shift()}
 function undoMove(){
- if(thinking||othelloAnimating||history.length<2||globalThis.ArcadeInput?.menuOpen)return;
+ if(spectating||thinking||othelloAnimating||history.length<2||globalThis.ArcadeInput?.menuOpen)return;
  globalThis.ArcadeScore?.invalidate();window.BoardCpu?.cancel();runId++;flipSquares={};window.clearBoardResult?.();
  // Restore a human turn, not a CPU turn with no CPU task scheduled.
  // Chess keeps its move history so repetition/draw detection still works.
@@ -75,24 +159,55 @@ function undoMove(){
 }
 function restartGame(){startGame()}
 function humanSide(){return first==='first'?(currentGame==='chess'?'w':currentGame==='shogi'?'b':'black'):(currentGame==='chess'?'b':currentGame==='shogi'?'w':'white')}
-function cpuTurn(){if(currentGame==='shogi')return game.turn!==humanSide();if(currentGame==='othello')return game.turn!==(othelloColor==='black'?'B':'W');return game.turn()!==humanSide()}
+function cpuTurn(){if(spectating)return true;if(currentGame==='shogi')return game.turn!==humanSide();if(currentGame==='othello')return game.turn!==(othelloColor==='black'?'B':'W');return game.turn()!==humanSide()}
 function render(){if(currentGame==='shogi')renderShogi();if(currentGame==='othello')renderOthello();if(currentGame==='chess')renderChess();updateStatus()}
-function updateStatus(){let human=cpuTurn()?'CPUの番':'あなたの番';if(currentGame==='shogi'){$('turnStatus').innerHTML='<strong>'+(game.turn==='b'?'先手':'後手')+'</strong> · '+human;$('scoreStatus').textContent='レベル '+level;$('playHint').textContent='自分の駒を選ぶと移動先に●が出ます。';}else if(currentGame==='othello'){let black=game.board.flat().filter(x=>x==='B').length,white=game.board.flat().filter(x=>x==='W').length;$('turnStatus').innerHTML='<strong>'+(game.turn==='B'?'黒':'白')+'</strong>の番 · '+human;$('scoreStatus').textContent='⚫ '+black+'　⚪ '+white+'　（レベル '+level+'）';$('playHint').textContent='●の場所に石を置けます。石が裏返るアニメーションが出ます。';}else{$('turnStatus').innerHTML='<strong>'+(game.turn()==='w'?'白':'黒')+'</strong>の番 · '+human;$('scoreStatus').textContent='レベル '+level+(game.in_check()?' · チェック！':'');$('playHint').textContent='駒を選ぶと合法手に●が出ます。'+(game.in_checkmate()?' チェックメイト！':game.in_draw()?' 引き分けです。':'')}}
+function updateStatus(){
+ if(spectating){
+  $('turnStatus').textContent=aiLabel(sideIndex(currentSide()))+'の番';
+  $('scoreStatus').textContent=aiLabel(0)+' 対 '+aiLabel(1);
+  let detail='';
+  if(currentGame==='othello'){
+   const stones=game.board.flat();
+   detail='黒 '+stones.filter(s=>s==='B').length+' − 白 '+stones.filter(s=>s==='W').length;
+  }else if(currentGame==='chess'&&game.in_check())detail='チェック';
+  $('playHint').textContent=detail;
+  return;
+ }
+ let human=cpuTurn()?'CPUの番':'あなたの番';if(currentGame==='shogi'){$('turnStatus').innerHTML='<strong>'+(game.turn==='b'?'先手':'後手')+'</strong> · '+human;$('scoreStatus').textContent='レベル '+level;$('playHint').textContent='自分の駒を選ぶと移動先に●が出ます。';}else if(currentGame==='othello'){let black=game.board.flat().filter(x=>x==='B').length,white=game.board.flat().filter(x=>x==='W').length;$('turnStatus').innerHTML='<strong>'+(game.turn==='B'?'黒':'白')+'</strong>の番 · '+human;$('scoreStatus').textContent='⚫ '+black+'　⚪ '+white+'　（レベル '+level+'）';$('playHint').textContent='●の場所に石を置けます。石が裏返るアニメーションが出ます。';}else{$('turnStatus').innerHTML='<strong>'+(game.turn()==='w'?'白':'黒')+'</strong>の番 · '+human;$('scoreStatus').textContent='レベル '+level+(game.in_check()?' · チェック！':'');$('playHint').textContent='駒を選ぶと合法手に●が出ます。'+(game.in_checkmate()?' チェックメイト！':game.in_draw()?' 引き分けです。':'')}}
+function gameResult(winner,detail){
+ const player=currentGame==='othello'?(othelloColor==='black'?'B':'W'):humanSide();
+ const outcome=winner===null?'draw':spectating||winner===player?'win':'lose';
+ const heading=spectating?(winner===null?'引き分け':aiLabel(sideIndex(winner))+'の勝ち'):undefined;
+ return {outcome,detail,heading};
+}
 function boardOutcome(){
  if(currentGame==='shogi'){
-  const kings={b:false,w:false};for(const row of game.board)for(const piece of row)if(piece?.p==='王')kings[piece.s]=true;
+  if(spectating&&shogiRepeatResult)return shogiRepeatResult;
+  const kings={b:false,w:false};
+  for(const row of game.board)for(const piece of row)if(piece?.p==='王')kings[piece.s]=true;
   let winner=!kings.b?'w':!kings.w?'b':null;
   if(!winner&&!sLegalMoves(game).length)winner=game.turn==='b'?'w':'b';
-  if(!winner)return null;game.over=(winner==='b'?'先手':'後手')+'の勝ち';return {outcome:winner===humanSide()?'win':'lose',detail:game.over};
+  if(!winner)return null;
+  game.over=(winner==='b'?'先手':'後手')+'の勝ち';
+  return gameResult(winner,spectating?'詰み・合法手なし':game.over);
  }
  if(currentGame==='othello'){
-  if(!game.over)return null;const b=game.board.flat().filter(x=>x==='B').length,w=game.board.flat().filter(x=>x==='W').length;
-  const winner=b===w?null:b>w?'black':'white';return {outcome:!winner?'draw':winner===othelloColor?'win':'lose',detail:'黒 '+b+' − 白 '+w};
+  if(!game.over)return null;
+  const stones=game.board.flat(),black=stones.filter(s=>s==='B').length,white=stones.filter(s=>s==='W').length;
+  return gameResult(black===white?null:black>white?'B':'W','黒 '+black+' − 白 '+white);
  }
  if(!game.game_over())return null;
- return {outcome:game.in_checkmate()?(game.turn()===humanSide()?'lose':'win'):'draw',detail:game.in_checkmate()?'チェックメイト':'引き分けです。'};
+ if(game.in_checkmate())return gameResult(game.turn()==='w'?'b':'w','チェックメイト');
+ return gameResult(null,'引き分けです。');
 }
-function endCheck(){const result=boardOutcome();if(result){globalThis.ArcadeScore?.finish(result.outcome==='win'?1:0);window.showBoardResult?.(result.outcome,result.detail)}}
+function endCheck(){
+ const result=boardOutcome();
+ if(!result)return false;
+ if(spectating)$('turnStatus').textContent=result.heading;
+ else globalThis.ArcadeScore?.finish(result.outcome==='win'?1:0);
+ window.showBoardResult?.(result.outcome,result.detail,result.heading);
+ return true;
+}
 function scheduleCpu(delay){const id=runId;setTimeout(()=>{if(id===runId)cpuMove()},delay)}
 function animateCapture(fromEl,toEl,piece){if(!fromEl||!toEl)return;animateCaptureRects(fromEl.getBoundingClientRect(),toEl.getBoundingClientRect(),piece)}
 function animateCaptureRects(a,b,piece){if(!a||!b)return;let n=document.createElement('div');n.className='anim-fly';n.textContent=piece;n.style.left=(a.left+a.width/2-18)+'px';n.style.top=(a.top+a.height/2-22)+'px';n.style.setProperty('--dx',(b.left+b.width/2-a.left-a.width/2)+'px');n.style.setProperty('--dy',(b.top+b.height/2-a.top-a.height/2)+'px');document.body.append(n);setTimeout(()=>n.remove(),820)}
@@ -107,11 +222,23 @@ function sPromote(p){return ({歩:'と',香:'成香',桂:'成桂',銀:'成銀',�
 function sApply(g,m){let n=clone(g),side=n.turn;if(m.drop){n.hands[side][m.drop]--;n.board[m.to[1]][m.to[0]]={p:m.drop,s:side};}else{let [x,y]=m.from,[a,b]=m.to,pc=n.board[y][x],cap=n.board[b][a];if(cap){let cp=cap.p;let un={'と':'歩','成香':'香','成桂':'桂','成銀':'銀','龍':'飛','馬':'角'}[cp]||cp;n.hands[side][un]=(n.hands[side][un]||0)+1}n.board[y][x]=null;if(sCanPromote(pc,y,b)&&(sMustPromote(pc,b)||m.promote!==false))pc.p=sPromote(pc.p);n.board[b][a]=pc;}n.turn=side==='b'?'w':'b';return n}
 function sCanPromote(pc,fromY,toY){return ['歩','香','桂','銀','飛','角'].includes(pc.p)&&(pc.s==='b'?fromY<=2||toY<=2:fromY>=6||toY>=6)}
 function sMustPromote(pc,y){const remaining=pc.s==='b'?y:8-y;return (['歩','香'].includes(pc.p)&&remaining===0)||(pc.p==='桂'&&remaining<=1)}
-function sLegal(g,m){if(g.board[m.to[1]][m.to[0]]?.p==='王')return false;let n=sApply(g,m);let king;for(let y=0;y<9;y++)for(let x=0;x<9;x++)if(n.board[y][x]?.p==='王'&&n.board[y][x].s===g.turn)king=[x,y];if(!king)return true;let opp=n.turn;for(let y=0;y<9;y++)for(let x=0;x<9;x++)if(n.board[y][x]?.s===opp&&sMoves({...n,turn:opp},x,y).some(([a,b])=>a===king[0]&&b===king[1]))return false;return true}
+function shogiInCheck(position,side){
+ const opponent=side==='b'?'w':'b';
+ const attack={...position,turn:opponent};
+ for(let y=0;y<9;y++)for(let x=0;x<9;x++){
+  if(position.board[y][x]?.s!==opponent)continue;
+  if(sMoves(attack,x,y).some(([a,b])=>position.board[b][a]?.p==='王'&&position.board[b][a].s===side))return true;
+ }
+ return false;
+}
+function sLegal(g,m){
+ if(g.board[m.to[1]][m.to[0]]?.p==='王')return false;
+ return !shogiInCheck(sApply(g,m),g.turn);
+}
 function sLegalMoves(g,side=g.turn){return sAllMoves(g,side).filter(m=>sLegal({...g,turn:side},m))}
 function shogiClick(x,y){if(globalThis.ArcadeInput?.menuOpen||thinking||cpuTurn()||game.over)return;let p=game.board[y][x];if(selected?.drop){if(legalTargets.some(m=>m.to[0]===x&&m.to[1]===y)){doShogi(legalTargets.find(m=>m.to[0]===x&&m.to[1]===y));return}}if(p?.s===game.turn){selected={from:[x,y]};legalTargets=sLegalMoves(game).filter(m=>m.from&&m.from[0]===x&&m.from[1]===y);renderShogi();return}let m=legalTargets.find(m=>m.to[0]===x&&m.to[1]===y);if(m)doShogi(m)}
 function doShogi(m){if(!m.drop){const pc=game.board[m.from[1]][m.from[0]];if(sCanPromote(pc,m.from[1],m.to[1])&&!sMustPromote(pc,m.to[1]))m={...m,promote:confirm(pc.p+'を成りますか？\n「OK」：成る ／ 「キャンセル」：成らない')};}let to=$('board').children[m.to[1]*9+m.to[0]],captured=game.board[m.to[1]][m.to[0]],captureRect=captured?to.getBoundingClientRect():null,capturingSide=game.turn;game=sApply(game,m);pushHistory();selected=null;legalTargets=[];render();if(captured){requestAnimationFrame(()=>{let hand=$('hands').querySelector('[data-hand-side="'+capturingSide+'"]');if(hand)animateCaptureRects(captureRect,hand.getBoundingClientRect(),captured.p)})}endCheck();if(!game.over&&cpuTurn())scheduleCpu(350)}
-function renderShogi(){let b=$('board');b.className='board shogi-board';b.innerHTML='';for(let y=0;y<9;y++)for(let x=0;x<9;x++){let q=game.board[y][x],el=document.createElement('div');el.className='square'+(selected?.from?.[0]===x&&selected?.from?.[1]===y?' selected-square':'');el.onclick=()=>shogiClick(x,y);if(q){let p=document.createElement('span');p.className='piece'+(['と','成銀','成桂','成香','龍','馬'].includes(q.p)?' promoted':'');p.textContent=q.p;if(q.s==='w')p.classList.add('opponent');el.append(p)}if(legalTargets.some(m=>m.to[0]===x&&m.to[1]===y)){let d=document.createElement('i');d.className=q?'capture-dot':'dot';el.append(d)}b.append(el)}let h=$('hands');h.innerHTML='';for(let side of ['w','b']){let box=document.createElement('div');box.className='captured';box.dataset.handSide=side;box.innerHTML='<h3>'+(side==='b'?'先手':'後手')+'の持ち駒</h3>'; let row=document.createElement('div');row.className='hand';for(let p of S_PIECES.slice(1).reverse()){let c=game.hands[side][p]||0;if(c){let bt=document.createElement('button');bt.textContent=p+' ×'+c;bt.disabled=side!==game.turn||cpuTurn();bt.onclick=()=>{selected={drop:p};legalTargets=sLegalMoves(game).filter(m=>m.drop===p);renderShogi()};row.append(bt)}}box.append(row);h.append(box)}}
+function renderShogi(){let b=$('board');b.className='board shogi-board';b.innerHTML='';for(let y=0;y<9;y++)for(let x=0;x<9;x++){let q=game.board[y][x],el=document.createElement('div');el.className='square'+(selected?.from?.[0]===x&&selected?.from?.[1]===y?' selected-square':'');if(spectating&&lastMove?.includes(y*9+x))el.classList.add('last-move');el.onclick=()=>shogiClick(x,y);if(q){let p=document.createElement('span');p.className='piece'+(['と','成銀','成桂','成香','龍','馬'].includes(q.p)?' promoted':'');p.textContent=q.p;if(q.s==='w')p.classList.add('opponent');el.append(p)}if(legalTargets.some(m=>m.to[0]===x&&m.to[1]===y)){let d=document.createElement('i');d.className=q?'capture-dot':'dot';el.append(d)}b.append(el)}let h=$('hands');h.innerHTML='';for(let side of ['w','b']){let box=document.createElement('div');box.className='captured';box.dataset.handSide=side;box.innerHTML='<h3>'+(side==='b'?'先手':'後手')+'の持ち駒</h3>'; let row=document.createElement('div');row.className='hand';for(let p of S_PIECES.slice(1).reverse()){let c=game.hands[side][p]||0;if(c){let bt=document.createElement('button');bt.textContent=p+' ×'+c;bt.disabled=side!==game.turn||cpuTurn();bt.onclick=()=>{selected={drop:p};legalTargets=sLegalMoves(game).filter(m=>m.drop===p);renderShogi()};row.append(bt)}}box.append(row);h.append(box)}}
 function shogiAI(){let moves=sLegalMoves(game);if(!moves.length){game.over='詰みまたは合法手なし。';return null}let vals={王:10000,飛:950,角:850,金:600,銀:500,桂:320,香:280,歩:100,龍:1100,馬:1000};let best=null,bestScore=-Infinity;for(let m of moves){let n=sApply(game,m),score=Math.random()*Math.max(1,21-level)*15;if(m.drop)score-=vals[m.drop]*.03;else{let c=game.board[m.to[1]][m.to[0]];if(c)score+=vals[c.p]||0;let p=game.board[m.from[1]][m.from[0]].p;score+=(vals[p]||0)*.01}if(score>bestScore){bestScore=score;best=m}}return best}
 // OTHELLO
 function initialOthello(){let b=Array.from({length:8},()=>Array(8).fill('.'));b[3][3]='W';b[4][4]='W';b[3][4]='B';b[4][3]='B';return {board:b,turn:'B',over:false,passed:false}}
@@ -120,13 +247,14 @@ function oFlips(g,x,y,side){if(g.board[y][x]!=='.')return[];let out=[];for(let [
 function oMoves(g,side=g.turn){let out=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++){let f=oFlips(g,x,y,side);if(f.length)out.push({x,y,flips:f})}return out}
 function oPlay(g,m){let n=clone(g);n.board[m.y][m.x]=g.turn;for(let [x,y] of m.flips)n.board[y][x]=g.turn;n.turn=g.turn==='B'?'W':'B';if(!oMoves(n,n.turn).length){if(!oMoves(n,n.turn==='B'?'W':'B').length)n.over=true;else n.turn=n.turn==='B'?'W':'B'}return n}
 function playOthelloMove(m){
+ if(spectating)lastMove=m.y*8+m.x;
  const side=game.turn,id=runId;othelloAnimating=true;flipSquares={};
  for(const [x,y] of m.flips)flipSquares[y*8+x]=side;
  game=oPlay(game,m);pushHistory();selected=null;legalTargets=[];render();
  setTimeout(async()=>{if(globalThis.ArcadeInput?.menuOpen)await globalThis.ArcadeInput.whenMenuClosed();if(id!==runId)return;flipSquares={};othelloAnimating=false;render();if(game.over)endCheck();else if(cpuTurn())scheduleCpu(180)},740);
 }
 function oClick(x,y){if(globalThis.ArcadeInput?.menuOpen||thinking||othelloAnimating||cpuTurn()||game.over)return;const m=oMoves(game).find(m=>m.x===x&&m.y===y);if(m)playOthelloMove(m)}
-function renderOthello(){let b=$('board');b.className='board othello-board';b.innerHTML='';let moves=oMoves(game);for(let y=0;y<8;y++)for(let x=0;x<8;x++){let el=document.createElement('div');el.className='square';el.onclick=()=>oClick(x,y);let q=game.board[y][x];if(q!=='.'){let d=document.createElement('div');d.className='disc '+(q==='B'?'black':'white')+(flipSquares[y*8+x]==='B'?' flip-wb':flipSquares[y*8+x]==='W'?' flip-bw':'');el.append(d)}else if(moves.some(m=>m.x===x&&m.y===y)){let dot=document.createElement('i');dot.className='dot';el.append(dot)}b.append(el)}$('hands').innerHTML=''}
+function renderOthello(){let b=$('board');b.className='board othello-board';b.innerHTML='';let moves=oMoves(game);for(let y=0;y<8;y++)for(let x=0;x<8;x++){let el=document.createElement('div');el.className='square';if(spectating&&lastMove===y*8+x)el.classList.add('last-move');el.onclick=()=>oClick(x,y);let q=game.board[y][x];if(q!=='.'){let d=document.createElement('div');d.className='disc '+(q==='B'?'black':'white')+(flipSquares[y*8+x]==='B'?' flip-wb':flipSquares[y*8+x]==='W'?' flip-bw':'');el.append(d)}else if(moves.some(m=>m.x===x&&m.y===y)){let dot=document.createElement('i');dot.className='dot';el.append(dot)}b.append(el)}$('hands').innerHTML=''}
 function oAI(){let moves=oMoves(game);if(!moves.length)return null;let depth=level<5?1:level<10?2:level<16?3:4;let weights=[[120,-25,20,5,5,20,-25,120],[-25,-45,-5,-5,-5,-5,-45,-25],[20,-5,15,3,3,15,-5,20],[5,-5,3,3,3,3,-5,5],[5,-5,3,3,3,3,-5,5],[20,-5,15,3,3,15,-5,20],[-25,-45,-5,-5,-5,-5,-45,-25],[120,-25,20,5,5,20,-25,120]];function evalB(g,side){let sc=0;for(let y=0;y<8;y++)for(let x=0;x<8;x++)if(g.board[y][x]===side)sc+=weights[y][x]+(level>12?2:0);return sc}function search(g,d,a,b,side){if(d===0||g.over)return evalB(g,side);let ms=oMoves(g,g.turn);if(!ms.length){let n=clone(g);n.turn=n.turn==='B'?'W':'B';return search(n,d-1,a,b,side)}let max=g.turn===side,best=max?-Infinity:Infinity;for(let m of ms){let v=search(oPlay(g,m),d-1,a,b,side);if(max){best=Math.max(best,v);a=Math.max(a,best)}else{best=Math.min(best,v);b=Math.min(b,best)}if(b<=a)break}return best}let best=moves[0],score=-Infinity;for(let m of moves){let v=search(oPlay(game,m),depth-1,-Infinity,Infinity,game.turn);v+=Math.random()*(21-level)*1.5;if(v>score){score=v;best=m}}return best}
 // CHESS
 const cGlyph={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟',K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙'};
@@ -134,19 +262,34 @@ function chessClick(i){if(globalThis.ArcadeInput?.menuOpen||thinking||cpuTurn()|
 function renderChess(){let b=$('board');b.className='board chess-board';b.innerHTML='';let files='abcdefgh';for(let y=0;y<8;y++)for(let x=0;x<8;x++){let sq=files[x]+(8-y),p=game.get(sq),el=document.createElement('div');el.className='square '+((x+y)%2?'dark':'light')+(selected===sq?' selected-square':'')+(lastMove&&lastMove.includes(sq)?' last-move':'');el.onclick=()=>chessClick(y*8+x);if(p){let sp=document.createElement('span');sp.className='piece '+(p.color==='w'?'whitepiece':'blackpiece');sp.textContent=cGlyph[p.color==='w'?p.type.toUpperCase():p.type];el.append(sp)}if(legalTargets.includes(sq)){let dot=document.createElement('i');dot.className=p?'capture-dot':'dot';el.append(dot)}b.append(el)}$('hands').innerHTML=''}
 function chessAI(){let moves=game.moves({verbose:true});if(!moves.length)return null;let depth=level<5?1:level<10?2:level<16?2:3,vals={p:100,n:320,b:330,r:500,q:900,k:20000};function evalPos(){let sc=0,board=game.board();for(let y=0;y<8;y++)for(let x=0;x<8;x++){let p=board[y][x];if(p)sc+=(p.color==='w'?1:-1)*(vals[p.type]+(p.type==='p'?(p.color==='w'?6-y:y-1)*3:0))}return sc*(game.turn()==='w'?1:-1)}function minimax(d,a,b){if(d===0||game.game_over())return evalPos();let ms=game.moves();if(game.turn()==='w'){let v=-Infinity;for(let m of ms){game.move(m);v=Math.max(v,minimax(d-1,a,b));game.undo();a=Math.max(a,v);if(b<=a)break}return v}else{let v=Infinity;for(let m of ms){game.move(m);v=Math.min(v,minimax(d-1,a,b));game.undo();b=Math.min(b,v);if(b<=a)break}return v}}let best=moves[0],bestScore=-Infinity;for(let m of moves){game.move(m);let score=-minimax(depth-1,-Infinity,Infinity);game.undo();score+=Math.random()*(21-level)*2;if(score>bestScore){bestScore=score;best=m}}return best}
 async function cpuMove(){
- if(thinking||othelloAnimating||!document.getElementById('play').classList.contains('active')||!cpuTurn()||boardOutcome())return;
- thinking=true;const id=runId,kind=currentGame;$('turnStatus').textContent='CPUが考えています…';
+ if(thinking||othelloAnimating||!$('play').classList.contains('active')||!cpuTurn()||boardOutcome())return;
+ thinking=true;
+ const id=runId,kind=currentGame,difficulty=activeLevel();
+ $('turnStatus').textContent=(spectating?aiLabel(sideIndex(currentSide())):'CPU')+'が考えています…';
  let move=null;
- try{move=await window.BoardCpu?.choose({kind,level,state:kind==='chess'?game.fen():clone(game)});}catch{}
+ try{move=await window.BoardCpu?.choose({kind,level:difficulty,state:kind==='chess'?game.fen():clone(game)});}catch{}
  if(globalThis.ArcadeInput?.menuOpen)await globalThis.ArcadeInput.whenMenuClosed();
  if(id!==runId)return;
  const legal=kind==='shogi'?sLegalMoves(game):kind==='othello'?oMoves(game):game.moves({verbose:true});
  const match=legal.find(m=>kind==='othello'?m.x===move?.x&&m.y===move?.y:kind==='shogi'?JSON.stringify(m.from)===JSON.stringify(move?.from)&&JSON.stringify(m.to)===JSON.stringify(move?.to)&&m.drop===move?.drop:m.from===move?.from&&m.to===move?.to&&(!m.promotion||m.promotion===(move?.promotion||'q')));
  move=match||legal[0];
- if(move){if(kind==='shogi'){game=sApply(game,move);pushHistory();}else if(kind==='othello'){thinking=false;playOthelloMove(move);return;}else{game.move(move);pushHistory();}}
- thinking=false;selected=null;legalTargets=[];render();endCheck();
+ thinking=false;
+ if(!move){endCheck();return}
+ if(kind==='othello'){playOthelloMove(move);return}
+ if(kind==='shogi'){
+  if(spectating){
+   lastMove=[move.to[1]*9+move.to[0]];
+   if(move.from)lastMove.push(move.from[1]*9+move.from[0]);
+  }
+  game=sApply(game,move);
+ }else{
+  game.move(move);
+  lastMove=[move.from,move.to];
+ }
+ pushHistory();selected=null;legalTargets=[];render();
+ if(!endCheck()&&cpuTurn())scheduleCpu(650);
 }
-</script><script src="cpu-client.js?v=ranked2"></script><script src="board-effects.js?v=1"></script><script>(()=>{const game=new URLSearchParams(location.search).get('game');if(['shogi','othello','chess'].includes(game))chooseGame(game);})();</script><script type="module" src="../../original-host.mjs?v=4"></script></body></html>
+</script><script src="cpu-client.js?v=ranked2"></script><script src="board-effects.js?v=spectator1"></script><script type="module" src="../../original-host.mjs?v=4"></script></body></html>
 
 
 
