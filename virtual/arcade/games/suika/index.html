@@ -590,7 +590,7 @@ function dropFruit() {
   addFruit(currentX, SPAWN, currentLevel);
 
   if (!counted) {
-    if(rankingEligible)globalThis.ArcadeScore?.start();
+    if(rankingEligible)globalThis.ArcadeScore?.start(mode.value);
     counted = true;
     plays = Math.max(
       plays,

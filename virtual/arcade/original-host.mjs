@@ -1,6 +1,7 @@
 /* Shared controls in a shadow tree, isolated from the original game styles. */
 import {rankingGames as games,formatRankingScore} from './world-ranking.mjs?v=1';
 import {request,identityStore,saveIdentity} from './rankings.mjs?v=2';
+import {captureScore,divisionFor} from './gas-ranking.mjs';
 import {enterGameFullscreen,leaveGameFullscreen} from './fullscreen.mjs';
 const score=globalThis.ArcadeScore;
 let current=games.find(g=>g.id===score?.game);
@@ -95,7 +96,7 @@ if(current){
  </style><button id="launch" type="button" aria-label="LINK BASE GAMES メニュー" title="LINK BASE GAMES メニュー" aria-haspopup="dialog">LB ≡</button>
  <dialog id="menu" aria-labelledby="title"><header class="heading"><div><small>LINK BASE GAMES</small><h2 id="title">ランキング</h2></div><button id="close" type="button">閉じる</button></header>
  <div class="menu-scroll">
- <nav class="actions" aria-label="ゲーム操作"><a id="back" class="action">ゲーム一覧</a><button id="full" type="button">全画面</button></nav>
+ <nav class="actions" aria-label="ゲーム操作"><a id="back" class="action">ゲーム一覧</a><a id="common-ranks" class="action" target="_blank" rel="noopener">共通ランキング</a><button id="full" type="button">全画面</button></nav>
  <details class="game-tools"><summary>その他のゲーム操作</summary><div class="actions"><button id="reload" type="button">再読み込み</button><button id="move" type="button">メニュー位置変更</button><a id="transfer" class="action">データ移行</a></div><p class="game-note">ゲーム本来の設定・操作はゲーム内のメニューを使ってください。ランキングを開いている間はゲーム操作が停止します。</p></details>
  <section aria-labelledby="rank-heading"><div class="rank-heading"><span class="trophy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M7 3h10v7a5 5 0 0 1-10 0V3Zm0 2H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4m-5 3v5m-4 1h8"/></svg></span><div><h3 id="rank-heading">ランキング</h3><p id="metric"></p></div></div>
  <form id="name-form"><label>公開する名前<input id="name" maxlength="20" required autocomplete="off"></label><button type="submit">名前を保存</button></form>
@@ -105,7 +106,7 @@ if(current){
  <div id="rank-loading" aria-hidden="true" hidden><span></span><span></span><span></span></div>
  <div id="rank-empty" hidden>まだランキング記録がありません。最初の記録を目指そう！</div>
  <div id="rank-results" hidden><div class="rank-section-title"><h4>上位3件</h4><span>TOP 3</span></div><div id="podium" aria-label="上位3件"></div><div class="rank-section-title"><h4>全順位</h4><span id="rank-count"></span></div>
- <div id="rank-scroll" tabindex="0" role="region" aria-label="ランキング一覧"><table><thead><tr><th scope="col">順位</th><th scope="col">名前</th><th scope="col">記録</th></tr></thead><tbody id="rows"></tbody></table></div></div></div><small id="rank-policy">引き継ぎ・戻す操作を使ったプレイはランキング対象外です。</small></section>
+ <div id="rank-scroll" tabindex="0" role="region" aria-label="ランキング一覧"><table><thead><tr><th scope="col">順位</th><th scope="col">名前</th><th scope="col">記録</th></tr></thead><tbody id="rows"></tbody></table></div></div></div><small id="rank-policy">手動の新規プレイが対象です。AI・観戦・引き継ぎ・戻す操作の記録は対象外です。</small></section>
  <div id="old-save" hidden><h3>旧版の途中データ</h3><p>以前の独自エンジン版の保存データは形式が異なります。データ移行からバックアップできます。</p></div></div></dialog>`;
  document.body.append(host);
  const $=id=>shadow.getElementById(id),menu=$('menu');
@@ -117,14 +118,27 @@ if(current){
  let identity=null,active=null,rankEpoch=0,shownRanking=null;const pending=new Map();
  const status=text=>{$('status').textContent=text;};
  function refreshOldSave(){try{$('old-save').hidden=!(['suika','pacman'].includes(current.id)&&localStorage.getItem('lb-native-'+current.id));}catch{$('old-save').hidden=true;}}
+ function commonLink(game,mode){
+  const d=divisionFor(game.id,mode||game.defaultMode);
+  const link=$('common-ranks');link.hidden=!d;
+  if(!d)return;
+  const url=new URL('./common-ranking.html',import.meta.url);
+  url.searchParams.set('board',d.key);
+  if(admin)url.searchParams.set('back','admin');
+  link.href=url.href;
+ }
  function setGame(game,mode){
+  commonLink(game,mode);
+  const miniGame=!!divisionFor(game.id,game.defaultMode);
+  $('rank-heading').textContent=miniGame?'以前の Link Base ランキング':'ランキング';
+  $('name-form').hidden=miniGame;
   current=game;$('title').textContent=game.name;
   $('metric').textContent=game.metric||(game.unit==='勝'?'CPUレベル別の勝利数':game.unit==='m'?'最長飛距離':'最高得点');
-  $('rank-policy').textContent=game.continuous?'保存済みの進捗を含む最高記録を、プレイ中と一時停止時に自動更新します。':game.id==='neon-race'?'新しく始めた本番1周のみ記録。練習・チュートリアル・保存レースの再開は対象外です。':'引き継ぎ・戻す操作を使ったプレイはランキング対象外です。';
+  $('rank-policy').textContent=game.continuous?'保存済みの進捗を含む最高記録を、プレイ中と一時停止時に自動更新します。':game.id==='neon-race'?'新しく始めた本番1周のみ記録。練習・チュートリアル・保存レースの再開は対象外です。':'手動の新規プレイが対象です。AI・観戦・引き継ぎ・戻す操作の記録は対象外です。';
   $('mode').replaceChildren(...game.modes.map(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.name;return o;}));
   $('mode').value=game.modes.some(m=>m.id===mode)?mode:game.defaultMode;rankEpoch++;clearRanking();$('rank-status').textContent='';$('rank-status').removeAttribute('data-state');refreshOldSave();
  }
- const identityReady=identityStore().then(value=>{identity=value;$('name').value=value.nickname;return value;}).catch(()=>{$('name-form').hidden=true;status('ゲームは利用できますが、ランキング用のプレイヤー情報を保存できません。');return null;});
+ const identityReady=divisionFor(current.id,current.defaultMode)?Promise.resolve(null):identityStore().then(value=>{identity=value;$('name').value=value.nickname;return value;}).catch(()=>{$('name-form').hidden=true;status('ゲームは利用できますが、ランキング用のプレイヤー情報を保存できません。');return null;});
  function clearRanking(){
   shownRanking=null;
   $('rows').replaceChildren();$('podium').replaceChildren();
@@ -163,7 +177,7 @@ if(current){
   const indicator=$('rank-status');indicator.textContent='読み込み中…';indicator.dataset.state='loading';
   $('rank-content').setAttribute('aria-busy','true');$('rank-loading').hidden=shownRanking===key;
   try{
-   const rows=await request('ranking',{game:game.id,mode});if(id!==rankEpoch)return;
+   const rows=await request('ranking',{game:game.id,mode:game.id==='suika'?'normal':mode});if(id!==rankEpoch)return;
    if(!Array.isArray(rows))throw Error('ランキングの形式を確認できません。');
    renderRanks(game,rows);shownRanking=key;indicator.textContent=rows.length?'上位'+rows.length+'件を表示中':'';
    indicator.removeAttribute('data-state');
@@ -224,13 +238,24 @@ if(current){
    if(!game.modes.some(m=>m.id===e.mode))return;
    if(current.id!==game.id){setGame(game,e.mode);if(menu.open)void ranks();}
    else if($('mode').value!==e.mode){$('mode').value=e.mode;rankEpoch++;clearRanking();$('rank-status').textContent='';$('rank-status').removeAttribute('data-state');if(menu.open)void ranks();}
+   commonLink(game,e.mode);
    const run={token:e.token,game:e.game,mode:e.mode,ended:false,invalid:false,identity:null};active=run;
+   if(divisionFor(game.id,e.mode)){
+    status('手動プレイの記録は共通ランキングから登録できます。');return;
+   }
    void beginRankRun(run).catch(()=>{});
    status('新しく始めたプレイの終了時に記録します。');return;
   }
   if(!active||active.token!==e.token||active.game!==e.game)return;
-  if(e.type==='invalid'){active.invalid=true;status('引き継ぎ・戻す操作を使ったため、このプレイはランキング対象外です。');}
-  if(e.type==='finish'&&!active.invalid&&!active.ended&&Number.isSafeInteger(e.points)&&e.points>=0){active.ended=true;active.points=e.points;pending.set(active.token,active);void submit(active);}
+  if(e.type==='invalid'){active.invalid=true;status('このプレイはランキングの対象外です。');}
+  if(e.type==='finish'&&!active.invalid&&!active.ended&&Number.isSafeInteger(e.points)&&e.points>=0){active.ended=true;active.points=e.points;
+   if(divisionFor(game.id,active.mode)){
+    try{
+     if(captureScore(active,e.points))status('共通ランキングから今回の記録を登録できます。');
+    }catch{status('この端末に共通ランキング用の記録を保存できませんでした。');}
+    return;
+   }
+   pending.set(active.token,active);void submit(active);}
  }
  setGame(current);score.connect(event);
  function close(){if(menu.open)menu.close();}
@@ -245,6 +270,6 @@ if(current){
  function syncFull(){$('full').textContent=expanded()?'元に戻す':'全画面';}
  $('full').onclick=async()=>{close();if(expanded())await leaveGameFullscreen();else{const result=await enterGameFullscreen(document.documentElement);if(result==='expanded')status('このブラウザではページ全体で表示します。ブラウザの全画面APIは利用できません。');}syncFull();};
  document.addEventListener('fullscreenchange',syncFull);document.addEventListener('webkitfullscreenchange',syncFull);
- $('mode').onchange=ranks;$('refresh').onclick=ranks;$('retry').onclick=async()=>{for(const r of pending.values())await submit(r);};
+ $('mode').onchange=()=>{commonLink(current,$('mode').value);void ranks();};$('refresh').onclick=ranks;$('retry').onclick=async()=>{for(const r of pending.values())await submit(r);};
  $('name-form').onsubmit=async e=>{e.preventDefault();await identityReady;if(!identity)return;const nickname=$('name').value.trim();if(!nickname||nickname.length>20)return;const next={...identity,nickname};try{await saveIdentity(next);identity=next;status('次のプレイから名前を反映します。');}catch{status('名前を保存できませんでした。');}};
 }

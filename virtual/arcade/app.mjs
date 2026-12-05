@@ -2,6 +2,8 @@ import {games} from './catalog.mjs';
 import {originalGameURL} from './original-routes.mjs?v=1';
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),admin=params.get('back')==='admin';
 $('hubBack').href=admin?'../index.html':'../visitor.html';
+const rankingLink=$('commonRanks');
+if(admin&&rankingLink)rankingLink.href='common-ranking.html?back=admin';
 const target=originalGameURL(params.get('game')||location.hash.slice(1),admin,import.meta.url);
 if(target){
  // Preserve bookmarked ?game=.../#game routes, while running the actual

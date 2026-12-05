@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-maintenance-session-window-v1';
+var CACHE_VERSION = 'link-base-shared-mini-game-ranking-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -74,6 +74,9 @@ var STATIC_ASSETS = [
   './broadcasts.js?v=power-idle1',
   './broadcasts.css?v=4',
   './virtual/arcade/core.mjs',
+  './virtual/arcade/common-ranking.html',
+  './virtual/arcade/common-ranking.mjs',
+  './virtual/arcade/gas-ranking.mjs',
   './virtual/arcade/fullscreen.mjs',
   './virtual/arcade/catalog.mjs',
   './virtual/entry-guard.js?v=combined-v89',
