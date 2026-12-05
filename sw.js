@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-forms-v2-test1-security-compat3';
+var CACHE_VERSION = 'link-base-forms-v2-test1-security-compat4';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -68,7 +68,7 @@ var STATIC_ASSETS = [
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=click-activity1',
-  './bgm.js?v=lifecycle2',
+  './bgm.js?v=lifecycle3',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
   './broadcasts.js?v=forms-v2',

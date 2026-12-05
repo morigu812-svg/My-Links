@@ -41,7 +41,7 @@ function createLinkBaseMusicAudio(){
    native.title='GarageBandプロジェクト';if(src&&native.src!==src)native.src=src;
    const own=++serial;await native.play();if(own===serial)publishMetadata();
   },
-  dispose(){serial++;native.pause();clearMetadata();native.removeAttribute('src');native.load();listeners.clear();}
+  dispose(){serial++;native.pause();clearMetadata();src='';native.removeAttribute('src');native.load();listeners.clear();}
  };
  return api;
 }
