@@ -122,7 +122,7 @@ async function checkVisitorDowntime(){
  if(!visitorDowntimeDialog.open||checkingDowntime||document.hidden)return;
  checkingDowntime=true;$('visitorDowntimeRetry').disabled=true;
  try{
-  const result=await call('checkViewerSession','',getNoticeBrowserId());
+  const result=await call('checkViewerSession','',getNoticeBrowserId(),await visitorIdentitySecret());
   if(result.banned){visitorDowntimeDialog.close();showVisitorBan();return;}
   if(result.downtime?.invalid){handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME_CONFIG_ERROR'));}
   else if(result.downtime?.active){handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME:'+result.downtime.until));}
@@ -1291,7 +1291,7 @@ $('visitorBanAppealForm').addEventListener('submit', async event => {
   button.disabled = true;
   status.textContent = '送信中…';
   try {
-    const result = await call('submitBanAppeal', getNoticeBrowserId(), message.value);
+    const result = await call('submitBanAppeal', getNoticeBrowserId(), message.value, await visitorIdentitySecret());
     if (!result?.ok) throw new Error('送信を確認できませんでした。');
     form.reset();
     status.textContent = '異議申し立てを受け付けました。管理者が内容を確認できる状態になりました。';
@@ -1309,7 +1309,7 @@ async function checkVisitorBanStatus() {
   if (visitorToken || !$('visitorBanPanel').hidden || checkingVisitorBanStatus || visitorDowntimeDialog.open) return;
   checkingVisitorBanStatus=true;
   try {
-    const status = await call('checkViewerSession', '', getNoticeBrowserId());
+    const status = await call('checkViewerSession', '', getNoticeBrowserId(), await visitorIdentitySecret());
     if(visitorToken)return; // Login completed while this pre-login request was pending.
     if (status?.banned && !visitorToken) showVisitorBan();
     else if(status?.downtime?.invalid)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME_CONFIG_ERROR'));

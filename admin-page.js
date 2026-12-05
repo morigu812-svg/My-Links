@@ -247,6 +247,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const ADMIN_EXPIRY_KEY = 'linkCoreAdminExpiresAt';
   let stopAdminExpiry = () => {};
   const ADMIN_ROLE_PROTOCOL_KEY = 'linkCoreAdminRoleProtocol';
+  const STAFF_PROOF_PROTOCOL_KEY = 'linkBaseStaffProofProtocol';
 
   function handoffAdminAuditSession(result, startedAt) {
     if (result.role !== 'audit') return false;
@@ -289,7 +290,7 @@ function watchSessionExpiry(deadline, onExpired) {
   });
 
   // Discard pre-role-routing state once, including audit tokens saved as normal admin tokens by an older page.
-  if (adminSession.getItem(ADMIN_ROLE_PROTOCOL_KEY) !== '2') {
+  if (adminSession.getItem(ADMIN_ROLE_PROTOCOL_KEY) !== '2' || adminSession.getItem(STAFF_PROOF_PROTOCOL_KEY) !== '1') {
     adminSession.removeItem(ADMIN_TOKEN_KEY);
     adminSession.removeItem(AUTH_KEY);
     adminSession.removeItem(ADMIN_EXPIRY_KEY);
@@ -712,6 +713,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const loginStartedAtEpoch = Date.now();
     let authResult;
     try {
+      const staffIdentityContext=authField.value.startsWith('K:')?{supportsAuditLogin:true}:await prepareStaffIdentity();
       if (staffAuthPilot && !authField.value.startsWith('K:')) {
         const client = await getStaffAuthClient();
         const {data, error} = await client.auth.signInWithPassword({
@@ -725,9 +727,9 @@ function watchSessionExpiry(deadline, onExpired) {
         }
         if (error) throw new Error('Supabaseログインに失敗しました（' + (error.code || error.status || error.name) + '）。');
         if (!data.session) throw new Error('Supabaseからログイン情報を受け取れませんでした。');
-        authResult = await serverCall('authenticateAdminWithSupabase', data.session.access_token, {browserId:originalStaffBrowserId||staffBrowserId,identityId:staffBrowserId,supportsAuditLogin:true});
+        authResult = await serverCall('authenticateAdminWithSupabase', data.session.access_token, staffIdentityContext);
       } else {
-        authResult = await serverCall('authenticateAdmin', authField.value, true, {browserId:originalStaffBrowserId||staffBrowserId,identityId:staffBrowserId,supportsAuditLogin:true});
+        authResult = await serverCall('authenticateAdmin', authField.value, true, staffIdentityContext);
       }
       if (!authResult || !authResult.token) throw new Error('認証トークンを受け取れませんでした。');
       if (handoffAdminAuditSession(authResult,loginStartedAtEpoch)) return;
@@ -736,6 +738,7 @@ function watchSessionExpiry(deadline, onExpired) {
       adminSession.setItem(ADMIN_EXPIRY_KEY, String(expiry));
       adminSession.setItem(ADMIN_TOKEN_KEY, authResult.token);
       adminSession.setItem(ADMIN_ROLE_PROTOCOL_KEY, '2');
+      adminSession.setItem(STAFF_PROOF_PROTOCOL_KEY,'1');
       stopAdminExpiry();
       stopAdminExpiry = watchSessionExpiry(expiry, reloadAfterAdminLogout);
       adminSession.setItem(AUTH_KEY, 'yes');
@@ -2658,8 +2661,10 @@ $('closeChat').addEventListener('click', closeMainChat);
       window.prompt('この宛先コードをコピーしてください。', staffOwnMailbox);
     }
   });
-  const staffBrowserKey = 'linkCoreStaffChatBrowser';
-  const staffBrowserLinkKey = 'linkCoreStaffChatLinkedBrowser';
+  const staffBrowserKey = 'linkBaseVerifiedStaffBrowserV1';
+  const staffBrowserLinkKey = 'linkBaseVerifiedStaffLinkedBrowserV1';
+  const staffProofKey='linkBaseStaffDeviceProofV1';
+  const linkedProofKey='linkBaseStaffLinkedProofV1';
   const staffBrowserPattern = /^staff-[0-9a-f]{32}$/;
   let staffRenderKey = '';
 
@@ -2673,19 +2678,43 @@ $('closeChat').addEventListener('click', closeMainChat);
     return '';
   }
 
-  let originalStaffBrowserId = readStaffBrowserId(staffBrowserKey);
-  if (!originalStaffBrowserId) {
-    try {
-      originalStaffBrowserId = 'staff-' + Array.from(crypto.getRandomValues(new Uint8Array(16)),
-        byte => byte.toString(16).padStart(2, '0')).join('');
-    } catch (_) {}
+  function readStaffProof(key) {
+    for(const storage of [()=>localStorage,()=>sessionStorage])try{
+      const value=storage().getItem(key)||'';if(/^[0-9a-f]{64}$/.test(value))return value;
+    }catch(_){}
+    return '';
   }
-  if (originalStaffBrowserId) {
-    try { localStorage.setItem(staffBrowserKey, originalStaffBrowserId); } catch (_) {}
-    try { sessionStorage.setItem(staffBrowserKey, originalStaffBrowserId); } catch (_) {}
+  function storeStaffValue(key,value){
+    let saved=false;
+    for(const storage of [()=>localStorage,()=>sessionStorage])try{
+      if(value)storage().setItem(key,value);else storage().removeItem(key);
+      saved=true;
+    }catch(_){}
+    return saved;
   }
-  const linkedStaffBrowserId = readStaffBrowserId(staffBrowserLinkKey);
-  const staffBrowserId = linkedStaffBrowserId || originalStaffBrowserId;
+  let originalStaffProof=readStaffProof(staffProofKey);
+  let originalStaffBrowserId=originalStaffProof?readStaffBrowserId(staffBrowserKey):'';
+  const linkedProof=readStaffProof(linkedProofKey);
+  const linkedStaffBrowserId=linkedProof?readStaffBrowserId(staffBrowserLinkKey):'';
+  let staffBrowserId=linkedStaffBrowserId||originalStaffBrowserId;
+  let staffDeviceProof=linkedStaffBrowserId?linkedProof:originalStaffProof;
+  async function staffIdForProof(proof){
+    if(!/^[0-9a-f]{64}$/.test(proof)||!crypto.subtle)throw Error('安全なブラウザ認証を利用できません。');
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(proof));
+    return 'staff-'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
+  }
+  async function prepareStaffIdentity(){
+    if(!originalStaffProof){
+      originalStaffProof=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+      if(!storeStaffValue(staffProofKey,originalStaffProof))throw Error('ブラウザの保存を許可してください。');
+    }
+    originalStaffBrowserId=await staffIdForProof(originalStaffProof);
+    storeStaffValue(staffBrowserKey,originalStaffBrowserId);
+    staffDeviceProof=linkedStaffBrowserId?linkedProof:originalStaffProof;
+    staffBrowserId=await staffIdForProof(staffDeviceProof);
+    if(linkedStaffBrowserId&&staffBrowserId!==linkedStaffBrowserId)throw Error('連携コードが一致しません。連携を解除して再試行してください。');
+    return {browserId:staffBrowserId,identityId:staffBrowserId,staffProof:staffDeviceProof,supportsAuditLogin:true};
+  }
   window.setupLinkBaseSidebarPreferences('admin', () => staffBrowserId);
   let staffNickname = '';
 
@@ -2708,7 +2737,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   const staffBrowserDialog = $('staffBrowserDialog');
   $('staffBrowserSettings').addEventListener('click', () => {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
-    $('staffBrowserCode').value = staffBrowserId;
+    $('staffBrowserCode').value = staffBrowserId&&staffDeviceProof?staffBrowserId+'.'+staffDeviceProof:'';
     $('staffBrowserLink').value = '';
     $('staffBrowserStatus').textContent = linkedStaffBrowserId ? 'サブブラウザとして連携中です。' : '';
     $('staffBrowserUnlink').disabled = !linkedStaffBrowserId;
@@ -2738,26 +2767,34 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
   });
 
-  function saveStaffBrowserLink(code) {
+  async function saveStaffBrowserLink(code) {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
     try {
-      if (code) localStorage.setItem(staffBrowserLinkKey, code);
-      else localStorage.removeItem(staffBrowserLinkKey);
-      location.reload();
-    } catch (_) {
-      $('staffBrowserStatus').textContent = 'ブラウザの設定により、連携を保存できませんでした。';
+      if(code){
+        const [id,proof]=code.split('.');
+        if(await staffIdForProof(proof)!==id)throw Error('連携コードが一致しません。');
+        if(!storeStaffValue(linkedProofKey,proof)||!storeStaffValue(staffBrowserLinkKey,id))throw Error('連携を保存できませんでした。');
+      }else{
+        storeStaffValue(linkedProofKey,'');storeStaffValue(staffBrowserLinkKey,'');
+      }
+      try{await serverCall('logoutCurrentSession');}catch(_){}
+      reloadAfterAdminLogout();
+    } catch (error) {
+      $('staffBrowserStatus').textContent=error.message||'連携を保存できませんでした。';
     }
   }
 
   $('staffBrowserForm').addEventListener('submit', event => {
     event.preventDefault();
     const code = $('staffBrowserLink').value.trim();
-    if (!staffBrowserPattern.test(code)) return;
-    if (code === originalStaffBrowserId) {
+    if(!/^staff-[0-9a-f]{32}\.[0-9a-f]{64}$/.test(code)){
+      $('staffBrowserStatus').textContent='新しい連携コードを入力してください。';return;
+    }
+    if (code.split('.')[0] === originalStaffBrowserId) {
       $('staffBrowserStatus').textContent = 'このブラウザ自身のコードです。';
       return;
     }
-    saveStaffBrowserLink(code);
+    void saveStaffBrowserLink(code);
   });
   $('staffBrowserUnlink').addEventListener('click', () => saveStaffBrowserLink(''));
 

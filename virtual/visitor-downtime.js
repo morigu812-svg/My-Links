@@ -46,7 +46,8 @@
  function check(){
    if(!origin||document.hidden||(pending&&Date.now()-sent<30000))return;
    pending=crypto.randomUUID();sent=Date.now();
-   request('checkViewerSession',pending,[token,browser]);
+   let proof='';try{proof=localStorage.getItem('linkCorePrivateChatSecretV1')||'';}catch(_){}
+    request('checkViewerSession',pending,[token,browser,proof]);
  }
  function lock(){location.replace(root.href);}
  addEventListener('message',event=>{

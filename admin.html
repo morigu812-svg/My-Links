@@ -397,10 +397,10 @@
       </ol>
       <p>連携すると、管理者専用チャットでニックネーム・既読・オンライン状態を共有します。元に戻すには、サブブラウザで「連携を解除」を押してください。</p>
     </details>
-    <label for="staffBrowserCode">このブラウザの連携コード</label>
+    <p>新しい連携コードは本人確認用の秘密情報です。自分の信頼できる端末にだけ共有してください。旧コードは使えません。連携後は再ログインが必要です。</p><label for="staffBrowserCode">このブラウザの連携コード</label>
     <input id="staffBrowserCode" type="text" readonly autocomplete="off">
     <label for="staffBrowserLink">メインブラウザのコード</label>
-    <input id="staffBrowserLink" type="text" required pattern="staff-[0-9a-f]{32}" maxlength="38" autocomplete="off" spellcheck="false">
+    <input id="staffBrowserLink" type="text" required pattern="staff-[0-9a-f]{32}\.[0-9a-f]{64}" maxlength="103" autocomplete="off" spellcheck="false">
     <p id="staffBrowserStatus" role="status"></p>
     <div class="foot">
       <button type="button" class="btn" id="staffBrowserClose">閉じる</button>
@@ -425,7 +425,7 @@
 </section>
 <link rel="stylesheet" href="./thumbnail-editor.css?v=1"><script src="./thumbnail-editor.js?v=2"></script>
 <script src="./emoji-broadcast.js?v=3"></script>
-<script src="./admin-page.js?v=session-window1"></script>
+<script src="./admin-page.js?v=security-hardening2"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=2">
 <div id="lc-page-guide-overlay" aria-hidden="true">
