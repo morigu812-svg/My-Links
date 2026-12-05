@@ -6,6 +6,7 @@
 <title>Suika</title>
 
 <script src="matter.min.js"></script>
+<script src="autoplay.js"></script>
 
 <style>
 * {
@@ -118,6 +119,19 @@ button:disabled {
   color: #718071;
   line-height: 1.7;
 }
+
+#suikaAuto {
+  margin: 0 auto 12px;
+  max-width: 460px;
+  padding: 10px 12px;
+  border: 1px solid #ccd8c9;
+  border-radius: 15px;
+  background: #f5f7f2;
+}
+
+#suikaAuto h2 { margin: 2px 0 5px; font-size: 17px; }
+#suikaAutoStatus { margin: 5px 0 0; min-height: 1.5em; }
+#suikaAuto button:focus-visible { outline: 2px solid #4b854a; outline-offset: 2px; }
 
 #saveInput {
   width: min(95%, 400px);
@@ -257,6 +271,13 @@ button:disabled {
   <button type="button" class="primary" id="dropFruit">⬇ 落とす</button>
   <button type="button" id="moveRight">右 ▶</button>
 </div>
+
+<section id="suikaAuto" aria-labelledby="suikaAutoTitle">
+  <h2 id="suikaAutoTitle">🤖 自動プレイAI</h2>
+  <button type="button" class="primary" id="suikaAutoStart">▶ 自動プレイ開始</button>
+  <button type="button" id="suikaAutoStop" disabled>■ ストップ</button>
+  <p id="suikaAutoStatus" class="hint" role="status">停止中</p>
+</section>
 
 <div class="panel">
   <p class="hint">
@@ -455,6 +476,27 @@ let projection;
 let lastFrame;
 let accumulator = 0;
 
+const autoplay = SuikaAutoplay.create({
+  startButton: byId("suikaAutoStart"),
+  stopButton: byId("suikaAutoStop"),
+  status: byId("suikaAutoStatus"),
+  bounds: {
+    left: bowlPath[0].x, right: bowlPath.at(-1).x,
+    floorInset: bowlPath[12].x - bowlPath[0].x,
+    rim: RIM, floor: FLOOR, wall: WALL, radii: RADII
+  },
+  getState: () => ({
+    over: gameOver, cooldown, current: currentLevel, next: nextLevel,
+    fruits: Array.from(fruits, fruit => ({
+      x: fruit.position.x, y: fruit.position.y,
+      speed: fruit.speed, level: fruit.level
+    }))
+  }),
+  onStart(){rankingEligible=false;globalThis.ArcadeScore?.invalidate();},
+  aim: setAim,
+  drop: dropFruit
+});
+
 function readCounter(key) {
   try {
     const value = Number(localStorage.getItem(key));
@@ -590,7 +632,7 @@ function dropFruit() {
   addFruit(currentX, SPAWN, currentLevel);
 
   if (!counted) {
-    if(rankingEligible)globalThis.ArcadeScore?.start();
+    if(rankingEligible)globalThis.ArcadeScore?.start(mode.value);
     counted = true;
     plays = Math.max(
       plays,
@@ -711,6 +753,7 @@ function checkEscaped() {
 }
 
 function clearBoard() {
+  autoplay.stop();
   for (const fruit of fruits) {
     removeFruit(fruit);
   }
@@ -1037,6 +1080,7 @@ function frame(time) {
     accumulator = 0;
   }
 
+  autoplay.tick(time);
   draw();
 
   requestAnimationFrame(frame);
@@ -1372,17 +1416,17 @@ function loadSave() {
 
 byId("moveLeft").addEventListener(
   "click",
-  () => move(-1)
+  () => { if (!autoplay.active) move(-1); }
 );
 
 byId("moveRight").addEventListener(
   "click",
-  () => move(1)
+  () => { if (!autoplay.active) move(1); }
 );
 
 dropButton.addEventListener(
   "click",
-  dropFruit
+  () => { if (!autoplay.active) dropFruit(); }
 );
 
 byId("makeSave").addEventListener(
@@ -1407,7 +1451,10 @@ byId("restart").addEventListener(
 
 mode.addEventListener(
   "change",
-  applyMode
+  () => {
+    if(counted){rankingEligible=false;globalThis.ArcadeScore?.invalidate();}
+    applyMode();
+  }
 );
 
 message.addEventListener(
@@ -1430,7 +1477,7 @@ function aimFromPointer(event) {
 game.addEventListener(
   "pointermove",
   event => {
-    if (!gameOver && cooldown === 0) {
+    if (!autoplay.active && !gameOver && cooldown === 0) {
       aimFromPointer(event);
     }
   }
@@ -1439,7 +1486,7 @@ game.addEventListener(
 game.addEventListener(
   "click",
   event => {
-    if (gameOver || cooldown > 0) {
+    if (autoplay.active || gameOver || cooldown > 0) {
       return;
     }
 
@@ -1454,6 +1501,7 @@ window.addEventListener(
     if (
       gameOver ||
       globalThis.ArcadeInput?.ignoreKey(event) ||
+      autoplay.active ||
       event.isComposing ||
       event.altKey ||
       event.ctrlKey ||

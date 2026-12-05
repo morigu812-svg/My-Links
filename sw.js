@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-maintenance-session-window-v1';
+var CACHE_VERSION = 'link-base-mini-games-ai-ranking-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -96,7 +96,15 @@ var STATIC_ASSETS = [
   './virtual/factory/state.js?v=2',
   './virtual/arcade/original-progress.js?v=2',
   './virtual/arcade/games/board-games/board-3d.css?v=2',
-  './virtual/arcade/games/board-games/board-effects.js?v=1',
+  './virtual/arcade/games/board-games/board-effects.js?v=spectator1',
+  './virtual/arcade/common-ranking.html',
+  './virtual/arcade/common-ranking.mjs',
+  './virtual/arcade/gas-ranking.mjs',
+  './virtual/arcade/games/block-blast/solver.js',
+  './virtual/arcade/games/block-blast/autoplay.js?v=direct1',
+  './virtual/arcade/games/floppy2048/autoplay.js?v=flight1',
+  './virtual/arcade/games/suika/autoplay.js',
+  './virtual/arcade/games/tetris/autoplay.js',
   './virtual/arcade/games/board-games/cpu-client.js?v=ranked2',
   './virtual/arcade/games/board-games/cpu-worker.js?v=ranked1',
   './virtual/arcade/games/board-games/chess.js',

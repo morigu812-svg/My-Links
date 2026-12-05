@@ -16,6 +16,10 @@ header{width:100%;max-width:1020px;display:flex;justify-content:space-between;al
 .stat{background:#222744;border:1px solid #343c62;border-radius:11px;padding:6px 9px;text-align:center;min-width:65px}
 .stat small{display:block;color:#9da8ce;font-size:9px}
 .stat b{font-size:16px}
+.autoFlight{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.autoFlight button{padding:8px 12px;border:1px solid #8b83ff;border-radius:10px;background:#29274e;color:white;font:inherit;font-weight:800;cursor:pointer}
+.autoFlight button[aria-pressed="true"]{background:#79314a;border-color:#ff8caf}
+#autoFlightStatus{color:#c2c9e8;font-size:12px}
 #mainLayout{display:flex;gap:12px;justify-content:center;align-items:stretch;width:100%;flex:1}
 #gameWrap{position:relative;width:min(650px,62vw);height:min(78vh,850px);min-height:450px;border:2px solid #333c64;border-radius:20px;overflow:hidden;background:#171d39;flex-shrink:0}
 canvas{width:100%;height:100%;display:block}
@@ -72,6 +76,10 @@ button:active{transform:scale(.97)}
   <div class="stat"><small>自己ベスト</small><b id="best">0</b></div>
   <div class="stat"><small>総プレイ回数</small><b id="plays">0</b></div>
  </div>
+ <div class="autoFlight">
+  <button type="button" id="autoFlightButton" aria-pressed="false">▶ 自動プレイ開始</button>
+  <span id="autoFlightStatus" role="status">停止中</span>
+ </div>
 </header>
 
 <div id="mainLayout">
@@ -106,6 +114,7 @@ button:active{transform:scale(.97)}
  </div>
 </div>
 
+<script src="autoplay.js?v=flight1"></script>
 <script>
 const canvas=document.getElementById("game");
 const ctx=canvas.getContext("2d");
@@ -127,6 +136,25 @@ let speed=3,frame=0;
 let backgroundOffset=0,lastTime=0,nextColumnX=0,flash=0;
 let selectedLevel="normal";
 let rankingTab="all";
+let autoFlight=false, autoFlightDelay=0, autoRetryTimer=null;
+const autoFlightButton=document.getElementById("autoFlightButton");
+const autoFlightStatus=document.getElementById("autoFlightStatus");
+
+function setAutoFlight(enabled){
+ if(enabled)globalThis.ArcadeScore?.invalidate();
+ autoFlight=enabled;
+ autoFlightDelay=0;
+ clearTimeout(autoRetryTimer);
+ autoRetryTimer=null;
+ autoFlightButton.setAttribute("aria-pressed",String(enabled));
+ autoFlightButton.textContent=enabled?"■ ストップ":"▶ 自動プレイ開始";
+ autoFlightStatus.textContent=enabled?(running?"自動プレイ中":"難易度を選んでね"):"停止中";
+}
+
+autoFlightButton.addEventListener("click",()=>{
+ setAutoFlight(!autoFlight);
+ if(autoFlight&&canRetry)start();
+});
 
 function loadData(key,fallback){
  try{return JSON.parse(localStorage.getItem(key))??fallback}
@@ -285,6 +313,7 @@ else addEventListener('resize',resize);
 resize();
 
 function showMenu(){
+ setAutoFlight(false);
  globalThis.ArcadeScore?.invalidate();
  running=false;if(animationId!==null){cancelAnimationFrame(animationId);animationId=null;}
  canRetry=false;
@@ -439,7 +468,10 @@ function flap(){
  burst(player.x,player.y,"#a9a2ff",5);
 }
 
-function start(){if(running||!Object.prototype.hasOwnProperty.call(LEVELS,selectedLevel))return;globalThis.ArcadeScore?.start(selectedLevel);
+function start(){if(running||!Object.prototype.hasOwnProperty.call(LEVELS,selectedLevel))return;if(!autoFlight)globalThis.ArcadeScore?.start(selectedLevel);
+ clearTimeout(autoRetryTimer);
+ autoRetryTimer=null;
+ autoFlightDelay=0;
  canRetry=false;
  reset();
 
@@ -450,6 +482,7 @@ function start(){if(running||!Object.prototype.hasOwnProperty.call(LEVELS,select
  playsEl.textContent=plays;
 
  running=true;
+ if(autoFlight)autoFlightStatus.textContent="自動プレイ中";
  overlay.style.display="none";
  lastTime=performance.now();
  if(animationId!==null)cancelAnimationFrame(animationId);
@@ -500,6 +533,13 @@ function gameOver(){
  });
 
  document.getElementById("menuBtn").addEventListener("click",showMenu);
+ if(autoFlight){
+  autoFlightStatus.textContent="次のプレイを準備中";
+  autoRetryTimer=setTimeout(()=>{
+   autoRetryTimer=null;
+   if(autoFlight&&canRetry)start();
+  },1500);
+ }
 }
 
 function rounded(x,y,w,h,r){
@@ -674,7 +714,17 @@ function draw(){
 function loop(now){
  animationId=null;if(!running)return;
  const dt=Math.max(0,Math.min(2,(now-lastTime)/16.67));lastTime=now;
- if(!globalThis.ArcadeInput?.paused)update(dt);
+ if(!globalThis.ArcadeInput?.paused){
+ if(autoFlight){
+  autoFlightDelay-=dt;
+  if(autoFlightDelay<=0){
+   autoFlightDelay=3;
+   const allowSmall=selectedLevel==="easy"||selectedLevel==="normal";
+   if(floppyFlightAI.choose(player,blocks,speed,H,allowSmall,dt))flap();
+  }
+ }
+ update(dt);
+ }
  draw();
  if(running)animationId=requestAnimationFrame(loop);
 }
@@ -686,10 +736,13 @@ document.addEventListener("keydown",e=>{
  const key=e.code;
 
  if(key!=="Enter"&&key!=="Space"&&key!=="ArrowUp")return;
+ if((key==="Enter"||key==="Space")&&e.target instanceof Element&&
+    e.target.closest("button,input,select,textarea,a"))return;
 
  // ゲーム中はジャンプ
  if(running){
   e.preventDefault();
+  if(autoFlight)setAutoFlight(false);
   flap();
   return;
  }
@@ -704,6 +757,7 @@ document.addEventListener("keydown",e=>{
 canvas.addEventListener("pointerdown",e=>{
  if(e.isPrimary===false||e.button!==0||globalThis.ArcadeInput?.paused)return;
  e.preventDefault();
+ if(autoFlight)setAutoFlight(false);
  flap();
 });
 

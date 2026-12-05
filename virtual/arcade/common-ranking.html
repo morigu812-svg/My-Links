@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>共通ランキング · LINK BASE GAMES</title>
+<script src="../entry-guard.js?v=combined-v89"></script>
+<link rel="stylesheet" href="style.css?v=native2">
+<style>
+main{max-width:720px;margin:auto;padding:24px 16px}section{margin:20px 0;padding:18px;background:#142535;border:1px solid #345064;border-radius:12px}h1{font-size:1.65rem}h2{font-size:1.15rem}label{display:block;margin:12px 0 4px}select,input{max-width:100%}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{text-align:start;padding:9px 5px;border-bottom:1px solid #345064;overflow-wrap:anywhere}td:last-child,th:last-child{text-align:end}#records>div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:.7em 0}p[role=status]{margin-top:10px;color:#b8d7dd}
+</style>
+</head>
+<body>
+<header class="site-header"><a id="back" href="index.html">← ミニゲーム集</a></header>
+<main>
+<h1>共通ランキング</h1>
+<label for="division">ゲーム・部門</label>
+<select id="division"></select> <button id="refresh" type="button">更新</button>
+<section aria-label="順位表">
+<p id="standing" role="status"></p>
+<table id="scores" hidden><thead><tr><th>順位</th><th>名前</th><th>記録</th></tr></thead><tbody></tbody></table>
+</section>
+<section aria-labelledby="submitHeading">
+<h2 id="submitHeading">自分の記録を登録</h2>
+<p>手動で遊んだ記録を、好きな名前で公開できます。盤上ゲームの記録は勝った相手のCPUレベルです。</p>
+<label for="name">公開する名前</label><input id="name" maxlength="24" autocomplete="nickname">
+<div id="records"></div><p id="notice" role="status"></p>
+</section>
+</main><script type="module" src="common-ranking.mjs"></script>
+</body></html>
