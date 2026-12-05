@@ -1,6 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-const script=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].map(m=>m[2]).find(s=>s.includes("let links=[],categories=[]"));
+const script=fs.readFileSync(path.join(__dirname,'../index-page.js'),'utf8');
 test('broadcast callbacks share the visitor session closure and observe token changes',async()=>{
  const marker=script.indexOf('/* Dismiss search focus');
  const owner=marker<0?script:script.slice(0,marker);

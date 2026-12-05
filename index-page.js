@@ -64,10 +64,10 @@ function call(method, ...args) {
       clearTimeout(timer);
       reject(error);
     }
-  })).then(value=>{if(warningSequence&&warningSequence===visitorWarningResponseSequence&&value&&Object.prototype.hasOwnProperty.call(value,'warning'))applyVisitorWarning(value.warning);return value;}).catch(error=>{
+  })).then(value=>{if(warningSequence&&warningSequence===visitorWarningResponseSequence&&!(method==='checkViewerSession'&&!args[0]&&visitorToken)&&value&&Object.prototype.hasOwnProperty.call(value,'warning'))applyVisitorWarning(value.warning);return value;}).catch(error=>{
   // The speculative request must not change the UI before authentication.
   // A failed parallel request is retried with the real authenticated token.
-  if(!(method==='getLinks'&&args[1]?.parallelLogin))handleVisitorDowntime(error);
+  if(!(method==='getLinks'&&args[1]?.parallelLogin)&&(!warningSequence||warningSequence===visitorWarningResponseSequence)&&!(method==='checkViewerSession'&&!args[0]&&visitorToken))handleVisitorDowntime(error);
   throw error;
  });
 }
@@ -1309,8 +1309,10 @@ async function checkVisitorBanStatus() {
   if (visitorToken || !$('visitorBanPanel').hidden || checkingVisitorBanStatus || visitorDowntimeDialog.open) return;
   checkingVisitorBanStatus=true;
   try {
-    const status = await call('checkViewerSession', '', getNoticeBrowserId(), await visitorIdentitySecret());
-    if(visitorToken)return; // Login completed while this pre-login request was pending.
+    const proof=await visitorIdentitySecret();
+    if(visitorToken||$('loginButton').disabled)return;
+    const status = await call('checkViewerSession', '', getNoticeBrowserId(), proof);
+    if(visitorToken||$('loginButton').disabled)return; // Login completed while this pre-login request was pending.
     if (status?.banned && !visitorToken) showVisitorBan();
     else if(status?.downtime?.invalid)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME_CONFIG_ERROR'));
     else if(status?.downtime?.active)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME:'+status.downtime.until));

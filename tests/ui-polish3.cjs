@@ -6,7 +6,7 @@ function run(read){
   const html=read(file),side=html.slice(html.indexOf('<aside class="sidebar"'),html.indexOf('</aside>'));
   assert.equal((side.match(/class="lb-side-icon" aria-hidden="true"/g)||[]).length,count,file);
   assert.equal((side.match(/class="lb-side-title"/g)||[]).length,count,file);
-  for(const asset of ['sidebar-layout.css?v=2','sidebar-customize.css?v=4','sidebar-customize.js?v=combined-v89','visitor-direct-chat.css?v=polish3','broadcasts.css?v=4','chat-reply.css?v=2']){assert.ok(html.includes(asset),file+' '+asset);assert.ok(sw.includes(asset),'cache '+asset);}
+  for(const asset of ['sidebar-layout.css?v=2','sidebar-customize.css?v=4','sidebar-customize.js?v=recovery-v1','visitor-direct-chat.css?v=click-activity1','broadcasts.css?v=4','chat-reply.css?v=2']){assert.ok(html.includes(asset),file+' '+asset);assert.ok(sw.includes(asset),'cache '+asset);}
  }
  assert.ok(read('sidebar-customize.js').includes("'linkBaseSidebarV1:' + role + ':' + identity"));
  const pages=['virtual/race/index.html','virtual/factory/index.html','virtual/factory/quarry.html','virtual/factory/flow-foundry.html',...['2048','block-blast','board-games','floppy-bird','floppy2048','garden-gnome','pacman','suika','tetris'].map(id=>'virtual/arcade/games/'+id+'/index.html')];

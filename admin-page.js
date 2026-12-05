@@ -248,6 +248,8 @@ function watchSessionExpiry(deadline, onExpired) {
   let stopAdminExpiry = () => {};
   const ADMIN_ROLE_PROTOCOL_KEY = 'linkCoreAdminRoleProtocol';
   const STAFF_PROOF_PROTOCOL_KEY = 'linkBaseStaffProofProtocol';
+  const STAFF_SESSION_ID_KEY='linkBaseStaffSessionIdentity';
+  const STAFF_SESSION_MODE_KEY='linkBaseStaffSessionIdentityMode';
 
   function handoffAdminAuditSession(result, startedAt) {
     if (result.role !== 'audit') return false;
@@ -263,6 +265,8 @@ function watchSessionExpiry(deadline, onExpired) {
     adminSession.removeItem(AUTH_KEY);
     adminSession.removeItem(ADMIN_EXPIRY_KEY);
     adminSession.removeItem(ADMIN_ROLE_PROTOCOL_KEY);
+    adminSession.removeItem(STAFF_SESSION_ID_KEY);
+    adminSession.removeItem(STAFF_SESSION_MODE_KEY);
     document.body.classList.add('auth-locked');
     authField.value='';
     location.replace('./admin-audit.html?v=audit-role2');
@@ -290,7 +294,7 @@ function watchSessionExpiry(deadline, onExpired) {
   });
 
   // Discard pre-role-routing state once, including audit tokens saved as normal admin tokens by an older page.
-  if (adminSession.getItem(ADMIN_ROLE_PROTOCOL_KEY) !== '2' || adminSession.getItem(STAFF_PROOF_PROTOCOL_KEY) !== '1') {
+  if (adminSession.getItem(ADMIN_ROLE_PROTOCOL_KEY) !== '2' || adminSession.getItem(STAFF_PROOF_PROTOCOL_KEY) !== '2') {
     adminSession.removeItem(ADMIN_TOKEN_KEY);
     adminSession.removeItem(AUTH_KEY);
     adminSession.removeItem(ADMIN_EXPIRY_KEY);
@@ -735,10 +739,11 @@ function watchSessionExpiry(deadline, onExpired) {
       if (handoffAdminAuditSession(authResult,loginStartedAtEpoch)) return;
       const expiry = loginSessionDeadline(authResult,loginStartedAtEpoch);
       if(!(expiry>Date.now()))throw Error('認証に時間がかかりました。もう一度ログインしてください。');
+      applyStaffLoginIdentity(authResult,staffIdentityContext);
       adminSession.setItem(ADMIN_EXPIRY_KEY, String(expiry));
       adminSession.setItem(ADMIN_TOKEN_KEY, authResult.token);
       adminSession.setItem(ADMIN_ROLE_PROTOCOL_KEY, '2');
-      adminSession.setItem(STAFF_PROOF_PROTOCOL_KEY,'1');
+      adminSession.setItem(STAFF_PROOF_PROTOCOL_KEY,'2');
       stopAdminExpiry();
       stopAdminExpiry = watchSessionExpiry(expiry, reloadAfterAdminLogout);
       adminSession.setItem(AUTH_KEY, 'yes');
@@ -2692,28 +2697,61 @@ $('closeChat').addEventListener('click', closeMainChat);
     }catch(_){}
     return saved;
   }
+  const legacyStaffKey='linkCoreStaffChatBrowser',legacyLinkKey='linkCoreStaffChatLinkedBrowser';
+  let legacyOriginal=readStaffBrowserId(legacyStaffKey);
+  let legacyLinked=readStaffBrowserId(legacyLinkKey);
   let originalStaffProof=readStaffProof(staffProofKey);
   let originalStaffBrowserId=originalStaffProof?readStaffBrowserId(staffBrowserKey):'';
-  const linkedProof=readStaffProof(linkedProofKey);
-  const linkedStaffBrowserId=linkedProof?readStaffBrowserId(staffBrowserLinkKey):'';
-  let staffBrowserId=linkedStaffBrowserId||originalStaffBrowserId;
-  let staffDeviceProof=linkedStaffBrowserId?linkedProof:originalStaffProof;
+  let linkedProof=readStaffProof(linkedProofKey);
+  let linkedStaffBrowserId=linkedProof?readStaffBrowserId(staffBrowserLinkKey):'';
+  let staffIdentityMode=adminSession.getItem(ADMIN_TOKEN_KEY)?adminSession.getItem(STAFF_SESSION_MODE_KEY)||'':'';
+  let staffBrowserId=adminSession.getItem(ADMIN_TOKEN_KEY)?adminSession.getItem(STAFF_SESSION_ID_KEY)||'':'';
+  let staffDeviceProof=staffIdentityMode==='verified'?(staffBrowserId===linkedStaffBrowserId?linkedProof:staffBrowserId===originalStaffBrowserId?originalStaffProof:''):'';
   async function staffIdForProof(proof){
-    if(!/^[0-9a-f]{64}$/.test(proof)||!crypto.subtle)throw Error('安全なブラウザ認証を利用できません。');
+    if(!/^[0-9a-f]{64}$/.test(proof)||!globalThis.crypto?.subtle)throw Error('安全なブラウザ認証を利用できません。');
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(proof));
     return 'staff-'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
   }
+  function clearVerifiedStaffLink(){
+    linkedProof='';linkedStaffBrowserId='';
+    storeStaffValue(linkedProofKey,'');storeStaffValue(staffBrowserLinkKey,'');
+  }
   async function prepareStaffIdentity(){
-    if(!originalStaffProof){
-      originalStaffProof=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
-      if(!storeStaffValue(staffProofKey,originalStaffProof))throw Error('ブラウザの保存を許可してください。');
+    // Older GAS receives its original mailbox ID. The new server ignores that
+    // ID when verifying a proof and returns the authenticated ID explicitly.
+    if(!legacyOriginal){
+      try{legacyOriginal='staff-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');storeStaffValue(legacyStaffKey,legacyOriginal);}catch(_){}
     }
-    originalStaffBrowserId=await staffIdForProof(originalStaffProof);
-    storeStaffValue(staffBrowserKey,originalStaffBrowserId);
-    staffDeviceProof=linkedStaffBrowserId?linkedProof:originalStaffProof;
-    staffBrowserId=await staffIdForProof(staffDeviceProof);
-    if(linkedStaffBrowserId&&staffBrowserId!==linkedStaffBrowserId)throw Error('連携コードが一致しません。連携を解除して再試行してください。');
-    return {browserId:staffBrowserId,identityId:staffBrowserId,staffProof:staffDeviceProof,supportsAuditLogin:true};
+    const context={browserId:legacyOriginal,identityId:legacyLinked||legacyOriginal,supportsAuditLogin:true};
+    try{
+      if(!originalStaffProof){
+        originalStaffProof=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+        storeStaffValue(staffProofKey,originalStaffProof);
+      }
+      originalStaffBrowserId=await staffIdForProof(originalStaffProof);
+      storeStaffValue(staffBrowserKey,originalStaffBrowserId);
+      if(linkedProof&&linkedStaffBrowserId){
+        if(await staffIdForProof(linkedProof)!==linkedStaffBrowserId)clearVerifiedStaffLink();
+      }else if(linkedProof||linkedStaffBrowserId)clearVerifiedStaffLink();
+      const proof=linkedStaffBrowserId?linkedProof:originalStaffProof;
+      context.verifiedIdentityId=await staffIdForProof(proof);
+      context.staffProof=proof;
+    }catch(_){
+      // A blocked storage/Web Crypto API must not lock an administrator out of
+      // normal administration. New GAS grants no verified staff identity.
+    }
+    return context;
+  }
+  function applyStaffLoginIdentity(result,context){
+    if(result.staffIdentityVersion===1){
+      const id=result.staffIdentityId||'';
+      if(id&&(!staffBrowserPattern.test(id)||id!==context.verifiedIdentityId))throw Error('管理者ブラウザの本人確認結果が一致しません。');
+      staffIdentityMode='verified';staffBrowserId=id;staffDeviceProof=id?context.staffProof||'':'';
+    }else{
+      staffIdentityMode='legacy';staffBrowserId=context.identityId||'';staffDeviceProof='';
+    }
+    adminSession.setItem(STAFF_SESSION_ID_KEY,staffBrowserId);
+    adminSession.setItem(STAFF_SESSION_MODE_KEY,staffIdentityMode);
   }
   window.setupLinkBaseSidebarPreferences('admin', () => staffBrowserId);
   let staffNickname = '';
@@ -2737,10 +2775,12 @@ $('closeChat').addEventListener('click', closeMainChat);
   const staffBrowserDialog = $('staffBrowserDialog');
   $('staffBrowserSettings').addEventListener('click', () => {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
-    $('staffBrowserCode').value = staffBrowserId&&staffDeviceProof?staffBrowserId+'.'+staffDeviceProof:'';
+    const verified=staffIdentityMode==='verified';
+    $('staffBrowserCode').value = verified&&staffBrowserId&&staffDeviceProof?staffBrowserId+'.'+staffDeviceProof:'';
     $('staffBrowserLink').value = '';
-    $('staffBrowserStatus').textContent = linkedStaffBrowserId ? 'サブブラウザとして連携中です。' : '';
-    $('staffBrowserUnlink').disabled = !linkedStaffBrowserId;
+    $('staffBrowserLink').disabled=!verified||!staffBrowserId;
+    $('staffBrowserStatus').textContent = !verified?'GASが旧版です。既存のチャットIDを維持しています。新規連携にはGASの更新が必要です。':!staffBrowserId?'本人確認を完了できませんでした。対応ブラウザで再ログインしてください。':!staffDeviceProof?'連携コードを表示するには再ログインしてください。':linkedStaffBrowserId===staffBrowserId?'サブブラウザとして連携中です。':'';
+    $('staffBrowserUnlink').disabled = verified? !linkedStaffBrowserId : !legacyLinked;
     $('staffBrowserInstructions').open = false;
     staffBrowserDialog.showModal();
   });
@@ -2771,12 +2811,13 @@ $('closeChat').addEventListener('click', closeMainChat);
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
     try {
       if(code){
+        if(staffIdentityMode!=='verified'||!staffBrowserId)throw Error('新規連携にはGASの更新と本人確認が必要です。');
         const [id,proof]=code.split('.');
         if(await staffIdForProof(proof)!==id)throw Error('連携コードが一致しません。');
-        if(!storeStaffValue(linkedProofKey,proof)||!storeStaffValue(staffBrowserLinkKey,id))throw Error('連携を保存できませんでした。');
-      }else{
-        storeStaffValue(linkedProofKey,'');storeStaffValue(staffBrowserLinkKey,'');
-      }
+        if(!storeStaffValue(linkedProofKey,proof)||!storeStaffValue(staffBrowserLinkKey,id)){clearVerifiedStaffLink();throw Error('連携を保存できませんでした。');}
+      }else if(staffIdentityMode==='legacy'){
+        storeStaffValue(legacyLinkKey,'');legacyLinked='';
+      }else clearVerifiedStaffLink();
       try{await serverCall('logoutCurrentSession');}catch(_){}
       reloadAfterAdminLogout();
     } catch (error) {
@@ -3990,7 +4031,7 @@ $('closeChat').addEventListener('click', closeMainChat);
 
   // 初期読み込みを独立した手順にし、各段階の状態を表示する。
   (async function initializeAdminPage() {
-    window.setupAdminActivityTracking?.({call:(method,...args)=>serverCall(method,...args),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',getContext:()=>({browserId:originalStaffBrowserId||staffBrowserId,identityId:staffBrowserId})});
+    window.setupAdminActivityTracking?.({call:(method,...args)=>serverCall(method,...args),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',getContext:()=>({browserId:staffIdentityMode==='legacy'?legacyOriginal||staffBrowserId:staffBrowserId,identityId:staffBrowserId})});
 
     // 未ログイン状態では保護されたAPIを呼ばず、認証画面をそのまま表示する。
     if (adminSession.getItem(AUTH_KEY) !== 'yes' || !adminSession.getItem(ADMIN_TOKEN_KEY)) {

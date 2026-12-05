@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-forms-v2-test1-security-hardening-v2';
+var CACHE_VERSION = 'link-base-forms-v2-test1-security-compat3';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -58,17 +58,17 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=security-hardening2',
+ './admin-page.js?v=security-compat3',
  './emoji-broadcast.js?v=3',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=security-hardening2',
+ './index-page.js?v=security-compat3',
  './memos-page.css?v=2',
  './memos-page.js?v=session-window1',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=click-activity1',
-  './bgm.js?v=power-idle1',
+  './bgm.js?v=lifecycle2',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
   './broadcasts.js?v=forms-v2',

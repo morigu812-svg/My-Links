@@ -872,16 +872,13 @@ function storeSession_(role,token,generation,options) {
   let expiresAt=Math.min(sessionDeadline_(now),Number.isFinite(opts.expiresAt)?opts.expiresAt:Infinity);
   if(!(expiresAt>now))throw Error('ログインの有効期限が切れました。');
   let bindings=Object.assign({},opts.bindings||{});
+  // Bind identity atomically with the session, independently of audit-sheet writes.
+  if(role==='ADMIN')bindings['LINK_CORE_ADMIN_ACTIVITY_']=JSON.stringify(newAdminActivityActor_(opts.activityContext));
   let value=currentGeneration+':'+expiresAt+(parent?':'+parent:'');
   if(expiresAt-now>SESSION_TTL_SECONDS*1000) {
     const durableBindings=Object.assign({},bindings);
-    let ready=true;
-    if(role==='ADMIN') {
-      try { durableBindings['LINK_CORE_ADMIN_ACTIVITY_']=JSON.stringify(newAdminActivityActor_(opts.activityContext)); }
-      catch (_) { ready=false; }
-    }
     const durableValue=currentGeneration+':'+expiresAt+':'+parent+':night';
-    if(ready&&persistNightSession_(token,role,durableValue,durableBindings,expiresAt)){
+    if(persistNightSession_(token,role,durableValue,durableBindings,expiresAt)){
       value=durableValue;bindings=durableBindings;
     }else{
       expiresAt=Math.min(expiresAt,now+SESSION_TTL_SECONDS*1000);
@@ -981,7 +978,7 @@ function authenticateAdminWithSupabase(accessToken, activityContext) {
   activityContext=verifyAdminDeviceContext_(activityContext);
   const session=storeSession_('ADMIN',token,generation,{activityContext});
   auditAdminLogin_(token, activityContext, 'Supabase認証');
-  return {ok:true,token,...session};
+  return {ok:true,token,...session,staffIdentityVersion:1,staffIdentityId:activityContext.identityId||''};
 }
 
 function authenticateAdmin(password, includeLinks, activityContext) {
@@ -1022,7 +1019,7 @@ function authenticateAdmin(password, includeLinks, activityContext) {
   if (includeLinks === true) {
     try {
       const { links, categories } = getLinksForToken_(token, true);
-      return { ok: true, token: token, ...session, links: links, categories: categories };
+      return { ok: true, token: token, ...session, staffIdentityVersion:1,staffIdentityId:activityContext.identityId||'',links: links, categories: categories };
     } catch (error) {
       console.warn('LINK BASE initial admin links failed:', error);
       // 一覧の一時エラーで認証成功を取り消さない。管理画面から再取得できる。
@@ -1031,7 +1028,8 @@ function authenticateAdmin(password, includeLinks, activityContext) {
   return {
     ok: true,
     token: token,
-    ...session
+    ...session,
+    staffIdentityVersion:1,staffIdentityId:activityContext.identityId||''
   };
 }
 
@@ -5408,7 +5406,7 @@ function verifyAdminDeviceContext_(context) {
   if(typeof proof!=='string'||!/^[0-9a-f]{64}$/.test(proof))return {};
   const digest=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,proof).map(b=>(b&255).toString(16).padStart(2,'0')).join('');
   const id='staff-'+digest.slice(0,32);
-  if(context.browserId!==id||context.identityId!==id)throw Error('管理者ブラウザの本人確認に失敗しました。連携コードを確認してください。');
+  if(context.verifiedIdentityId!==undefined ? context.verifiedIdentityId!==id : (context.browserId!==id||context.identityId!==id))throw Error('管理者ブラウザの本人確認に失敗しました。連携コードを確認してください。');
   return {browserId:id,identityId:id,verifiedStaff:true};
 }
 function requireStaffIdentity_(token,browserId) {
