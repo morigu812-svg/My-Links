@@ -1,5 +1,5 @@
-// Set once for the whole site after deploying the spreadsheet's Apps Script.
-export const endpoint = '';
+// Shared Apps Script web app for the mini-game rankings.
+export const endpoint = 'https://script.google.com/macros/s/AKfycbwx48ihbWb_Wbfs1buT1BDRO1imHFqQxrhr3qHbwK-VN8DnA3sHdz_HSWm0a54Mhgq79Q/exec';
 
 import {games} from './catalog.mjs';
 const boards = new Set(['shogi','othello','chess']);
