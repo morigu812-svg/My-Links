@@ -1226,11 +1226,17 @@ function prepareVisitorLogin() {
   const identity = visitorIdentitySecret();
   // The bridge already navigates eagerly; start observing readiness without blocking the page.
   void waitForBridge().catch(() => {});
-  visitorLoginPreparation = identity.then(secret => ({browserId, secret}));
+  visitorLoginPreparation = identity.then(secret => {
+    if (!secret) visitorLoginPreparation = null;
+    return {browserId, secret};
+  }, error => {
+    visitorLoginPreparation = null;
+    throw error;
+  });
  }
  return visitorLoginPreparation;
 }
-void prepareVisitorLogin();
+void prepareVisitorLogin().catch(() => {});
 // Dispatch both RPCs without awaiting either one. The random attempt proof
 // is not a session token; only the server can create and validate the token.
 function startParallelVisitorLogin(password,prepared){
