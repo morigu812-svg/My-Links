@@ -1,7 +1,7 @@
 
 (() => {
 'use strict';
-const GAS_URL='https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec';
+const GAS_URL='https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec';
 const pending=new Map();let bridgeWindow=null,bridgeOrigin='',readyResolve;
 const bridgeReady=new Promise(resolve=>readyResolve=resolve);
 const frame=document.getElementById('gasBridge');

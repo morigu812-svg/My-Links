@@ -1,5 +1,5 @@
 (()=>{'use strict';
-const $=id=>document.getElementById(id),GAS_URL='https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec';
+const $=id=>document.getElementById(id),GAS_URL='https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec';
 let token='',expiry=0;try{token=sessionStorage.getItem('linkCoreAuditToken')||'';expiry=Number(sessionStorage.getItem('linkCoreAuditExpiresAt'))||0;}catch{}
 let renderedAuditSignatures=[];
 let overviewAt=0;let activeType='',logs=[],cursor=null,generation=0,loading=false,verified=false,bridgeWindow=null,bridgeOrigin='',bridgeReadyResolve;const pending=new Map(),ready=new Promise(resolve=>{bridgeReadyResolve=resolve});
