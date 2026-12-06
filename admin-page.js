@@ -209,6 +209,28 @@
   const authTitle = $('authTitle');
   const authDescription = $('authDescription');
   const authSubmit = $('authSubmit');
+  function isAuditPasswordMismatch(error, isAuditAttempt) {
+    if (!isAuditAttempt) return false;
+    const message = error && typeof error.message === 'string' ? error.message : '';
+    return /^(?:Error:\s*)?AUDIT_PASSWORD_RETIRED$/.test(message.trim());
+  }
+  function setAuditPasswordMismatch(active) {
+    authGate.classList.toggle('auth-password-mismatch', active);
+    if (active) authField.setAttribute('aria-invalid', 'true');
+    else authField.removeAttribute('aria-invalid');
+  }
+  function clearAuditPasswordMismatch() {
+    const wasMismatch = authGate.classList.contains('auth-password-mismatch');
+    setAuditPasswordMismatch(false);
+    if (wasMismatch) authError.textContent = '';
+  }
+  function renderAdminAuthError(error, isAuditAttempt) {
+    const mismatch = isAuditPasswordMismatch(error, isAuditAttempt);
+    setAuditPasswordMismatch(mismatch);
+    authError.textContent = mismatch
+      ? 'パスワードが違うよ😘'
+      : error && error.message || 'ログインに失敗しました。';
+  }
   function updatePasswordPrefixMode() {
     if (!staffAuthPilot) return;
     const audit = authField.value.startsWith('K:');
@@ -220,6 +242,8 @@
   }
   authField.addEventListener('input', updatePasswordPrefixMode);
   authField.addEventListener('change', updatePasswordPrefixMode);
+  authField.addEventListener('input', clearAuditPasswordMismatch);
+  authField.addEventListener('change', clearAuditPasswordMismatch);
 
 function loginSessionDeadline(auth,startedAt) {
   const absolute=Number(auth.expiresAt),maxSeconds=14*3600;
@@ -648,6 +672,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
   let resumeLinkEdit = false;
   function showAdminReauthentication(message) {
+    clearAuditPasswordMismatch();
     clearAdminCounter();
     adminVisitorDirectChat.close();
     adminChatRealtime?.stop();
@@ -701,6 +726,9 @@ function watchSessionExpiry(deadline, onExpired) {
 
   authForm.addEventListener('submit', async event => {
     event.preventDefault();
+    clearAuditPasswordMismatch();
+    // Retain only the attempted login mode, never a copy of the submitted password.
+    const isAuditAttempt = authField.value.startsWith('K:');
     if (!staffAuthPilot && authField.value === 'MoriLinks') {
       location.assign('https://ea-deta.onrender.com/');
       return;
@@ -730,6 +758,7 @@ function watchSessionExpiry(deadline, onExpired) {
         authResult = await serverCall('authenticateAdmin', authField.value, true, {browserId:originalStaffBrowserId||staffBrowserId,identityId:staffBrowserId,supportsAuditLogin:true});
       }
       if (!authResult || !authResult.token) throw new Error('認証トークンを受け取れませんでした。');
+      clearAuditPasswordMismatch();
       if (handoffAdminAuditSession(authResult,loginStartedAtEpoch)) return;
       const expiry = loginSessionDeadline(authResult,loginStartedAtEpoch);
       if(!(expiry>Date.now()))throw Error('認証に時間がかかりました。もう一度ログインしてください。');
@@ -742,7 +771,7 @@ function watchSessionExpiry(deadline, onExpired) {
     } catch (error) {
       adminSession.removeItem(ADMIN_TOKEN_KEY);
       adminSession.removeItem(AUTH_KEY);
-      authError.textContent = error.message || 'ログインに失敗しました。';
+      renderAdminAuthError(error, isAuditAttempt);
       authField.select();
       authSubmit.disabled = false;
       return;
@@ -4015,3 +4044,4 @@ window.setupLinkBaseEmojiBroadcast?.({
 {const start=()=>window.setupLinkBaseMusic({getIdentity:()=>staffBrowserId,admin:true,uploadMp3:(base64,token)=>serverCall('uploadBgmMp3',base64,token),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('music',start,[{src:document.querySelector('script[src*="bgm.js"]')?.src||'./bgm.js',available:()=>typeof window.setupLinkBaseMusic==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] musicを初期化できませんでした。',error);}}}
 
 })();
+

@@ -61,7 +61,7 @@
     <p id="authDescription">管理者パスワードを入力してください。</p>
     <div id="authEmailGroup" hidden><label for="authEmail">メールアドレス</label><input id="authEmail" type="email" autocomplete="username"></div>
     <label id="passwordLabel" for="authPassword">管理者パスワード</label>
-    <input id="authPassword" type="password" autocomplete="current-password" required autofocus>
+    <input id="authPassword" type="password" autocomplete="current-password" aria-describedby="authDescription authError" required autofocus>
     <div id="confirmPasswordGroup" hidden>
       <label for="confirmPassword">管理者パスワード（確認）</label>
       <input id="confirmPassword" type="password" autocomplete="new-password">
@@ -425,7 +425,7 @@
 </section>
 <link rel="stylesheet" href="./thumbnail-editor.css?v=1"><script src="./thumbnail-editor.js?v=2"></script>
 <script src="./emoji-broadcast.js?v=3"></script>
-<script src="./admin-page.js?v=session-window1"></script>
+<script src="./admin-page.js?v=config-storage1"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=2">
 <div id="lc-page-guide-overlay" aria-hidden="true">
@@ -567,7 +567,7 @@
 <link id="admin-navigation-refresh" rel="stylesheet" href="./ui-admin-navigation-final.css?v=scroll1">
 <a id="visitorPageShortcut" class="visitor-page-link" href="index.html">利用者ページへ ↗</a>
 
-<link id="admin-auth-refinement" rel="stylesheet" href="./ui-admin-auth.css?v=3">
+<link id="admin-auth-refinement" rel="stylesheet" href="./ui-admin-auth.css?v=config-storage1">
 <script id="visitor-shortcut-viewport">
 (()=>{
  const link=document.getElementById('visitorPageShortcut');if(!link)return;
@@ -749,6 +749,7 @@ html body {
 <script src="./toolbar-search.js?v=power-idle1"></script>
 </body>
 </html>
+
 
 
 
