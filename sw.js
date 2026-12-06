@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-shared-mini-game-ranking-v1';
+var CACHE_VERSION = 'link-base-config-storage-v1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -18,7 +18,7 @@ var STATIC_ASSETS = [
  './startup-features.js?v=startup-fix1',
  './thumbnail-editor.js?v=2',
  './thumbnail-editor.css?v=1',
- './ui-admin-auth.css?v=3',
+ './ui-admin-auth.css?v=config-storage1',
  './ui-admin-directory-history.css?v=1',
  './ui-admin-finder-chat.css?v=2',
  './ui-admin-guide-share.css?v=2',
@@ -44,6 +44,7 @@ var STATIC_ASSETS = [
  './ui-interaction.css?v=scroll2',
  './toolbar-search.js?v=power-idle1',
  './assets/liquid-glass-wallpaper.svg?v=3',
+ './assets/auth-error-background.png',
  './assets/wallpapers/aurora.svg?v=1',
  './assets/wallpapers/amethyst.svg?v=1',
  './assets/wallpapers/sunset.svg?v=1',
@@ -58,7 +59,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=session-window1',
+ './admin-page.js?v=config-storage1',
  './emoji-broadcast.js?v=3',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
@@ -278,6 +279,7 @@ self.addEventListener('fetch', function (event) {
 
   /* それ以外（Google Fonts 等の外部リソース）は Service Worker を通さない。 */
 });
+
 
 
 
