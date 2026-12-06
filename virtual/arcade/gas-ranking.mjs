@@ -1,5 +1,5 @@
-// Shared Apps Script web app for the mini-game rankings.
-export const endpoint = 'https://script.google.com/macros/s/AKfycbwx48ihbWb_Wbfs1buT1BDRO1imHFqQxrhr3qHbwK-VN8DnA3sHdz_HSWm0a54Mhgq79Q/exec';
+// Mini-game rankings use the same Apps Script web app as LINK BASE.
+export const endpoint = 'https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec';
 
 import {games} from './catalog.mjs';
 const boards = new Set(['shogi','othello','chess']);
@@ -99,7 +99,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   }
 function readGas(params){
  if(!endpoint)return Promise.reject(Error('共通ランキングは公開準備中です。手動プレイの記録はこの端末に保存できます。'));
- return jsonp(params);
+ return jsonp({...params,mode:'miniRanking'});
 }
 
 export async function listStandings(board,playerId){

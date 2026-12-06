@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import {divisions,captureScore,pendingRecords} from '../virtual/arcade/gas-ranking.mjs';
 
-const code=fs.readFileSync(new URL('../docs/mini-games-ranking/Code.gs',import.meta.url),'utf8');
+const code=fs.readFileSync(new URL('../Code.gs',import.meta.url),'utf8');
 const id='abcabcab-cdef-4567-abcd-abcdefabcdef';
 function gas(){
  const records=new Map();
@@ -13,6 +13,7 @@ function gas(){
   LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
  });
  vm.runInContext(code,context);
+ context.setupMiniGamesRanking_=()=>{};
  context.rankingStore_=board=>{
   if(!records.has(board))records.set(board,{rows:[]});
   return {data:JSON.parse(JSON.stringify(records.get(board))),
@@ -28,8 +29,8 @@ test('all 17 public divisions match the sheetless GAS and confirm retried scores
   assert.equal(send(key,8).saved,true);
   assert.equal(send(key,8).duplicate,true);
   assert.equal(send(key,7).error,'ID_CONFLICT');
-  assert.equal(api.doGet({parameter:{action:'list',board:key}}).entries.length,1);
-  assert.equal(api.doGet({parameter:{action:'receipt',board:key,id}}).entry.score,8);
+  assert.equal(api.doGet({parameter:{mode:'miniRanking',action:'list',board:key}}).entries.length,1);
+  assert.equal(api.doGet({parameter:{mode:'miniRanking',action:'receipt',board:key,id}}).entry.score,8);
  }
  assert.equal(send('chess',21).ok,false);
 });
@@ -55,7 +56,7 @@ test('personal rank is computed across all players, including below the first 50
  }
  assert.equal(send({id:crypto.randomUUID(),playerId:own,name:'同じ名前',score:10}).saved,true);
  assert.equal(send({id:crypto.randomUUID(),playerId:own,name:'改名',score:20}).saved,true);
- const result=api.doGet({parameter:{action:'list',board:'2048',playerId:own}});
+ const result=api.doGet({parameter:{mode:'miniRanking',action:'list',board:'2048',playerId:own}});
  assert.equal(result.entries.length,50);
  assert.equal(result.self.rank,61);
  assert.equal(result.self.score,20);
@@ -66,7 +67,7 @@ test('losses can be recorded without raising the best defeated CPU level',()=>{
  const api=gas(),playerId=crypto.randomUUID();
  const send=score=>api.doPost({postData:{type:'text/plain',contents:JSON.stringify({action:'submit',id:crypto.randomUUID(),playerId,board:'chess',name:'player',score})}});
  assert.equal(send(5).saved,true);assert.equal(send(0).saved,true);
- const result=api.doGet({parameter:{action:'list',board:'chess',playerId}});
+ const result=api.doGet({parameter:{mode:'miniRanking',action:'list',board:'chess',playerId}});
  assert.equal(result.self.score,5);assert.equal(result.entries.length,1);
 });
 
@@ -75,7 +76,7 @@ test('one player appears once with their highest score even after renaming',()=>
  for(const [score,name] of [[100,'旧名'],[400,'新名'],[200,'新名']]){
   api.doPost({postData:{type:'text/plain',contents:JSON.stringify({action:'submit',id:crypto.randomUUID(),playerId,board:'2048',name,score})}});
  }
- const result=api.doGet({parameter:{action:'list',board:'2048',playerId}});
+ const result=api.doGet({parameter:{mode:'miniRanking',action:'list',board:'2048',playerId}});
  assert.equal(result.entries.length,1);
  assert.equal(result.entries[0].score,400);
  assert.equal(result.self.rank,1);
@@ -85,7 +86,7 @@ test('a uniquely identifiable legacy name is merged with that player highest rec
  for(const record of [{name:'同じ人',score:500},{name:'同じ人',score:300,playerId}]){
   api.doPost({postData:{type:'text/plain',contents:JSON.stringify({action:'submit',id:crypto.randomUUID(),board:'2048',...record})}});
  }
- const result=api.doGet({parameter:{action:'list',board:'2048',playerId}});
+ const result=api.doGet({parameter:{mode:'miniRanking',action:'list',board:'2048',playerId}});
  assert.equal(result.entries.length,1);
  assert.equal(result.self.score,500);
 });

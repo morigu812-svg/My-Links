@@ -1,7 +1,7 @@
 import {games} from './catalog.mjs';
 import {enterGameFullscreen,leaveGameFullscreen} from './fullscreen.mjs';
 import {identityStore,saveIdentity} from './rankings.mjs';
-import {divisionFor,captureAutomaticScore,pendingRecords,listStandings,submitScore} from './gas-ranking.mjs?v=2';
+import {divisionFor,captureAutomaticScore,pendingRecords,listStandings,submitScore} from './gas-ranking.mjs?v=3';
 
 export function setupMiniGameRanking(score,initialGame){
  const admin=new URLSearchParams(location.search).get('back')==='admin';
