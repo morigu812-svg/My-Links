@@ -45,12 +45,19 @@
    if(board.has(selected)&&board.has(game))selectGame(game);
    if(game!==selected||!ids.has(game))return;
    invalidate();const id=token();
-   active={token:id,game,ended:false,invalid:false};send({type:'start',token:id,game,mode:String(mode)});
+   active={token:id,game,mode:String(mode),ended:false,invalid:false};send({type:'start',token:id,game,mode:String(mode)});
   },
   finish(score){if(!active||active.ended||active.invalid)return;const points=Math.floor(Number(score));if(!Number.isSafeInteger(points)||points<0)return;active.ended=true;send({type:'finish',token:active.token,game:active.game,points});},
   checkpoint(points){
    if(!['quarry','flow-foundry'].includes(selected)||!Number.isSafeInteger(points)||points<=0||points>1000000000)return false;
    send({type:'checkpoint',token:token(),game:selected,mode:'normal',points});return true;
+  },
+  update(points){
+   if(selected!=='2048'||!active||active.ended||active.invalid)return false;
+   const value=Math.floor(Number(points));
+   if(!Number.isSafeInteger(value)||value<0)return false;
+   send({type:'progress',token:token(),game:active.game,mode:active.mode,points:value});
+   return true;
   },
   invalidate,
   connect(fn){if(receiver||typeof fn!=='function')return;receiver=fn;const pending=queue;queue=[];for(const e of pending)try{receiver(e);}catch(_){}}

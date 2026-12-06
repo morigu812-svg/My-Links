@@ -45,3 +45,27 @@ test('only won board games qualify, the best unsent score survives a reload and 
   captureScore({...run,mode:'level-12',token:crypto.randomUUID()},1);assert.deepEqual(pendingRecords('chess').map(r=>r.score),[12,7]);
  }finally{delete globalThis.localStorage;}
 });
+
+test('personal rank is computed across all players, including below the first 50',()=>{
+ const api=gas();
+ const send=(record)=>api.doPost({postData:{type:'text/plain',contents:JSON.stringify({action:'submit',board:'2048',...record})}});
+ const own='abcabcab-cdef-4567-abcd-abcdefabcdef';
+ for(let i=0;i<60;i++){
+  assert.equal(send({id:crypto.randomUUID(),playerId:crypto.randomUUID(),name:'同じ名前',score:1000-i}).saved,true);
+ }
+ assert.equal(send({id:crypto.randomUUID(),playerId:own,name:'同じ名前',score:10}).saved,true);
+ assert.equal(send({id:crypto.randomUUID(),playerId:own,name:'改名',score:20}).saved,true);
+ const result=api.doGet({parameter:{action:'list',board:'2048',playerId:own}});
+ assert.equal(result.entries.length,50);
+ assert.equal(result.self.rank,61);
+ assert.equal(result.self.score,20);
+ assert.equal(result.self.name,'改名');
+ assert.equal('playerId' in result.entries[0],false);
+});
+test('losses can be recorded without raising the best defeated CPU level',()=>{
+ const api=gas(),playerId=crypto.randomUUID();
+ const send=score=>api.doPost({postData:{type:'text/plain',contents:JSON.stringify({action:'submit',id:crypto.randomUUID(),playerId,board:'chess',name:'player',score})}});
+ assert.equal(send(5).saved,true);assert.equal(send(0).saved,true);
+ const result=api.doGet({parameter:{action:'list',board:'chess',playerId}});
+ assert.equal(result.self.score,5);assert.equal(result.entries.length,1);
+});

@@ -3,9 +3,13 @@ import {rankingGames as games,formatRankingScore} from './world-ranking.mjs?v=1'
 import {request,identityStore,saveIdentity} from './rankings.mjs?v=2';
 import {captureScore,divisionFor} from './gas-ranking.mjs';
 import {enterGameFullscreen,leaveGameFullscreen} from './fullscreen.mjs';
+import {setupMiniGameRanking} from './mini-game-ranking.mjs';
 const score=globalThis.ArcadeScore;
 let current=games.find(g=>g.id===score?.game);
-if(current){
+if(current && divisionFor(current.id,current.defaultMode)){
+ setupMiniGameRanking(score,current);
+}
+if(current && !divisionFor(current.id,current.defaultMode)){
  const admin=new URLSearchParams(location.search).get('back')==='admin';
  const host=document.createElement('div');host.id='lb-original-host';
  const shadow=host.attachShadow({mode:'open'});

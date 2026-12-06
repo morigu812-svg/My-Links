@@ -102,6 +102,26 @@ function readGas(params){
  return jsonp(params);
 }
 
+export async function listStandings(board,playerId){
+ const result=await readGas({action:'list',board,playerId});
+ if(!Array.isArray(result.entries))throw Error('順位表を読み取れませんでした。');
+ return {entries:result.entries,self:result.self||null,personalRanking:result.personalRanking===true};
+}
+
+export function captureAutomaticScore(run,points,playerId){
+ if(!Number.isSafeInteger(points)||points<0)return null;
+ const division=divisionFor(run.game,run.mode);
+ if(!division)return null;
+ if(boards.has(run.game)){
+  const level=/^level-([1-9]|1[0-9]|20)$/.exec(run.mode);
+  if(!level||![0,1].includes(points))return null;
+  points=points===1?Number(level[1]):0;
+ }
+ const record={id:run.token,board:division.key,score:points,playerId,at:Date.now()};
+ localStorage.setItem(prefix+record.id,JSON.stringify(record));
+ return record;
+}
+
 export async function listScores(board){
  const result=await readGas({action:'list',board});
  if(!Array.isArray(result.entries))throw Error('順位表を読み取れませんでした。');
@@ -115,12 +135,12 @@ export async function submitScore(record,nickname){
  if(!current)throw Error('送信待ちの記録を更新してね。');
  const name=current.name||nickname.trim();
  if(!name||Array.from(name).length>24||/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(name)||name.normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu,'').trim().toLowerCase()==='bot')throw Error('公開する名前を1〜24文字で入力してね。「bot」は予約名です。');
- const {id,board,score}=current;
+ const {id,board,score,playerId}=current;
  localStorage.setItem(key,JSON.stringify({...current,name}));
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
  try{
-  await fetch(endpoint,{method:'POST',mode:'no-cors',credentials:'omit',signal:controller.signal,
-   headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'submit',id,board,score,name})});
+  await fetch(endpoint,{method:'POST',mode:'no-cors',credentials:'omit',keepalive:true,signal:controller.signal,
+   headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'submit',id,board,score,name,playerId})});
  }finally{clearTimeout(timer);}
  for(const ms of [0,700,1800]){
   if(ms)await delay(ms);

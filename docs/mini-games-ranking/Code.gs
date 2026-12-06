@@ -84,7 +84,8 @@ function doGet(e) {
     }
     if (!board) return rankingResponse_(rankingError_('BAD_BOARD', 'ランキング名が無効です。'), callback);
     if (query.action === 'list') {
-      return rankingResponse_({ok: true, board, entries: rankingList_(rankingStore_(board).data.rows)}, callback);
+      const standings = rankingStandings_(rankingStore_(board).data.rows, rankingId_(query.playerId));
+      return rankingResponse_({ok: true, board, ...standings, personalRanking: true}, callback);
     }
     const id = rankingId_(query.id);
     if (!id) return rankingResponse_(rankingError_('BAD_ID', '送信IDが無効です。'), callback);
@@ -115,6 +116,8 @@ function doPost(e) {
   const bot = payload.action === 'submitBot';
   const name = bot ? 'bot' : rankingName_(payload.name);
   const score = payload.score;
+  const playerId = payload.playerId == null ? '' : rankingId_(payload.playerId);
+  if (payload.playerId != null && !playerId) return rankingResponse_(rankingError_('BAD_PLAYER', 'プレイヤーIDが無効です。'));
   if (!board) return rankingResponse_(rankingError_('BAD_BOARD', 'ランキング名が無効です。'));
   if (!id) return rankingResponse_(rankingError_('BAD_ID', '送信IDが無効です。'));
   if (bot && (!RANKING_BOT_BOARDS.test(board) || !rankingBotAuthorized_(payload.key))) {
@@ -125,7 +128,7 @@ function doPost(e) {
     return rankingResponse_(rankingError_('BOT_RESERVED', '「bot」は管理者の自動プレイ専用です。'));
   }
   if (!name) return rankingResponse_(rankingError_('BAD_NAME', 'ニックネームは1〜24文字にしてね。'));
-  if (!rankingScore_(score) || (['chess', 'othello', 'shogi'].includes(board) && (score < 1 || score > 20))) {
+  if (!rankingScore_(score) || (['chess', 'othello', 'shogi'].includes(board) && (score < 0 || score > 20))) {
     return rankingResponse_(rankingError_('BAD_SCORE', 'スコアが無効です。'));
   }
 
@@ -137,13 +140,13 @@ function doPost(e) {
       const row = store.data.rows.find(row => row.id === id);
       if (row) {
         const entry = rankingPublicEntry_(row);
-        if (!entry || entry.name !== name || entry.score !== score) {
+        if (!entry || entry.name !== name || entry.score !== score || (row.playerId || '') !== playerId) {
           return rankingResponse_(rankingError_('ID_CONFLICT', 'この送信IDは別の記録に使われています。'));
         }
         return rankingResponse_({ok: true, board, id, saved: true, duplicate: true, entry});
       }
       const entry = {name, score, createdAt: new Date().toISOString()};
-      store.data.rows.push({id, ...entry});
+      store.data.rows.push({id, playerId, ...entry});
       store.file.setContent(JSON.stringify(store.data));
       return rankingResponse_({ok: true, board, id, saved: true, duplicate: false, entry});
     } finally {
@@ -195,11 +198,29 @@ function rankingPublicEntry_(row) {
     {name, score: row.score, createdAt: date.toISOString()} : null;
 }
 
+function rankingStandings_(rows, playerId) {
+  const best = new Map();
+  for (const row of rows) {
+    const entry = rankingPublicEntry_(row);
+    if (!entry) continue;
+    const owner = rankingId_(row.playerId);
+    const key = owner ? 'player:' + owner : 'legacy:' + entry.name;
+    const previous = best.get(key);
+    if (!previous || entry.score > previous.entry.score ||
+        (entry.score === previous.entry.score && entry.createdAt < previous.entry.createdAt)) {
+      best.set(key, {entry, owner});
+    }
+  }
+  const sorted = Array.from(best.values()).sort((a, b) =>
+    b.entry.score - a.entry.score || a.entry.createdAt.localeCompare(b.entry.createdAt));
+  const entries = sorted.slice(0, RANKING_LIMIT).map((row, index) => ({rank:index+1, ...row.entry}));
+  const ownIndex = playerId ? sorted.findIndex(row => row.owner === playerId) : -1;
+  const self = ownIndex < 0 ? null : {rank:ownIndex+1, ...sorted[ownIndex].entry};
+  return {entries, self};
+}
+
 function rankingList_(rows) {
-  return rows.map(rankingPublicEntry_).filter(Boolean)
-    .sort((a, b) => b.score - a.score || a.createdAt.localeCompare(b.createdAt))
-    .slice(0, RANKING_LIMIT)
-    .map((entry, index) => ({rank: index + 1, name: entry.name, score: entry.score, createdAt: entry.createdAt}));
+  return rankingStandings_(rows, '').entries;
 }
 
 function rankingError_(error, message) {
