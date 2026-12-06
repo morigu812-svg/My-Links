@@ -240,6 +240,7 @@ function storageSet(key,value){try{localStorage.setItem(key,value);return true}c
 let best=Math.max(0,Number(storageGet(BEST))||0);if(!Number.isSafeInteger(best))best=0;
 let won=false;
 let over=false;
+let rankingEligible=true;
 let hasShownWin=false;
 let mergedPositions=[];
 let previousGrid=[];
@@ -262,7 +263,12 @@ function start(){
         won=!!data.won;
         over=!canMove();
         hasShownWin=!!data.hasShownWin;
+        rankingEligible=data.rankingEligible!==false;
         previousGrid=[];mergedPositions=[];
+        if(rankingEligible&&!over){
+          globalThis.ArcadeScore?.start();
+          if(grid.some(row=>row.some(value=>value>=128)))globalThis.ArcadeScore?.update(score);
+        }
         render();
         if(over)showDialog('GAME OVER','ゲーム終了！新しいゲームに挑戦しよう！');
         return;
@@ -275,6 +281,7 @@ function start(){
 function valid(data){
   if(!data||!Array.isArray(data.grid)||data.grid.length!==4)return false;
   if(!Number.isSafeInteger(data.score)||data.score<0)return false;
+  if(data.rankingEligible!==undefined&&typeof data.rankingEligible!=='boolean')return false;
   if(data.best!==undefined&&(!Number.isSafeInteger(data.best)||data.best<0))return false;
   for(const row of data.grid){
     if(!Array.isArray(row)||row.length!==4)return false;
@@ -290,10 +297,12 @@ function save(){
   best=Math.max(best,score);
   storageSet(BEST,String(best));
   storageSet(THEME,document.body.classList.contains('dark')?'dark':'light');
-  return storageSet(KEY,JSON.stringify({grid,score,best,won,over,hasShownWin}));
+  return storageSet(KEY,JSON.stringify({grid,score,best,won,over,hasShownWin,rankingEligible}));
 }
 
-function newGame(){globalThis.ArcadeScore?.start();
+function newGame(){
+  rankingEligible=true;
+  globalThis.ArcadeScore?.start();
   grid=emptyGrid();
   previousGrid=[];mergedPositions=[];
   score=0;
@@ -512,6 +521,7 @@ function loadCode(){
     if(data.version!==1||!valid(data))throw new Error();
 
     globalThis.ArcadeScore?.invalidate();
+    rankingEligible=false;
     grid=data.grid.map(row=>row.slice());
     score=data.score;
     best=Math.max(best,data.best||0);

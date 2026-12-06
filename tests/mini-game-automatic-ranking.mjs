@@ -45,7 +45,7 @@ function harness(gameId,{deferFirst=false,failSubmissions=0,ownRank=75}={}){
  vm.runInContext(bridge,context);
  const executable=source.replaceAll('import.meta.url',JSON.stringify('https://example.com/virtual/arcade/mini-game-ranking.mjs'));
  vm.runInContext(executable+'\nsetupMiniGameRanking(ArcadeScore,games.find(g=>g.id===ArcadeScore.game));',context);
- return {api:context.ArcadeScore,sent,refreshes,host,release,timers};
+ return {api:context.ArcadeScore,sent,refreshes,host,release,timers,context};
 }
 test('all 11 mini-games automatically submit each completed run, preserve modes, and render own rank beyond top 50',async()=>{
  for(const game of games){
@@ -118,5 +118,55 @@ test('a player in the top three appears once in the compact table',async()=>{
  const rows=h.host.children[0].shadow.getElementById('rows').children;
  assert.equal(rows.length,1);
  assert.equal(rows[0].className,'own');
+ delete globalThis.localStorage;
+});
+
+function restore2048(h,data){
+ const source=fs.readFileSync('virtual/arcade/games/2048/index.html','utf8');
+ const nodes=new Map();
+ Object.assign(h.context,{
+  SIZE:4,KEY:'saved2048',BEST:'best2048',THEME:'theme2048',
+  grid:[],score:0,best:0,over:false,won:false,hasShownWin:false,rankingEligible:true,
+  previousGrid:[],mergedPositions:[],
+  storageSet:(key,value)=>{h.context.localStorage.setItem(key,value);return true;},
+  el:id=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',classList:{contains:()=>false,remove(){}}});return nodes.get(id);},
+  render(){},canMove:()=>true,showDialog(){},closeDialog(){},celebrate(){},addRandom(){},
+  document:{...h.context.document,body:{...h.context.document.body,classList:{contains:()=>false}}},
+  Uint8Array,TextDecoder,atob:globalThis.atob
+ });
+ h.context.localStorage.setItem('saved2048',JSON.stringify(data));
+ for(const name of ['emptyGrid','start','valid','save','newGame','move','loadCode']){
+  const start=source.indexOf('function '+name+'(');
+  const end=source.indexOf('\n}',start)+2;
+  vm.runInContext(source.slice(start,end),h.context);
+ }
+ h.context.start();
+ return nodes;
+}
+test('a resumed local 2048 game submits the next 128 merge automatically',async()=>{
+ const h=harness('2048');
+ restore2048(h,{grid:[[64,64,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]],score:512});
+ h.context.move('left');await flush();
+ assert.deepEqual(h.sent.map(record=>record.score),[640]);
+ assert.equal(JSON.parse(h.context.localStorage.getItem('saved2048')).rankingEligible,true);
+ delete globalThis.localStorage;
+});
+test('resuming a local game with a 128 tile synchronizes its existing score',async()=>{
+ const h=harness('2048');
+ restore2048(h,{grid:[[128,2,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]],score:1024});
+ await flush();
+ assert.deepEqual(h.sent.map(record=>record.score),[1024]);
+ delete globalThis.localStorage;
+});
+test('an imported game remains unranked after saving and reopening; a fresh game can rank again',async()=>{
+ const h=harness('2048');
+ const data={grid:[[64,64,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]],score:512,rankingEligible:false};
+ restore2048(h,data);
+ h.context.move('left');await flush();assert.equal(h.sent.length,0);
+ const saved=JSON.parse(h.context.localStorage.getItem('saved2048'));
+ assert.equal(saved.rankingEligible,false);
+ h.context.start();h.context.ArcadeScore.update(2048);await flush();assert.equal(h.sent.length,0);
+ h.context.newGame();
+ h.api.update(256);await flush();assert.equal(h.sent.length,1);
  delete globalThis.localStorage;
 });
