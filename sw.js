@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-interaction1-test';
+var CACHE_VERSION = 'link-base-closed-chat1-test';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -58,7 +58,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=power2',
- './admin-page.js?v=security-compat3',
+ './admin-page.js?v=closed-chat1',
  './emoji-broadcast.js?v=power2',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=power2',

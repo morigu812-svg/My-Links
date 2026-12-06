@@ -1308,7 +1308,7 @@ document.getElementById('authSubmit').disabled = false;
       if (token !== adminSession.getItem(ADMIN_TOKEN_KEY) || revision !== visitorChatRevision) return;
       const messages = Array.isArray(result.messages) ? result.messages.filter(item => !item.private) : [];
       lastVisitorChatMessages = messages;
-      renderChatMessages(messages);
+      if (chatOverlay.classList.contains('open')) renderChatMessages(messages);
       updateVisitorChatUnread(messages);
       $('visitorChatStatus').textContent = '';
     } catch (error) {
