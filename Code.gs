@@ -403,11 +403,15 @@ function verifyVisitorPassword_(password, attemptKey, speculative) {
   const expected=PropertiesService.getScriptProperties().getProperty('LINK_CORE_VISITOR_PASSWORD');
   if(!expected)throw Error('利用者用パスワードが未設定です。管理者が設定を完了するまでお待ちください。');
   const state=getAuthRateState_('VISITOR'), cache=state.cache;
+  // Temporary user keys may rotate or be absent in published GAS web apps.
+  // Bound the total number of guesses independently of that per-user key.
+  const globalKey='LINK_CORE_AUTH_VISITOR_GLOBAL_V1';
   const lock=LockService.getScriptLock();let code='',count=0;
   lock.waitLock(3000);
   try {
     let data={};try{data=JSON.parse(cache.get(state.key)||'{}')||{};}catch(_){}
-    if(Number(data.lockedUntil||0)>Date.now()){code='auth_locked';}
+    let global={};try{global=JSON.parse(cache.get(globalKey)||'{}')||{};}catch(_){}
+    if(Number(data.lockedUntil||0)>Date.now()||Number(global.lockedUntil||0)>Date.now()){code='auth_locked';}
     else if(typeof password!=='string'||!password||password!==expected){
       const proof=attemptKey&&typeof password==='string'&&password.length<=1024
         ? state.key+'_'+Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,attemptKey+'|'+password).map(b=>(b&255).toString(16).padStart(2,'0')).join('') : '';
@@ -415,6 +419,8 @@ function verifyVisitorPassword_(password, attemptKey, speculative) {
       if(!proof||!cache.get(proof)){
         count++;
         cache.put(state.key,JSON.stringify({count,lockedUntil:count>=5?Date.now()+900000:0}),900);
+        const total=Number(global.count||0)+1;
+        cache.put(globalKey,JSON.stringify({count:total,lockedUntil:total>=120?Date.now()+900000:0}),900);
         if(proof)cache.put(proof,'1',60);
       }
       code=count>=5?'auth_repeated':'auth_failed';
@@ -660,7 +666,7 @@ function cachedSessionDeadline_(role,token) {
 const SESSION_GENERATION_PROPERTY = 'LINK_CORE_SESSION_GENERATION';
 
 function visitorSessionGeneration_() {
-  return sessionGeneration_() + '|' + (PropertiesService.getScriptProperties().getProperty('LINK_CORE_VISITOR_GENERATION') || 'yes');
+  return sessionGeneration_() + '|' + (PropertiesService.getScriptProperties().getProperty('LINK_CORE_VISITOR_GENERATION') || 'yes') + '|' + credentialGeneration_('LINK_CORE_VISITOR_PASSWORD');
 }
 
 function logoutAllVisitors(adminToken) {
@@ -671,7 +677,15 @@ function logoutAllVisitors(adminToken) {
 }
 
 function sessionGeneration_() {
-  return PropertiesService.getScriptProperties().getProperty(SESSION_GENERATION_PROPERTY) || 'yes';
+  return (PropertiesService.getScriptProperties().getProperty(SESSION_GENERATION_PROPERTY) || 'yes') + '|' + credentialGeneration_('LINK_CORE_ADMIN_PASSWORD');
+}
+
+// An updated shared password invalidates tokens issued with the previous one.
+// Hash the credential rather than storing it in the session cache or logs.
+function credentialGeneration_(property) {
+  const value=PropertiesService.getScriptProperties().getProperty(property)||'';
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,value,Utilities.Charset.UTF_8)
+    .map(byte=>(byte&255).toString(16).padStart(2,'0')).join('');
 }
 
 function isSessionValid_(role, token) {
