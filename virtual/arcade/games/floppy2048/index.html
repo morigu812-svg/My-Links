@@ -17,7 +17,7 @@ header{width:100%;max-width:1020px;display:flex;justify-content:space-between;al
 .stat small{display:block;color:#9da8ce;font-size:9px}
 .stat b{font-size:16px}
 #mainLayout{display:flex;gap:12px;justify-content:center;align-items:stretch;width:100%;flex:1}
-#gameWrap{position:relative;width:min(650px,62vw);height:min(78vh,850px);min-height:450px;border:2px solid #333c64;border-radius:20px;overflow:hidden;background:#171d39;flex-shrink:0}
+#gameWrap{position:relative;width:min(1020px,100%);height:min(78vh,850px);min-height:450px;border:2px solid #333c64;border-radius:20px;overflow:hidden;background:#171d39;flex-shrink:0}
 canvas{width:100%;height:100%;display:block}
 #overlay{position:absolute;inset:0;background:#101326ee;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;overflow-y:auto}
 .panel{width:100%;max-width:390px}
@@ -34,31 +34,13 @@ canvas{width:100%;height:100%;display:block}
 button:active{transform:scale(.97)}
 .subBtn{border:0;border-radius:12px;padding:12px 22px;background:linear-gradient(135deg,#8b83ff,#5b6cff);color:white;font-weight:900;font-size:16px;cursor:pointer;margin:5px}
 #hint{position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aeb7d8;font-size:12px;pointer-events:none}
-#historyPanel{width:min(350px,35vw);height:min(78vh,850px);min-height:450px;background:#191f3b;border:2px solid #333c64;border-radius:20px;padding:12px;display:flex;flex-direction:column;min-width:0}
-.historyTitle{font-size:20px;font-weight:900;margin-bottom:4px}
-.historyCounts{font-size:11px;color:#aeb7d8;line-height:1.7;margin-bottom:9px}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:8px}
-.tab{background:#252d50;border:1px solid #424d7c;border-radius:8px;color:#dce2ff;padding:7px 2px;font-size:11px;cursor:pointer}
-.tab.active{background:#655ce0;border-color:#9c95ff;color:white;font-weight:900}
-#rankList{overflow-y:auto;min-height:0;flex:1;padding-right:3px}
-.rankItem{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:#222a49;border:1px solid #38436b;border-radius:10px;padding:9px;margin-bottom:6px;color:white;cursor:pointer}
-.rankNum{font-weight:900;font-size:17px;width:28px;text-align:center;color:#b8bfff;flex-shrink:0}
-.rankInfo{min-width:0;flex:1}
-.rankScore{font-size:17px;font-weight:900}
-.rankMeta{font-size:10px;color:#aeb7d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.empty{color:#9da8ce;text-align:center;padding:30px 8px;font-size:13px}
-#detail{display:none;position:fixed;inset:0;background:#000b;z-index:10;align-items:center;justify-content:center;padding:20px}
-#detailBox{background:#222a49;border:1px solid #6570a5;border-radius:18px;padding:22px;width:min(340px,100%);text-align:center}
-.detailScore{font-size:38px;font-weight:900;color:#a9a2ff}
-.detailText{line-height:2;color:#d5dcfa;font-size:14px;margin:12px 0}
 #mobileTip{text-align:center;color:#9da8ce;font-size:12px;padding:9px}
 @media(max-width:800px){
  #mainLayout{flex-direction:column;align-items:center}
  #gameWrap{width:100%;height:62vh;min-height:420px;max-height:700px}
- #historyPanel{width:100%;height:460px;min-height:350px}
 }
 @media(max-height:620px) and (min-width:801px){
- #gameWrap,#historyPanel{height:85vh;min-height:400px}
+ #gameWrap{height:85vh;min-height:400px}
 }
 </style>
 </head>
@@ -81,29 +63,8 @@ button:active{transform:scale(.97)}
   <div id="hint">タップ / ENTER / SPACE で上昇</div>
  </div>
 
- <aside id="historyPanel">
-  <div class="historyTitle">🏆 歴代ランキング</div>
-  <div class="historyCounts" id="historyCounts"></div>
-  <div class="tabs">
-   <button class="tab active" data-tab="all">総合</button>
-   <button class="tab" data-tab="easy">簡単</button>
-   <button class="tab" data-tab="normal">普通</button>
-   <button class="tab" data-tab="hard">難しい</button>
-   <button class="tab" data-tab="extreme">ゲキムズ</button>
-  </div>
-  <div id="rankList"></div>
- </aside>
 </div>
 <div id="mobileTip">画面タップでも操作できるよ！</div>
-</div>
-
-<div id="detail">
- <div id="detailBox">
-  <h2>プレイ記録</h2>
-  <div class="detailScore" id="detailScore"></div>
-  <div class="detailText" id="detailText"></div>
-  <button class="subBtn" id="closeDetail">閉じる</button>
- </div>
 </div>
 
 <script>
@@ -126,7 +87,6 @@ let score=0,best=0,plays=0;
 let speed=3,frame=0;
 let backgroundOffset=0,lastTime=0,nextColumnX=0,flash=0;
 let selectedLevel="normal";
-let rankingTab="all";
 
 function loadData(key,fallback){
  try{return JSON.parse(localStorage.getItem(key))??fallback}
@@ -187,78 +147,6 @@ function saveHistory(){
  safeStore("floppy2048_plays",String(plays));
  safeStore("floppy2048_best",String(best));
 }
-
-function updateHistoryCounts(){
- document.getElementById("historyCounts").innerHTML=
-  "簡単 "+(levelPlays.easy||0)+"回 ・ 普通 "+(levelPlays.normal||0)+"回<br>"+
-  "難しい "+(levelPlays.hard||0)+"回 ・ ゲキムズ "+(levelPlays.extreme||0)+"回<br>"+
-  "<b>総プレイ回数："+plays+"回</b>";
-}
-
-function renderHistory(){
- document.querySelectorAll(".tab").forEach(b=>{
-  b.classList.toggle("active",b.dataset.tab===rankingTab);
- });
-
- const list=history
-  .filter(x=>rankingTab==="all"||x.level===rankingTab)
-  .sort((a,b)=>b.score-a.score||a.time-b.time);
-
- const box=document.getElementById("rankList");
- box.innerHTML="";
-
- if(!list.length){
-  box.innerHTML='<div class="empty">まだ記録がないよ！<br>プレイするとここに追加されるよ。</div>';
-  return;
- }
-
- list.forEach((item,i)=>{
-  const d=new Date(item.time);
-  const date=d.toLocaleDateString("ja-JP")+" "+d.toLocaleTimeString("ja-JP",{hour12:false});
-
-  const btn=document.createElement("button");
-  btn.className="rankItem";
-  btn.innerHTML=
-   '<div class="rankNum">'+(i+1)+'</div>'+
-   '<div class="rankInfo"><div class="rankScore">'+item.score+'点</div>'+
-   '<div class="rankMeta">'+LEVELS[item.level].name+' ・ '+date+'</div></div><span>›</span>';
-
-  btn.onclick=()=>{
-   document.getElementById("detailScore").textContent=item.score+"点";
-   document.getElementById("detailText").innerHTML=
-    "順位："+(i+1)+"位<br>"+
-    "難易度："+LEVELS[item.level].name+"<br>"+
-    "日付："+d.getFullYear()+"年"+(d.getMonth()+1)+"月"+d.getDate()+"日<br>"+
-    "時刻："+d.toLocaleTimeString("ja-JP",{hour12:false})+"<br>"+
-    "到達した数字："+Number(item.value).toLocaleString();
-   document.getElementById("detail").style.display="flex";
-  };
-
-  box.appendChild(btn);
- });
-}
-
-function updateAllHistory(){
- updateHistoryCounts();
- renderHistory();
-}
-
-document.querySelectorAll(".tab").forEach(b=>{
- b.onclick=()=>{
-  rankingTab=b.dataset.tab;
-  renderHistory();
- };
-});
-
-document.getElementById("closeDetail").onclick=()=>{
- document.getElementById("detail").style.display="none";
-};
-
-document.getElementById("detail").onclick=e=>{
- if(e.target.id==="detail")e.currentTarget.style.display="none";
-};
-
-updateAllHistory();
 
 function resize(){
  const r=wrap.getBoundingClientRect();
@@ -446,7 +334,6 @@ function start(){if(running||!Object.prototype.hasOwnProperty.call(LEVELS,select
  plays++;
  levelPlays[selectedLevel]=(levelPlays[selectedLevel]||0)+1;
  saveHistory();
- updateAllHistory();
  playsEl.textContent=plays;
 
  running=true;
@@ -476,7 +363,6 @@ function gameOver(){
  });
 
  saveHistory();
- updateAllHistory();
 
  overlay.style.display="flex";
  panel.innerHTML=`
@@ -682,7 +568,7 @@ document.addEventListener('visibilitychange',()=>{lastTime=performance.now();});
 
 // キーボード操作
 document.addEventListener("keydown",e=>{
- if(globalThis.ArcadeInput?.ignoreKey(e)||e.repeat||document.getElementById('detail').style.display==='flex')return;
+ if(globalThis.ArcadeInput?.ignoreKey(e)||e.repeat)return;
  const key=e.code;
 
  if(key!=="Enter"&&key!=="Space"&&key!=="ArrowUp")return;
