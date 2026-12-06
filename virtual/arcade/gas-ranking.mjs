@@ -53,7 +53,7 @@ export function pendingRecords(board){
 
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,"0")).join("");
-  function jsonp(params, timeoutMs=15000) {
+  function jsonp(params, timeoutMs=30000) {
     return new Promise((resolve,reject) => {
       const token = randomId(), cb = "miniRank_" + token;
       const frame = document.createElement("iframe");
@@ -72,13 +72,13 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
         clearTimeout(timer);
         window.removeEventListener("message",receive);
         frame.remove();
-        if (ok) resolve(value); else reject(new Error("ランキングに接続できませんでした。"));
+        if (ok) resolve(value); else reject(new Error(value?.message || "ランキングに接続できませんでした。"));
       }
       function receive(event) {
         if (event.source !== frame.contentWindow || event.origin !== "null" || event.data?.token !== token) return;
         const value = event.data.value;
         if (value?.ok !== true || value.board !== params.board) {
-          finish(false); return;
+          finish(false,value); return;
         }
         finish(true,value);
       }
@@ -132,22 +132,31 @@ export async function submitScore(record,nickname){
  if(!endpoint)throw Error('共通ランキングは公開準備中です。');
  const key=prefix+record.id;
  const current=JSON.parse(localStorage.getItem(key));
- if(!current)throw Error('送信待ちの記録を更新してね。');
+ if(!current){
+  const receipt=await readGas({action:'receipt',board:record.board,id:record.id});
+  if(receipt.id===record.id&&receipt.found&&receipt.entry?.score===record.score)return;
+  throw Error('送信待ちの記録を更新してね。');
+ }
  const name=current.name||nickname.trim();
  if(!name||Array.from(name).length>24||/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(name)||name.normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu,'').trim().toLowerCase()==='bot')throw Error('公開する名前を1〜24文字で入力してね。「bot」は予約名です。');
  const {id,board,score,playerId}=current;
  localStorage.setItem(key,JSON.stringify({...current,name}));
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+ let sendError=null;
  try{
   await fetch(endpoint,{method:'POST',mode:'no-cors',credentials:'omit',keepalive:true,signal:controller.signal,
    headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'submit',id,board,score,name,playerId})});
- }finally{clearTimeout(timer);}
- for(const ms of [0,700,1800]){
+ }catch(error){sendError=error;}
+ finally{clearTimeout(timer);}
+ let confirmationError=null;
+ for(const ms of [0,1200,3000]){
   if(ms)await delay(ms);
-  const receipt=await readGas({action:'receipt',board,id});
-  if(receipt.id===id&&receipt.found&&receipt.entry?.name===name&&receipt.entry.score===score){
-   localStorage.removeItem(key);return;
-  }
+  try{
+   const receipt=await readGas({action:'receipt',board,id});
+   if(receipt.id===id&&receipt.found&&receipt.entry?.name===name&&receipt.entry.score===score){
+    localStorage.removeItem(key);return;
+   }
+  }catch(error){confirmationError=error;}
  }
- throw Error('登録を確認できませんでした。同じ記録を再送できます。');
+ throw Error(confirmationError?.message||sendError?.message||'登録を確認できませんでした。同じ記録を再送できます。');
 }

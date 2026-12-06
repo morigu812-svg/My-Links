@@ -1,7 +1,7 @@
 import {games} from './catalog.mjs';
 import {enterGameFullscreen,leaveGameFullscreen} from './fullscreen.mjs';
 import {identityStore,saveIdentity} from './rankings.mjs';
-import {divisionFor,captureAutomaticScore,pendingRecords,listStandings,submitScore} from './gas-ranking.mjs';
+import {divisionFor,captureAutomaticScore,pendingRecords,listStandings,submitScore} from './gas-ranking.mjs?v=2';
 
 export function setupMiniGameRanking(score,initialGame){
  const admin=new URLSearchParams(location.search).get('back')==='admin';
@@ -53,7 +53,7 @@ export function setupMiniGameRanking(score,initialGame){
   if(expanded)await leaveGameFullscreen();else await enterGameFullscreen(document.documentElement);
   $('fullscreen').textContent=expanded?'全画面':'元に戻す';
  };
- let game=initialGame,mode=initialGame.defaultMode,active=null,identity=null,rankRevision=0,sending=false;
+ let game=initialGame,mode=initialGame.defaultMode,active=null,identity=null,rankRevision=0,rankingRequest=null,sending=false,retryTimer=null,retryDelay=5000;
  const pending=new Map();
  function updateHeading(){
   $('title').textContent=game.name+' ランキング';
@@ -77,21 +77,36 @@ export function setupMiniGameRanking(score,initialGame){
   $('rows').append(row);
  }
  async function refresh(){
-  const revision=++rankRevision,division=divisionFor(game.id,mode);
+  const division=divisionFor(game.id,mode);
   if(!division)return;
+  if(rankingRequest?.board===division.key){rankingRequest.repeat=true;return;}
+  const request={board:division.key,repeat:false};
+  rankingRequest=request;
+  const revision=++rankRevision;
+  $('rows').replaceChildren();
   $('rankStatus').textContent='順位を読み込み中…';
   try{
    const player=await ready;
    const result=await listStandings(division.key,player?.id||'');
    if(revision!==rankRevision)return;
    $('rows').replaceChildren();
-   for(const row of result.entries.slice(0,3))addRow(row.rank,row.name,format(row.score));
+   for(const row of result.entries.slice(0,3)){
+    const own=!!result.self&&row.rank===result.self.rank;
+    addRow(row.rank,(own?'自分 · ':'')+row.name,format(row.score),own);
+   }
    if(!result.entries.length)addRow('—','まだ記録がありません','—');
-   if(result.self)addRow(result.self.rank,'自分 · '+result.self.name,format(result.self.score),true);
-   else addRow('—','自分','未記録',true);
+   if(result.self){
+    if(!result.entries.slice(0,3).some(row=>row.rank===result.self.rank))
+     addRow(result.self.rank,'自分 · '+result.self.name,format(result.self.score),true);
+   }else addRow('—','自分',result.personalRanking?'未記録':'取得できません',true);
    $('rankStatus').textContent=result.personalRanking?'':'自分の順位を取得できませんでした。';
   }catch(error){
    if(revision===rankRevision)$('rankStatus').textContent=error.message||'順位を取得できませんでした。';
+  }finally{
+   if(rankingRequest===request){
+    rankingRequest=null;
+    if(request.repeat)void refresh();
+   }
   }
  }
  function syncRetry(){ $('retry').hidden=pending.size===0; }
@@ -116,6 +131,7 @@ export function setupMiniGameRanking(score,initialGame){
  async function flush(){
   if(sending)return;
   sending=true;
+  if(retryTimer!==null){clearTimeout(retryTimer);retryTimer=null;}
   try{
    await ready;
    if(!identity)return;
@@ -130,7 +146,13 @@ export function setupMiniGameRanking(score,initialGame){
      $('saveStatus').textContent='記録は送信待ちです。'+error.message;
     }
    }
-  }finally{sending=false;syncRetry();}
+  }finally{
+   sending=false;syncRetry();
+   if(pending.size&&identity){
+    retryTimer=setTimeout(()=>{retryTimer=null;void flush();},retryDelay);
+    retryDelay=Math.min(retryDelay*2,60000);
+   }else retryDelay=5000;
+  }
  }
  async function record(run,points){
   const player=await ready;
@@ -185,6 +207,7 @@ export function setupMiniGameRanking(score,initialGame){
   }catch(error){$('nameStatus').textContent='名前を保存できませんでした。';}
  };
  window.addEventListener('online',()=>void flush());
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){void flush();void refresh();}});
  window.addEventListener('storage',()=>void refresh());
  updateHeading();
  void refresh();

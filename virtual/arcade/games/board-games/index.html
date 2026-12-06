@@ -146,7 +146,7 @@ async function cpuMove(){
  if(move){if(kind==='shogi'){game=sApply(game,move);pushHistory();}else if(kind==='othello'){thinking=false;playOthelloMove(move);return;}else{game.move(move);pushHistory();}}
  thinking=false;selected=null;legalTargets=[];render();endCheck();
 }
-</script><script src="cpu-client.js?v=ranked2"></script><script src="board-effects.js?v=1"></script><script>(()=>{const game=new URLSearchParams(location.search).get('game');if(['shogi','othello','chess'].includes(game))chooseGame(game);})();</script><script type="module" src="../../original-host.mjs?v=5"></script></body></html>
+</script><script src="cpu-client.js?v=ranked2"></script><script src="board-effects.js?v=1"></script><script>(()=>{const game=new URLSearchParams(location.search).get('game');if(['shogi','othello','chess'].includes(game))chooseGame(game);})();</script><script type="module" src="../../original-host.mjs?v=6"></script></body></html>
 
 
 

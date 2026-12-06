@@ -69,3 +69,23 @@ test('losses can be recorded without raising the best defeated CPU level',()=>{
  const result=api.doGet({parameter:{action:'list',board:'chess',playerId}});
  assert.equal(result.self.score,5);assert.equal(result.entries.length,1);
 });
+
+test('one player appears once with their highest score even after renaming',()=>{
+ const api=gas(),playerId=crypto.randomUUID();
+ for(const [score,name] of [[100,'旧名'],[400,'新名'],[200,'新名']]){
+  api.doPost({postData:{type:'text/plain',contents:JSON.stringify({action:'submit',id:crypto.randomUUID(),playerId,board:'2048',name,score})}});
+ }
+ const result=api.doGet({parameter:{action:'list',board:'2048',playerId}});
+ assert.equal(result.entries.length,1);
+ assert.equal(result.entries[0].score,400);
+ assert.equal(result.self.rank,1);
+});
+test('a uniquely identifiable legacy name is merged with that player highest record',()=>{
+ const api=gas(),playerId=crypto.randomUUID();
+ for(const record of [{name:'同じ人',score:500},{name:'同じ人',score:300,playerId}]){
+  api.doPost({postData:{type:'text/plain',contents:JSON.stringify({action:'submit',id:crypto.randomUUID(),board:'2048',...record})}});
+ }
+ const result=api.doGet({parameter:{action:'list',board:'2048',playerId}});
+ assert.equal(result.entries.length,1);
+ assert.equal(result.self.score,500);
+});

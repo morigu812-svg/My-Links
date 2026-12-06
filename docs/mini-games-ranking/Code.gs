@@ -200,10 +200,20 @@ function rankingPublicEntry_(row) {
 
 function rankingStandings_(rows, playerId) {
   const best = new Map();
+  const ownersByName = new Map();
+  for (const row of rows) {
+    const entry = rankingPublicEntry_(row);
+    const owner = rankingId_(row.playerId);
+    if (!entry || !owner) continue;
+    if (!ownersByName.has(entry.name)) ownersByName.set(entry.name, new Set());
+    ownersByName.get(entry.name).add(owner);
+  }
   for (const row of rows) {
     const entry = rankingPublicEntry_(row);
     if (!entry) continue;
-    const owner = rankingId_(row.playerId);
+    let owner = rankingId_(row.playerId);
+    const knownOwners = ownersByName.get(entry.name);
+    if (!owner && knownOwners && knownOwners.size === 1) owner = Array.from(knownOwners)[0];
     const key = owner ? 'player:' + owner : 'legacy:' + entry.name;
     const previous = best.get(key);
     if (!previous || entry.score > previous.entry.score ||
