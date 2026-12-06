@@ -6,13 +6,21 @@
  const chatSelector = '#chatOverlay, #staffChatOverlay, .visitor-dm';
  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
  const emojiPattern = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?)$/u;
- const refreshDelay = 20000;
+ const activeRefreshDelay = 20000;
+ const idleRefreshDelay = 60000;
 
  let current = null;
  let layer = null;
  let admin = null;
  let readPending = false;
  let version = 0;
+ let refreshTimer = null;
+
+ function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = null;
+  if (!document.hidden) refreshTimer = setTimeout(() => { refreshTimer = null; void refresh(); }, current?.enabled ? activeRefreshDelay : idleRefreshDelay);
+ }
 
  function chatScreen() {
   const host = document.querySelector('.visitor-dm[open]') || document.querySelector('#staffChatOverlay.open, #chatOverlay.open');
@@ -105,6 +113,7 @@
    }
   } finally {
    readPending = false;
+   scheduleRefresh();
   }
  }
 
@@ -210,9 +219,9 @@
  else reducedMotion.addListener(syncLayer);
  document.addEventListener('visibilitychange', () => {
   syncLayer();
-  if (!document.hidden) void refresh();
+  if (document.hidden) { clearTimeout(refreshTimer); refreshTimer = null; }
+  else void refresh();
  });
  window.addEventListener('pageshow', event => { if (event.persisted) void refresh(); });
- setInterval(refresh, refreshDelay);
  void refresh();
 })();

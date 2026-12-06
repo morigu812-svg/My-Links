@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-forms-v2-test1-security-compat4';
+var CACHE_VERSION = 'link-base-power2-test';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -57,17 +57,17 @@ var STATIC_ASSETS = [
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
- './admin-page.css?v=3',
+ './admin-page.css?v=power2',
  './admin-page.js?v=security-compat3',
- './emoji-broadcast.js?v=3',
+ './emoji-broadcast.js?v=power2',
  './emoji-broadcast.css?v=2',
- './index-page.css?v=4',
+ './index-page.css?v=power2',
  './index-page.js?v=security-compat3',
  './memos-page.css?v=2',
  './memos-page.js?v=session-window1',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
- './visitor-direct-chat.js?v=click-activity1',
+ './visitor-direct-chat.js?v=power2',
   './bgm.js?v=lifecycle3',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
@@ -132,7 +132,7 @@ var STATIC_ASSETS = [
   './chat-links.js?v=saved1',
   './chat-links.css?v=saved1',
   './sidebar-layout.js?v=2',
-  './sidebar-customize.js?v=recovery-v1',
+  './sidebar-customize.js?v=power2',
   './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=scroll-perf1',

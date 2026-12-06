@@ -665,7 +665,8 @@
         if (current === generation) void refresh();
       }
     });
-    setInterval(() => { if (panel.open) void refresh(); }, 5000);
+    setInterval(() => { if (panel.open && !document.hidden) void refresh(); }, 5000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && panel.open) { void refresh(); void updatePresence(); } });
     setInterval(() => { void updatePresence(); }, 30000);
     window.addEventListener('pagehide', () => { mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); });
     return {open, refresh, setBrowserName, close:() => { clickActivity?.close(); if (panel.open) panel.close(); }};

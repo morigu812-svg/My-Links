@@ -266,6 +266,7 @@
     window.addEventListener('pageshow', () => sync(true));
     // The existing visitor identity can be updated without a navigation.
     sync();
-    window.setInterval(() => sync(), 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+    window.setInterval(() => { if (!document.hidden) sync(); }, 5000);
   };
 })();
