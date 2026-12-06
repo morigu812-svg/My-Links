@@ -906,7 +906,7 @@ function storeSession_(role,token,generation,options) {
 }
 
 function logoutCurrentSession(token) {
-  requireLinkViewer_(token);
+  requireLinkViewer_(token, true);
   if (isSessionValid_('ADMIN',token)) auditAdminOperation_(token,'logout');
   const browser = CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + token);
   if (browser) {
@@ -937,7 +937,7 @@ function checkViewerSession(token, browserId, browserSecret) {
     if(!hasVisitorStatusProof_(browserId,browserSecret))return neutral;
     return {ok:true,banned,downtime,warning};
   }
-  requireLinkViewer_(token);
+  requireLinkViewer_(token, true);
   const browser=CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_'+token);
   return { ok: true, downtime:browser?visitorDowntimeState_(browser):null, warning:browser?visitorWarning_(browser):null, termsStatus:browser?visitorTermsStatusForBrowser_(browser):null };
 }
@@ -954,10 +954,19 @@ function logoutAllBrowsers(adminToken) {
   }
 }
 
-function requireLinkViewer_(token) {
-  if (typeof token === 'string' && token &&
-      (isSessionValid_('ADMIN', token) ||
-       isSessionValid_('VISITOR', token))) return;
+function requireLinkViewer_(token, allowTermsPending) {
+  if (typeof token === 'string' && token) {
+    if (isSessionValid_('ADMIN', token)) return;
+    if (isSessionValid_('VISITOR', token)) {
+      if (!allowTermsPending) {
+        const browser=CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + token);
+        if (!browser || visitorTermsStatusForBrowser_(browser).required) {
+          throw new Error('利用規約への同意が必要です。');
+        }
+      }
+      return;
+    }
+  }
   if (typeof token === 'string' && /^[0-9a-f-]{72}$/i.test(token)) {
     const browser = CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + token);
     if (isVisitorBanned_(browser)) throw new Error('このブラウザは利用を停止されています。管理者にお問い合わせください。');
