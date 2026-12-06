@@ -403,13 +403,11 @@ function watchSessionExpiry(deadline, onExpired) {
   function stopWatching() {
     stopped = true;
     clearTimeout(timer);
-    clearInterval(interval);
     document.removeEventListener('visibilitychange', checkExpiry);
     window.removeEventListener('pageshow', checkExpiry);
     window.removeEventListener('focus', checkExpiry);
   }
   const timer = setTimeout(checkExpiry, Math.max(0, deadline - Date.now()));
-  const interval = setInterval(checkExpiry, 1000);
   document.addEventListener('visibilitychange', checkExpiry);
   window.addEventListener('pageshow', checkExpiry);
   window.addEventListener('focus', checkExpiry);

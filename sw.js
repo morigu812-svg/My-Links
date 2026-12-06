@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-power2-test';
+var CACHE_VERSION = 'link-base-power3-test';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -62,7 +62,7 @@ var STATIC_ASSETS = [
  './emoji-broadcast.js?v=power2',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=power2',
- './index-page.js?v=security-compat3',
+ './index-page.js?v=power3',
  './memos-page.css?v=2',
  './memos-page.js?v=session-window1',
  './chat-html.js?v=1',
@@ -135,7 +135,7 @@ var STATIC_ASSETS = [
   './sidebar-customize.js?v=power2',
   './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
-  './site-thumbnails.js?v=scroll-perf1',
+  './site-thumbnails.js?v=thumbnail2',
   './site-thumbnails.css?v=5',
   './log-dashboard.js?v=recovery-v1',
   './log-dashboard.css?v=recovery-v1',
