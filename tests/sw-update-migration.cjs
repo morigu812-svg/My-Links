@@ -1,0 +1,39 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+
+(async()=>{
+ const handlers={};
+ const old=new Map([
+  ['https://app.test/bgm.js?v=old',new Response('old script',{headers:{'content-type':'application/javascript'}})],
+  ['https://app.test/display-mode.js?v=interaction1',new Response('same script',{headers:{'content-type':'application/javascript'}})],
+  ['https://app.test/assets/site-thumbnails/example.webp?v=2',new Response('thumbnail',{headers:{'content-type':'image/webp'}})],
+  ['https://app.test/admin.html',new Response('stale admin html')],
+  ['https://app.test/chat-api/private?v=2',new Response('private data')],
+ ]);
+ const stores=new Map([['link-core-static-previous',old],['other-application',new Map([['model',new Response('data')]])]]);
+ const key=req=>typeof req==='string'?req:req.url;
+ const caches={
+  keys:async()=>[...stores.keys()],
+  open:async name=>{if(!stores.has(name))stores.set(name,new Map());const entries=stores.get(name);return {
+   keys:async()=>[...entries.keys()].map(url=>new Request(url)),
+   match:async req=>entries.get(key(req)),
+   put:async(req,response)=>entries.set(key(req),response),
+  };},
+  delete:async name=>stores.delete(name),
+ };
+ const self={location:{origin:'https://app.test',href:'https://app.test/sw.js'},registration:{scope:'https://app.test/'},clients:{claim:async()=>{}},addEventListener:(name,handler)=>handlers[name]=handler};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8'),{self,caches,URL,Set,Request,Response,Promise});
+ let task;handlers.activate({waitUntil:work=>task=work});await task;
+ const current=[...stores.entries()].find(([name])=>name.startsWith('link-core-static-'))?.[1];
+ assert.ok(current,'new app cache exists');
+ assert.equal(await current.get('https://app.test/display-mode.js?v=interaction1').text(),'same script');
+ assert.equal(await current.get('https://app.test/assets/site-thumbnails/example.webp?v=2').text(),'thumbnail');
+ assert.equal(current.has('https://app.test/bgm.js?v=old'),false,'changed script version is not reused');
+ assert.equal(current.has('https://app.test/admin.html'),false,'unversioned HTML is not reused');
+ assert.equal(current.has('https://app.test/chat-api/private?v=2'),false,'private data is not reused');
+ assert.equal(stores.has('link-core-static-previous'),false);
+ assert.equal(stores.has('other-application'),true);
+ console.log('PASS cache upgrade preserves only unchanged versioned assets');
+})().catch(error=>{console.error(error);process.exitCode=1});
