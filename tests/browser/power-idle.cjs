@@ -84,7 +84,7 @@ async function musicCase(browser,ref){
 }
 async function broadcastsCase(browser,ref){
  const page=await browser.newPage();
- await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div id="linksPanel"><aside class="sidebar"></aside><div class="finder-content"><div class="workspace"><div id="visitorCounterStrip"></div></div></div></div>'}));
+ await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div id="linksPanel"><aside class="sidebar"></aside><div class="finder-content"><div class="workspace"><div id="visitorFeedHeading"></div></div></div></div>'}));
  await page.goto('https://power.test/');
  await page.evaluate(()=>{
   window.token='';window.timers=[];window.calls=0;
