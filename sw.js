@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-config-storage-v1';
+var CACHE_VERSION = 'link-base-visitor-alerts-main1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -63,7 +63,7 @@ var STATIC_ASSETS = [
  './emoji-broadcast.js?v=3',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=session-window1',
+ './index-page.js?v=visitor-alerts-main1',
  './memos-page.css?v=2',
  './memos-page.js?v=session-window1',
  './chat-html.js?v=1',
@@ -72,8 +72,8 @@ var STATIC_ASSETS = [
   './bgm.js?v=power-idle1',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
-  './broadcasts.js?v=power-idle1',
-  './broadcasts.css?v=4',
+  './broadcasts.js?v=visitor-alerts-main1',
+  './broadcasts.css?v=5',
   './virtual/arcade/core.mjs',
   './virtual/arcade/common-ranking.html',
   './virtual/arcade/common-ranking.mjs',
