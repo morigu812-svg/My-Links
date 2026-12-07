@@ -4,7 +4,7 @@ const fs = require("node:fs"),
 (async () => {
   const handlers = {},
     entries = new Map(),
-    trace = [],
+    trace = [], fetchOptions = [],
     key = (r) => (typeof r === "string" ? r : r.url);
   let next = new Response("window.ready=true", {
       headers: { "content-type": "application/javascript" },
@@ -32,8 +32,9 @@ const fs = require("node:fs"),
         },
       }),
     },
-    fetch: async () => {
+    fetch: async (_request, options) => {
       trace.push("network");
+      fetchOptions.push(options);
       networkCalls++;
       return next.clone();
     },
@@ -89,6 +90,9 @@ const fs = require("node:fs"),
   entries.set(api, new Response("stale private result"));
   next = new Response("current private result");
   assert.equal(await (await request(api)).text(), "current private result");
+  assert.equal(fetchOptions.at(-1)?.cache, "no-store", "private API bypasses browser cache");
+  await request("https://app.test/audio/bgm/song.mp3");
+  assert.equal(fetchOptions.at(-1), undefined, "audio uses normal HTTP cache for media ranges");
   assert.equal(
     await entries.get(api).text(),
     "stale private result",

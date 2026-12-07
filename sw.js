@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-config-storage-v1';
+var CACHE_VERSION = 'link-base-bandwidth1-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -69,7 +69,7 @@ var STATIC_ASSETS = [
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=click-activity1',
-  './bgm.js?v=power-idle1',
+  './bgm.js?v=bandwidth1',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
   './broadcasts.js?v=power-idle1',
@@ -201,19 +201,29 @@ self.addEventListener('install', function (event) {
 });
 
 self.addEventListener('activate', function (event) {
-  event.waitUntil(
-    caches.keys().then(function (keys) {
-      return Promise.all(keys.map(function (key) {
-        // WebLLM等がCache APIに保存するモデルデータは削除しない。
-        // LINK BASEが管理する古いキャッシュだけ削除する。
-        if ((key.indexOf('link-core-static-') === 0 || key.indexOf('link-core-data-') === 0) &&
-            key !== STATIC_CACHE) return caches.delete(key);
-        return Promise.resolve();
-      }));
-    }).then(function () {
-      return self.clients.claim();
-    })
-  );
+  event.waitUntil((async function () {
+    var keys=await caches.keys(),current=await caches.open(STATIC_CACHE);
+    var thumbsPath=new URL('./assets/site-thumbnails/',self.registration.scope).pathname;
+    for(var key of keys){
+      if(key.indexOf('link-core-static-')!==0||key===STATIC_CACHE)continue;
+      try{
+        var previous=await caches.open(key);
+        // A versioned URL identifies the same content across deployments.
+        for(var request of await previous.keys()){
+          var url=new URL(request.url);
+          if(url.origin!==self.location.origin||!url.searchParams.has('v'))continue;
+          if(!STATIC_URLS.has(url.href)&&!url.pathname.startsWith(thumbsPath))continue;
+          if(await current.match(request))continue;
+          var response=await previous.match(request);
+          if(usableStaticResponse(response,url))await current.put(request,response);
+        }
+      }catch(_){/* A full local cache must not prevent an update. */}
+    }
+    // WebLLM and other applications own their caches; only LINK BASE's old
+    // cache generations are removed after reusable files have been copied.
+    for(var key of keys)if((key.indexOf('link-core-static-')===0||key.indexOf('link-core-data-')===0)&&key!==STATIC_CACHE)await caches.delete(key);
+    await self.clients.claim();
+  })());
 });
 
 // A filter/proxy error page must not become the next visit's cached JavaScript/CSS.
@@ -229,7 +239,12 @@ self.addEventListener('fetch', function (event) {
 
   var url = new URL(request.url);
 
-  if(url.origin===self.location.origin && url.pathname.includes('/audio/bgm/')){event.respondWith(fetch(request,{cache:'no-store'}));return;}
+  // Media elements issue Range requests. Let the browser HTTP cache handle
+  // those ranges with the static site's Cache-Control header; Cache API
+  // cannot safely store and replay partial (206) audio responses.
+  if(url.origin===self.location.origin && url.pathname.startsWith(new URL('./audio/bgm/',self.registration.scope).pathname)){
+    event.respondWith(fetch(request));return;
+  }
 
   // Authenticated GAS responses always require the network.
   if ((url.origin === self.location.origin && url.pathname.startsWith('/chat-api/')) || isGasUrl(url)) {
@@ -240,7 +255,9 @@ self.addEventListener('fetch', function (event) {
   // Navigation fetches update the offline copy too.
   if (request.mode === 'navigate' && url.origin === self.location.origin &&
       url.href.startsWith(self.registration.scope)) {
-    event.respondWith(fetch(request, {cache:'reload'}).then(function(response) {
+    // A conditional request keeps HTML fresh while allowing a 304 response
+    // instead of retransmitting the page on every navigation.
+    event.respondWith(fetch(request, {cache:'no-cache'}).then(function(response) {
       if(response && response.ok) {
         var copy=response.clone();
         event.waitUntil(caches.open(STATIC_CACHE).then(function(cache){return cache.put(new Request(url.origin+url.pathname),copy);}).catch(function(){}));
