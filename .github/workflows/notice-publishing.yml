@@ -1,0 +1,57 @@
+name: お知らせの直接公開をセットアップ
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261208000100_staff_notice_publishing.sql'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: notice-publishing-setup
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: notice_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify permissions in an isolated database
+        env:
+          PGPASSWORD: fixture
+        run: |
+          psql -X -h localhost -U postgres -d notice_test -v ON_ERROR_STOP=1 \
+            -f tests/sql/notice-test-roles.sql -f sql/broadcasts.sql -f sql/broadcast-approvals.sql \
+            -f supabase/migrations/20261208000100_staff_notice_publishing.sql -f tests/sql/notice-publishing.sql
+
+  setup:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: お知らせの権限と公開履歴を準備
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: 12
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo '::error::対象のSupabaseデータベースの接続URIを、リポジトリのActions secret「SUPABASE_DB_URL」に設定し、このワークフローを再実行してください。'
+            exit 1
+          fi
+          psql -X --no-password --quiet --single-transaction --set=ON_ERROR_STOP=1 \
+            --dbname="$SUPABASE_DB_URL" --file=supabase/migrations/20261208000100_staff_notice_publishing.sql

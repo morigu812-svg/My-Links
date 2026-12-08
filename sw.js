@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-play-race1-main';
+var CACHE_VERSION = 'link-base-notice-policy1-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -72,7 +72,7 @@ var STATIC_ASSETS = [
   './bgm.js?v=play-race1',
   './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
-  './broadcasts.js?v=power-idle1',
+  './broadcasts.js?v=notice-policy1',
   './broadcasts.css?v=4',
   './virtual/arcade/core.mjs',
   './virtual/arcade/common-ranking.html',
