@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE, args: ['--no-sandbox'] });
-  let enabled = false, installed = true, failFirstResponse = true;
+  let enabled = true, installed = true, failFirstResponse = true;
   const rows = [], history = [], requests = [];
   async function adminPage(reviewer) {
     const page = await browser.newPage();
@@ -55,17 +55,15 @@ const { chromium } = require('playwright');
     return page;
   }
   try {
-    const staff = await adminPage(false), review = await adminPage(true);
+    const staff = await adminPage(false);
     const btn = (page, name) => page.getByRole('button', { name, exact: true });
     assert.equal(await btn(staff, 'お知らせの公開設定・履歴').count(), 0);
     installed = false;
     await btn(staff, 'お知らせを作成').click();
     await btn(staff, '最高管理者に配信を申請').waitFor();
+    await staff.getByText('直接公開の初期設定が完了していません。今は承認の申請ができます。', { exact: true }).waitFor();
     installed = true;
     await staff.locator('#broadcastManagementTab').click();
-    await btn(review, 'お知らせの公開設定・履歴').click();
-    await btn(review, '管理者全員にお知らせの直接公開を許可').click();
-    await btn(review, 'お知らせを承認制に戻す').waitFor();
     await btn(staff, 'お知らせを作成').click();
     await staff.getByLabel('題名').fill('利用時間');
     await staff.getByLabel('お知らせ内容').fill('今日は17時までです。');
@@ -78,7 +76,8 @@ const { chromium } = require('playwright');
     assert.equal(sends.length, 2);
     assert.equal(sends[0].payload.id, sends[1].payload.id);
     assert.equal(rows.length, 1);
-    await btn(review, '配信一覧に戻る').click();
+    assert.ok(!requests.some(r => r.operation === 'enable'));
+    const review = await adminPage(true);
     await btn(review, 'お知らせの公開設定・履歴').click();
     await review.getByText('お知らせを公開「利用時間」', { exact: true }).waitFor();
     await btn(staff, 'アンケートを作成').click();

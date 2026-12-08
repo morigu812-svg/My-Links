@@ -77,11 +77,15 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   status.textContent='公開設定を確認中…';
   try{
    const policy=await noticePolicy('status');
-   if(currentDialog(revision))compose('notice',policy?.enabled===true);
+   if(!currentDialog(revision))return;
+   compose('notice',policy?.enabled===true);
+   if(policy?.enabled!==true)status.textContent='現在、お知らせは承認制です。';
   }catch(error){
    if(!currentDialog(revision))return;
-   if(error.code==='PGRST202'||error.code==='42883')compose('notice');
-   else fail(error);
+   if(error.code==='PGRST202'||error.code==='42883'){
+    compose('notice');
+    status.textContent='直接公開の初期設定が完了していません。今は承認の申請ができます。';
+   }else fail(error);
   }
  }
 
