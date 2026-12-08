@@ -74,7 +74,7 @@ function run(read,group='all'){
   test('Suika: rank begins on first real drop and imported play stays unranked',()=>{
    const src=chunk(game('suika'),'function dropFruit() {','Events.on(engine,');
    let starts=0;const ctx={ArcadeScore:{start(){starts++;}},ArcadeInput:{paused:false}};
-   const api=new Function('globalThis','let gameOver=false,cooldown=0,rankingEligible=true,counted=false,plays=0,currentX=210,currentLevel=0,nextLevel=1,drops=0;const SPAWN=0,CENTER=210,DROP_DELAY=250,dropButton={disabled:false};function addFruit(){drops++;}function randomLevel(){return 2;}function readCounter(){return 0;}function saveCounters(){}function updateStats(){}\n'+src+'\nreturn {dropFruit,ready(eligible){rankingEligible=eligible;counted=false;cooldown=0;},resetCooldown(){cooldown=0;},read:()=>({drops,plays})};')(ctx);
+   const api=new Function('globalThis','let gameOver=false,cooldown=0,rankingEligible=true,counted=false,plays=0,currentX=210,currentLevel=0,nextLevel=1,drops=0;const SPAWN=0,CENTER=210,DROP_DELAY=250,mode={value:\'normal\'},dropButton={disabled:false};function addFruit(){drops++;}function randomLevel(){return 2;}function readCounter(){return 0;}function saveCounters(){}function updateStats(){}\n'+src+'\nreturn {dropFruit,ready(eligible){rankingEligible=eligible;counted=false;cooldown=0;},resetCooldown(){cooldown=0;},read:()=>({drops,plays})};')(ctx);
    api.dropFruit();api.resetCooldown();api.dropFruit();eq(starts,1,'one ranking start');
    api.ready(false);api.dropFruit();eq(starts,1,'import cannot start ranked play');
    ctx.ArcadeInput.paused=true;api.resetCooldown();api.dropFruit();eq(api.read().drops,3,'no drop during ranking');

@@ -1,7 +1,7 @@
 /* Native media playback shared by visitor and administrator players. */
 let linkBaseMusicMediaOwner=null;
 function createLinkBaseMusicAudio(){
- const native=new Audio(),listeners=new Map();let src='',serial=0;
+ const native=new Audio(),listeners=new Map();let src='',serial=0,desiredPlaying=false;
  function publishMetadata(){
   if(native.paused)return;
   native.title='GarageBandプロジェクト';
@@ -22,9 +22,9 @@ function createLinkBaseMusicAudio(){
   if(type==='ended'||type==='error')clearMetadata();
   emit(type);
  });
- native.addEventListener('playing',publishMetadata);native.addEventListener('emptied',clearMetadata);
+ native.addEventListener('playing',()=>{if(desiredPlaying)publishMetadata();else native.pause();});native.addEventListener('emptied',clearMetadata);
  const api={
-  get src(){return src;},set src(value){serial++;src=String(value);native.src=src;},
+  get src(){return src;},set src(value){serial++;desiredPlaying=false;src=String(value);native.src=src;},
   get duration(){return native.duration;},
   get currentTime(){return Number(native.currentTime)||0;},
   set currentTime(value){native.currentTime=Math.max(0,Number(value)||0);},
@@ -33,15 +33,16 @@ function createLinkBaseMusicAudio(){
   get preload(){return native.preload;},set preload(value){native.preload=value;},
   get paused(){return native.paused;},
   addEventListener(type,fn){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn);},
-  removeAttribute(name){if(name==='src'){serial++;clearMetadata();src='';}native.removeAttribute(name);},
+  removeAttribute(name){if(name==='src'){serial++;desiredPlaying=false;clearMetadata();src='';}native.removeAttribute(name);},
   load(){native.load();},
-  pause(){serial++;native.pause();},
+  pause(){serial++;desiredPlaying=false;native.pause();},
   async play(){
    try{if(typeof navigator!=='undefined'&&navigator.audioSession)navigator.audioSession.type='auto';}catch{}
    native.title='GarageBandプロジェクト';if(src&&native.src!==src)native.src=src;
-   const own=++serial;await native.play();if(own===serial)publishMetadata();
+   const own=++serial;desiredPlaying=true;await native.play();
+   if(own===serial&&desiredPlaying)publishMetadata();else if(!desiredPlaying)native.pause();
   },
-  dispose(){serial++;native.pause();clearMetadata();native.removeAttribute('src');native.load();listeners.clear();}
+  dispose(){serial++;desiredPlaying=false;native.pause();clearMetadata();native.removeAttribute('src');native.load();listeners.clear();}
  };
  return api;
 }
