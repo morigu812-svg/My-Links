@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-bandwidth1-main';
+var CACHE_VERSION = 'link-base-terms-cache-fix1-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -63,7 +63,7 @@ var STATIC_ASSETS = [
  './emoji-broadcast.js?v=3',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=session-window1',
+ './index-page.js?v=terms-cache-fix1',
  './memos-page.css?v=2',
  './memos-page.js?v=session-window1',
  './chat-html.js?v=1',
@@ -208,11 +208,11 @@ self.addEventListener('activate', function (event) {
       if(key.indexOf('link-core-static-')!==0||key===STATIC_CACHE)continue;
       try{
         var previous=await caches.open(key);
-        // A versioned URL identifies the same content across deployments.
+        // A query version may be reused by a later deployment. Only thumbnail
+        // URLs are content-unique; code must be fetched again on SW upgrades.
         for(var request of await previous.keys()){
           var url=new URL(request.url);
-          if(url.origin!==self.location.origin||!url.searchParams.has('v'))continue;
-          if(!STATIC_URLS.has(url.href)&&!url.pathname.startsWith(thumbsPath))continue;
+          if(url.origin!==self.location.origin||!url.pathname.startsWith(thumbsPath))continue;
           if(await current.match(request))continue;
           var response=await previous.match(request);
           if(usableStaticResponse(response,url))await current.put(request,response);
