@@ -515,11 +515,10 @@ function readViewerChat(token) {
 }
 function sendViewerChat(message, token) {
  const target = viewerReply?.target;
- const fallback = request => {
-  if (target) return call('sendChatReply', message, 'public', '', target.id, '', request?.message_id || crypto.randomUUID(), token);
-  return call('sendChatMessage', message, token);
- };
- return viewerChatRealtime?.send('public', message, '', fallback, target?.id) ?? fallback();
+ // The server resolves the nickname from this authenticated visitor's profile.
+ // Direct Supabase writes only know the generic visitor role.
+ if (target) return call('sendChatReply', message, 'public', '', target.id, '', crypto.randomUUID(), token);
+ return call('sendChatMessage', message, token);
 }
 async function refreshChat(){
  const token=visitorToken;if(!token||chatLoading||visitorDowntimeDialog.open)return;

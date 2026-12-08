@@ -2196,7 +2196,7 @@ function sendChatReply(message, chatType, destination, targetId, browserId, mess
     requireChatWritable_();
     try {
       supabaseChatRequest_('post','link_core_chat',{kind:chatType,id:messageId,
-        created_at:new Date().toISOString(),author:isAdmin?'管理者':'利用者',body,recipient,sender,reply_to:targetId},'return=minimal');
+        created_at:new Date().toISOString(),author:chatType==='public'?publicChatAuthor_(viewerToken):'管理者',body,recipient,sender,reply_to:targetId},'return=minimal');
     } catch (error) {
       const committed = supabaseChatRows_({kind:'eq.'+chatType,id:'eq.'+messageId,
         select:'body,recipient,sender,reply_to',limit:1})[0];
@@ -2376,6 +2376,15 @@ function getChatScreenshot(messageId, viewerToken) {
   return {image};
 }
 
+// Keep the author role distinct from the nickname: visitor names must never
+// become the privileged "管理者" author used by chat moderation and unread logic.
+function publicChatAuthor_(viewerToken) {
+  if (isSessionValid_('ADMIN', viewerToken)) return '管理者';
+  const browser = visitorProfileBrowser_('', viewerToken);
+  const nickname = String(readVisitorChatProfile_(browser, viewerToken).nickname || '').trim();
+  return nickname ? '利用者 · ' + nickname.slice(0, 24) : '利用者';
+}
+
 function postPublicChat_(message, viewerToken, image) {
   requireLinkViewer_(viewerToken);
   const body = cleanText_(message,CHAT_MAX_LENGTH);
@@ -2383,13 +2392,12 @@ function postPublicChat_(message, viewerToken, image) {
   if(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(body))throw new Error('使用できない制御文字が含まれています。');
   const cache=CacheService.getScriptCache(), rateKey='LINK_CORE_CHAT_RATE_'+viewerToken;
   if(cache.get(rateKey))throw new Error('連続送信はできません。少し待ってから送信してください。');
-  const isAdmin=isSessionValid_('ADMIN', viewerToken);
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try{
     if(cache.get(rateKey))throw new Error('連続送信はできません。少し待ってから送信してください。');
     requireChatWritable_();
     if (supabaseChatMode_() === 'supabase') {
-      supabaseChatInsert_('public', {author:isAdmin ? '管理者' : '利用者', body, image});
+      supabaseChatInsert_('public', {author:publicChatAuthor_(viewerToken), body, image});
       cache.put(rateKey,'1',3);
       return {ok:true};
     }
@@ -2409,7 +2417,7 @@ function postPublicChat_(message, viewerToken, image) {
     const col={};
     headers.forEach((h,i)=>{if(h)col[h]=i;});
     const row=new Array(headers.length).fill('');
-    row[col['ID']]=Utilities.getUuid();row[col['投稿者']]=isAdmin?'管理者':'利用者';
+    row[col['ID']]=Utilities.getUuid();row[col['投稿者']]=publicChatAuthor_(viewerToken);
     row[col['メッセージ']]=safeCell_(body);row[col['送信日時']]=new Date();
     if (image) CHAT_IMAGE_HEADERS.forEach((header,i)=>{
       const chunk = image.slice(i*CHAT_IMAGE_CHUNK_LENGTH,(i+1)*CHAT_IMAGE_CHUNK_LENGTH);
@@ -5554,7 +5562,7 @@ function sendChatHtmlDocument(payload, viewerToken) {
     if(cache.get(key))throw new Error('少し待ってから送信してください。');
     created=staffAttachmentFolder_().createFile(Utilities.newBlob(file.bytes,'text/html',file.filename));
     try {
-      supabaseChatRequest_('post','link_core_chat',{kind:'public',id,author:isSessionValid_('ADMIN',viewerToken)?'管理者':'利用者',body,image:'',created_at:new Date().toISOString(),file_id:created.getId(),file_name:file.filename,file_mime:'text/html',file_size:file.size},'return=minimal');
+      supabaseChatRequest_('post','link_core_chat',{kind:'public',id,author:publicChatAuthor_(viewerToken),body,image:'',created_at:new Date().toISOString(),file_id:created.getId(),file_name:file.filename,file_mime:'text/html',file_size:file.size},'return=minimal');
     }catch(error){
       let saved;
       try { saved=supabaseChatRows_({kind:'eq.public',id:'eq.'+id,select:'file_id',limit:1})[0]; }
