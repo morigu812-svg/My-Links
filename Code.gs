@@ -2380,9 +2380,16 @@ function getChatScreenshot(messageId, viewerToken) {
 // become the privileged "管理者" author used by chat moderation and unread logic.
 function publicChatAuthor_(viewerToken) {
   if (isSessionValid_('ADMIN', viewerToken)) return '管理者';
-  const browser = visitorProfileBrowser_('', viewerToken);
-  const nickname = String(readVisitorChatProfile_(browser, viewerToken).nickname || '').trim();
-  return nickname ? '利用者 · ' + nickname.slice(0, 24) : '利用者';
+  // A valid visitor can still send when a legacy session has no browser binding
+  // or its profile sheet is temporarily unavailable. Authentication is checked
+  // by the public chat entry points before this display-only lookup.
+  try {
+    const browser = visitorProfileBrowser_('', viewerToken);
+    const nickname = String(readVisitorChatProfile_(browser, viewerToken).nickname || '').trim();
+    return nickname ? '利用者 · ' + nickname.slice(0, 24) : '利用者';
+  } catch (_) {
+    return '利用者';
+  }
 }
 
 function postPublicChat_(message, viewerToken, image) {

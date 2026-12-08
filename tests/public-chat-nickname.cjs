@@ -37,6 +37,8 @@ assert.equal(context.author('visitor'), '利用者');
 context.nickname = '管理者';
 assert.equal(context.author('visitor'), '利用者 · 管理者', 'visitor nickname cannot impersonate the admin author');
 assert.equal(context.author('admin'), '管理者');
+context.readVisitorChatProfile_ = () => { throw Error('profile temporarily unavailable'); };
+assert.equal(context.author('visitor'), '利用者', 'a profile lookup failure cannot prevent an authenticated chat send');
 assert.match(server, /supabaseChatInsert_\('public', \{author:publicChatAuthor_\(viewerToken\)/);
 assert.match(server, /row\[col\['投稿者'\]\]=publicChatAuthor_\(viewerToken\)/);
 assert.match(server, /author:chatType==='public'\?publicChatAuthor_\(viewerToken\)/);

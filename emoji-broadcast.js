@@ -1,7 +1,7 @@
 (() => {
  'use strict';
 
- const gasUrl = 'https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec';
+ const gasUrl = 'https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec';
  const chatTargets = ['public-chat', 'visitor-direct', 'staff-group', 'staff-direct'];
  const chatSelector = '#chatOverlay, #staffChatOverlay, .visitor-dm';
  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
