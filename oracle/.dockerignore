@@ -21,5 +21,6 @@
 !legacy/game-save-archive.mjs
 !legacy/world-save-archive.mjs
 !legacy/core-import.mjs
+!legacy/core-engagement.mjs
 !Dockerfile
 !.dockerignore
