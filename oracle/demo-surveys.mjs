@@ -40,17 +40,45 @@ function answersFor(questions,values){
   }
   return result;
 }
-export function createDemoSurveys({now=Date.now}={}){
-  const surveys=new Map();
-  const lastWrite=new WeakMap();
-  function snapshot(session){
+export function validateDemoSurveys(records){
+  if(!Array.isArray(records)||records.length>20)return false;
+  const ids=new Set();
+  return records.every(s=>{
+    if(!exact(s,['id','title','status','createdAt','questions','answers'])||
+       !validId(s.id)||ids.has(s.id)||!clean(s.title,80)||clean(s.title,80)!==s.title||
+       !['draft','open','closed'].includes(s.status)||typeof s.createdAt!=='string'||
+       !Number.isFinite(Date.parse(s.createdAt))||new Date(s.createdAt).toISOString()!==s.createdAt||
+       !Array.isArray(s.questions)||s.questions.length<1||s.questions.length>5||
+       !Array.isArray(s.answers)||s.answers.length>100||(s.status==='draft'&&s.answers.length))return false;
+    for(const q of s.questions){
+      const normalized=question(q);
+      if(!normalized||JSON.stringify(normalized)!==JSON.stringify(q))return false;
+    }
+    for(const values of s.answers){
+      const normalized=answersFor(s.questions,values);
+      if(!normalized||JSON.stringify(normalized)!==JSON.stringify(values))return false;
+    }
+    ids.add(s.id);return true;
+  });
+}
+export function createDemoSurveys({now=Date.now,store=null}={}){
+  let records=[];
+  const lastWrite=new WeakMap(),respondents=new WeakMap();
+  const read=()=>store?store.snapshot():structuredClone(records);
+  function update(change){
+    if(store)return store.update(change);
+    const result=change(structuredClone(records));
+    if(result.status===200)records=result.records;
+    return result;
+  }
+  function view(session,items){
     const admin=session.role==='admin';
     const result=[];
-    for(const s of surveys.values()){
+    for(const s of items){
       if(!admin&&s.status==='draft')continue;
       const item={id:s.id,title:s.title,status:s.status,createdAt:s.createdAt,
         questions:s.questions.map(q=>({...q,options:q.options.slice()})),
-        answered:s.respondents.has(session)};
+        answered:respondents.get(session)?.has(s.id)===true};
       if(admin){
         item.responseCount=s.answers.length;
         item.results=s.questions.map((q,i)=>{
@@ -63,42 +91,48 @@ export function createDemoSurveys({now=Date.now}={}){
     }
     return {surveys:result};
   }
+  function snapshot(session){return view(session,read());}
   function mutate(session,body){
     const admin=session.role==='admin',op=body?.operation;
     if(!['create','publish','close','delete','answer'].includes(op))return fail(400,'invalid_survey');
     if(op!=='answer'&&!admin)return fail(403,'forbidden');
-    const result=()=>({status:200,...snapshot(session)});
-    if(op==='create'){
-      if(!exact(body,['operation','title','questions'])||!Array.isArray(body.questions)||
-         body.questions.length<1||body.questions.length>5)return fail(400,'invalid_survey');
-      const title=clean(body.title,80),questions=body.questions.map(question);
-      if(!title||questions.some(q=>!q))return fail(400,'invalid_survey');
-      if(surveys.size>=20)return fail(409,'survey_capacity');
-      const id=randomBytes(16).toString('hex');
-      surveys.set(id,{id,title,status:'draft',questions,createdAt:new Date(now()).toISOString(),
-        respondents:new WeakSet(),answers:[]});
+    const updated=update(items=>{
+      const result=()=>({status:200,records:items});
+      if(op==='create'){
+        if(!exact(body,['operation','title','questions'])||!Array.isArray(body.questions)||
+           body.questions.length<1||body.questions.length>5)return fail(400,'invalid_survey');
+        const title=clean(body.title,80),questions=body.questions.map(question);
+        if(!title||questions.some(q=>!q))return fail(400,'invalid_survey');
+        if(items.length>=20)return fail(409,'survey_capacity');
+        items.push({id:randomBytes(16).toString('hex'),title,status:'draft',questions,
+          createdAt:new Date(now()).toISOString(),answers:[]});
+        return result();
+      }
+      if(!exact(body,op==='answer'?['operation','id','answers']:['operation','id'])||!validId(body.id))return fail(400,'invalid_survey');
+      const index=items.findIndex(s=>s.id===body.id),s=items[index];
+      if(!s||(!admin&&s.status==='draft'))return fail(404,'survey_not_found');
+      if(op==='answer'){
+        if(admin)return fail(403,'visitor_response_only');
+        if(s.status!=='open'||respondents.get(session)?.has(s.id))return fail(409,'survey_not_accepting');
+        if(s.answers.length>=100)return fail(409,'response_capacity');
+        const values=answersFor(s.questions,body.answers);
+        if(!values)return fail(400,'invalid_answers');
+        if(now()-(lastWrite.get(session)??-Infinity)<1000)return fail(429,'too_many_answers');
+        s.answers.push(values);return result();
+      }
+      if(op==='publish'&&s.status==='draft')s.status='open';
+      else if(op==='close'&&s.status==='open')s.status='closed';
+      else if(op==='delete'&&s.status==='draft')items.splice(index,1);
+      else return fail(409,'invalid_survey_state');
       return result();
-    }
-    if(!exact(body,op==='answer'?['operation','id','answers']:['operation','id'])||!validId(body.id))return fail(400,'invalid_survey');
-    const s=surveys.get(body.id);
-    if(!s||(!admin&&s.status==='draft'))return fail(404,'survey_not_found');
+    });
+    if(updated.status!==200)return updated;
     if(op==='answer'){
-      if(admin)return fail(403,'visitor_response_only');
-      if(s.status!=='open'||s.respondents.has(session))return fail(409,'survey_not_accepting');
-      if(s.answers.length>=100)return fail(409,'response_capacity');
-      const values=answersFor(s.questions,body.answers);
-      if(!values)return fail(400,'invalid_answers');
-      const time=now();
-      if(time-(lastWrite.get(session)??-Infinity)<1000)return fail(429,'too_many_answers');
-      lastWrite.set(session,time);
-      s.respondents.add(session);s.answers.push(values);
-      return result();
+      lastWrite.set(session,now());
+      const ids=respondents.get(session)||new Set();
+      ids.add(body.id);respondents.set(session,ids);
     }
-    if(op==='publish'&&s.status==='draft')s.status='open';
-    else if(op==='close'&&s.status==='open')s.status='closed';
-    else if(op==='delete'&&s.status==='draft')surveys.delete(s.id);
-    else return fail(409,'invalid_survey_state');
-    return result();
+    return {status:200,...view(session,updated.records)};
   }
-  return Object.freeze({snapshot,mutate});
+  return Object.freeze({snapshot,mutate,persistent:store?.persistent===true});
 }
