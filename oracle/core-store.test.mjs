@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac,randomBytes} from 'node:crypto';
+import {createHmac,createHash,randomBytes,randomUUID} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdtempSync,rmSync,lstatSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import {once} from 'node:events';
-import {importCoreBackup} from './legacy/core-import.mjs';
+import {importCoreBackup,inspectCoreStage,normalizeCoreSnapshot} from './legacy/core-import.mjs';
 import {activateCoreStage,openCoreStore} from './core-store.mjs';
 import {coreRpcFromEnv,createCoreRpc,coreRpcPath} from './core-rpc.mjs';
 import {createApiServer} from './server.mjs';
@@ -29,11 +29,20 @@ function fixture(){
     Memos:table(MEMO_FIELDS,{ID:'m1','タイトル':'内部メモ','本文':'検証専用本文','作成日時':date,'更新日時':date}),
   }};
 }
-async function withStore(fn){
+const secret='c'.repeat(64);
+const profile='visitor-'+createHash('sha256').update('favorites:'+secret).digest('hex');
+const otherProfile='visitor-'+'a'.repeat(64);
+function engagementFixture(){
+  const f=fixture();f.version=2;
+  f.engagement={favorites:[['利用者','リンクID'],[profile,'l1'],[profile,'deleted-link'],[otherProfile,'l2']],
+    views:[['リンクID','閲覧数','公開'],['l1',42,false],['deleted-link',7,true],['l2',3,true]],viewsSource:'LinkViewCounts'};
+  return f;
+}
+async function withStore(fn,engagement=false){
   const dir=mkdtempSync(join(tmpdir(),'linkbase-core-store-'));let store;
   try{
     const input=join(dir,'backup.json'),stage=join(dir,'stage'),path=join(dir,'core.sqlite');
-    writeFileSync(input,JSON.stringify(fixture()),{mode:0o600});
+    writeFileSync(input,JSON.stringify(engagement?engagementFixture():fixture()),{mode:0o600});
     importCoreBackup(input,stage);
     const activated=activateCoreStage(stage,path);
     store=openCoreStore(path);
@@ -132,20 +141,28 @@ test('actual HTTP endpoint denies unsigned, cross-origin, stale, replayed, wrong
 }));
 
 const gasSource=readFileSync(new URL('../Code.gs',import.meta.url),'utf8');
-function gasHarness(store){
+function gasHarness(store,engagement=false){
   const props={ORACLE_CORE_ENABLED:'1',ORACLE_CORE_API_ORIGIN:'https://core.example.invalid',ORACLE_CORE_ISSUER:issuer,
-    ORACLE_CORE_SHARED_KEY:key,ORACLE_CORE_DATASET_ID:store.datasetId};
-  const calls=[],audit=[];let profileRequired=false,replyRequired=false,terms=false,filter='通常',admin=true,visitor=true,memo=true,failed=false;
+    ORACLE_CORE_SHARED_KEY:key,ORACLE_CORE_DATASET_ID:store.datasetId,ORACLE_CORE_ENGAGEMENT_ENABLED:engagement?'1':'0',DAILY_CORE_SPREADSHEET_ID:'fixture-sheet'};
+  const calls=[],audit=[];let profileRequired=false,replyRequired=false,terms=false,filter='通常',admin=true,visitor=true,memo=true,failed=false,failViewRecord=false;
+  class TestDate extends Date{constructor(...args){super(...(args.length?args:[time]));}static now(){return time;}}
+  const logs=[['ID','リンクID','リンク名','URL','クリック日時','ブラウザID','推定閲覧秒数','戻った日時']];
+  const sheet={getLastRow:()=>logs.length,getLastColumn:()=>8,appendRow:row=>logs.push(Array.from(row)),getRange:(row,col,n=1,w=1)=>{
+    const values=()=>logs.slice(row-1,row-1+n).map(r=>r.slice(col-1,col-1+w));
+    const display=()=>values().map(r=>r.map(v=>String(v)));
+    return {getValues:values,getDisplayValues:display,getValue:()=>values()[0][0],createTextFinder:id=>({matchEntireCell(){return this;},matchCase(){return this;},findNext(){const i=logs.findIndex((v,i)=>i>=row-1&&i<row-1+n&&v[col-1]===id);return i<0?null:{getRow:()=>i+1};}})};
+  }};
   const gate=(condition)=>{if(!condition)throw Error('auth denied');};
   const isValid=(role,token)=>role==='ADMIN'?admin&&token==='admin':role==='VISITOR'?visitor&&token==='visitor':false;
-  const ctx=runInNewContext(gasSource+'\n({getLinks,saveLink,deleteLink,restoreTrash,getTrash,deleteTrashPermanently,emptyTrash,getOfficialLinks,saveOfficialLink,deleteOfficialLink,getMemos,saveMemo,deleteMemo,'+
+  const ctx=runInNewContext(gasSource+'\n({getLinks,saveLink,deleteLink,restoreTrash,getTrash,deleteTrashPermanently,emptyTrash,getOfficialLinks,saveOfficialLink,deleteOfficialLink,getMemos,saveMemo,deleteMemo,getVisitorFavorites,setVisitorFavorite,getLinkViewCounts,setLinkViewVisibility,recordLinkClick,reconcileOracleLinkViews_,'+
     'replaceDependencies:function(d) { requireAdmin_=d.requireAdmin;requireMemo_=d.requireMemo;requireLinkViewer_=d.requireViewer;'+
     'isSessionValid_=d.isValid;visitorProfileRequired_=d.profileRequired;visitorReplyGate_=d.replyRequired;'+
     'visitorTermsStatusForBrowser_=d.terms;visitorProfileBrowser_=d.browser;readVisitorChatProfile_=d.profile;'+
     'visitorBlockedLinkIds_=d.blocked;linkPublicationOptions_=d.publication;recordLinkOperation_=d.record;auditAdminOperation_=d.audit;'+
-    'readChunkedJsonCache_=d.noCache;writeChunkedJsonCache_=d.noCache;}});',{
-      PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]})},
-      Utilities:{getUuid:()=>nonce(),Charset:{UTF_8:'UTF-8'},computeHmacSha256Signature:(p,k)=>Array.from(createHmac('sha256',k).update(p).digest())},
+    'readChunkedJsonCache_=d.noCache;writeChunkedJsonCache_=d.noCache;ensureClickLogSheet_=d.clickSheet;}});',{
+      Date:TestDate,
+      PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>{props[k]=v;},deleteProperty:k=>{delete props[k];}})},
+      Utilities:{getUuid:()=>randomUUID(),Charset:{UTF_8:'UTF-8'},DigestAlgorithm:{SHA_256:'SHA-256'},computeDigest:(_,v)=>Array.from(createHash('sha256').update(v).digest()),computeHmacSha256Signature:(p,k)=>Array.from(createHmac('sha256',k).update(p).digest())},
       UrlFetchApp:{fetch:(url,options)=>{
         assert.equal(url,'https://core.example.invalid'+coreRpcPath);
         assert.equal(options.followRedirects,false);assert.equal(options.validateHttpsCertificates,true);
@@ -156,13 +173,13 @@ function gasHarness(store){
         assert.equal(proof.aud,'linkbase-oracle-core-v1');
         assert.ok(!Object.hasOwn(proof,'token'));assert.ok(!Object.hasOwn(proof,'role'));
         calls.push(proof.op);
-        if(failed)throw Error('network');
+        if(failed||failViewRecord&&proof.op==='views.record')throw Error('network');
         const result=store.execute(proof.op,plain(proof.args),{nonce:proof.nonce,time});
         return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({ok:true,v:1,datasetId:store.datasetId,nonce:proof.nonce,op:proof.op,result})};
       }},
       LockService:{getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}})},
       CacheService:{getScriptCache:()=>({get:()=> 'fixture-browser',put:()=>{}})},
-      SpreadsheetApp:{openById:()=>{throw Error('unexpected spreadsheet core access');}},
+      SpreadsheetApp:{flush:()=>{},openById:()=>{if(!engagement)throw Error('unexpected spreadsheet core access');return {getSheetByName:n=>{assert.equal(n,'ClickLogs');return sheet;}};}},
       console:{log:()=>{},warn:()=>{},error:()=>{}},
     });
   ctx.replaceDependencies({
@@ -173,11 +190,11 @@ function gasHarness(store){
     terms:()=>({required:terms}),browser:(_,t)=>{gate(isValid('VISITOR',t));return 'fixture-browser';},
     profile:()=>profileRequired?{}:{school:'テスト校',filter},
     blocked:()=>[],publication:()=>['テスト制限'],record:(_,a,id,title)=>audit.push([a,id,title]),
-    audit:(_,op)=>audit.push(op),noCache:()=>{throw Error('stale cache accessed');},
+    audit:(_,op)=>audit.push(op),noCache:()=>{throw Error('stale cache accessed');},clickSheet:()=>sheet,
   });
-  return {ctx,calls,audit,change:s=>{if('profileRequired'in s)profileRequired=s.profileRequired;if('replyRequired'in s)replyRequired=s.replyRequired;
+  return {ctx,calls,audit,logs,props,change:s=>{if('profileRequired'in s)profileRequired=s.profileRequired;if('replyRequired'in s)replyRequired=s.replyRequired;
     if('terms'in s)terms=s.terms;if('filter'in s)filter=s.filter;if('admin'in s)admin=s.admin;if('visitor'in s)visitor=s.visitor;
-    if('memo'in s)memo=s.memo;if('failed'in s)failed=s.failed;}};
+    if('memo'in s)memo=s.memo;if('failed'in s)failed=s.failed;if('failViewRecord'in s)failViewRecord=s.failViewRecord;}};
 }
 test('original GAS public methods use the live store without altering role, terms, profile, reply or memo gates',()=>withStore(({store})=>{
   const {ctx,calls,audit,change}=gasHarness(store);
@@ -217,3 +234,84 @@ test('original GAS public methods use the live store without altering role, term
   change({failed:true});assert.throws(()=>ctx.getLinks('admin'),/Oracleとの通信/);
   assert.throws(()=>ctx.saveLink(args,'admin'),/Oracleとの通信/);
 }));
+
+test('version 2 engagement import preserves orphan references, order, private counts and source provenance',()=>withStore(({activated,stage,store})=>{
+  assert.equal(activated.engagement.ready,true);
+  assert.equal(activated.engagement.favoriteCount,3);
+  assert.equal(activated.engagement.viewCount,3);
+  assert.deepEqual(inspectCoreStage(stage).engagement,{favoriteCount:3,viewCount:3,favoritesPresent:true,viewsSource:'LinkViewCounts'});
+  assert.deepEqual(store.execute('favorites.get',{profile}).ids,['l1','deleted-link']);
+  assert.deepEqual(store.execute('favorites.get',{profile:otherProfile}).ids,['l2']);
+  assert.deepEqual(store.execute('views.get',{}).entries.find(x=>x.id==='l1'),{id:'l1',count:42,public:false});
+  const f=engagementFixture();f.engagement.favorites.push([profile,'l1']);
+  assert.throws(()=>normalizeCoreSnapshot(f),/engagement/);
+  const g=engagementFixture();g.engagement.views[1][1]=-1;
+  assert.throws(()=>normalizeCoreSnapshot(g),/engagement/);
+  const h=engagementFixture();h.engagement.views[1][2]='unknown';
+  assert.throws(()=>normalizeCoreSnapshot(h),/engagement/);
+},true));
+test('version 1 stage never silently activates empty engagement',()=>withStore(({store})=>{
+  assert.equal(store.status.engagement.ready,false);
+  assert.throws(()=>store.execute('views.get',{}),/engagement_not_ready/);
+  assert.throws(()=>store.execute('favorites.get',{profile}),/engagement_not_ready/);
+}));
+test('view events are idempotent across process restart, preserve visibility, and roll back conflicting batches',()=>withStore(({store,path})=>{
+  const event={eventId:randomUUID(),id:'l1',recordedAt:new Date(time).toISOString()};
+  const old={...event,eventId:randomUUID(),recordedAt:date};
+  assert.deepEqual(mutation(store,'views.record',{events:[old,event]}),{ok:true,counted:1,alreadyCounted:0,historical:1});
+  const db=openCoreStore(path);
+  try{
+    assert.deepEqual(mutation(db,'views.record',{events:[event]}),{ok:true,counted:0,alreadyCounted:1,historical:0});
+    const fresh={...event,eventId:randomUUID()};
+    assert.throws(()=>mutation(db,'views.record',{events:[fresh,{...event,id:'l2'}]}),/event_conflict/);
+    assert.deepEqual(db.execute('views.get',{}).entries.find(v=>v.id==='l1'),{id:'l1',count:43,public:false});
+    assert.equal(mutation(db,'views.record',{events:[fresh]}).counted,1);
+    mutation(db,'views.visibility',{id:'l1',visible:true});
+    assert.equal(db.execute('views.get',{}).entries.find(v=>v.id==='l1').count,44);
+    assert.equal(db.execute('views.get',{}).entries.find(v=>v.id==='l1').public,true);
+  }finally{db.close();}
+},true));
+test('actual GAS engagement entry points preserve visitor identity and visibility gates; lost RPC can be replayed/reconciled',()=>withStore(({store})=>{
+  const {ctx,logs,calls,props,change}=gasHarness(store,true);
+  assert.deepEqual(plain(ctx.getVisitorFavorites(secret,'visitor').ids),['l1','deleted-link']);
+  assert.deepEqual(plain(ctx.getVisitorFavorites('b'.repeat(64),'visitor').ids),[]);
+  assert.throws(()=>ctx.getVisitorFavorites(secret,'admin'),/認証/);
+  assert.throws(()=>ctx.setVisitorFavorite('l2',true,secret,'visitor'),/公開/);
+  assert.equal(ctx.setVisitorFavorite('deleted-link',false,secret,'visitor').favorite,false);
+  assert.deepEqual(plain(ctx.getVisitorFavorites(secret,'visitor').ids),['l1']);
+  change({filter:'テスト制限'});
+  assert.throws(()=>ctx.setVisitorFavorite('l1',true,secret,'visitor'),/公開/);
+  change({filter:'通常'});
+  assert.deepEqual(plain(ctx.getLinkViewCounts('visitor').links),[{id:'l1'}]);
+  assert.equal(ctx.getLinkViewCounts('admin').links.find(r=>r.id==='l1').count,42);
+  assert.throws(()=>ctx.setLinkViewVisibility('l1',true,'visitor'),/auth denied/);
+  ctx.setLinkViewVisibility('l1',true,'admin');
+  assert.deepEqual(plain(ctx.getLinkViewCounts('visitor').links),[{id:'l1',count:42}]);
+  const visit=randomUUID();
+  ctx.recordLinkClick('l1','fixture-browser','visitor',visit);
+  ctx.recordLinkClick('l1','fixture-browser','visitor',visit);
+  assert.equal(logs.length,2);
+  assert.equal(ctx.getLinkViewCounts('visitor').links[0].count,43);
+  change({failViewRecord:true});
+  const retry=randomUUID();
+  assert.throws(()=>ctx.recordLinkClick('l1','fixture-browser','visitor',retry),/通信/);
+  assert.equal(logs.length,3);
+  change({failViewRecord:false});
+  ctx.recordLinkClick('l1','fixture-browser','visitor',retry);
+  assert.equal(logs.length,3);assert.equal(ctx.getLinkViewCounts('visitor').links[0].count,44);
+  change({failViewRecord:true});
+  assert.throws(()=>ctx.recordLinkClick('l1','fixture-browser','visitor',randomUUID()),/通信/);
+  change({failViewRecord:false});
+  assert.throws(()=>ctx.reconcileOracleLinkViews_(),/有効化/);
+  props.ORACLE_CORE_VIEW_RECONCILE_ENABLED='1';
+  ctx.reconcileOracleLinkViews_();
+  assert.equal(props.ORACLE_CORE_VIEW_RECONCILE_ENABLED,'0');
+  assert.equal(ctx.getLinkViewCounts('visitor').links[0].count,45);
+  props.ORACLE_CORE_VIEW_RECONCILE_ENABLED='1';
+  ctx.reconcileOracleLinkViews_();
+  assert.equal(ctx.getLinkViewCounts('visitor').links[0].count,45);
+  change({terms:true});
+  const before=logs.length;assert.throws(()=>ctx.recordLinkClick('l1','fixture-browser','visitor',randomUUID()),/auth denied/);
+  assert.equal(logs.length,before);
+  assert.ok(calls.includes('views.record'));
+},true));
