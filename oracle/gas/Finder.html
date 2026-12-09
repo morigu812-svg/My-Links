@@ -117,7 +117,7 @@
             </div>
             <div id="commsList" class="comms-list" aria-busy="false"></div>
             <div id="commsConfirm" hidden>
-              <p>この検証用投稿を削除しますか？</p>
+              <p id="commsConfirmText">この検証用投稿を削除しますか？</p>
               <button type="button" id="confirmCommsDelete" class="danger">削除する</button>
               <button type="button" id="cancelCommsDelete">キャンセル</button>
             </div>
@@ -224,7 +224,7 @@
       $('adminInfo').hidden=state.count===null;
       $('adminInfo').textContent=state.count===null?'':'管理者用集計: '+state.count+'件 / '+(state.canEdit?'検証用書き込み可（再起動で初期化）':'読み取り専用');
     }
-    function cancelCommsDelete(){pendingDelete='';$('commsConfirm').hidden=true;}
+    function cancelCommsDelete(){pendingDelete='';$('commsConfirm').hidden=true;$('commsConfirmText').textContent='この検証用投稿を削除しますか？';$('confirmCommsDelete').textContent='削除する';}
     function setCommsBusy(value,writing=false){
       commsBusy=value;commsWriting=value&&writing;
       $('refresh').disabled=value||state.busy;
@@ -249,7 +249,7 @@
     function updateDirect(data){
       directData=data;
       const select=$('directPeer');
-      if(!data.peers.some(p=>p.id===selectedPeer)){selectedPeer='';clearReply();}
+      if(selectedPeer&&!data.peers.some(p=>p.id===selectedPeer)){selectedPeer='';clearReply();$('commsText').value='';cancelCommsDelete();}
       const options=[['','相手を選択'],...data.peers.map(p=>[p.id,(p.role==='admin'?'管理者':'利用者')+' '+p.id.slice(0,8)])];
       const signature=JSON.stringify(options);
       if(select.dataset.options!==signature){
@@ -271,7 +271,7 @@
       const list=$('commsList');
       const nearBottom=list.scrollHeight-list.scrollTop-list.clientHeight<48;
       list.replaceChildren();$('commsCount').textContent=items.length+'件';
-      if(pendingDelete&&!items.some(item=>item.id===pendingDelete))cancelCommsDelete();
+      if(pendingDelete&&pendingDelete!=='leave-direct'&&!items.some(item=>item.id===pendingDelete))cancelCommsDelete();
       if(replyTo&&!items.some(item=>item.id===replyTo))clearReply();
       if(!items.length){const p=document.createElement('p');p.className='empty';p.textContent='投稿はまだありません。';list.append(p);}
       for(const item of items){
@@ -282,7 +282,7 @@
         meta.append(name,date);
         if(channel==='direct'?item.from===directData?.self:api.session()?.role==='admin'){
           const button=document.createElement('button');button.type='button';button.className='danger';button.textContent='削除';
-          button.addEventListener('click',()=>{if(commsWriting)return;pendingDelete=item.id;$('commsConfirm').hidden=false;$('cancelCommsDelete').focus();});
+          button.addEventListener('click',()=>{if(commsWriting)return;cancelCommsDelete();pendingDelete=item.id;$('commsConfirm').hidden=false;$('cancelCommsDelete').focus();});
           meta.append(button);
         }
         const text=document.createElement('p');text.className='comms-text';text.textContent=item.text;
@@ -436,11 +436,11 @@
     $('chatNav').addEventListener('click',()=>openComms('chat'));
     $('directNav').addEventListener('click',()=>openComms('direct'));
     $('directJoin').addEventListener('click',()=>writeComms({operation:'join'}));
-    $('directLeave').addEventListener('click',()=>{if(confirm('個人チャットの参加を終了し、関連する検証履歴を削除しますか？'))writeComms({operation:'leave'});});
+    $('directLeave').addEventListener('click',()=>{if(commsBusy)return;pendingDelete='leave-direct';$('commsConfirmText').textContent='退出して、双方の関連する検証履歴を削除しますか？';$('confirmCommsDelete').textContent='退出する';$('commsConfirm').hidden=false;$('cancelCommsDelete').focus();});
     $('directPeer').addEventListener('change',event=>{if(commsBusy||!directData)return;selectedPeer=event.target.value;clearReply();cancelCommsDelete();$('commsText').value='';commsSignature=null;updateDirect(directData);});
     $('cancelReply').addEventListener('click',clearReply);
     $('cancelCommsDelete').addEventListener('click',cancelCommsDelete);
-    $('confirmCommsDelete').addEventListener('click',()=>{if(pendingDelete)writeComms({operation:'delete',id:pendingDelete});});
+    $('confirmCommsDelete').addEventListener('click',()=>{if(pendingDelete==='leave-direct')writeComms({operation:'leave'});else if(pendingDelete)writeComms({operation:'delete',id:pendingDelete});});
     $('commsForm').addEventListener('submit',event=>{
       event.preventDefault();
       const text=$('commsText').value.trim(),title=$('noticeTitle').value.trim();
