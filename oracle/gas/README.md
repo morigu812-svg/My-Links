@@ -23,7 +23,7 @@ Use separately provisioned test credentials. With demo auth disabled, the Finder
 
 ## Optional administrator editing test
 
-Enable DEMO_MUTATIONS=1 on the separate Oracle test API, with demo authentication enabled and Sheets settings omitted. Sign in as the test administrator, add a fictional item, edit its title/category, and confirm deletion. Sign in as a test visitor separately to verify the updated list and absence of editing controls. The read-only Sheets configuration never allows edits. All writable demo changes live in memory and disappear when the API restarts; no production data is connected. Do not use existing credentials or personal data.
+Enable DEMO_MUTATIONS=1 on the separate Oracle test API, with demo authentication enabled and Sheets settings omitted. Sign in as the test administrator, add a fictional item, edit its title/category, and confirm deletion. Sign in as a test visitor separately to verify the updated list and absence of editing controls. The read-only Sheets configuration never allows edits. Item edits are temporary unless the separate API is explicitly configured with DEMO_DATA_DIR; in that mode the admin summary displays 永続保存 and item data survives restart. Other features, sessions and favorites remain temporary; no production data is connected. Do not use existing credentials or personal data.
 
 ## Optional notices and chat
 
