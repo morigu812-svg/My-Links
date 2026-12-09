@@ -1544,6 +1544,11 @@ function visitorFavoritesProfile_(secret, token) {
 
 function getVisitorFavorites(secret, token) {
   const profile = visitorFavoritesProfile_(secret, token);
+  if (typeof oracleCoreEngagementEnabled_ === 'function' && oracleCoreEngagementEnabled_()) {
+    const result=oracleCoreRpc_('favorites.get',{profile:'visitor-'+profile});
+    visitorFavoritesProfile_(secret,token);
+    return result;
+  }
   const sheet = twoColumnRecordsSheet_(VISITOR_FAVORITES_SHEET, [], false);
   const last = sheet ? sheet.getLastRow() : 0;
   if (last < 2) return {ids: []};
@@ -1561,6 +1566,11 @@ function setVisitorFavorite(linkId, favorite, secret, token) {
     visitorFavoritesProfile_(secret, token);
     if (favorite && !getLinksForToken_(token, false).links.some(link => link.id === id)) {
       throw new Error('利用者に公開されているリンクが見つかりません。');
+    }
+    if (typeof oracleCoreEngagementEnabled_ === 'function' && oracleCoreEngagementEnabled_()) {
+      const result=oracleCoreRpc_('favorites.set',{profile,id,favorite});
+      visitorFavoritesProfile_(secret,token);
+      return result;
     }
     const sheet = twoColumnRecordsSheet_(VISITOR_FAVORITES_SHEET, ['利用者', 'リンクID'], favorite);
     const last = sheet ? sheet.getLastRow() : 0;
@@ -2552,15 +2562,26 @@ function recordLinkClick(linkId, browserId, visitorToken, visitId) {
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
-      const viewSheet = linkViewsSheet_();
+      const oracleViews = typeof oracleCoreEngagementEnabled_ === 'function' && oracleCoreEngagementEnabled_();
+      if(oracleViews){
+        visitorProfileBrowser_(browser,visitorToken);
+        requireLinkViewer_(visitorToken);
+        if(!getLinksForToken_(visitorToken,false).links.some(link=>link.id===id&&link.visibleToVisitors===true))
+          throw Error('対象リンクの公開条件が変更されました。');
+      }
+      const viewSheet = oracleViews ? null : linkViewsSheet_();
       const logSheet = ensureClickLogSheet_();
       const logId = visitId || Utilities.getUuid();
       if (visitId && logSheet.getLastRow()>1) {
         const existing = logSheet.getRange(2,1,logSheet.getLastRow()-1,1).createTextFinder(logId).matchEntireCell(true).matchCase(true).findNext();
-        if(existing){const values=logSheet.getRange(existing.getRow(),2,1,5).getDisplayValues()[0];if(values[0]!==id||values[4]!==browser)throw new Error('閲覧記録IDが一致しません。');return {ok:true,visitId:logId,title:selected.title};}
+        if(existing){const values=logSheet.getRange(existing.getRow(),2,1,5).getDisplayValues()[0];if(values[0]!==id||values[4]!==browser)throw new Error('閲覧記録IDが一致しません。');if(oracleViews){const originalDate=logSheet.getRange(existing.getRow(),5).getValue();oracleCoreRecordClick_(logId,id,originalDate);}return {ok:true,visitId:logId,title:selected.title};}
       }
-      logSheet.appendRow([logId, safeCell_(selected.id), safeCell_(selected.title), safeCell_(selected.url), new Date(), safeCell_(browser), '', '']);
-      incrementLinkView_(viewSheet, selected.id);
+      const recordedAt=new Date();
+      logSheet.appendRow([logId, safeCell_(selected.id), safeCell_(selected.title), safeCell_(selected.url), recordedAt, safeCell_(browser), '', '']);
+      if(oracleViews){
+        SpreadsheetApp.flush();
+        oracleCoreRecordClick_(logId,selected.id,recordedAt);
+      }else incrementLinkView_(viewSheet, selected.id);
       return {ok: true, visitId:logId, title: selected.title, savedAt: new Date().toISOString()};
     } finally {
       lock.releaseLock();
@@ -5189,6 +5210,7 @@ function linkViewsSheet_() {
   return sheet;
 }
 function linkViewsSnapshot_() {
+  if (typeof oracleCoreEngagementEnabled_ === 'function' && oracleCoreEngagementEnabled_()) return oracleCoreRpc_('views.get',{});
   const cache=CacheService.getScriptCache(), saved=readChunkedJsonCache_('LINK_CORE_VIEWS_V1');
   if(saved)return saved;
   const lock=LockService.getScriptLock();lock.waitLock(10000);
@@ -5211,6 +5233,10 @@ function getLinkViewCounts(viewerToken) {
   const admin=isSessionValid_('ADMIN',viewerToken);
   const available=getLinksForToken_(viewerToken,admin).links;
   const stats=new Map(linkViewsSnapshot_().entries.map(item=>[item.id,item]));
+  if (typeof oracleCoreEngagementEnabled_ === 'function' && oracleCoreEngagementEnabled_()) {
+    requireLinkViewer_(viewerToken);
+    if(admin)requireAdmin_(viewerToken);
+  }
   return {links:available.map(link=>{
     const item=stats.get(String(link.id))||{count:0,public:true};
     return admin?{id:link.id,title:link.title,count:item.count,public:item.public}:{id:link.id,...(item.public?{count:item.count}:{})};
@@ -5224,6 +5250,11 @@ function setLinkViewVisibility(linkId,visible,adminToken){
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try {
     requireAdmin_(adminToken);
+    if (typeof oracleCoreEngagementEnabled_ === 'function' && oracleCoreEngagementEnabled_()) {
+      const result=oracleCoreRpc_('views.visibility',{id,visible});
+      requireAdmin_(adminToken);
+      return result;
+    }
     const sheet=linkViewsSheet_(),last=sheet.getLastRow(),found=last<2?null:sheet.getRange(2,1,last-1,1).createTextFinder(id).matchEntireCell(true).matchCase(true).findNext();
     if(found)sheet.getRange(found.getRow(),3).setValue(visible);
     else sheet.appendRow([safeCell_(id),0,visible]);
@@ -5718,8 +5749,14 @@ function oracleCoreRpc_(op,args) {
   }
   if(!data||data.ok!==true||data.v!==1||data.datasetId!==datasetId||data.nonce!==nonce||data.op!==op||
       !data.result||typeof data.result!=='object'||Array.isArray(data.result))throw Error('Oracleからの応答が不正です。');
-  const field=op.indexOf('memos.')===0?'memos':op==='trash.get'||op==='trash.delete'||op==='trash.empty'?'trash':'links';
-  if(!Array.isArray(data.result[field]))throw Error('Oracleからの一覧応答が不正です。');
+  if(op==='favorites.set'||op==='views.visibility'||op==='views.record'){
+    if(data.result.ok!==true)throw Error('Oracleからの更新応答が不正です。');
+  }else if(op==='views.status'){
+    if(typeof data.result.capturedAt!=='string'||!Number.isFinite(Date.parse(data.result.capturedAt)))throw Error('Oracle移行日時が不正です。');
+  }else{
+    const field=op==='favorites.get'?'ids':op==='views.get'?'entries':op.indexOf('memos.')===0?'memos':op==='trash.get'||op==='trash.delete'||op==='trash.empty'?'trash':'links';
+    if(!Array.isArray(data.result[field]))throw Error('Oracleからの一覧応答が不正です。');
+  }
   return data.result;
 }
 function oracleCoreLinkResult_(links) {
@@ -5756,4 +5793,62 @@ function oracleCoreSaveLink_(input,adminToken) {
   if(input.thumbnailUrl!==undefined)args.thumbnailUrl=normalizeThumbnailUrl_(input.thumbnailUrl);
   if(input.excludedFilters!==undefined)args.excludedFilters=normalizeExcludedFilters_(input.excludedFilters);
   return oracleCoreLinkResult_(oracleCoreWrite_('links.save',args,adminToken).links);
+}
+
+
+/* Engagement switch: enable only after importing a version 2 private snapshot.
+ * Existing Sheets click history is retained. Oracle counts new log events exactly
+ * once across RPC retransmissions/restarts; a failed RPC can be reconciled from
+ * the persisted original click log. No visitor session or browser secret leaves GAS.
+ */
+function oracleCoreEngagementEnabled_(){
+  const p=PropertiesService.getScriptProperties();
+  if(p.getProperty('ORACLE_CORE_ENGAGEMENT_ENABLED')!=='1')return false;
+  if(!oracleCoreEnabled_())throw Error('Oracleの主要データ保存先も有効にしてください。');
+  return true;
+}
+function oracleCoreRecordClick_(logId,id,recordedAt){
+  const date=recordedAt instanceof Date?recordedAt:new Date(recordedAt);
+  if(!Number.isFinite(date.getTime()))throw Error('クリック記録の日時を確認してください。');
+  return oracleCoreRpc_('views.record',{events:[{eventId:logId,id,recordedAt:date.toISOString()}]});
+}
+// Editor-only maintenance operation. Not exposed in bridge.html or browser RPC.
+// Freeze click-log edits/deletions and all legacy writers during reconciliation.
+// Restart from row 2 if rows were changed; SQLite event IDs prevent double counts.
+function reconcileOracleLinkViews_(){
+  if(!oracleCoreEngagementEnabled_())throw Error('Oracle閲覧数保存先が無効です。');
+  const p=PropertiesService.getScriptProperties(),flag='ORACLE_CORE_VIEW_RECONCILE_ENABLED',cursor='ORACLE_CORE_VIEW_RECONCILE_CURSOR';
+  if(p.getProperty(flag)!=='1')throw Error('管理者によるメンテナンスの有効化が必要です。');
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{
+    const cutoff=Date.parse(oracleCoreRpc_('views.status',{}).capturedAt);
+    const ss=SpreadsheetApp.openById(p.getProperty(SPREADSHEET_PROPERTY)),sheet=ss.getSheetByName(CLICK_LOG_SHEET_NAME);
+    if(!sheet||sheet.getLastRow()<2){p.deleteProperty(cursor);p.setProperty(flag,'0');console.log('VIEW RECONCILIATION COMPLETE');return;}
+    const header=sheet.getRange(1,1,1,5).getDisplayValues()[0];
+    if(header[0]!=='ID'||header[1]!=='リンクID'||header[4]!=='クリック日時')throw Error('クリック履歴の列を確認してください。');
+    let start=Number(p.getProperty(cursor)||'2');
+    if(!Number.isSafeInteger(start)||start<2)throw Error('再開行の設定が不正です。');
+    const last=sheet.getLastRow(),end=Math.min(last,start+1999);
+    if(start>last+1)throw Error('クリック履歴の行数が変更されました。再開行を確認してください。');
+    let counted=0,already=0;
+    while(start<=end){
+      const n=Math.min(200,end-start+1);
+      const ids=sheet.getRange(start,1,n,2).getDisplayValues(),dates=sheet.getRange(start,5,n,1).getValues();
+      const events=[];
+      for(let i=0;i<n;i++){
+        if(!ids[i][0]&&!ids[i][1]&&dates[i][0]==='')continue;
+        const date=dates[i][0] instanceof Date?dates[i][0]:new Date(dates[i][0]);
+        if(!ids[i][0]||!ids[i][1]||!Number.isFinite(date.getTime()))throw Error('クリック履歴の行 '+(start+i)+' を確認してください。');
+        if(date.getTime()>cutoff)events.push({eventId:ids[i][0],id:ids[i][1],recordedAt:date.toISOString()});
+      }
+      if(events.length){
+        const result=oracleCoreRpc_('views.record',{events});
+        if(!Number.isSafeInteger(result.counted)||!Number.isSafeInteger(result.alreadyCounted)||result.counted<0||result.alreadyCounted<0||result.counted+result.alreadyCounted!==events.length)throw Error('集計結果を確認してください。');
+        counted+=result.counted;already+=result.alreadyCounted;
+      }
+      start+=n;p.setProperty(cursor,String(start));
+    }
+    console.log(JSON.stringify({counted,alreadyCounted:already,nextRow:start,lastRow:last}));
+    if(start>last){p.deleteProperty(cursor);p.setProperty(flag,'0');console.log('VIEW RECONCILIATION COMPLETE');}
+  }finally{lock.releaseLock();}
 }
