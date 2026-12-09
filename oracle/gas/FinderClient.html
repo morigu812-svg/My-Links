@@ -114,11 +114,11 @@ const FinderCore = (() => {
     });
   }
   function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
-    let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false, entertainmentEnabled = false;
-    function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; entertainmentEnabled = false; generation++; }
+    let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false, entertainmentEnabled = false, noticesPersistent = false, surveysPersistent = false;
+    function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; entertainmentEnabled = false; noticesPersistent = false; surveysPersistent = false; generation++; }
     function session() {
       if (token && expiresAt <= now()) clear();
-      return token ? {role, expiresAt, communicationsEnabled, surveysEnabled, entertainmentEnabled} : null;
+      return token ? {role, expiresAt, communicationsEnabled, surveysEnabled, entertainmentEnabled, noticesPersistent, surveysPersistent} : null;
     }
     async function request(name, {body, bearer = ''} = {}) {
       if (!Object.prototype.hasOwnProperty.call(routes, name)) throw Error('未対応のAPI');
@@ -153,7 +153,7 @@ const FinderCore = (() => {
       if (generation !== stamp) throw Error('ログイン処理が終了しました');
       if (data.role !== wantedRole || !/^[a-f0-9]{64}$/.test(data.token || '') ||
           !Number.isFinite(data.expiresAt) || data.expiresAt <= now()) throw Error('セッション情報が不正です');
-      token = data.token; role = data.role; expiresAt = data.expiresAt; communicationsEnabled = data.communicationsEnabled === true; surveysEnabled = data.surveysEnabled === true; entertainmentEnabled = data.entertainmentEnabled === true;
+      token = data.token; role = data.role; expiresAt = data.expiresAt; communicationsEnabled = data.communicationsEnabled === true; surveysEnabled = data.surveysEnabled === true; entertainmentEnabled = data.entertainmentEnabled === true; noticesPersistent = data.noticesPersistent === true; surveysPersistent = data.surveysPersistent === true;
       return session();
     }
     async function load() {
