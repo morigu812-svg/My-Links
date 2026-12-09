@@ -28,6 +28,7 @@ jobs:
           trap 'rm -f "$file"' EXIT
           printf 'ALLOWED_ORIGINS=\n' > "$file"
           DEMO_ENV_FILE="$file" docker compose -f oracle/deploy/compose-persistent.yaml config -q
+          DEMO_ENV_FILE="$file" DEMO_REHEARSAL_SOURCE=/tmp/fictional-rehearsal docker compose -f oracle/deploy/compose-rehearsal.yaml config -q
       - name: Build and smoke test actual Docker image
         run: node oracle/deploy/smoke.mjs --docker
   browser-smoke:
