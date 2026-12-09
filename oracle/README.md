@@ -1,12 +1,12 @@
 # Oracle API foundation
 
-Phase 2: isolated health endpoints and a public synthetic preview endpoint, with a separate GAS HTML Service test frontend in `gas/`. No existing production files or data are changed. No production authentication, link data, chat or proxy capabilities are implemented.
+Phase 3: isolated health, synthetic preview, optional test authentication and role checks, with a separate GAS test frontend. No existing production files or data are changed. Production authentication, Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
 From the repository root, with Node.js 22:
 ```sh
-node --test oracle/server.test.mjs
+node --test oracle/server.test.mjs oracle/demo-auth.test.mjs
 node oracle/server.mjs
 ```
 
@@ -28,3 +28,17 @@ An authorized deployment mechanism must exist on the target VM (e.g. a configure
 - Follow `gas/README.md` to test GAS HTML Service compatibility, including exact iframe origin and HTTPS/CORS. Full navigation, storage, PWA and assets remain to be verified.
 - Design authenticated application APIs and migrate ordinary authorized data operations using a separate test dataset.
 - Run regression and security tests before production changes.
+
+## Optional demo authentication
+
+Disabled by default. Set both DEMO_VISITOR_HASH and DEMO_ADMIN_HASH in the server's private environment to enable. Generate **different** random test credentials for each role, locally and outside CI:
+
+```sh
+node -e "const c=require('node:crypto'),p=c.randomBytes(24).toString('base64url'),s=c.randomBytes(16);console.log('Test password:',p);console.log('Hash:',s.toString('hex')+':'+c.scryptSync(p,s,32).toString('hex'))"
+```
+
+Run twice; store only the hashes in server configuration. Keep the corresponding test passwords private. Never use existing LINK BASE passwords or commit test secrets. Only expose over verified HTTPS to authorized test participants. The API uses random opaque tokens, 30-minute memory-only sessions, explicit admin checks, logout and a global 20-login-attempts/minute bound. This global limit and single-process memory store are **not** a production-ready identity service. Production migration requires preserving visitor restrictions, existing account identities, revocation, audit roles and appropriate data access controls.
+
+The GAS preview now has a separate demo login section. Its token is held only in memory. Data remains synthetic; it neither accesses production Sheets nor provides an arbitrary proxy. Real deployment and browser testing are still required.
+
+A branch-scoped GitHub Actions workflow runs the Node 22 test suite on Oracle changes.
