@@ -25,3 +25,23 @@ jobs:
         run: docker compose -f oracle/deploy/compose.yaml config -q
       - name: Build and smoke test actual Docker image
         run: node oracle/deploy/smoke.mjs --docker
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser test library
+        run: npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.65.2
+      - name: Install browser
+        run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Run Finder browser smoke
+        run: node oracle/deploy/browser-smoke.mjs ${{ matrix.engine }}
