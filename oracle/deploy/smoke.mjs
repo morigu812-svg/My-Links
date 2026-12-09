@@ -15,6 +15,7 @@ if(!['--node','--docker'].includes(mode))throw Error('Use --node or --docker');
 const root=fileURLToPath(new URL('../',import.meta.url));
 const tag='linkbase-oracle-smoke:'+randomBytes(6).toString('hex');
 const name='linkbase-oracle-smoke-'+randomBytes(6).toString('hex');
+const volume=name+'-data';
 const origin='https://gas-test.example';
 const password=()=>randomBytes(24).toString('base64url');
 const hash=p=>{const salt=randomBytes(16);return salt.toString('hex')+':'+scryptSync(p,salt,32).toString('hex');};
@@ -33,7 +34,7 @@ async function choosePort(){
   const port=s.address().port;
   await new Promise(resolve=>s.close(resolve));return port;
 }
-let child,dir,created=false,built=false,base;
+let child,dir,created=false,built=false,volumeCreated=false,base;
 async function request(path,{method='GET',body,token,withOrigin=true,headers={}}={}){
   return fetch(base+path,{method,redirect:'error',signal:AbortSignal.timeout(3000),
     headers:{...(withOrigin?{Origin:origin}:{}),...(token?{Authorization:'Bearer '+token}:{}),
@@ -62,10 +63,11 @@ try{
     assert.equal(user,'node','Container must run as unprivileged node user');
     dir=mkdtempSync(join(tmpdir(),'linkbase-smoke-'));
     const envPath=join(dir,'env');
-    writeFileSync(envPath,Object.entries(env).map(([k,v])=>k+'='+v).join('\n')+'\n',{mode:0o600});
+    writeFileSync(envPath,Object.entries({...env,DEMO_DATA_DIR:'/app/data'}).map(([k,v])=>k+'='+v).join('\n')+'\n',{mode:0o600});
+    docker(['volume','create',volume]);volumeCreated=true;
     docker(['run','--detach','--name',name,'--env-file',envPath,'--read-only',
       '--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','128',
-      '--memory','256m','--cpus','1','--publish','127.0.0.1::8080',tag]);
+      '--memory','256m','--cpus','1','--mount','type=volume,src='+volume+',dst=/app/data','--publish','127.0.0.1::8080',tag]);
     created=true;
     const published=docker(['port',name,'8080/tcp']).trim();
     assert.match(published,/^127\.0\.0\.1:\d+$/);
@@ -121,6 +123,27 @@ try{
   await json(prefix+'/auth/logout',{method:'POST',token:visitor.token});
   assert.equal((await request(prefix+'/items',{token:visitor.token})).status,401);
   console.log('PASS: migration proof, replay rejection and logout');
+  if(mode==='--docker'){
+    assert.equal(result.persistent,true);
+    // Recreate the container, rather than retaining its writable layer.
+    docker(['rm','--force',name]);created=false;
+    docker(['run','--detach','--name',name,'--env-file',join(dir,'env'),'--read-only',
+      '--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','128',
+      '--memory','256m','--cpus','1','--mount','type=volume,src='+volume+',dst=/app/data','--publish','127.0.0.1::8080',tag]);
+    created=true;
+    const published=docker(['port',name,'8080/tcp']).trim();
+    assert.match(published,/^127\.0\.0\.1:\d+$/);
+    base='http://'+published;
+    await ready();
+    assert.equal((await request(prefix+'/items',{token:admin.token})).status,401);
+    const fresh=await login('admin',adminPassword);
+    const restored=await json(prefix+'/items',{token:fresh.token});
+    assert.equal(restored.persistent,true);
+    assert.equal(restored.revision,result.revision);
+    assert.deepEqual(restored.items,result.items);
+    assert.equal((await request(prefix+'/admin/items',{method:'POST',token:fresh.token,body})).status,409);
+    console.log('PASS: named-volume recovery after container recreation and old session invalidation');
+  }
   console.log('SMOKE_OK '+mode);
 }finally{
   if(child&&child.exitCode===null&&child.signalCode===null){
@@ -129,6 +152,7 @@ try{
     if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');
   }
   if(created)docker(['rm','--force',name],{stdio:'ignore'});
+  if(volumeCreated)docker(['volume','rm',volume],{stdio:'ignore'});
   if(built)docker(['image','rm',tag],{stdio:'ignore'});
   if(dir)rmSync(dir,{recursive:true,force:true});
 }
