@@ -209,27 +209,12 @@
   const authTitle = $('authTitle');
   const authDescription = $('authDescription');
   const authSubmit = $('authSubmit');
-  function isAuditPasswordMismatch(error, isAuditAttempt) {
-    if (!isAuditAttempt) return false;
+  function renderAdminAuthError(error) {
     const message = error && typeof error.message === 'string' ? error.message : '';
-    return /^(?:Error:\s*)?AUDIT_PASSWORD_RETIRED$/.test(message.trim());
-  }
-  function setAuditPasswordMismatch(active) {
-    authGate.classList.toggle('auth-password-mismatch', active);
-    if (active) authField.setAttribute('aria-invalid', 'true');
-    else authField.removeAttribute('aria-invalid');
-  }
-  function clearAuditPasswordMismatch() {
-    const wasMismatch = authGate.classList.contains('auth-password-mismatch');
-    setAuditPasswordMismatch(false);
-    if (wasMismatch) authError.textContent = '';
-  }
-  function renderAdminAuthError(error, isAuditAttempt) {
-    const mismatch = isAuditPasswordMismatch(error, isAuditAttempt);
-    setAuditPasswordMismatch(mismatch);
-    authError.textContent = mismatch
-      ? 'パスワードが違うよ😘'
-      : error && error.message || 'ログインに失敗しました。';
+    // Older deployed GAS versions may still return this marker. Use the ordinary error.
+    authError.textContent = /^(?:(?:Error|Exception):\s*)*AUDIT_PASSWORD_RETIRED$/.test(message.trim())
+      ? '管理者アクティビティのパスワードが違います。'
+      : message || 'ログインに失敗しました。';
   }
   function updatePasswordPrefixMode() {
     if (!staffAuthPilot) return;
@@ -242,8 +227,6 @@
   }
   authField.addEventListener('input', updatePasswordPrefixMode);
   authField.addEventListener('change', updatePasswordPrefixMode);
-  authField.addEventListener('input', clearAuditPasswordMismatch);
-  authField.addEventListener('change', clearAuditPasswordMismatch);
 
 function loginSessionDeadline(auth,startedAt) {
   const absolute=Number(auth.expiresAt),maxSeconds=14*3600;
@@ -672,7 +655,6 @@ function watchSessionExpiry(deadline, onExpired) {
 
   let resumeLinkEdit = false;
   function showAdminReauthentication(message) {
-    clearAuditPasswordMismatch();
     clearAdminCounter();
     adminVisitorDirectChat.close();
     adminChatRealtime?.stop();
@@ -726,9 +708,6 @@ function watchSessionExpiry(deadline, onExpired) {
 
   authForm.addEventListener('submit', async event => {
     event.preventDefault();
-    clearAuditPasswordMismatch();
-    // Retain only the attempted login mode, never a copy of the submitted password.
-    const isAuditAttempt = authField.value.startsWith('K:');
     if (!staffAuthPilot && authField.value === 'MoriLinks') {
       location.assign('https://ea-deta.onrender.com/');
       return;
@@ -758,7 +737,6 @@ function watchSessionExpiry(deadline, onExpired) {
         authResult = await serverCall('authenticateAdmin', authField.value, true, {browserId:originalStaffBrowserId||staffBrowserId,identityId:staffBrowserId,supportsAuditLogin:true});
       }
       if (!authResult || !authResult.token) throw new Error('認証トークンを受け取れませんでした。');
-      clearAuditPasswordMismatch();
       if (handoffAdminAuditSession(authResult,loginStartedAtEpoch)) return;
       const expiry = loginSessionDeadline(authResult,loginStartedAtEpoch);
       if(!(expiry>Date.now()))throw Error('認証に時間がかかりました。もう一度ログインしてください。');
@@ -771,7 +749,7 @@ function watchSessionExpiry(deadline, onExpired) {
     } catch (error) {
       adminSession.removeItem(ADMIN_TOKEN_KEY);
       adminSession.removeItem(AUTH_KEY);
-      renderAdminAuthError(error, isAuditAttempt);
+      renderAdminAuthError(error);
       authField.select();
       authSubmit.disabled = false;
       return;

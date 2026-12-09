@@ -43,25 +43,3 @@ html body.night-mode #authForm input:focus {background:#141d29!important;border-
 @media(max-width:480px){html body #authGate{padding:18px!important}html body #authForm{padding:26px!important}html body #authTitle{font-size:24px!important}}
 
 html body.night-mode #authError {color:#ffbdc5!important}
-
-/* The portrait is shown only when the server recognizes the retired audit password. */
-html body #authGate.auth-password-mismatch {
- background:linear-gradient(rgba(10,16,25,.48),rgba(10,16,25,.6)),url('./assets/auth-error-background.png') center/cover no-repeat!important;
-}
-html body #authGate.auth-password-mismatch #authForm {
- border-color:#bf7680!important;
- box-shadow:0 16px 48px rgba(0,0,0,.3)!important;
-}
-html body #authGate.auth-password-mismatch #authPassword {
- border-color:#b54554!important;
-}
-html body #authGate.auth-password-mismatch #authError {
- padding:12px 14px;border-radius:9px;
- color:#922438!important;background:#fff0f2;
- font-size:18px;font-weight:650;line-height:1.6;text-align:center;
- overflow-wrap:anywhere;
-}
-html body.night-mode #authGate.auth-password-mismatch #authError {
- color:#ffd7de!important;background:#45232c;
-}
-

@@ -117,7 +117,7 @@ test('nickname validation rejects malformed IDs, blank, long and control-charact
 const HASH_PROPERTY = 'LINK_CORE_SUPER_ADMIN_PASSWORD_HASH';
 const PREVIOUS_HASH_PROPERTY = 'LINK_CORE_SUPER_ADMIN_PREVIOUS_PASSWORD_HASH';
 const LEGACY_PROPERTY = 'LINK_CORE_SUPER_ADMIN_PASSWORD';
-const RETIRED_PASSWORD_ERROR = 'AUDIT_PASSWORD_RETIRED';
+const AUDIT_PASSWORD_MISMATCH = '管理者アクティビティのパスワードが違います。';
 const MIGRATION_SALT = '$2b$14$abcdefghijklmnopqrstuu';
 const HASH_FIXTURES = Object.freeze({
   audit: '$2b$12$abcdefghijklmnopqrstuuJM6sFLPB9M/glosJfd.Q3jafjeDRMe2',
@@ -144,14 +144,14 @@ test('hash credentials issue an audit-only token and reject stale plaintext, wro
   assert(!output.includes(HASH_FIXTURES.audit));
 });
 
-test('only the previous password receives the retired marker and it never issues an audit session', () => {
+test('previous and other wrong passwords receive the same error and never issue an audit session', () => {
   const { context: c, props, cache, logs } = harness();
   props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
   props.set(PREVIOUS_HASH_PROPERTY, HASH_FIXTURES.rotated);
   const current = auditLogin(c, 'protected-audit-password');
   assert(current.ok);
   const tokensBefore = [...cache.keys()].filter(key => key.startsWith('LINK_CORE_AUDIT_'));
-  assert.throws(() => auditLogin(c, 'rotated-audit-password'), error => error.message === RETIRED_PASSWORD_ERROR);
+  assert.throws(() => auditLogin(c, 'rotated-audit-password'), error => error.message === AUDIT_PASSWORD_MISMATCH);
   for (const password of ['wrong-password', HASH_FIXTURES.rotated, 'audit-test-password']) {
     assert.throws(() => auditLogin(c, password), error => error.message === '管理者アクティビティのパスワードが違います。');
   }
@@ -163,19 +163,19 @@ test('only the previous password receives the retired marker and it never issues
   }
 });
 
-test('retired-password detection rejects UTF-8 truncation and does not affect the current credential', () => {
+test('historical credentials do not affect the current credential or error', () => {
   const { context: c, props } = harness();
   props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
   props.set(PREVIOUS_HASH_PROPERTY, HASH_FIXTURES.unicode);
   assert(auditLogin(c, 'protected-audit-password').ok);
-  assert.throws(() => auditLogin(c, 'あ'.repeat(24)), error => error.message === RETIRED_PASSWORD_ERROR);
+  assert.throws(() => auditLogin(c, 'あ'.repeat(24)), error => error.message === AUDIT_PASSWORD_MISMATCH);
   assert.throws(() => auditLogin(c, 'あ'.repeat(24) + 'い'), error => error.message === '管理者アクティビティのパスワードが違います。');
   props.set(PREVIOUS_HASH_PROPERTY, HASH_FIXTURES.audit);
   assert(auditLogin(c, 'protected-audit-password').ok, 'the current password must take precedence over the previous record');
 });
 
-test('missing or invalid previous verifiers do not create retired-password matches or expensive work', () => {
-  for (const previous of [null, '', 'invalid', HASH_FIXTURES.rotated.replace('$12$', '$31$')]) {
+test('previous verifiers are not checked at login, including valid or malformed ones', () => {
+  for (const previous of [null, '', 'invalid', HASH_FIXTURES.rotated, HASH_FIXTURES.rotated.replace('$12) {
     const { context: c, props } = harness();
     props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
     if (previous !== null) props.set(PREVIOUS_HASH_PROPERTY, previous);
@@ -251,7 +251,7 @@ test('installing a verifier removes only legacy plaintext, preserves unrelated s
   const output = JSON.stringify({ result, logs });
   for (const secret of ['audit-test-password', 'protected-audit-password', HASH_FIXTURES.audit, previousHash]) assert(!output.includes(secret));
   assert(auditLogin(c, 'protected-audit-password').ok);
-  assert.throws(() => auditLogin(c, 'audit-test-password'), error => error.message === RETIRED_PASSWORD_ERROR);
+  assert.throws(() => auditLogin(c, 'audit-test-password'), error => error.message === AUDIT_PASSWORD_MISMATCH);
 });
 
 test('initial migration refuses invalid salts and missing, truncated or unchanged legacy credentials before writes', () => {
@@ -329,7 +329,485 @@ test('migration and later rotation invalidate audit sessions while admin and vis
   assert(!c.isSessionValid_('AUDIT', hashedAudit));
   assert(c.isSessionValid_('ADMIN', admin));
   assert(c.isSessionValid_('VISITOR', visitor));
-  assert.throws(() => auditLogin(c, 'protected-audit-password'), error => error.message === RETIRED_PASSWORD_ERROR);
+  assert.throws(() => auditLogin(c, 'protected-audit-password'), error => error.message === AUDIT_PASSWORD_MISMATCH);
+  assert.throws(() => auditLogin(c, 'audit-test-password'), error => error.message === '管理者アクティビティのパスワードが違います。');
+  assert(auditLogin(c, 'rotated-audit-password').ok);
+  assert(!props.has(LEGACY_PROPERTY));
+});
+
+test('rotation during password comparison cannot issue a token using an unverified replacement credential', () => {
+  const { context: c, props, cache } = harness();
+  props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
+  const cryptoApi = c.LINK_BASE_PASSWORD_CRYPTO_;
+  c.LINK_BASE_PASSWORD_CRYPTO_ = {
+    ...cryptoApi,
+    compareSync(password, hash) {
+      const matches = cryptoApi.compareSync(password, hash);
+      props.set(HASH_PROPERTY, HASH_FIXTURES.rotated);
+      return matches;
+    },
+  };
+  assert.throws(() => auditLogin(c, 'protected-audit-password'), /認証設定が更新/);
+  assert(![...cache.keys()].some(key => key.startsWith('LINK_CORE_AUDIT_')));
+  c.LINK_BASE_PASSWORD_CRYPTO_ = cryptoApi;
+  assert(auditLogin(c, 'rotated-audit-password').ok);
+});
+
+test('the existing authentication rate limit stops further expensive hash comparisons', () => {
+  const { context: c, props } = harness();
+  props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
+  props.set(PREVIOUS_HASH_PROPERTY, HASH_FIXTURES.rotated);
+  let comparisons = 0;
+  c.LINK_BASE_PASSWORD_CRYPTO_ = {
+    ...c.LINK_BASE_PASSWORD_CRYPTO_,
+    compareSync() { comparisons++; return false; },
+  };
+  for (let i = 0; i < 5; i++) assert.throws(() => auditLogin(c, 'wrong-password'), /パスワードが違います/);
+  assert.equal(comparisons, 10);
+  assert.throws(() => auditLogin(c, 'protected-audit-password'), /試行回数が上限/);
+  assert.equal(comparisons, 10);
+});
+
+test('failed previous or current verifier writes preserve the old credential and release the lock', () => {
+  for (const [failingKey, failure] of [
+    [PREVIOUS_HASH_PROPERTY, 'throw'], [PREVIOUS_HASH_PROPERTY, 'discard'],
+    [HASH_PROPERTY, 'throw'], [HASH_PROPERTY, 'discard'],
+  ]) {
+    const { context: c, props, propertyApi, isLocked } = harness();
+    const setProperty = propertyApi.setProperty;
+    propertyApi.setProperty = function (key, value) {
+      if (key === failingKey) {
+        if (failure === 'throw') throw new Error('simulated write failure');
+        return this;
+      }
+      return setProperty.call(this, key, value);
+    };
+    assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, MIGRATION_SALT));
+    assert(!props.has(HASH_PROPERTY));
+    assert.equal(props.has(PREVIOUS_HASH_PROPERTY), failingKey === HASH_PROPERTY);
+    assert.equal(props.get(LEGACY_PROPERTY), 'audit-test-password');
+    assert(!isLocked());
+    assert(auditLogin(c, 'audit-test-password').ok);
+  }
+});
+
+test('legacy cleanup failure does not report success or reactivate the old password', () => {
+  for (const failure of ['throw', 'discard']) {
+    const { context: c, props, propertyApi, logs, isLocked } = harness();
+    const oldToken = auditLogin(c, 'audit-test-password').token;
+    propertyApi.deleteProperty = function () {
+      if (failure === 'throw') throw new Error('simulated cleanup failure containing ' + HASH_FIXTURES.audit);
+      return this;
+    };
+    let failureMessage = '';
+    assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, MIGRATION_SALT), error => {
+      failureMessage = error.message;
+      return /旧パスワードの削除/.test(error.message);
+    });
+    assert.equal(props.get(HASH_PROPERTY), HASH_FIXTURES.audit);
+    assert.equal(props.get(LEGACY_PROPERTY), 'audit-test-password');
+    assert(!c.isSessionValid_('AUDIT', oldToken));
+    assert.throws(() => auditLogin(c, 'audit-test-password'));
+    assert(auditLogin(c, 'protected-audit-password').ok);
+    assert(!isLocked());
+    assert(!JSON.stringify({ failureMessage, logs }).includes(HASH_FIXTURES.audit));
+  }
+});
+
+, '$31) {
+    const { context: c, props } = harness();
+    props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
+    if (previous !== null) props.set(PREVIOUS_HASH_PROPERTY, previous);
+    let comparisons = 0;
+    c.LINK_BASE_PASSWORD_CRYPTO_ = {
+      ...c.LINK_BASE_PASSWORD_CRYPTO_,
+      compareSync() { comparisons++; return false; },
+    };
+    assert.throws(() => auditLogin(c, 'rotated-audit-password'), error => error.message === '管理者アクティビティのパスワードが違います。');
+    assert.equal(comparisons, 1, 'only the valid current record should reach bcrypt');
+  }
+});
+
+test('blank, malformed and unsupported hash records fail closed before bcrypt and never use legacy plaintext', () => {
+  const invalid = ['', ' ', 'not-a-hash', HASH_FIXTURES.audit.replace('$12$', '$09$'),
+    HASH_FIXTURES.audit.replace('$12$', '$31$'), HASH_FIXTURES.audit.replace('$2b$', '$2a$'),
+    HASH_FIXTURES.audit.slice(0, -1), HASH_FIXTURES.audit + '\n'];
+  for (const value of invalid) {
+    const { context: c, props } = harness();
+    props.set(HASH_PROPERTY, value);
+    let comparisons = 0;
+    c.LINK_BASE_PASSWORD_CRYPTO_ = { ...c.LINK_BASE_PASSWORD_CRYPTO_, compareSync() { comparisons++; return true; } };
+    assert.throws(() => auditLogin(c, 'audit-test-password'));
+    assert.throws(() => c.installAdminAuditPasswordHash_(value, false));
+    assert.equal(comparisons, 0, 'invalid hash must not invoke the expensive comparison');
+    const admin = c.authenticateAdmin('normal-test-password').token;
+    assert(c.isSessionValid_('ADMIN', admin));
+  }
+});
+
+test('a configured hash with a missing crypto library cannot fall back to the legacy secret', () => {
+  const { context: c, props } = harness();
+  props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
+  c.LINK_BASE_PASSWORD_CRYPTO_ = undefined;
+  assert.throws(() => auditLogin(c, 'audit-test-password'), /認証用ライブラリ/);
+  assert.throws(() => auditLogin(c, 'protected-audit-password'), /認証用ライブラリ/);
+  assert(c.authenticateAdmin('normal-test-password').ok);
+});
+
+test('bcrypt byte limits reject longer passwords instead of accepting the matching 72-byte prefix', () => {
+  for (const [fixture, prefix, suffix] of [
+    [HASH_FIXTURES.ascii, 'a'.repeat(72), 'b'],
+    [HASH_FIXTURES.unicode, 'あ'.repeat(24), 'い'],
+  ]) {
+    const { context: c, props } = harness();
+    props.set(HASH_PROPERTY, fixture);
+    assert.equal(Buffer.byteLength(prefix, 'utf8'), 72);
+    assert(auditLogin(c, prefix).ok);
+    assert.throws(() => auditLogin(c, prefix + suffix));
+  }
+});
+
+test('installing a verifier removes only legacy plaintext, preserves unrelated settings and never outputs credentials', () => {
+  const { context: c, props, logs, writes, isLocked } = harness();
+  props.set('UNRELATED_SETTING', 'keep-me');
+  const result = c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, MIGRATION_SALT);
+  assert.equal(result.ok, true);
+  assert.equal(props.get(HASH_PROPERTY), HASH_FIXTURES.audit);
+  const previousHash = props.get(PREVIOUS_HASH_PROPERTY);
+  assert(/^\$2b\$14\$/.test(previousHash));
+  assert(c.LINK_BASE_PASSWORD_CRYPTO_.compareSync('audit-test-password', previousHash));
+  assert(!props.has(LEGACY_PROPERTY));
+  assert.equal(props.get('LINK_CORE_ADMIN_PASSWORD'), 'normal-test-password');
+  assert.equal(props.get('DAILY_CORE_SPREADSHEET_ID'), 'sheet-test');
+  assert.equal(props.get('UNRELATED_SETTING'), 'keep-me');
+  assert.deepEqual(writes.filter(write => write.operation === 'delete').map(write => write.key), [LEGACY_PROPERTY]);
+  assert.deepEqual(writes.filter(write => write.operation === 'set').map(write => write.key).sort(),
+    [HASH_PROPERTY, PREVIOUS_HASH_PROPERTY].sort());
+  assert(writes.findIndex(write => write.key === PREVIOUS_HASH_PROPERTY) < writes.findIndex(write => write.key === HASH_PROPERTY));
+  assert(writes.findIndex(write => write.key === HASH_PROPERTY) < writes.findIndex(write => write.operation === 'delete'));
+  assert(writes.every(write => write.lockHeld));
+  assert(!isLocked());
+  const output = JSON.stringify({ result, logs });
+  for (const secret of ['audit-test-password', 'protected-audit-password', HASH_FIXTURES.audit, previousHash]) assert(!output.includes(secret));
+  assert(auditLogin(c, 'protected-audit-password').ok);
+  assert.throws(() => auditLogin(c, 'audit-test-password'), error => error.message === AUDIT_PASSWORD_MISMATCH);
+});
+
+test('initial migration refuses invalid salts and missing, truncated or unchanged legacy credentials before writes', () => {
+  for (const salt of [undefined, '', '$2b$12$abcdefghijklmnopqrstuu', '$2b$31$abcdefghijklmnopqrstuu', MIGRATION_SALT + '\n']) {
+    const { context: c, props, writes, isLocked } = harness();
+    assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, salt));
+    assert.equal(writes.length, 0);
+    assert.equal(props.get(LEGACY_PROPERTY), 'audit-test-password');
+    assert(!isLocked());
+  }
+  for (const legacy of [null, '', 'あ'.repeat(25), 'protected-audit-password']) {
+    const { context: c, props, writes, isLocked } = harness();
+    if (legacy === null) props.delete(LEGACY_PROPERTY);
+    else props.set(LEGACY_PROPERTY, legacy);
+    assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, MIGRATION_SALT));
+    assert.equal(writes.length, 0);
+    assert(!props.has(HASH_PROPERTY));
+    assert(!props.has(PREVIOUS_HASH_PROPERTY));
+    assert(!isLocked());
+  }
+});
+
+test('ordinary-admin password reuse is rejected by both installation and hash login', () => {
+  const { context: c, props, writes, isLocked } = harness();
+  assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.normal, true, MIGRATION_SALT), /別の値/);
+  assert(!props.has(HASH_PROPERTY));
+  assert.equal(props.get(LEGACY_PROPERTY), 'audit-test-password');
+  assert.equal(writes.length, 0);
+  assert(!isLocked());
+  props.set(HASH_PROPERTY, HASH_FIXTURES.normal);
+  assert.throws(() => auditLogin(c, 'normal-test-password'), /別の値/);
+  assert(c.authenticateAdmin('normal-test-password').ok);
+});
+
+test('initial setup refuses a present record, including blank/corrupt values, and cannot reset a later rotation', () => {
+  for (const existing of ['', 'invalid', HASH_FIXTURES.audit, HASH_FIXTURES.rotated]) {
+    const { context: c, props, writes, isLocked } = harness();
+    props.set(HASH_PROPERTY, existing);
+    assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true), /すでに登録/);
+    assert.equal(props.get(HASH_PROPERTY), existing);
+    assert.equal(writes.length, 0);
+    assert(!isLocked());
+  }
+});
+
+test('initial setup checks its precondition after acquiring the shared lock', () => {
+  const { context: c, props, writes, lock } = harness();
+  const waitLock = lock.waitLock;
+  lock.waitLock = () => { props.set(HASH_PROPERTY, HASH_FIXTURES.rotated); waitLock(); };
+  assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true), /すでに登録/);
+  assert.equal(props.get(HASH_PROPERTY), HASH_FIXTURES.rotated);
+  assert.equal(writes.length, 0);
+});
+
+test('migration and later rotation invalidate audit sessions while admin and visitor sessions remain valid', () => {
+  const { context: c, props } = harness();
+  const admin = c.authenticateAdmin('normal-test-password').token;
+  const visitor = crypto.randomUUID() + crypto.randomUUID();
+  // Keep this regression focused on session generations, not the separate downtime feature.
+  c.requireVisitorTimeAllowed_ = () => {};
+  c.storeSession_('VISITOR', visitor, c.visitorSessionGeneration_(), {
+    parentAdminToken: admin, bindings: { LINK_CORE_VISITOR_BROWSER_: 'visitor-test-browser' },
+  });
+  assert(c.isSessionValid_('VISITOR', visitor));
+  const legacyAudit = auditLogin(c, 'audit-test-password').token;
+  c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, MIGRATION_SALT);
+  assert(!c.isSessionValid_('AUDIT', legacyAudit));
+  assert(c.isSessionValid_('ADMIN', admin));
+  assert(c.isSessionValid_('VISITOR', visitor));
+  const hashedAudit = auditLogin(c, 'protected-audit-password').token;
+  c.installAdminAuditPasswordHash_(HASH_FIXTURES.rotated, false);
+  assert.equal(props.get(PREVIOUS_HASH_PROPERTY), HASH_FIXTURES.audit);
+  c.installAdminAuditPasswordHash_(HASH_FIXTURES.rotated, false);
+  assert.equal(props.get(PREVIOUS_HASH_PROPERTY), HASH_FIXTURES.audit, 'repeating the same rotation must preserve the actual previous credential');
+  assert(!c.isSessionValid_('AUDIT', hashedAudit));
+  assert(c.isSessionValid_('ADMIN', admin));
+  assert(c.isSessionValid_('VISITOR', visitor));
+  assert.throws(() => auditLogin(c, 'protected-audit-password'), error => error.message === AUDIT_PASSWORD_MISMATCH);
+  assert.throws(() => auditLogin(c, 'audit-test-password'), error => error.message === '管理者アクティビティのパスワードが違います。');
+  assert(auditLogin(c, 'rotated-audit-password').ok);
+  assert(!props.has(LEGACY_PROPERTY));
+});
+
+test('rotation during password comparison cannot issue a token using an unverified replacement credential', () => {
+  const { context: c, props, cache } = harness();
+  props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
+  const cryptoApi = c.LINK_BASE_PASSWORD_CRYPTO_;
+  c.LINK_BASE_PASSWORD_CRYPTO_ = {
+    ...cryptoApi,
+    compareSync(password, hash) {
+      const matches = cryptoApi.compareSync(password, hash);
+      props.set(HASH_PROPERTY, HASH_FIXTURES.rotated);
+      return matches;
+    },
+  };
+  assert.throws(() => auditLogin(c, 'protected-audit-password'), /認証設定が更新/);
+  assert(![...cache.keys()].some(key => key.startsWith('LINK_CORE_AUDIT_')));
+  c.LINK_BASE_PASSWORD_CRYPTO_ = cryptoApi;
+  assert(auditLogin(c, 'rotated-audit-password').ok);
+});
+
+test('the existing authentication rate limit stops further expensive hash comparisons', () => {
+  const { context: c, props } = harness();
+  props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
+  props.set(PREVIOUS_HASH_PROPERTY, HASH_FIXTURES.rotated);
+  let comparisons = 0;
+  c.LINK_BASE_PASSWORD_CRYPTO_ = {
+    ...c.LINK_BASE_PASSWORD_CRYPTO_,
+    compareSync() { comparisons++; return false; },
+  };
+  for (let i = 0; i < 5; i++) assert.throws(() => auditLogin(c, 'wrong-password'), /パスワードが違います/);
+  assert.equal(comparisons, 10);
+  assert.throws(() => auditLogin(c, 'protected-audit-password'), /試行回数が上限/);
+  assert.equal(comparisons, 10);
+});
+
+test('failed previous or current verifier writes preserve the old credential and release the lock', () => {
+  for (const [failingKey, failure] of [
+    [PREVIOUS_HASH_PROPERTY, 'throw'], [PREVIOUS_HASH_PROPERTY, 'discard'],
+    [HASH_PROPERTY, 'throw'], [HASH_PROPERTY, 'discard'],
+  ]) {
+    const { context: c, props, propertyApi, isLocked } = harness();
+    const setProperty = propertyApi.setProperty;
+    propertyApi.setProperty = function (key, value) {
+      if (key === failingKey) {
+        if (failure === 'throw') throw new Error('simulated write failure');
+        return this;
+      }
+      return setProperty.call(this, key, value);
+    };
+    assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, MIGRATION_SALT));
+    assert(!props.has(HASH_PROPERTY));
+    assert.equal(props.has(PREVIOUS_HASH_PROPERTY), failingKey === HASH_PROPERTY);
+    assert.equal(props.get(LEGACY_PROPERTY), 'audit-test-password');
+    assert(!isLocked());
+    assert(auditLogin(c, 'audit-test-password').ok);
+  }
+});
+
+test('legacy cleanup failure does not report success or reactivate the old password', () => {
+  for (const failure of ['throw', 'discard']) {
+    const { context: c, props, propertyApi, logs, isLocked } = harness();
+    const oldToken = auditLogin(c, 'audit-test-password').token;
+    propertyApi.deleteProperty = function () {
+      if (failure === 'throw') throw new Error('simulated cleanup failure containing ' + HASH_FIXTURES.audit);
+      return this;
+    };
+    let failureMessage = '';
+    assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, MIGRATION_SALT), error => {
+      failureMessage = error.message;
+      return /旧パスワードの削除/.test(error.message);
+    });
+    assert.equal(props.get(HASH_PROPERTY), HASH_FIXTURES.audit);
+    assert.equal(props.get(LEGACY_PROPERTY), 'audit-test-password');
+    assert(!c.isSessionValid_('AUDIT', oldToken));
+    assert.throws(() => auditLogin(c, 'audit-test-password'));
+    assert(auditLogin(c, 'protected-audit-password').ok);
+    assert(!isLocked());
+    assert(!JSON.stringify({ failureMessage, logs }).includes(HASH_FIXTURES.audit));
+  }
+});
+
+)]) {
+    const { context: c, props } = harness();
+    props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
+    if (previous !== null) props.set(PREVIOUS_HASH_PROPERTY, previous);
+    let comparisons = 0;
+    c.LINK_BASE_PASSWORD_CRYPTO_ = {
+      ...c.LINK_BASE_PASSWORD_CRYPTO_,
+      compareSync() { comparisons++; return false; },
+    };
+    assert.throws(() => auditLogin(c, 'rotated-audit-password'), error => error.message === '管理者アクティビティのパスワードが違います。');
+    assert.equal(comparisons, 1, 'only the valid current record should reach bcrypt');
+  }
+});
+
+test('blank, malformed and unsupported hash records fail closed before bcrypt and never use legacy plaintext', () => {
+  const invalid = ['', ' ', 'not-a-hash', HASH_FIXTURES.audit.replace('$12$', '$09$'),
+    HASH_FIXTURES.audit.replace('$12$', '$31$'), HASH_FIXTURES.audit.replace('$2b$', '$2a$'),
+    HASH_FIXTURES.audit.slice(0, -1), HASH_FIXTURES.audit + '\n'];
+  for (const value of invalid) {
+    const { context: c, props } = harness();
+    props.set(HASH_PROPERTY, value);
+    let comparisons = 0;
+    c.LINK_BASE_PASSWORD_CRYPTO_ = { ...c.LINK_BASE_PASSWORD_CRYPTO_, compareSync() { comparisons++; return true; } };
+    assert.throws(() => auditLogin(c, 'audit-test-password'));
+    assert.throws(() => c.installAdminAuditPasswordHash_(value, false));
+    assert.equal(comparisons, 0, 'invalid hash must not invoke the expensive comparison');
+    const admin = c.authenticateAdmin('normal-test-password').token;
+    assert(c.isSessionValid_('ADMIN', admin));
+  }
+});
+
+test('a configured hash with a missing crypto library cannot fall back to the legacy secret', () => {
+  const { context: c, props } = harness();
+  props.set(HASH_PROPERTY, HASH_FIXTURES.audit);
+  c.LINK_BASE_PASSWORD_CRYPTO_ = undefined;
+  assert.throws(() => auditLogin(c, 'audit-test-password'), /認証用ライブラリ/);
+  assert.throws(() => auditLogin(c, 'protected-audit-password'), /認証用ライブラリ/);
+  assert(c.authenticateAdmin('normal-test-password').ok);
+});
+
+test('bcrypt byte limits reject longer passwords instead of accepting the matching 72-byte prefix', () => {
+  for (const [fixture, prefix, suffix] of [
+    [HASH_FIXTURES.ascii, 'a'.repeat(72), 'b'],
+    [HASH_FIXTURES.unicode, 'あ'.repeat(24), 'い'],
+  ]) {
+    const { context: c, props } = harness();
+    props.set(HASH_PROPERTY, fixture);
+    assert.equal(Buffer.byteLength(prefix, 'utf8'), 72);
+    assert(auditLogin(c, prefix).ok);
+    assert.throws(() => auditLogin(c, prefix + suffix));
+  }
+});
+
+test('installing a verifier removes only legacy plaintext, preserves unrelated settings and never outputs credentials', () => {
+  const { context: c, props, logs, writes, isLocked } = harness();
+  props.set('UNRELATED_SETTING', 'keep-me');
+  const result = c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, MIGRATION_SALT);
+  assert.equal(result.ok, true);
+  assert.equal(props.get(HASH_PROPERTY), HASH_FIXTURES.audit);
+  const previousHash = props.get(PREVIOUS_HASH_PROPERTY);
+  assert(/^\$2b\$14\$/.test(previousHash));
+  assert(c.LINK_BASE_PASSWORD_CRYPTO_.compareSync('audit-test-password', previousHash));
+  assert(!props.has(LEGACY_PROPERTY));
+  assert.equal(props.get('LINK_CORE_ADMIN_PASSWORD'), 'normal-test-password');
+  assert.equal(props.get('DAILY_CORE_SPREADSHEET_ID'), 'sheet-test');
+  assert.equal(props.get('UNRELATED_SETTING'), 'keep-me');
+  assert.deepEqual(writes.filter(write => write.operation === 'delete').map(write => write.key), [LEGACY_PROPERTY]);
+  assert.deepEqual(writes.filter(write => write.operation === 'set').map(write => write.key).sort(),
+    [HASH_PROPERTY, PREVIOUS_HASH_PROPERTY].sort());
+  assert(writes.findIndex(write => write.key === PREVIOUS_HASH_PROPERTY) < writes.findIndex(write => write.key === HASH_PROPERTY));
+  assert(writes.findIndex(write => write.key === HASH_PROPERTY) < writes.findIndex(write => write.operation === 'delete'));
+  assert(writes.every(write => write.lockHeld));
+  assert(!isLocked());
+  const output = JSON.stringify({ result, logs });
+  for (const secret of ['audit-test-password', 'protected-audit-password', HASH_FIXTURES.audit, previousHash]) assert(!output.includes(secret));
+  assert(auditLogin(c, 'protected-audit-password').ok);
+  assert.throws(() => auditLogin(c, 'audit-test-password'), error => error.message === AUDIT_PASSWORD_MISMATCH);
+});
+
+test('initial migration refuses invalid salts and missing, truncated or unchanged legacy credentials before writes', () => {
+  for (const salt of [undefined, '', '$2b$12$abcdefghijklmnopqrstuu', '$2b$31$abcdefghijklmnopqrstuu', MIGRATION_SALT + '\n']) {
+    const { context: c, props, writes, isLocked } = harness();
+    assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, salt));
+    assert.equal(writes.length, 0);
+    assert.equal(props.get(LEGACY_PROPERTY), 'audit-test-password');
+    assert(!isLocked());
+  }
+  for (const legacy of [null, '', 'あ'.repeat(25), 'protected-audit-password']) {
+    const { context: c, props, writes, isLocked } = harness();
+    if (legacy === null) props.delete(LEGACY_PROPERTY);
+    else props.set(LEGACY_PROPERTY, legacy);
+    assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, MIGRATION_SALT));
+    assert.equal(writes.length, 0);
+    assert(!props.has(HASH_PROPERTY));
+    assert(!props.has(PREVIOUS_HASH_PROPERTY));
+    assert(!isLocked());
+  }
+});
+
+test('ordinary-admin password reuse is rejected by both installation and hash login', () => {
+  const { context: c, props, writes, isLocked } = harness();
+  assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.normal, true, MIGRATION_SALT), /別の値/);
+  assert(!props.has(HASH_PROPERTY));
+  assert.equal(props.get(LEGACY_PROPERTY), 'audit-test-password');
+  assert.equal(writes.length, 0);
+  assert(!isLocked());
+  props.set(HASH_PROPERTY, HASH_FIXTURES.normal);
+  assert.throws(() => auditLogin(c, 'normal-test-password'), /別の値/);
+  assert(c.authenticateAdmin('normal-test-password').ok);
+});
+
+test('initial setup refuses a present record, including blank/corrupt values, and cannot reset a later rotation', () => {
+  for (const existing of ['', 'invalid', HASH_FIXTURES.audit, HASH_FIXTURES.rotated]) {
+    const { context: c, props, writes, isLocked } = harness();
+    props.set(HASH_PROPERTY, existing);
+    assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true), /すでに登録/);
+    assert.equal(props.get(HASH_PROPERTY), existing);
+    assert.equal(writes.length, 0);
+    assert(!isLocked());
+  }
+});
+
+test('initial setup checks its precondition after acquiring the shared lock', () => {
+  const { context: c, props, writes, lock } = harness();
+  const waitLock = lock.waitLock;
+  lock.waitLock = () => { props.set(HASH_PROPERTY, HASH_FIXTURES.rotated); waitLock(); };
+  assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true), /すでに登録/);
+  assert.equal(props.get(HASH_PROPERTY), HASH_FIXTURES.rotated);
+  assert.equal(writes.length, 0);
+});
+
+test('migration and later rotation invalidate audit sessions while admin and visitor sessions remain valid', () => {
+  const { context: c, props } = harness();
+  const admin = c.authenticateAdmin('normal-test-password').token;
+  const visitor = crypto.randomUUID() + crypto.randomUUID();
+  // Keep this regression focused on session generations, not the separate downtime feature.
+  c.requireVisitorTimeAllowed_ = () => {};
+  c.storeSession_('VISITOR', visitor, c.visitorSessionGeneration_(), {
+    parentAdminToken: admin, bindings: { LINK_CORE_VISITOR_BROWSER_: 'visitor-test-browser' },
+  });
+  assert(c.isSessionValid_('VISITOR', visitor));
+  const legacyAudit = auditLogin(c, 'audit-test-password').token;
+  c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true, MIGRATION_SALT);
+  assert(!c.isSessionValid_('AUDIT', legacyAudit));
+  assert(c.isSessionValid_('ADMIN', admin));
+  assert(c.isSessionValid_('VISITOR', visitor));
+  const hashedAudit = auditLogin(c, 'protected-audit-password').token;
+  c.installAdminAuditPasswordHash_(HASH_FIXTURES.rotated, false);
+  assert.equal(props.get(PREVIOUS_HASH_PROPERTY), HASH_FIXTURES.audit);
+  c.installAdminAuditPasswordHash_(HASH_FIXTURES.rotated, false);
+  assert.equal(props.get(PREVIOUS_HASH_PROPERTY), HASH_FIXTURES.audit, 'repeating the same rotation must preserve the actual previous credential');
+  assert(!c.isSessionValid_('AUDIT', hashedAudit));
+  assert(c.isSessionValid_('ADMIN', admin));
+  assert(c.isSessionValid_('VISITOR', visitor));
+  assert.throws(() => auditLogin(c, 'protected-audit-password'), error => error.message === AUDIT_PASSWORD_MISMATCH);
   assert.throws(() => auditLogin(c, 'audit-test-password'), error => error.message === '管理者アクティビティのパスワードが違います。');
   assert(auditLogin(c, 'rotated-audit-password').ok);
   assert(!props.has(LEGACY_PROPERTY));

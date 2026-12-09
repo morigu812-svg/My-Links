@@ -955,7 +955,6 @@ function authenticateAdmin(password, includeLinks, activityContext) {
     if (auditCredential.hash === null && !auditCredential.legacy) throw new Error('管理者アクティビティのパスワードが未設定です。');
     if (!verifyAdminAuditPassword_(auditPassword, auditCredential)) {
       recordAuthFailure_(rateState, 'AUDIT');
-      if (verifyPreviousAdminAuditPassword_(auditPassword, properties)) throw new Error('AUDIT_PASSWORD_RETIRED');
       throw new Error('管理者アクティビティのパスワードが違います。');
     }
 
@@ -5393,11 +5392,6 @@ function verifyAdminAuditPassword_(password, credential) {
       !crypto.truncates(password) && crypto.compareSync(password, credential.hash);
   }
   return typeof password === 'string' && password.length > 0 && password === credential.legacy;
-}
-function verifyPreviousAdminAuditPassword_(password, properties) {
-  const hash = properties.getProperty(ADMIN_AUDIT_PREVIOUS_PASSWORD_HASH_PROPERTY);
-  // A missing or damaged historical record is only an ordinary mismatch.
-  return isAdminAuditPasswordHash_(hash) && verifyAdminAuditPassword_(password, {hash:hash,legacy:null});
 }
 function adminAuditCredentialGeneration_(credential) {
   const value = credential.hash !== null
