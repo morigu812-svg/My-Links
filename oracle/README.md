@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 23: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 24: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -143,3 +143,7 @@ See `legacy/README.md` and `legacy/OracleSchemaAudit.gs` for the opt-in administ
 ## Mini-game save archive rehearsal
 
 `legacy/game-save-archive.mjs` preserves the existing version-1 mini-game transfer bundle (20 allowlisted storage keys and two optional transfer-code slots) in an independent checksum-verified offline SQLite fixture. The existing browser transfer and progress hooks are tested with fictional values. No game-specific data is converted, no live user data or identity is collected, and no production game or API is modified. See `legacy/README.md` for coverage and deployment limits.
+
+## World-game save archive rehearsal
+
+`legacy/world-save-archive.mjs` preserves the three current world-game browser save envelopes in a separate checksum-verified offline SQLite fixture. Tests exercise original save readers and state loaders, race track validation and restored-race score invalidation. The new archive wrapper is not an existing browser import format. No live data, wallet, identity, ranking service or original game is modified. See `legacy/README.md`.
