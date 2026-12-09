@@ -26,6 +26,7 @@ jobs:
           npm run build
           test -f dist/index.html
           test -f dist/admin.html
+          test ! -e dist/OraclePortal.html
           test ! -e dist/Code.gs
           test ! -e dist/.git
           test ! -e dist/oracle
