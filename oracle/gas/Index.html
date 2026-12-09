@@ -14,6 +14,9 @@
     button{font:inherit;min-height:44px;padding:8px 16px;border-radius:8px;cursor:pointer}
     #items{padding:0;list-style:none}
     #items li{border-top:1px solid GrayText;padding:12px 0;display:flex;gap:12px;justify-content:space-between}
+    [hidden]{display:none!important}
+    form{display:grid;gap:10px;max-width:340px}
+    input,select{font:inherit;padding:10px;min-height:44px;box-sizing:border-box}
     #origin,#endpoint{overflow-wrap:anywhere;font-family:monospace;font-size:12px}
   </style>
 </head>
@@ -32,6 +35,20 @@
     <h2>APIから取得したサンプル</h2>
     <ul id="items"></ul>
   </section>
+  <section>
+    <h2>テスト用ログイン</h2>
+    <p class="sub">管理者が別途設定した検証専用パスワードのみ使用してください。既存LINK BASEのパスワードは入力しないでください。</p>
+    <form id="login">
+      <label for="role">権限</label>
+      <select id="role"><option value="visitor">利用者（テスト）</option><option value="admin">管理者（テスト）</option></select>
+      <label for="password">検証用パスワード</label>
+      <input id="password" type="password" maxlength="128" autocomplete="new-password" required>
+      <button type="submit">ログイン</button>
+    </form>
+    <p id="authStatus" role="status" aria-live="polite">未ログイン</p>
+    <button type="button" id="logout" hidden>ログアウト</button>
+    <ul id="privateItems"></ul>
+  </section>
 </main>
 <script>
 (function(){
@@ -42,9 +59,14 @@
   get('endpoint').textContent = origin || '未設定';
   const paths = Object.freeze({
     health: '/api/v1/linkbase/health',
-    preview: '/api/v1/linkbase/preview'
+    preview: '/api/v1/linkbase/preview',
+    login: '/api/v1/linkbase/demo/auth/login',
+    items: '/api/v1/linkbase/demo/items',
+    summary: '/api/v1/linkbase/demo/admin/summary',
+    logout: '/api/v1/linkbase/demo/auth/logout'
   });
-  async function request(name) {
+  let sessionToken = '';
+  async function request(name, { body, token } = {}) {
     if (!Object.prototype.hasOwnProperty.call(paths, name)) throw Error('未対応のAPI');
     const base = new URL(origin);
     if (base.protocol !== 'https:' || base.origin !== origin) throw Error('HTTPSのAPI Originを設定してください');
@@ -52,7 +74,10 @@
     const timer = setTimeout(() => controller.abort(), 10000);
     try {
       const response = await fetch(base.origin + paths[name], {
-        method: 'GET', mode: 'cors', credentials: 'omit',
+        method: name === 'login' || name === 'logout' ? 'POST' : 'GET',
+        mode: 'cors', credentials: 'omit',
+        headers: { ...(body === undefined ? {} : {'Content-Type':'application/json'}), ...(token ? {Authorization:'Bearer ' + token} : {}) },
+        ...(body === undefined ? {} : {body:JSON.stringify(body)}),
         cache: 'no-store', redirect: 'error', signal: controller.signal
       });
       if (!response.ok) throw Error('API応答: HTTP ' + response.status);
@@ -62,6 +87,60 @@
       return data;
     } finally { clearTimeout(timer); }
   }
+  function resetSession() {
+    sessionToken = '';
+    get('privateItems').replaceChildren();
+    get('logout').hidden = true;
+    get('login').hidden = false;
+  }
+  get('login').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button');
+    const role = get('role').value;
+    const password = get('password').value;
+    get('password').value = '';
+    button.disabled = true;
+    get('authStatus').textContent = '認証中…';
+    try {
+      const session = await request('login', {body:{role,password}});
+      if (session.demo !== true || session.role !== role || !/^[a-f0-9]{64}$/.test(session.token || '')) throw Error('不正なセッション');
+      sessionToken = session.token;
+      const data = await request('items', {token:sessionToken});
+      if (data.demo !== true || !Array.isArray(data.items) || data.items.length > 20 ||
+          !data.items.every(item => item && typeof item.title === 'string' && typeof item.category === 'string')) throw Error('不正なデータ');
+      let summary = '';
+      if (role === 'admin') {
+        const result = await request('summary', {token:sessionToken});
+        if (result.demo !== true || !Number.isInteger(result.sampleCount)) throw Error('不正な管理者データ');
+        summary = ' / 管理者用集計: ' + result.sampleCount + '件';
+      }
+      for (const item of data.items) {
+        const li = document.createElement('li');
+        li.textContent = item.title + ' / ' + item.category;
+        get('privateItems').append(li);
+      }
+      form.hidden = true;
+      get('logout').hidden = false;
+      get('authStatus').textContent = 'ログイン成功: ' + (role === 'admin' ? '管理者' : '利用者') + summary;
+    } catch (error) {
+      if (sessionToken) await request('logout', {token:sessionToken}).catch(() => {});
+      resetSession();
+      get('authStatus').textContent = '認証・取得失敗: ' + error.message;
+    } finally { button.disabled = false; }
+  });
+  get('logout').addEventListener('click', async () => {
+    get('logout').disabled = true;
+    try {
+      await request('logout', {token:sessionToken});
+      get('authStatus').textContent = 'ログアウトしました';
+    } catch {
+      get('authStatus').textContent = '端末のセッションを消去しました。サーバー側の失効は未確認です。';
+    } finally {
+      resetSession();
+      get('logout').disabled = false;
+    }
+  });
   get('connect').addEventListener('click', async () => {
     const button = get('connect');
     button.disabled = true;
