@@ -236,3 +236,26 @@ test('Finder survey controls and main script syntax',()=>{
   new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
   for(const id of ['surveyNav','surveyView','surveyCreate','surveyQuestions','surveyList','surveyConfirm','surveyInteractive'])assert.equal(html.split('id="'+id+'"').length,2);
 });
+
+test('Finder entertainment client accepts only catalog routes and manual assets',async()=>{
+  const {createDemoEntertainment}=await import('./demo-entertainment.mjs');
+  const catalog=createDemoEntertainment({gameOrigin:'https://games.example',mediaOrigin:'https://media.example'}).snapshot();
+  const core=load();let enabled=true,invalid=false,last;
+  const client=core.createClient('https://example.com',{now:()=>1000,fetchImpl:async(url,init)=>{
+    last={url,init};
+    if(url.endsWith('/auth/login'))return Response.json({ok:true,service:'linkbase',demo:true,role:'visitor',token,expiresAt:2000,entertainmentEnabled:enabled});
+    if(url.endsWith('/auth/logout'))return Response.json({ok:true,service:'linkbase',demo:true});
+    const tracks=invalid?[{...catalog.tracks[0],src:'https://media.example/unapproved.mp3'},...catalog.tracks.slice(1)]:catalog.tracks;
+    return Response.json({ok:true,service:'linkbase',demo:true,...catalog,tracks});
+  }});
+  await client.login('visitor','test-only');
+  assert.equal(client.session().entertainmentEnabled,true);
+  const data=await client.entertainment();
+  assert.equal(data.games.length,13);assert.equal(data.tracks.length,10);
+  assert.equal(last.url,'https://example.com/api/v1/linkbase/demo/entertainment');
+  assert.equal(last.init.method,'GET');
+  assert.equal(last.init.headers.Authorization,'Bearer '+token);
+  invalid=true;await assert.rejects(client.entertainment());
+  await client.logout();enabled=false;await client.login('visitor','test-only');
+  await assert.rejects(client.entertainment(),e=>e.status===403);
+});
