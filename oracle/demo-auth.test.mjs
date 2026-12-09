@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { scryptSync } from 'node:crypto';
 import { createDemoCommunications } from './demo-communications.mjs';
 import { createDemoSurveys } from './demo-surveys.mjs';
+import { createDemoEntertainment } from './demo-entertainment.mjs';
 import { createApiServer, parseOrigins } from './server.mjs';
 import { createDemoAuth, createDemoStore, demoCredentials } from './demo-auth.mjs';
 const prefix = '/api/v1/linkbase/demo';
@@ -340,4 +341,22 @@ test('survey opt-in, schema and independent memory bounds',async t=>{
   for(let i=0;i<100;i++)assert.equal(store.mutate({role:'visitor'},{operation:'answer',id,answers:[0,[1],null]}).status,200);
   assert.equal(store.mutate({role:'visitor'},{operation:'answer',id,answers:[0,[1],null]}).status,409);
   assert.equal(createDemoSurveys().snapshot(admin).surveys.length,0);
+});
+
+test('entertainment catalog requires authenticated opt-in and is read-only',async t=>{
+  const request=await launch(t,createDemoAuth(credentials,{entertainment:createDemoEntertainment()}));
+  assert.equal((await request('/entertainment')).status,401);
+  const visitor=await(await request('/auth/login',{method:'POST',body:{role:'visitor',password:'visitor-test'}})).json();
+  assert.equal(visitor.entertainmentEnabled,true);
+  const data=await(await request('/entertainment',{token:visitor.token})).json();
+  assert.equal(data.games.length,13);assert.equal(data.tracks.length,10);
+  assert.ok(data.tracks.every(t=>t.src===null));
+  assert.equal((await request('/entertainment',{method:'POST',token:visitor.token,body:{url:'https://example.com'}})).status,405);
+  assert.equal((await request('/entertainment?url=https://example.com',{token:visitor.token})).status,404);
+  await request('/auth/logout',{method:'POST',token:visitor.token});
+  assert.equal((await request('/entertainment',{token:visitor.token})).status,401);
+  const disabled=await launch(t,createDemoAuth(credentials));
+  const other=await(await disabled('/auth/login',{method:'POST',body:{role:'visitor',password:'visitor-test'}})).json();
+  assert.equal(other.entertainmentEnabled,undefined);
+  assert.equal((await disabled('/entertainment',{token:other.token})).status,403);
 });
