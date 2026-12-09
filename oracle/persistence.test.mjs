@@ -10,7 +10,10 @@ import { randomBytes, scryptSync } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { once } from 'node:events';
-import { createPersistentDemoStore } from './demo-persistence.mjs';
+import { createPersistentDemoStore, createPersistentCollection } from './demo-persistence.mjs';
+import { createDemoCommunications, validateDemoNotices } from './demo-communications.mjs';
+import { createDemoSurveys, validateDemoSurveys } from './demo-surveys.mjs';
+import { backupDemoDirectory, restoreDemoDirectory } from './demo-backup.mjs';
 
 const dbName='linkbase-demo-items.sqlite';
 const create=revision=>({operation:'create',revision,title:'検証用資料',category:'テスト'});
@@ -99,10 +102,10 @@ async function stop(child){
   const timer=setTimeout(()=>child.kill('SIGKILL'),3000);
   try{await exit;}finally{clearTimeout(timer);}
 }
-test('actual server restart restores item records and revokes old sessions', {timeout:25000},async()=>{
+test('actual server restart restores items, notices and surveys and revokes old sessions', {timeout:25000},async()=>{
   const dir=temporary();let child;
   const admin=password(),visitor=password();
-  const env={NODE_ENV:'production',HOST:'127.0.0.1',DEMO_MUTATIONS:'1',DEMO_DATA_DIR:dir,
+  const env={NODE_ENV:'production',HOST:'127.0.0.1',DEMO_MUTATIONS:'1',DEMO_DATA_DIR:dir,DEMO_COMMUNICATIONS:'1',DEMO_SURVEYS:'1',
     DEMO_ADMIN_HASH:hash(admin),DEMO_VISITOR_HASH:hash(visitor)};
   let base;
   async function start(){
@@ -127,10 +130,22 @@ test('actual server restart restores item records and revokes old sessions', {ti
     const old=(await login('admin',admin)).token;
     const record=await json('/admin/items',{token:old,body:create(0)});
     assert.equal(record.persistent,true);assert.equal(record.revision,1);
+    const published=await json('/notices',{token:old,body:{operation:'post',title:'Test notice',text:'Fictional notice'}});
+    const form=(await json('/surveys',{token:old,body:{operation:'create',title:'Test survey',questions:[{type:'single',title:'Pick',required:true,options:['A','B']}]}})).surveys[0];
+    await json('/surveys',{token:old,body:{operation:'publish',id:form.id}});
+    const vOld=(await login('visitor',visitor)).token;
+    await json('/surveys',{token:vOld,body:{operation:'answer',id:form.id,answers:[1]}});
+    await json('/chat',{token:vOld,body:{operation:'post',text:'Temporary chat'}});
     await stop(child);child=null;
     await start();
     assert.equal((await request('/items',{token:old})).status,401);
-    const fresh=(await login('admin',admin)).token;
+    const loginResult=await login('admin',admin),fresh=loginResult.token;
+    assert.equal(loginResult.noticesPersistent,true);assert.equal(loginResult.surveysPersistent,true);
+    assert.deepEqual((await json('/notices',{token:fresh})).notices,published.notices);
+    const restored=(await json('/surveys',{token:fresh})).surveys[0];
+    assert.equal(restored.id,form.id);assert.equal(restored.status,'open');
+    assert.equal(restored.responseCount,1);assert.deepEqual(restored.results,[{answered:1,counts:[0,1]}]);
+    assert.deepEqual((await json('/chat',{token:fresh})).messages,[]);
     const recovered=await json('/items',{token:fresh});
     assert.equal(recovered.persistent,true);assert.equal(recovered.revision,1);
     assert.deepEqual(recovered.items,record.items);
@@ -140,5 +155,53 @@ test('actual server restart restores item records and revokes old sessions', {ti
     assert.deepEqual(seen.items,record.items);
     assert.equal(seen.revision,undefined);assert.equal(seen.persistent,undefined);
     assert.equal((await request('/admin/items',{token:v,body:create(1)})).status,403);
+    const publicSurvey=(await json('/surveys',{token:v})).surveys[0];
+    assert.equal(publicSurvey.results,undefined);assert.equal(publicSurvey.responseCount,undefined);
+    assert.equal(publicSurvey.answered,false);
   }finally{await stop(child);rmSync(dir,{recursive:true,force:true});}
+});
+
+test('collection transactions, backup, restore, validation and no overwrite',()=>{
+  const root=temporary(),source=join(root,'source'),backup=join(root,'backup'),restored=join(root,'restored');
+  let items,noticeStore,surveyStore;
+  try{
+    items=createPersistentDemoStore(source);assert.equal(items.mutate(create(0)).status,200);items.close();items=null;
+    noticeStore=createPersistentCollection(source,'notices',validateDemoNotices);
+    surveyStore=createPersistentCollection(source,'surveys',validateDemoSurveys);
+    const admin={role:'admin'},visitor={role:'visitor'};
+    const notices=createDemoCommunications({noticeStore});
+    const surveys=createDemoSurveys({store:surveyStore});
+    const notice=notices.mutate('notices',admin,{operation:'post',title:'Fixture',text:'Test message'}).notices[0];
+    const question={type:'text',title:'Fixture',required:true,options:[]};
+    const form=surveys.mutate(admin,{operation:'create',title:'Fixture survey',questions:[question]}).surveys[0];
+    assert.equal(surveys.mutate(admin,{operation:'publish',id:form.id}).status,200);
+    const lock=new DatabaseSync(join(source,'linkbase-demo-surveys.sqlite'));
+    try{
+      lock.exec('BEGIN IMMEDIATE');
+      assert.equal(surveys.mutate(visitor,{operation:'answer',id:form.id,answers:['fixture']}).status,503);
+      assert.equal(surveys.snapshot(admin).surveys[0].responseCount,0);
+      lock.exec('ROLLBACK');
+    }finally{lock.close();}
+    assert.equal(surveys.mutate(visitor,{operation:'answer',id:form.id,answers:['fixture']}).status,200);
+    assert.equal(surveys.mutate(visitor,{operation:'answer',id:form.id,answers:['fixture']}).status,409);
+    assert.equal(surveyStore.update(records=>({status:200,records:[{...records[0],token:'must not be saved'}]})).status,503);
+    noticeStore.close();noticeStore=null;surveyStore.close();surveyStore=null;
+    assert.deepEqual(backupDemoDirectory(source,backup),{files:3,restored:false});
+    assert.throws(()=>backupDemoDirectory(source,backup));
+    assert.deepEqual(restoreDemoDirectory(backup,restored),{files:3,restored:true});
+    assert.throws(()=>restoreDemoDirectory(backup,restored));
+    items=createPersistentDemoStore(restored);assert.equal(items.snapshot().revision,1);
+    noticeStore=createPersistentCollection(restored,'notices',validateDemoNotices);
+    surveyStore=createPersistentCollection(restored,'surveys',validateDemoSurveys);
+    assert.deepEqual(createDemoCommunications({noticeStore}).snapshot('notices',visitor).notices,[notice]);
+    assert.equal(createDemoSurveys({store:surveyStore}).snapshot(admin).surveys[0].results[0].texts[0],'fixture');
+    assert.equal(surveyStore.snapshot()[0].respondents,undefined);
+    const path=join(backup,'linkbase-demo-notices.sqlite');
+    const data=readFileSync(path);data[data.length-1]^=1;writeFileSync(path,data);
+    const failed=join(root,'failed');
+    assert.throws(()=>restoreDemoDirectory(backup,failed),/checksum/);
+    assert.throws(()=>backupDemoDirectory(source,join(source,'nested')),/separate/);
+    writeFileSync(join(source,'linkbase-demo-items.sqlite-journal'),'test',{mode:0o600});
+    assert.throws(()=>backupDemoDirectory(source,join(root,'unsafe')),/sidecar/);
+  }finally{items?.close();noticeStore?.close();surveyStore?.close();rmSync(root,{recursive:true,force:true});}
 });
