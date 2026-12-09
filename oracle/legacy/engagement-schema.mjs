@@ -106,7 +106,7 @@ export function fixtureFavorites(db,profile,allowedIds){
 }
 function approved(snapshot,ids){
   if(!Array.isArray(ids)||ids.length>maxLinks||new Set(ids).size!==ids.length||
-     !ids.every(id=>isId(id)&&snapshot.linkIds.includes(id)))throw Error('Invalid approved fixture link list');
+     ![...ids].every(id=>isId(id)&&snapshot.linkIds.includes(id)))throw Error('Invalid approved fixture link list');
   return new Set(ids);
 }
 export function fixtureViewRanking(db,allowedIds){
