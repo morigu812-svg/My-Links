@@ -3,6 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('no
 const root=path.resolve(__dirname,'..'), marker='.linkbase-build';
 function isPublic(file){
  if(typeof file!=='string'||file.includes('\\')||file.split('/').some(p=>!p||p==='.'||p==='..'||p.startsWith('.')))return false;
+ if(file==='OraclePortal.html')return false; // GAS-only entry; not a static site page.
  if(!file.includes('/'))return /^(?:[^/]+\.(?:html|css|js|mjs|svg|png|jpe?g|webp|ico|webmanifest)|robots\.txt|sitemap\.xml|site-thumbnails-manifest\.json)$/i.test(file)&&!/\.(?:test|spec)\.[^.]+$/i.test(file);
  if(file==='assets/site-thumbnails/prompts.json')return false;
  return /^(?:assets|audio|virtual)\//.test(file)&&/\.(?:html|css|js|mjs|svg|png|jpe?g|webp|gif|ico|json|mp3|wav|ogg|m4a|woff2?|wasm|webmanifest|txt)$/i.test(file)&&!/(?:^|\/)(?:tests?|regression-tests|docs|node_modules)\//i.test(file)&&!/\.(?:test|spec)\.[^.]+$/i.test(file);
