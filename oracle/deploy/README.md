@@ -80,3 +80,7 @@ node oracle/deploy/browser-smoke.mjs webkit
 ```
 
 The tests do not require an OCI connection or access to production credentials. No changes to production dependencies or the original app are needed.
+
+### Sandbox and chat regression coverage
+
+The Finder and diagnostic forms explicitly target their own frame. External game links retain their explicit new-tab target. The browser test rejects unexpected top-level navigation and uncaught page errors instead of ignoring them. It also checks group-chat keyboard entry (Enter to send, Shift+Enter to insert a newline), direct-chat opt-in, replies, reactions, a third administrator session's inability to read unrelated messages, and participant-exit cleanup. These checks use the simulated sandbox with the real API handlers; they are not an actual school iPad or deployed Apps Script test.
