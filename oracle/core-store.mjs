@@ -9,10 +9,13 @@ import {loadVerifiedCoreStage} from './legacy/core-import.mjs';
 import {validateLinkRecord,LINK_FIELDS} from './legacy/link-schema.mjs';
 import {validateAuxiliaryRecord,TRASH_FIELDS,OFFICIAL_FIELDS,MEMO_FIELDS} from './legacy/auxiliary-schema.mjs';
 
+import {engagementDefs,seedEngagement,readEngagement,engagementStatus,isEngagementRead,isEngagementOperation,engagementOperation} from './legacy/core-engagement.mjs';
+
 const appId=1279411290;
 const names=['Links','Trash','OfficialLinks','Memos'];
 const maxRows=1000,maxBytes=16*1024*1024;
 const defs={
+  ...engagementDefs,
   core_identity:"CREATE TABLE core_identity (slot INTEGER PRIMARY KEY CHECK(slot=1), dataset_id TEXT NOT NULL, captured_at TEXT NOT NULL) STRICT",
   core_records:"CREATE TABLE core_records (collection TEXT NOT NULL CHECK(collection IN ('Links','Trash','OfficialLinks','Memos')), id TEXT NOT NULL, position INTEGER NOT NULL, body TEXT NOT NULL CHECK(json_valid(body) AND json_type(body)='object'), PRIMARY KEY(collection,id), UNIQUE(collection,position)) STRICT",
   core_receipts:"CREATE TABLE core_receipts (nonce TEXT PRIMARY KEY, expires_at INTEGER NOT NULL) STRICT",
@@ -30,8 +33,8 @@ const safeThumbnail=v=>v===''||typeof v==='string'&&v.length<=2000&&(/^\.\/asset
 const kinds={Links:'links',Trash:'trash',OfficialLinks:'official',Memos:'memos'};
 const reads=Object.freeze({'links.get':'Links','trash.get':'Trash','official.get':'OfficialLinks','memos.get':'Memos'});
 const writes=new Set(['links.save','links.delete','trash.restore','trash.delete','trash.empty','official.save','official.delete','memos.save','memos.delete']);
-export const isCoreRead=op=>Object.hasOwn(reads,op);
-export const isCoreOperation=op=>isCoreRead(op)||writes.has(op);
+export const isCoreRead=op=>Object.hasOwn(reads,op)||isEngagementRead(op);
+export const isCoreOperation=op=>isCoreRead(op)||writes.has(op)||isEngagementOperation(op);
 export class CoreError extends Error { constructor(code){super(code);this.code=code;} }
 const bad=()=>{throw new CoreError('invalid_input');};
 function privatePath(path,dir=false){
@@ -79,7 +82,7 @@ function upsert(db,name,record){
 }
 function remove(db,name,id){db.prepare('DELETE FROM core_records WHERE collection=? AND id=?').run(name,id);}
 function check(db){
-  if(db.prepare('PRAGMA application_id').get().application_id!==appId||db.prepare('PRAGMA user_version').get().user_version!==1)throw Error('Not an activated core database');
+  if(db.prepare('PRAGMA application_id').get().application_id!==appId||db.prepare('PRAGMA user_version').get().user_version!==2)throw Error('Not an activated core database');
   const schema=db.prepare("SELECT type,name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'").all();
   if(schema.length!==Object.keys(defs).length||schema.some(r=>r.type!=='table'||!Object.hasOwn(defs,r.name)||defs[r.name]!==r.sql))throw Error('Unexpected core schema');
   if(Object.values(db.prepare('PRAGMA quick_check(1)').get())[0]!=='ok')throw Error('Core integrity check failed');
@@ -88,10 +91,10 @@ function check(db){
   const all=Object.fromEntries(names.map(n=>[n,collection(db,n)]));
   const ids=new Set(all.Links.map(r=>r.id));
   if(all.Trash.some(r=>ids.has(r.id)))throw Error('Active/trash conflict');
-  return {datasetId:rows[0].dataset_id,capturedAt:rows[0].captured_at,counts:Object.fromEntries(names.map(n=>[n,all[n].length]))};
+  return {datasetId:rows[0].dataset_id,capturedAt:rows[0].captured_at,counts:Object.fromEntries(names.map(n=>[n,all[n].length])),engagement:engagementStatus(db)};
 }
 export function activateCoreStage(stage,path){
-  const {summary,records}=loadVerifiedCoreStage(stage);
+  const {summary,records,engagement}=loadVerifiedCoreStage(stage);
   privatePath(dirname(path),true);
   if(!isAbsolute(path)||resolve(path)!==path)throw Error('Use an absolute canonical database path');
   closeSync(openSync(path,'wx',0o600));
@@ -100,13 +103,17 @@ export function activateCoreStage(stage,path){
     db=new DatabaseSync(path);setup(db);
     db.exec('BEGIN IMMEDIATE');
     for(const sql of Object.values(defs))db.exec(sql);
-    db.exec('PRAGMA application_id='+appId+'; PRAGMA user_version=1;');
+    db.exec('PRAGMA application_id='+appId+'; PRAGMA user_version=2;');
     const datasetId=randomBytes(16).toString('hex');
     db.prepare('INSERT INTO core_identity VALUES (1,?,?)').run(datasetId,summary.capturedAt);
     for(const n of names)for(const record of records[n])insert(db,n,record);
+    seedEngagement(db,engagement);
     db.exec('COMMIT');
     const status=check(db);
     for(const n of names)if(JSON.stringify(collection(db,n))!==JSON.stringify(records[n].map(r=>validated(n,r))))throw Error('Activation read-back mismatch');
+    if(engagement){const saved=readEngagement(db);const order=x=>x.slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+      if(JSON.stringify(saved.favorites)!==JSON.stringify(engagement.favorites)||JSON.stringify(order(saved.views))!==JSON.stringify(order(engagement.views))||
+        saved.favoritesPresent!==engagement.favoritesPresent||saved.viewsSource!==engagement.viewsSource)throw Error('Engagement activation read-back mismatch');}
     db.close();db=null;
     return {...status,missingSourceTables:summary.missingSourceTables};
   }catch(error){
@@ -176,6 +183,7 @@ export function openCoreStore(path){
       execute(op,args,{nonce,time=Date.now()}={}){
         if(!isCoreOperation(op))bad();
         if(isCoreRead(op)){
+          if(isEngagementRead(op))return engagementOperation(db,op,args,time,CoreError);
           if(!exact(args,[]))bad();
           const name=reads[op];return resultFor(name,collection(db,name));
         }
@@ -186,7 +194,7 @@ export function openCoreStore(path){
           if(db.prepare('SELECT 1 FROM core_receipts WHERE nonce=?').get(nonce))throw new CoreError('replayed_request');
           if(db.prepare('SELECT count(*) AS n FROM core_receipts').get().n>=4096)throw new CoreError('request_capacity');
           db.prepare('INSERT INTO core_receipts VALUES (?,?)').run(nonce,time+61000);
-          const result=write(db,op,args,time);
+          const result=isEngagementOperation(op)?engagementOperation(db,op,args,time,CoreError):write(db,op,args,time);
           db.exec('COMMIT');return result;
         }catch(error){try{db.exec('ROLLBACK');}catch{}throw error;}
       },close:()=>db.close()};
