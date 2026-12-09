@@ -6,5 +6,6 @@
 !demo-surveys.mjs
 !demo-entertainment.mjs
 !migration-check.mjs
+!demo-persistence.mjs
 !Dockerfile
 !.dockerignore
