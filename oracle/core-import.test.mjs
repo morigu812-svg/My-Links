@@ -121,8 +121,9 @@ test('late validation failures, insecure file, and bad JSON leave no accepted st
   const alias=join(dir,'alias');symlinkSync(src,alias);
   assert.throws(()=>importCoreBackup(alias,stage),/private/);assert.equal(existsSync(stage),false);
 }));
-test('editor export writes only the four allowed sheets into a verified private file and disables its flag',()=>{
+test('editor export writes only core and engagement sheets into a verified private file and disables its flag',()=>{
   const f=fixture(),props=new Map([['SOURCE_SPREADSHEET_ID','backup-fixture'],['CORE_MIGRATION_EXPORT_ENABLED','1']]);
+  const extras={VisitorFavorites:[['利用者','リンクID'],['visitor-'+'a'.repeat(64),'l1']],LinkViewCounts:[['リンクID','閲覧数','公開'],['l1',42,false]]};
   const calls=[],logs=[];let output='',trashed=false,shared=false,formula=false;
   const file={getSharingAccess:()=>shared?'PUBLIC':'PRIVATE',getEditors:()=>[],getViewers:()=>[],
     setContent:v=>{output=v;calls.push('write');},setTrashed:()=>{trashed=true;}};
@@ -130,17 +131,19 @@ test('editor export writes only the four allowed sheets into a verified private 
   const run=()=>runInNewContext(exporter+'\nexportCoreMigrationBackup_();',{
     Date,PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},
     SpreadsheetApp:{openById:id=>{assert.equal(id,'backup-fixture');return {getName:()=> 'LINK BASE Migration Backup',
-      getSheetByName:name=>{calls.push(name);const t=f.tables[name];assert.ok(t);
+      getSheetByName:name=>{calls.push(name);const t=f.tables[name]||extras[name];assert.ok(t);
         const rows=t.map((row,i)=>row.map((v,j)=>i>0&&['作成日時','更新日時','削除日時'].includes(t[0][j])&&v?new Date(v):v));
         return {getLastRow:()=>t.length,getLastColumn:()=>t[0].length,getRange:()=>({
-          getValues:()=>rows,getFormulas:()=>formula?[['=1']]:t.map(row=>row.map(()=>''))})};}};}},
+          getValues:()=>rows,getDisplayValues:()=>rows.map(row=>row.map(String)),getFormulas:()=>formula?[['=1']]:t.map(row=>row.map(()=>''))})};}};}},
     DriveApp:{Access:{PRIVATE:'PRIVATE'},getFileById:()=>sourceFile,createFile:(name,text,type)=>{assert.equal(text,'');assert.equal(type,'text/plain');calls.push('create');return file;}},
     MimeType:{PLAIN_TEXT:'text/plain'},Utilities:{newBlob:v=>({getBytes:()=>Buffer.from(v)}),getUuid:()=> 'fictional'},
     console:{log:v=>logs.push(v)},
   });
   run();assert.equal(props.get('CORE_MIGRATION_EXPORT_ENABLED'),'0');
   assert.deepEqual(JSON.parse(output).tables,f.tables);
-  assert.deepEqual(calls,['Links','OfficialLinks','Trash','Memos','create','write']);assert.equal(logs.length,1);
+  assert.equal(JSON.parse(output).version,2);
+  assert.deepEqual(JSON.parse(output).engagement,{favorites:extras.VisitorFavorites,views:extras.LinkViewCounts,viewsSource:'LinkViewCounts'});
+  assert.deepEqual(calls,['Links','OfficialLinks','Trash','Memos','VisitorFavorites','LinkViewCounts','create','write']);assert.equal(logs.length,1);
   assert.ok(!logs[0].includes('架空の本文'));
   assert.throws(run,/Enable export/);
   props.set('CORE_MIGRATION_EXPORT_ENABLED','1');shared=true;output='';
