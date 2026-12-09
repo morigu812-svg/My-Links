@@ -90,3 +90,25 @@ node --test oracle/link-schema.test.mjs
 ```
 
 CI compares all 13 original headers and normalized object keys, creates an isolated SQLite file, closes and reopens it, compares the normalized records (including empty fields, Japanese text, multiline memo, timestamps and invalid-state values), and checks rejection of duplicates, invalid input, nonempty targets and unrelated schemas. No production importer, database migration, new API route, URL fetching, permission change or actual server deployment is included. The Phase 17 inventory still correctly reports three comparable fields in the running demo; this offline prototype now covers all 13 normalized fields but does not unblock the real migration.
+
+## Phase 19 — Official links, trash and memo schema rehearsal
+
+`auxiliary-schema.mjs` defines three separate SQLite STRICT databases for the normalized records returned by the original `getOfficialLinks`, `getTrash` and `getMemos` functions. Each database has a distinct application identifier and schema version. They are not added to the running demo, its backup utility, or a public endpoint.
+
+| Legacy collection | Fields preserved in the offline prototype | Original access boundary |
+| --- | --- | --- |
+| OfficialLinks | 8: ID, name, URL, description, icon, kind, created/updated dates | Existing viewer gate, with visitor profile and reply checks |
+| Trash | 14: all 13 normalized link fields plus deletion date | Existing administrator gate |
+| Memos | 5: ID, title, body, created/updated dates | Existing administrator gate plus the separate memo session bound to its parent admin session |
+
+Together with the separate Phase 18 Links schema, 40 normalized field positions across four collections can be represented in the offline prototypes. The count includes fields shared between Links and Trash. This is not a claim that all four collections have been migrated or all source cell values have been preserved. The prototype retains the original response order (including reversed trash ordering and memo updated-date sorting), multiline text, icon strings, normalized dates, and the original null/empty-array distinction for invalid-state metadata. URL and thumbnail strings are inert; no external requests or access-policy evaluation is performed. The current database version does not merge records or implement trash restoration, publishing, memo login, or CRUD endpoints.
+
+Only use fictional records in fresh temporary databases. Fixed identifiers, prepared statements, SQLite constraints, exact normalized-field validation, uniqueness checks, and transaction read-back equality prevent silent truncation and partial writes. Limits are 1,000 records and 16 MiB of normalized JSON per batch; known original write limits and a 256-character normalized date-text limit are enforced. Unrecognized schemas, malformed values, duplicate IDs, nonempty destinations and unknown collections are rejected. The schema retains normalized returned values, not raw spreadsheet cells, formulas or formatting. Production capacity, ownership, privacy, credentials, authorization, integration and backup/rollback remain release blockers.
+
+The memo database is isolated to avoid treating administrator login alone as memo authorization. Original credential verification, session binding and expiration must be retained before any memo API is implemented. The existing backup CLI intentionally continues to handle only the running synthetic demo's three databases. Do not put real memo contents or other actual user data into fixture files or CI.
+
+Tests run the actual original source's normalization/reader functions using fictional spreadsheet and authorization mocks, compare all expected headers and returned keys, and check a close/reopen round trip and rejection cases in SQLite. These mocked tests verify the storage format and the original readers' calls to their gates, not the actual credential verification or live spreadsheet environment.
+
+```sh
+node --test oracle/auxiliary-schema.test.mjs
+```
