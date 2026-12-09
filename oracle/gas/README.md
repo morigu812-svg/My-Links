@@ -24,3 +24,7 @@ Use separately provisioned test credentials. With demo auth disabled, the Finder
 ## Optional administrator editing test
 
 Enable DEMO_MUTATIONS=1 on the separate Oracle test API, with demo authentication enabled and Sheets settings omitted. Sign in as the test administrator, add a fictional item, edit its title/category, and confirm deletion. Sign in as a test visitor separately to verify the updated list and absence of editing controls. The read-only Sheets configuration never allows edits. All writable demo changes live in memory and disappear when the API restarts; no production data is connected. Do not use existing credentials or personal data.
+
+## Optional notices and chat
+
+Set DEMO_COMMUNICATIONS=1 on the isolated Oracle test API (demo authentication required; no Sheets connection). The Finder sidebar shows お知らせ and 全体チャット only for enabled test sessions. Verify an admin can publish a fictional notice, a visitor can read it, both can post fictional plain-text chat messages, and only an admin can delete messages. The active visible panel refreshes on a 10-second interval; it pauses when hidden or closed. All posts are process-local and lost on restart. Do not submit real names, links, credentials or other personal data. Existing production communication features, including approval and private chats, are not ported.
