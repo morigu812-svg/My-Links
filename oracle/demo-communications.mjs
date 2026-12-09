@@ -38,6 +38,9 @@ export function createDemoCommunications({now=Date.now}={}) {
   function leave(session) {
     const a=actor(session);
     if(a){removeEntries(direct.filter(entry=>allowed(entry,a)));direct=direct.filter(entry=>!allowed(entry,a));actors.delete(session);}
+  }
+  function endSession(session){
+    leave(session);
     for(const [key,votes] of reactions){votes.delete(session);if(!votes.size)reactions.delete(key);}
   }
   function takeRate(session) {
@@ -105,5 +108,5 @@ export function createDemoCommunications({now=Date.now}={}) {
     else{messages=[...messages,entry];removeEntries(messages.slice(0,-100));messages=messages.slice(-100);}
     return result();
   }
-  return Object.freeze({snapshot,mutate,leave});
+  return Object.freeze({snapshot,mutate,endSession});
 }
