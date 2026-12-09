@@ -132,10 +132,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const entertainment = enableEntertainment ? createDemoEntertainment({
     gameOrigin:process.env.DEMO_GAME_ORIGIN||'',mediaOrigin:process.env.DEMO_MEDIA_ORIGIN||'',
   }) : null;
+  const rehearsalDir = process.env.DEMO_REHEARSAL_DIR || '';
+  if (rehearsalDir && (!credentials || readItems)) throw Error('Rehearsal inspection requires isolated demo credentials and no Sheets connection');
+  const readRehearsal = rehearsalDir
+    ? (await import('./rehearsal-status.mjs')).createRehearsalStatus(rehearsalDir)
+    : null;
   const server = createApiServer({
     allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS),
     migrationCheck: migrationCheckFromEnv(process.env),
-    demoAuth: createDemoAuth(credentials, { readItems, writeStore, communications, surveys, entertainment }),
+    demoAuth: createDemoAuth(credentials, { readItems, writeStore, communications, surveys, entertainment, readRehearsal }),
   });
   server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
   const shutdown = () => server.close(() => { writeStore?.close?.(); noticeStore?.close(); surveyStore?.close(); process.exit(0); });
