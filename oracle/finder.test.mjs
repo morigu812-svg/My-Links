@@ -199,3 +199,40 @@ test('Finder direct chat response scope and fixed route',async()=>{
   assert.equal(JSON.parse(last.init.body).peer,b);
   invalid=true;await assert.rejects(client.communicate('direct'));
 });
+
+test('survey client validates responses, fixed routes and role boundaries',async()=>{
+  const core=load(),id='a'.repeat(32);
+  let role='visitor', enabled=true, invalid=false,calls=[];
+  const fixture={id,title:'Sample',status:'open',createdAt:'2026-01-01T00:00:00.000Z',answered:false,questions:[{type:'single',title:'Pick',required:true,options:['a','b']}]};
+  const client=core.createClient('https://example.com',{now:()=>1000,fetchImpl:async(url,init)=>{
+    calls.push({url,init});
+    if(url.endsWith('/auth/login'))return Response.json({ok:true,service:'linkbase',demo:true,role,token,expiresAt:2000,surveysEnabled:enabled});
+    if(url.endsWith('/auth/logout'))return Response.json({ok:true,service:'linkbase',demo:true});
+    const item={...fixture,...(role==='admin'||invalid?{responseCount:1,results:[{answered:1,counts:[1,0]}]}:{})};
+    return Response.json({ok:true,service:'linkbase',demo:true,surveys:[item]});
+  }});
+  await client.login('visitor','test-only');
+  assert.equal(client.session().surveysEnabled,true);
+  assert.equal((await client.survey())[0].title,'Sample');
+  const count=calls.length;
+  await assert.rejects(client.survey({operation:'publish',id}),e=>e.status===403);
+  assert.equal(calls.length,count);
+  await client.survey({operation:'answer',id,answers:[0]});
+  assert.equal(calls.at(-1).url,'https://example.com/api/v1/linkbase/demo/surveys');
+  assert.equal(calls.at(-1).init.method,'POST');
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body),{operation:'answer',id,answers:[0]});
+  invalid=true;await assert.rejects(client.survey());invalid=false;
+  await client.logout();role='admin';await client.login('admin','test-only');
+  assert.deepEqual(plain((await client.survey())[0].results),[{answered:1,counts:[1,0]}]);
+  await assert.rejects(client.survey({operation:'answer',id,answers:[0]}),e=>e.status===403);
+  await client.survey({operation:'close',id});
+  await client.logout();enabled=false;await client.login('admin','test-only');
+  const n=calls.length;
+  await assert.rejects(client.survey(),e=>e.status===403);
+  assert.equal(calls.length,n);
+});
+test('Finder survey controls and main script syntax',()=>{
+  const html=readFileSync(new URL('./gas/Finder.html',import.meta.url),'utf8');
+  new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+  for(const id of ['surveyNav','surveyView','surveyCreate','surveyQuestions','surveyList','surveyConfirm','surveyInteractive'])assert.equal(html.split('id="'+id+'"').length,2);
+});
