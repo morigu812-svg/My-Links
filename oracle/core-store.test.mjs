@@ -9,6 +9,7 @@ import {once} from 'node:events';
 import {importCoreBackup,inspectCoreStage,normalizeCoreSnapshot} from './legacy/core-import.mjs';
 import {activateCoreStage,openCoreStore,inspectCoreDatabase} from './core-store.mjs';
 import {backupCoreDatabase,inspectCoreBackup,restoreCoreDatabase} from './core-backup.mjs';
+import {exportCoreRecovery} from './core-recovery.mjs';
 import {coreRpcFromEnv,createCoreRpc,coreRpcPath} from './core-rpc.mjs';
 import {createApiServer} from './server.mjs';
 import {LINK_FIELDS} from './legacy/link-schema.mjs';
@@ -365,4 +366,24 @@ test('backup and restore refuse tampered, shared, symlinked and pre-existing pat
   data.status.counts.Links++;
   writeFileSync(manifest,JSON.stringify(data));
   assert.throws(()=>inspectCoreBackup(backup),/validation mismatch/);
+},true));
+
+test('recovery export reimports the six actual collections including current counts, hidden links and trashed records',()=>withStore(({dir,path,store})=>{
+  mutation(store,'links.delete',{id:'l1'});
+  mutation(store,'views.record',{events:[{eventId:randomUUID(),id:'l2',recordedAt:new Date(time).toISOString()}]});
+  mutation(store,'memos.save',{id:'m2',title:'復元用',body:'秘密の本文'});
+  const backup=join(dir,'archive'),output=join(dir,'recovery.json'),stage=join(dir,'recovery-stage'),newDb=join(dir,'recovery.sqlite');
+  backupCoreDatabase(path,backup);
+  const result=exportCoreRecovery(backup,output);
+  assert.equal(result.automaticRollback,false);
+  assert.equal(result.version,2);
+  assert.equal(lstatSync(output).mode&0o077,0);
+  assert.throws(()=>exportCoreRecovery(backup,output),/EEXIST/);
+  importCoreBackup(output,stage);activateCoreStage(stage,newDb);
+  const restored=openCoreStore(newDb);
+  try{
+    for(const op of ['links.get','trash.get','official.get','memos.get','views.get'])assert.deepEqual(restored.execute(op,{}),store.execute(op,{}));
+    assert.deepEqual(restored.execute('favorites.get',{profile}),store.execute('favorites.get',{profile}));
+    assert.notEqual(restored.datasetId,store.datasetId);
+  }finally{restored.close();}
 },true));
