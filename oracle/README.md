@@ -1,12 +1,12 @@
 # Oracle API foundation
 
-Phase 3: isolated health, synthetic preview, optional test authentication and role checks, with a separate GAS test frontend. No existing production files or data are changed. Production authentication, Sheets, link data, chat and existing UI are not implemented.
+Phase 4: isolated health, synthetic preview, optional test authentication and a read-only adapter for a dedicated synthetic Google Sheet, with a separate GAS test frontend. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
 From the repository root, with Node.js 22:
 ```sh
-node --test oracle/server.test.mjs oracle/demo-auth.test.mjs
+node --test oracle/*.test.mjs
 node oracle/server.mjs
 ```
 
@@ -39,6 +39,23 @@ node -e "const c=require('node:crypto'),p=c.randomBytes(24).toString('base64url'
 
 Run twice; store only the hashes in server configuration. Keep the corresponding test passwords private. Never use existing LINK BASE passwords or commit test secrets. Only expose over verified HTTPS to authorized test participants. The API uses random opaque tokens, 30-minute memory-only sessions, explicit admin checks, logout and a global 20-login-attempts/minute bound. This global limit and single-process memory store are **not** a production-ready identity service. Production migration requires preserving visitor restrictions, existing account identities, revocation, audit roles and appropriate data access controls.
 
-The GAS preview now has a separate demo login section. Its token is held only in memory. Data remains synthetic; it neither accesses production Sheets nor provides an arbitrary proxy. Real deployment and browser testing are still required.
+The GAS preview now has a separate demo login section. Its token is held only in memory. Data remains synthetic; an optional dedicated demo sheet may supply the authenticated item list. The public preview always remains a fixed fixture. It neither accesses production Sheets nor provides an arbitrary proxy. Real deployment and browser testing are still required.
 
 A branch-scoped GitHub Actions workflow runs the Node 22 test suite on Oracle changes.
+
+## Optional read-only demo Google Sheet
+
+1. Create a NEW spreadsheet for synthetic samples only. Never configure a production or personal spreadsheet.
+2. Name its tab DemoItems and put exactly id, title, category in row 1. Put up to 20 fictional samples in rows 2 through 21. IDs must be unique ASCII alphanumeric/underscore/hyphen strings; titles and categories must be text. Do not enter personal information, URLs or credentials.
+3. In a dedicated Google Cloud project, enable the Google Sheets API and configure a dedicated service account with no domain-wide delegation or unrelated access. Grant its email Viewer access to only the synthetic sheet.
+4. If service account key creation is allowed by your organization's policy, provision its JSON key via the deployment platform's secret-file mechanism. Do not upload the key to GitHub, Apps Script, logs, or the Docker build context. Give the container's unprivileged node user read access to the mounted file, not write access. If key creation is disallowed, do not bypass policy; use an approved identity method instead.
+5. Configure DEMO_SHEETS_ID with the new sheet ID and DEMO_SHEETS_CREDENTIALS_FILE with the path to the mounted secret file. Both demo auth hashes must also be configured. Omit both Sheets settings to use the built-in fixtures. Partial or invalid configuration stops startup.
+6. After authorized HTTPS deployment, sign into the GAS test page with the separate demo credentials. The authenticated item list and admin sample count will read the test sheet. The public connectivity preview does not read it.
+
+The adapter uses the Google OAuth service account flow with the Sheets read-only scope and the fixed DemoItems!A1:C21 range, never caller-supplied destinations. It uses short outbound deadlines, a 15-second data cache and coalesces simultaneous refreshes. Invalid schema, permission errors or upstream failures fail closed (HTTP 503), not stale-data fallback. No write API is implemented. Google recommends its official auth client libraries for production; the dependency-free JWT exchange here is scoped to the test adapter and needs further review before production use.
+
+References:
+- https://developers.google.com/identity/protocols/oauth2/service-account
+- https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/get
+
+Live Google OAuth/Sheets and GAS browser verification require the actual test environment. CI mocks Google responses and never accesses the live sheet.
