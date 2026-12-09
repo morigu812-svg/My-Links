@@ -22,6 +22,12 @@ services:
       DEMO_REHEARSAL_DIR: "/app/rehearsal"
       DEMO_DATA_DIR: ""
       DEMO_MUTATIONS: "0"
+      DEMO_COMMUNICATIONS: "0"
+      DEMO_SURVEYS: "0"
+      DEMO_ENTERTAINMENT: "0"
+      DEMO_SHEETS_ID: ""
+      DEMO_SHEETS_CREDENTIALS_FILE: ""
+      ORACLE_MIGRATION_CHECK_ENABLED: "0"
     volumes:
       - type: bind
         source: ${DEMO_REHEARSAL_SOURCE:?Set an absolute private fixture directory}
