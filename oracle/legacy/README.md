@@ -133,3 +133,15 @@ node --test oracle/engagement-schema.test.mjs
 ```
 
 Actual user identity, existing data reconciliation, source-side access policy, retention and authorization, deployment and integration remain unverified. Do not put real browser secrets, profile hashes, user histories or live records into fixtures or CI.
+
+## Phase 21 — Common GAS game ranking schema rehearsal
+
+The original branch contains a standalone GAS common ranking in `docs/mini-games-ranking/Code.gs` and its client `virtual/arcade/gas-ranking.mjs`. This phase matches their 11 games and 17 divisions, rather than assuming that every current game or ranking backend shares that format. The distinct world-ranking path described in `virtual/arcade/world-ranking.mjs` and `virtual/arcade/SOURCE.md` is not migrated here. The actual deployed ranking service and its current storage are not verified.
+
+`game-ranking-schema.mjs` defines a separate offline SQLite STRICT table for the four normalized legacy ranking fields (submission ID, public nickname, score, acceptance timestamp), plus the division key and original record position. Submission ID uniqueness is scoped to each division, not to a nickname; records sharing a name are not merged. Existing stored historical bot names may be represented as data, but no bot credentials, automatic submission, score generation, or registration permission is implemented. The old standalone GAS list format returns the top 50 per division, ordered by score descending, then acceptance time ascending, then stable source order. The local fixture projection reproduces that ordering and omits submission IDs. The board games retain the original submission constraint of CPU levels 1–20; malformed or historical inconsistent records outside this limit are rejected for review, not clamped or silently dropped. Other scores must be nonnegative safe integers. Canonical four-digit-year UTC ISO timestamp text, normalized valid submission IDs and valid nickname strings are required.
+
+All writes are into an empty rehearsal database, with a transaction, uniqueness constraints, explicit schema/version checks and read-back equality. Limits are 10,000 fixture records and 4 MiB of serialized records per batch; production data volume has not been measured. Only fictional test data is used. Tests compare the original backend's board constants, header definitions and actual list calculation with the client division catalog and the new store for every division, including a >50-row division, repeated names, equal scores, equal timestamps and separate submission-ID namespaces. No real ranking records or save data are loaded, and no external network calls are made. The existing score eligibility rules, actual play verification, player identity, game saves, public registration controls, world rankings, API integration, and live deployment remain separate release gates. This prototype does not alter the running demo's backup format.
+
+```sh
+node --test oracle/game-ranking-schema.test.mjs
+```
