@@ -9,6 +9,7 @@ const FinderCore = (() => {
     chat: ['/chat','GET'], postChat: ['/chat','POST'],
     direct: ['/direct','GET'], postDirect: ['/direct','POST'],
     surveys: ['/surveys','GET'], postSurvey: ['/surveys','POST'],
+    entertainment: ['/entertainment','GET'],
   });
   class ApiError extends Error {
     constructor(status, message) { super(message); this.status = status; }
@@ -113,11 +114,11 @@ const FinderCore = (() => {
     });
   }
   function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
-    let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false;
-    function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; generation++; }
+    let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false, entertainmentEnabled = false;
+    function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; entertainmentEnabled = false; generation++; }
     function session() {
       if (token && expiresAt <= now()) clear();
-      return token ? {role, expiresAt, communicationsEnabled, surveysEnabled} : null;
+      return token ? {role, expiresAt, communicationsEnabled, surveysEnabled, entertainmentEnabled} : null;
     }
     async function request(name, {body, bearer = ''} = {}) {
       if (!Object.prototype.hasOwnProperty.call(routes, name)) throw Error('未対応のAPI');
@@ -152,7 +153,7 @@ const FinderCore = (() => {
       if (generation !== stamp) throw Error('ログイン処理が終了しました');
       if (data.role !== wantedRole || !/^[a-f0-9]{64}$/.test(data.token || '') ||
           !Number.isFinite(data.expiresAt) || data.expiresAt <= now()) throw Error('セッション情報が不正です');
-      token = data.token; role = data.role; expiresAt = data.expiresAt; communicationsEnabled = data.communicationsEnabled === true; surveysEnabled = data.surveysEnabled === true;
+      token = data.token; role = data.role; expiresAt = data.expiresAt; communicationsEnabled = data.communicationsEnabled === true; surveysEnabled = data.surveysEnabled === true; entertainmentEnabled = data.entertainmentEnabled === true;
       return session();
     }
     async function load() {
@@ -226,12 +227,42 @@ const FinderCore = (() => {
         throw error;
       }
     }
+    async function entertainment(){
+      const current=session();
+      if(!current)throw new ApiError(401,'再ログインしてください');
+      if(!current.entertainmentEnabled)throw new ApiError(403,'検証用ゲーム・音楽は無効です');
+      const stamp=generation;
+      try{
+        const data=await request('entertainment',{bearer:token});
+        if(generation!==stamp||!session())throw new ApiError(401,'セッションが終了しました');
+        const safeUrl=(value,path)=>{
+          if(value===null)return null;
+          if(typeof value!=='string')throw Error('配信先が不正です');
+          const u=new URL(value);
+          if(u.protocol!=='https:'||u.username||u.password||u.hash||u.pathname+u.search!==path)throw Error('配信先が不正です');
+          return u.href;
+        };
+        if(!Array.isArray(data.games)||data.games.length!==13||!Array.isArray(data.tracks)||data.tracks.length!==10)throw Error('一覧の形式が不正です');
+        const ids=['shogi','othello','chess','suika','garden-gnome','pacman','floppy2048','floppy-bird','tetris','block-blast','2048','factory','race'];
+        const games=data.games.map((g,i)=>{
+          if(!g||g.id!==ids[i]||typeof g.name!=='string'||typeof g.description!=='string'||g.local!==(g.id==='2048'))throw Error('ゲーム情報が不正です');
+          const path=['shogi','othello','chess'].includes(g.id)?'/virtual/arcade/games/board-games/index.html?game='+g.id:
+            ['factory','race'].includes(g.id)?'/virtual/'+g.id+'/':'/virtual/arcade/games/'+g.id+'/index.html';
+          return {id:g.id,name:g.name,description:g.description,local:g.local,launch:safeUrl(g.launch,path)};
+        });
+        const tracks=data.tracks.map((t,i)=>{
+          if(!t||t.id!=='track-'+(i+1)||typeof t.title!=='string'||t.title.length>160)throw Error('曲情報が不正です');
+          return {id:t.id,title:t.title,src:safeUrl(t.src,'/audio/bgm/track-'+(i+1)+'.mp3')};
+        });
+        return {games,tracks};
+      }catch(error){if(error.status===401&&generation===stamp)clear();throw error;}
+    }
     async function logout() {
       const bearer = token;
       clear();
       if (bearer) await request('logout', {bearer});
     }
-    return Object.freeze({login,load,mutate,communicate,survey,logout,session,clear});
+    return Object.freeze({login,load,mutate,communicate,survey,entertainment,logout,session,clear});
   }
   return Object.freeze({createClient,normalizeItems,categories,filterItems,ApiError});
 })();
