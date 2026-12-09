@@ -5,6 +5,8 @@ const FinderCore = (() => {
     login: ['/auth/login', 'POST'], session: ['/session', 'GET'],
     items: ['/items', 'GET'], summary: ['/admin/summary', 'GET'],
     logout: ['/auth/logout', 'POST'], mutate: ['/admin/items', 'POST'],
+    notices: ['/notices','GET'], postNotice: ['/notices','POST'],
+    chat: ['/chat','GET'], postChat: ['/chat','POST'],
   });
   class ApiError extends Error {
     constructor(status, message) { super(message); this.status = status; }
@@ -28,12 +30,27 @@ const FinderCore = (() => {
       (!favoritesOnly || favorites.has(item.id)) &&
       (!q || (item.title + ' ' + item.category).normalize('NFKC').toLocaleLowerCase('ja').includes(q)));
   }
+  function normalizeCommunication(kind, data) {
+    const notices = kind === 'notices';
+    if (!notices && kind !== 'chat') throw Error('未対応の通信機能');
+    const list = notices ? data.notices : data.messages;
+    if (!Array.isArray(list) || list.length > (notices ? 20 : 100)) throw Error('通信データ形式が不正です');
+    const ids = new Set();
+    return list.map(item => {
+      if (!item || typeof item.id !== 'string' || !/^[a-f0-9]{32}$/.test(item.id) || ids.has(item.id) ||
+          typeof item.text !== 'string' || !item.text.trim() || item.text.length > 400 ||
+          typeof item.createdAt !== 'string' || !Number.isFinite(Date.parse(item.createdAt)) ||
+          (notices ? typeof item.title !== 'string' || !item.title.trim() || item.title.length > 80 : !['visitor','admin'].includes(item.role))) throw Error('通信データ形式が不正です');
+      ids.add(item.id);
+      return {id:item.id,text:item.text,createdAt:item.createdAt,...(notices ? {title:item.title} : {role:item.role})};
+    });
+  }
   function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
-    let token = '', role = '', expiresAt = 0, generation = 0;
-    function clear() { token = ''; role = ''; expiresAt = 0; generation++; }
+    let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false;
+    function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; generation++; }
     function session() {
       if (token && expiresAt <= now()) clear();
-      return token ? {role, expiresAt} : null;
+      return token ? {role, expiresAt, communicationsEnabled} : null;
     }
     async function request(name, {body, bearer = ''} = {}) {
       if (!Object.prototype.hasOwnProperty.call(routes, name)) throw Error('未対応のAPI');
@@ -49,7 +66,7 @@ const FinderCore = (() => {
           headers:{ ...(body === undefined ? {} : {'Content-Type':'application/json'}), ...(bearer ? {Authorization:'Bearer ' + bearer} : {}) },
           ...(body === undefined ? {} : {body:JSON.stringify(body)}), signal:controller.signal,
         });
-        if (!r.ok) throw new ApiError(r.status, ({401:'認証に失敗しました。再ログインしてください。',403:'アクセスが許可されていません。',404:'APIまたは項目が見つかりません。',409:'データが変更されたか、項目数の上限に達しました。',429:'ログイン試行回数が上限に達しました。',503:'データを取得できませんでした。'})[r.status] || 'APIエラー（HTTP ' + r.status + '）');
+        if (!r.ok) throw new ApiError(r.status, ({401:'認証に失敗しました。再ログインしてください。',403:'アクセスが許可されていません。',404:'APIまたは項目が見つかりません。',409:'データが変更されたか、項目数の上限に達しました。',429:'操作回数の上限に達しました。少し時間をおいて再試行してください。',503:'データを取得できませんでした。'})[r.status] || 'APIエラー（HTTP ' + r.status + '）');
         if (!(r.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw Error('API応答の形式が不正です');
         const data = await r.json();
         if (!data || data.ok !== true || data.demo !== true || data.service !== 'linkbase') throw Error('検証用APIの応答ではありません');
@@ -68,7 +85,7 @@ const FinderCore = (() => {
       if (generation !== stamp) throw Error('ログイン処理が終了しました');
       if (data.role !== wantedRole || !/^[a-f0-9]{64}$/.test(data.token || '') ||
           !Number.isFinite(data.expiresAt) || data.expiresAt <= now()) throw Error('セッション情報が不正です');
-      token = data.token; role = data.role; expiresAt = data.expiresAt;
+      token = data.token; role = data.role; expiresAt = data.expiresAt; communicationsEnabled = data.communicationsEnabled === true;
       return session();
     }
     async function load() {
@@ -111,12 +128,28 @@ const FinderCore = (() => {
         throw error;
       }
     }
+    async function communicate(kind, body) {
+      const current = session();
+      if (!current) throw new ApiError(401,'再ログインしてください');
+      if (!current.communicationsEnabled || !['notices','chat'].includes(kind)) throw new ApiError(403,'検証用通信機能は無効です');
+      if (body && ((kind === 'notices' || body.operation === 'delete') && current.role !== 'admin')) throw new ApiError(403,'管理者権限が必要です');
+      const stamp = generation, bearer = token;
+      const route = body ? (kind === 'notices' ? 'postNotice' : 'postChat') : kind;
+      try {
+        const data = await request(route,{body,bearer});
+        if (generation !== stamp || !session()) throw new ApiError(401,'セッションが終了しました');
+        return normalizeCommunication(kind,data);
+      } catch (error) {
+        if (error.status === 401 && generation === stamp) clear();
+        throw error;
+      }
+    }
     async function logout() {
       const bearer = token;
       clear();
       if (bearer) await request('logout', {bearer});
     }
-    return Object.freeze({login,load,mutate,logout,session,clear});
+    return Object.freeze({login,load,mutate,communicate,logout,session,clear});
   }
   return Object.freeze({createClient,normalizeItems,categories,filterItems,ApiError});
 })();
