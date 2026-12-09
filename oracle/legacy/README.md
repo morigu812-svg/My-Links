@@ -163,3 +163,17 @@ node --test oracle/world-ranking-schema.test.mjs
 ```
 
 Game save formats, existing identity/credential continuity, actual run verification, production score inventory, database integration and backup/rollback remain release gates. Keep actual records out of fixtures and CI.
+
+## Phase 23 — Portable mini-game save archive rehearsal
+
+`game-save-archive.mjs` stores a single, independently validated, fictional version-1 `link-base-mini-games` transfer bundle in a new SQLite STRICT database. Its allowlist matches all 20 browser-storage keys in `virtual/arcade/migration.js`, with the two optional Suika/Pacman transfer-code slots. This preserves the original values as opaque strings, including legacy/native formats; it does not interpret, normalize, convert or execute those values. Incompatible SUIKA7/native/Pacman representations can therefore remain archived without becoming valid playable states. This is coverage of the existing bundle, not of every save format or every game.
+
+The archive enforces the original 500,000-character per-value limit and 2,000,000-byte import-file limit, a canonical version-1 timestamp, exact top-level fields, well-formed strings, known keys and a SHA-256 digest of the canonical serialized bundle. It refuses a nonempty archive, unrelated database, invalid schema or checksum mismatch. The digest detects accidental corruption; it is not a signature or evidence of a legitimate game result. The database is an offline fixture, not a network endpoint or shared account store.
+
+The restore operation only returns the existing portable JSON bundle for review/import; it never writes to a user's browser or replaces the current game. Tests use the existing migration script in a mocked browser to confirm the bundle is exportable/importable, the old confirmation gate runs, higher numeric best scores are retained, unrelated storage is untouched, and original 2048 board validation accepts the restored fictional board. The existing Suika/Pacman progress loader and original score hooks are also exercised with a mocked game restore callback, confirming an incompatible queued code falls back to the original-format save without erasing the queued/native data and a resumed ordinary run cannot emit a ranking finish. This is a hook-level regression test, not proof that all real game codes restore, all games have resume support, or every score submission path is secured.
+
+No identity store, authentication token, wallet, virtual-world save, real player record, live ranking request or account-specific transfer is included. The original browser importer may replace supported game values after explicit confirmation; export and retain the current browser data first. The offline archive does not replace the production transfer UI or the synthetic-demo backup CLI. Actual game-specific restore testing, browser/device testing, ownership, privacy, full source-format coverage, production integration and deployment remain release gates.
+
+```sh
+node --test oracle/game-save-archive.test.mjs
+``
