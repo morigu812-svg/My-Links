@@ -141,8 +141,14 @@ try{
     assert.equal(restored.persistent,true);
     assert.equal(restored.revision,result.revision);
     assert.deepEqual(restored.items,result.items);
+    assert.deepEqual((await json(prefix+'/notices',{token:fresh.token})).notices,notice.notices);
+    const restoredSurvey=(await json(prefix+'/surveys',{token:fresh.token})).surveys[0];
+    assert.equal(restoredSurvey.id,draft.id);assert.equal(restoredSurvey.status,'open');
+    assert.equal(restoredSurvey.responseCount,1);
+    assert.deepEqual(restoredSurvey.results,[{answered:1,counts:[1,0]}]);
+    assert.deepEqual((await json(prefix+'/chat',{token:fresh.token})).messages,[]);
     assert.equal((await request(prefix+'/admin/items',{method:'POST',token:fresh.token,body})).status,409);
-    console.log('PASS: named-volume recovery after container recreation and old session invalidation');
+    console.log('PASS: named-volume items/notices/surveys recovery, ephemeral chat and old session invalidation');
   }
   console.log('SMOKE_OK '+mode);
 }finally{
