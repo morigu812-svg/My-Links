@@ -1,0 +1,86 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+const source = readFileSync(new URL('./gas/FinderClient.html', import.meta.url),'utf8');
+const code = source.match(/<script>([\s\S]*?)<\/script>/)[1];
+const load = () => runInNewContext(code+'\nFinderCore;', {
+  URL, AbortController, setTimeout, clearTimeout, fetch, Date,
+});
+const plain = value => JSON.parse(JSON.stringify(value));
+const token = 'a'.repeat(64);
+const fixture = {ok:true,service:'linkbase',demo:true,items:[
+  {id:'1',title:'ＡＢＣ資料',category:'学習'},
+  {id:'2',title:'お知らせ',category:'連絡'}
+]};
+test('Finder categories, normalization, search and favorites',()=>{
+  const core=load();
+  const items=core.normalizeItems(fixture);
+  assert.equal(core.categories(items).length,2);
+  assert.deepEqual(plain(core.filterItems(items,{query:'abc'})),[fixture.items[0]]);
+  assert.deepEqual(plain(core.filterItems(items,{category:'連絡'})),[fixture.items[1]]);
+  assert.deepEqual(plain(core.filterItems(items,{favoritesOnly:true,favorites:new Set(['2'])})),[fixture.items[1]]);
+  assert.throws(()=>core.normalizeItems({...fixture,items:[fixture.items[0],fixture.items[0]]}));
+  assert.throws(()=>core.normalizeItems({...fixture,demo:false}));
+});
+test('Finder authenticates, calls only fixed endpoints, expires sessions',async()=>{
+  const core=load(), calls=[];
+  let now=1000;
+  const client=core.createClient('https://example.com',{
+    now:()=>now,
+    fetchImpl:async (url,init)=>{
+      calls.push({url,method:init.method,headers:init.headers,body:init.body});
+      assert.equal(init.redirect,'error');
+      assert.equal(init.credentials,'omit');
+      if(url.endsWith('/auth/login')) return Response.json({ok:true,service:'linkbase',demo:true,role:'visitor',token,expiresAt:2000});
+      if(url.endsWith('/items')) return Response.json(fixture);
+      throw Error('Unexpected URL');
+    }
+  });
+  await assert.rejects(client.load());
+  assert.equal(calls.length,0);
+  assert.equal((await client.login('visitor','test-only')).role,'visitor');
+  assert.equal((await client.load()).items.length,2);
+  assert.deepEqual(calls.map(c=>c.url),['https://example.com/api/v1/linkbase/demo/auth/login','https://example.com/api/v1/linkbase/demo/items']);
+  assert.equal(calls[1].headers.Authorization,'Bearer '+token);
+  now=2000;
+  assert.equal(client.session(),null);
+  await assert.rejects(client.load());
+  assert.equal(calls.length,2);
+});
+test('Admin data and logout, invalid origins, revoked sessions',async()=>{
+  const core=load();let revoked=false, calls=[];
+  const client=core.createClient('https://example.com',{
+    now:()=>1000,
+    fetchImpl:async (url,init)=>{
+      calls.push(url);
+      if(url.endsWith('/auth/login')) return Response.json({ok:true,service:'linkbase',demo:true,role:'admin',token,expiresAt:2000});
+      if(url.endsWith('/auth/logout')) return Response.json({ok:true,service:'linkbase',demo:true});
+      if(revoked)return Response.json({ok:false},{status:401});
+      if(url.endsWith('/admin/summary'))return Response.json({ok:true,service:'linkbase',demo:true,sampleCount:2});
+      return Response.json(fixture);
+    }
+  });
+  await client.login('admin','test-only');
+  assert.equal((await client.load()).sampleCount,2);
+  await client.logout();
+  assert.equal(client.session(),null);
+  assert.ok(calls.some(u=>u.endsWith('/auth/logout')));
+  await client.login('admin','test-only');revoked=true;
+  await assert.rejects(client.load());
+  assert.equal(client.session(),null);
+  let outbound=false;
+  const bad=core.createClient('http://example.com',{fetchImpl:async()=>{outbound=true;}});
+  await assert.rejects(bad.login('visitor','test-only'));
+  assert.equal(outbound,false);
+});
+test('GAS dispatcher selects only named templates',()=>{
+  const source=readFileSync(new URL('./gas/Code.gs',import.meta.url),'utf8');
+  const context={PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'https://example.com'})},
+    HtmlService:{createTemplateFromFile:name=>({evaluate(){return {setTitle(){return this},addMetaTag(){return name}}}})}};
+  const get=runInNewContext(source+'\ndoGet;',context);
+  assert.equal(get(), 'Finder');
+  assert.equal(get({parameter:{view:'diagnostics'}}),'Index');
+  assert.equal(get({parameter:{view:'../other'}}),'Finder');
+});
