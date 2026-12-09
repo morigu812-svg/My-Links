@@ -10,7 +10,7 @@ permissions:
 jobs:
   api-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,3 +19,9 @@ jobs:
         with:
           node-version: '22'
       - run: node --test oracle/*.test.mjs
+      - name: Real Node.js process smoke test
+        run: node oracle/deploy/smoke.mjs --node
+      - name: Validate isolated Compose configuration
+        run: docker compose -f oracle/deploy/compose.yaml config -q
+      - name: Build and smoke test actual Docker image
+        run: node oracle/deploy/smoke.mjs --docker
