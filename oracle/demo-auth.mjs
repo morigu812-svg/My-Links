@@ -97,7 +97,7 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
   const ok = value => [200, { ok: true, service: 'linkbase', demo: true, ...value }];
   function prune() {
     const time = now();
-    for (const [key, session] of sessions) if (session.expiresAt <= time) { communications?.leave(session); sessions.delete(key); }
+    for (const [key, session] of sessions) if (session.expiresAt <= time) { communications?.endSession(session); sessions.delete(key); }
   }
   return async function handle(req) {
     prune();
@@ -127,7 +127,7 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
     const session = sessions.get(key);
     if (!session || session.expiresAt <= now()) return fail(401, 'authentication_required');
     if (req.url === prefix + '/auth/logout') {
-      communications?.leave(session);
+      communications?.endSession(session);
       sessions.delete(key);
       return ok({});
     }
