@@ -22,7 +22,12 @@ jobs:
       - name: Real Node.js process smoke test
         run: node oracle/deploy/smoke.mjs --node
       - name: Validate isolated Compose configuration
-        run: docker compose -f oracle/deploy/compose.yaml config -q
+        run: |
+          docker compose -f oracle/deploy/compose.yaml config -q
+          file=$(mktemp)
+          trap 'rm -f "$file"' EXIT
+          printf 'ALLOWED_ORIGINS=\n' > "$file"
+          DEMO_ENV_FILE="$file" docker compose -f oracle/deploy/compose-persistent.yaml config -q
       - name: Build and smoke test actual Docker image
         run: node oracle/deploy/smoke.mjs --docker
   browser-smoke:
