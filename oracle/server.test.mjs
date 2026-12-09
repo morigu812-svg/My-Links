@@ -1,0 +1,21 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApiServer, parseOrigins } from './server.mjs';
+test('health, route isolation, and origin policy', async t => {
+  const origin = 'https://example.com';
+  const server = createApiServer({ allowedOrigins: parseOrigins(origin) });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const health = await fetch(base + '/health');
+  assert.equal(health.status, 200);
+  assert.equal((await health.json()).ok, true);
+  const service = await fetch(base + '/api/v1/linkbase/health', {headers:{Origin:origin}});
+  assert.equal(service.headers.get('access-control-allow-origin'), origin);
+  assert.equal((await service.json()).service, 'linkbase');
+  assert.equal((await fetch(base + '/health',{headers:{Origin:'https://other.example'}})).status,403);
+  assert.equal((await fetch(base + '/other')).status,404);
+  assert.equal((await fetch(base + '/health',{method:'POST'})).status,405);
+  assert.equal((await fetch(base + '/health',{method:'HEAD'})).status,200);
+  assert.throws(()=>parseOrigins('*'));
+});
