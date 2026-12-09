@@ -1,0 +1,78 @@
+<script>
+'use strict';
+// Original 2048 pure board functions extracted from virtual/arcade/games/2048/index.html.
+// Source blob: 74a20dcf33378af832cbbe2e68b1495f4441b80a. No original score/entry logic is replaced.
+const EntertainmentCore=(()=>{
+  const SIZE=4, AUTO_DIRS=['left','right','up','down'];
+function emptyGrid(){
+  return Array.from({length:SIZE},()=>Array(SIZE).fill(0));
+}
+function calculateMove(board,direction){
+  const next=emptyGrid();
+  let gained=0;
+  let changed=false;
+  const merges=[];
+
+  for(let i=0;i<4;i++){
+    let line=[];
+    for(let j=0;j<4;j++){
+      let r,c;
+      if(direction==='left'){r=i;c=j}
+      if(direction==='right'){r=i;c=3-j}
+      if(direction==='up'){r=j;c=i}
+      if(direction==='down'){r=3-j;c=i}
+      line.push(board[r][c]);
+    }
+
+    let values=line.filter(v=>v!==0);
+    let result=[];
+    for(let j=0;j<values.length;j++){
+      if(values[j]===values[j+1]){
+        const value=values[j]*2;
+        result.push(value);
+        gained+=value;
+        j++;
+      }else{
+        result.push(values[j]);
+      }
+    }
+    while(result.length<4)result.push(0);
+
+    for(let j=0;j<4;j++){
+      let r,c;
+      if(direction==='left'){r=i;c=j}
+      if(direction==='right'){r=i;c=3-j}
+      if(direction==='up'){r=j;c=i}
+      if(direction==='down'){r=3-j;c=i}
+      next[r][c]=result[j];
+      if(result[j]!==board[r][c])changed=true;
+      if(result[j]!==0&&result[j]>board[r][c]&&result[j]===board[r][c]*2){
+        merges.push([r,c]);
+      }
+    }
+  }
+
+  return {next,gained,changed,merges};
+}
+function hasLegalMove(board){
+  return AUTO_DIRS.some(d=>calculateMove(board,d).changed);
+}
+  function addTile(board,random=Math.random){
+    const next=board.map(row=>row.slice()),empty=[];
+    for(let r=0;r<4;r++)for(let c=0;c<4;c++)if(next[r][c]===0)empty.push([r,c]);
+    if(empty.length){const [r,c]=empty[Math.floor(random()*empty.length)];next[r][c]=random()<.9?2:4;}
+    return next;
+  }
+  function newGame(random=Math.random){
+    return {board:addTile(addTile(emptyGrid(),random),random),score:0,over:false};
+  }
+  function move(state,direction,random=Math.random){
+    if(!AUTO_DIRS.includes(direction)||state.over)return state;
+    const result=calculateMove(state.board,direction);
+    if(!result.changed)return {...state,over:!hasLegalMove(state.board)};
+    const board=addTile(result.next,random);
+    return {board,score:state.score+result.gained,over:!hasLegalMove(board)};
+  }
+  return Object.freeze({emptyGrid,calculateMove,hasLegalMove,newGame,move});
+})();
+</script>
