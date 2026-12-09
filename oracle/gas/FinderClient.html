@@ -8,6 +8,7 @@ const FinderCore = (() => {
     notices: ['/notices','GET'], postNotice: ['/notices','POST'],
     chat: ['/chat','GET'], postChat: ['/chat','POST'],
     direct: ['/direct','GET'], postDirect: ['/direct','POST'],
+    surveys: ['/surveys','GET'], postSurvey: ['/surveys','POST'],
   });
   class ApiError extends Error {
     constructor(status, message) { super(message); this.status = status; }
@@ -75,12 +76,48 @@ const FinderCore = (() => {
     if((!self&&(peers.length||messages.length))||messages.some(m=>!((m.from===self&&seen.has(m.to))||(m.to===self&&seen.has(m.from)))))throw Error('個人チャットの範囲が不正です');
     return {self,peers,messages};
   }
+  function normalizeSurveys(data,admin){
+    if(!Array.isArray(data.surveys)||data.surveys.length>20)throw Error('アンケート形式が不正です');
+    const ids=new Set();
+    return data.surveys.map(s=>{
+      if(!s||typeof s.id!=='string'||!/^[a-f0-9]{32}$/.test(s.id)||ids.has(s.id)||
+         !['draft','open','closed'].includes(s.status)||(!admin&&s.status==='draft')||
+         typeof s.title!=='string'||!s.title.trim()||s.title.length>80||
+         typeof s.createdAt!=='string'||!Number.isFinite(Date.parse(s.createdAt))||
+         typeof s.answered!=='boolean'||!Array.isArray(s.questions)||s.questions.length<1||s.questions.length>5)throw Error('アンケート形式が不正です');
+      ids.add(s.id);
+      const questions=s.questions.map(q=>{
+        if(!q||!['single','multiple','text'].includes(q.type)||typeof q.required!=='boolean'||
+           typeof q.title!=='string'||!q.title.trim()||q.title.length>100||!Array.isArray(q.options)||
+           (q.type==='text'?q.options.length!==0:q.options.length<2||q.options.length>5)||
+           q.options.some(o=>typeof o!=='string'||!o.trim()||o.length>60)||new Set(q.options).size!==q.options.length)throw Error('質問形式が不正です');
+        return {type:q.type,title:q.title,required:q.required,options:q.options.slice()};
+      });
+      const result={id:s.id,title:s.title,status:s.status,createdAt:s.createdAt,answered:s.answered,questions};
+      if(admin){
+        if(!Number.isInteger(s.responseCount)||s.responseCount<0||s.responseCount>100||
+           !Array.isArray(s.results)||s.results.length!==questions.length)throw Error('集計形式が不正です');
+        result.responseCount=s.responseCount;
+        result.results=s.results.map((r,i)=>{
+          const q=questions[i];
+          if(!r||!Number.isInteger(r.answered)||r.answered<0||r.answered>s.responseCount)throw Error('集計形式が不正です');
+          if(q.type==='text'){
+            if(!Array.isArray(r.texts)||r.texts.length!==r.answered||r.texts.some(v=>typeof v!=='string'||!v.trim()||v.length>160))throw Error('集計形式が不正です');
+            return {answered:r.answered,texts:r.texts.slice()};
+          }
+          if(!Array.isArray(r.counts)||r.counts.length!==q.options.length||r.counts.some(n=>!Number.isInteger(n)||n<0||n>r.answered))throw Error('集計形式が不正です');
+          return {answered:r.answered,counts:r.counts.slice()};
+        });
+      }else if(Object.hasOwn(s,'results')||Object.hasOwn(s,'responseCount'))throw Error('許可されていない集計情報です');
+      return result;
+    });
+  }
   function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
-    let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false;
-    function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; generation++; }
+    let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false;
+    function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; generation++; }
     function session() {
       if (token && expiresAt <= now()) clear();
-      return token ? {role, expiresAt, communicationsEnabled} : null;
+      return token ? {role, expiresAt, communicationsEnabled, surveysEnabled} : null;
     }
     async function request(name, {body, bearer = ''} = {}) {
       if (!Object.prototype.hasOwnProperty.call(routes, name)) throw Error('未対応のAPI');
@@ -115,7 +152,7 @@ const FinderCore = (() => {
       if (generation !== stamp) throw Error('ログイン処理が終了しました');
       if (data.role !== wantedRole || !/^[a-f0-9]{64}$/.test(data.token || '') ||
           !Number.isFinite(data.expiresAt) || data.expiresAt <= now()) throw Error('セッション情報が不正です');
-      token = data.token; role = data.role; expiresAt = data.expiresAt; communicationsEnabled = data.communicationsEnabled === true;
+      token = data.token; role = data.role; expiresAt = data.expiresAt; communicationsEnabled = data.communicationsEnabled === true; surveysEnabled = data.surveysEnabled === true;
       return session();
     }
     async function load() {
@@ -174,12 +211,27 @@ const FinderCore = (() => {
         throw error;
       }
     }
+    async function survey(body){
+      const current=session();
+      if(!current)throw new ApiError(401,'再ログインしてください');
+      if(!current.surveysEnabled)throw new ApiError(403,'検証用アンケートは無効です');
+      if(body&&((body.operation==='answer')!==(current.role==='visitor')))throw new ApiError(403,'操作権限がありません');
+      const stamp=generation,bearer=token;
+      try{
+        const data=await request(body?'postSurvey':'surveys',{body,bearer});
+        if(generation!==stamp||!session())throw new ApiError(401,'セッションが終了しました');
+        return normalizeSurveys(data,current.role==='admin');
+      }catch(error){
+        if(error.status===401&&generation===stamp)clear();
+        throw error;
+      }
+    }
     async function logout() {
       const bearer = token;
       clear();
       if (bearer) await request('logout', {bearer});
     }
-    return Object.freeze({login,load,mutate,communicate,logout,session,clear});
+    return Object.freeze({login,load,mutate,communicate,survey,logout,session,clear});
   }
   return Object.freeze({createClient,normalizeItems,categories,filterItems,ApiError});
 })();
