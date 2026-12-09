@@ -4,7 +4,7 @@ This is an isolated connectivity/display test, not the production LINK BASE UI. 
 
 1. Deploy the Oracle API container through an authorized deployment mechanism and configure a valid HTTPS origin.
 2. Create a new standalone Apps Script project (do not replace existing Code.gs).
-3. Copy Code.gs, Index.html, Finder.html and FinderClient.html from this folder. Set the script property ORACLE_API_ORIGIN to the exact HTTPS API origin, without a trailing slash.
+3. Copy Code.gs, Index.html, Finder.html, FinderClient.html and EntertainmentClient.html from this folder. Set the script property ORACLE_API_ORIGIN to the exact HTTPS API origin, without a trailing slash.
 4. Deploy as a web app using an access setting appropriate to the authorized test users. Use a dedicated test deployment.
 5. Open the deployed URL (the default page is the Finder demo). For connectivity diagnostics, open the same web app URL with ?view=diagnostics. Copy the displayed iframe Origin into the API server's ALLOWED_ORIGINS configuration as an exact HTTPS origin and restart/redeploy it.
 6. On the diagnostics page, click the connection test. Success means both the health endpoint and synthetic preview endpoint can be read and rendered.
@@ -34,3 +34,7 @@ With DEMO_COMMUNICATIONS=1, two separate test browser sessions can explicitly jo
 ## Optional survey test
 
 Set DEMO_SURVEYS=1 with demo credentials and without Sheets settings. Sign in as test admin, create a fictional survey, publish it, then sign in in a separate test visitor session and answer. Verify required answers, one submission per session, admin-only results and rejection after closing. Admins can delete drafts after confirmation. The result view displays choice counts and anonymous short-text test answers. All records are temporary; do not use real personal data. The production survey workflow, persistent storage and full Google Forms feature parity remain out of scope.
+
+## Optional games and music test
+
+Include EntertainmentClient.html in the separate GAS project along with Finder.html, FinderClient.html, Index.html and Code.gs. Enable DEMO_ENTERTAINMENT=1 in the isolated API. Verify GAMES and 曲 are visible after demo login. The 2048 test board runs locally using the existing game rule functions; no score is submitted. The other games open their normal authorized existing deployment only if DEMO_GAME_ORIGIN is configured; no access checks are removed. The ten music titles are always shown, while playback requires a rights-cleared HTTPS media origin set by the operator (DEMO_MEDIA_ORIGIN). Confirm manual playback, seek, volume and stopping on panel exit or logout using approved media. No actual audio bytes or production data have been migrated. Browser testing is pending.
