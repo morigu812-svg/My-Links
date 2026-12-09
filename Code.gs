@@ -23,6 +23,12 @@ const HEADERS = [
  * ?mode=bridge なら GitHub Pages 用の通信窓口、それ以外はGAS画面を返す。
  */
 function doGet(e) {
+  // Explicit preview route; keep the original deployment and backend modes.
+  if (e && e.parameter && e.parameter.mode === 'portal') {
+    return HtmlService.createHtmlOutputFromFile('OraclePortal')
+      .setTitle(APP_TITLE)
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  }
   if (e && e.parameter && e.parameter.mode === 'miniRanking') {
     return miniGamesRankingDoGet_(e);
   }
