@@ -21,9 +21,9 @@ const fixture = Object.freeze([
   Object.freeze({ id: 'demo-2', title: 'お知らせ（テスト）', category: 'お知らせ' }),
 ]);
 // Independent, bounded, memory-only synthetic data store. Never writes to Sheets.
-export function createDemoStore() {
-  let items = fixture.map(item => Object.freeze({...item}));
-  let revision = 0;
+export function createDemoStore({initial={items:fixture,revision:0}}={}) {
+  let items = initial.items.map(item => Object.freeze({...item}));
+  let revision = initial.revision;
   const fail = (status, error) => ({status, error});
   const snapshot = () => ({items: items.slice(), revision});
   function mutate(body) {
@@ -35,6 +35,7 @@ export function createDemoStore() {
       op === 'update' ? ['operation','revision','id','title','category'] : ['operation','revision','id'];
     if (Object.keys(body).length !== keys.length || !keys.every(key => Object.hasOwn(body,key))) return fail(400,'invalid_item');
     if (body.revision !== revision) return fail(409,'revision_conflict');
+    if (revision >= Number.MAX_SAFE_INTEGER) return fail(409,'revision_capacity');
     const id = body.id;
     if (op !== 'create' && (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id))) return fail(400,'invalid_item');
     const index = items.findIndex(item => item.id === id);
@@ -169,15 +170,18 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
       if (sessions.get(key) !== session || session.expiresAt <= now()) return fail(401,'authentication_required');
       const result = writeStore.mutate(body.value);
       if (result.status !== 200) return fail(result.status,result.error);
-      return ok({items:result.items,revision:result.revision,canEdit:true});
+      return ok({items:result.items,revision:result.revision,canEdit:true,persistent:writeStore.persistent===true});
     }
     const summary = req.url === prefix + '/admin/summary';
     if (summary && session.role !== 'admin') return fail(403, 'forbidden');
     if (summary || req.url === prefix + '/items') {
       if (writeStore) {
-        const {items,revision} = writeStore.snapshot();
+        let snapshot;
+        try { snapshot = writeStore.snapshot(); }
+        catch { return fail(503,'demo_data_unavailable'); }
+        const {items,revision}=snapshot;
         return summary ? ok({sampleCount:items.length}) :
-          ok({items,...(session.role === 'admin' ? {revision,canEdit:true} : {})});
+          ok({items,...(session.role === 'admin' ? {revision,canEdit:true,persistent:writeStore.persistent===true} : {})});
       }
       let items;
       try { items = await readItems(); }
