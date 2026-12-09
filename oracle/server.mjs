@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { createDemoAuth, demoCredentials, demoMethods } from './demo-auth.mjs';
 
 const routes = new Map([
   ['/health', { ok: true, service: 'link-base-cloud' }],
@@ -25,7 +26,7 @@ export function parseOrigins(value = '') {
   }));
 }
 
-export function createApiServer({ allowedOrigins = new Set() } = {}) {
+export function createApiServer({ allowedOrigins = new Set(), demoAuth = null } = {}) {
   const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -48,23 +49,33 @@ export function createApiServer({ allowedOrigins = new Set() } = {}) {
       return reply(400, { ok: false, error: 'invalid_request' });
     }
     const result = routes.get(req.url);
-    if (!result) return reply(404, { ok: false, error: 'not_found' });
+    const demo = demoAuth && demoMethods.get(req.url);
+    if (!result && !demo) return reply(404, { ok: false, error: 'not_found' });
+    const permitted = demo || methods;
     if (req.method === 'OPTIONS') {
       const requested = req.headers['access-control-request-method'];
-      const headers = req.headers['access-control-request-headers'];
-      if (!origin || !methods.has(requested) || headers) {
+      const headers = (req.headers['access-control-request-headers'] || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
+      const permittedHeaders = demo ? new Set(req.url.endsWith('/auth/login') ? ['content-type'] : ['authorization']) : new Set();
+      if (!origin || !permitted.has(requested) || headers.some(h => !permittedHeaders.has(h))) {
         return reply(403, { ok: false, error: 'preflight_not_allowed' });
       }
       res.writeHead(204, {
-        'Access-Control-Allow-Methods': 'GET, HEAD',
+        'Access-Control-Allow-Methods': [...permitted].join(', '),
+        ...(headers.length ? {'Access-Control-Allow-Headers': headers.join(', ')} : {}),
         'Access-Control-Max-Age': '300',
         'Vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
       });
       return res.end();
     }
-    if (!methods.has(req.method)) {
-      res.setHeader('Allow', 'GET, HEAD, OPTIONS');
+    if (!permitted.has(req.method)) {
+      res.setHeader('Allow', [...permitted, 'OPTIONS'].join(', '));
       return reply(405, { ok: false, error: 'method_not_allowed' });
+    }
+    if (demo) {
+      demoAuth(req).then(([status, value]) => reply(status, value)).catch(() => {
+        if (!res.headersSent && !res.destroyed) reply(500, { ok: false, error: 'internal_error' });
+      });
+      return;
     }
     return reply(200, result);
   });
@@ -80,7 +91,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     throw new Error('Invalid PORT');
   }
   const host = process.env.HOST || '127.0.0.1';
-  const server = createApiServer({ allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS) });
+  const server = createApiServer({ allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS), demoAuth: createDemoAuth(demoCredentials(process.env)) });
   server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
   const shutdown = () => server.close(() => process.exit(0));
   process.on('SIGTERM', shutdown);
