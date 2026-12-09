@@ -1,8 +1,8 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createDemoAuth, createDemoStore, demoCredentials, demoMethods } from './demo-auth.mjs';
-import { createDemoCommunications } from './demo-communications.mjs';
-import { createDemoSurveys } from './demo-surveys.mjs';
+import { createDemoCommunications, validateDemoNotices } from './demo-communications.mjs';
+import { createDemoSurveys, validateDemoSurveys } from './demo-surveys.mjs';
 import { createDemoEntertainment } from './demo-entertainment.mjs';
 import { demoSheetsFromEnv } from './demo-sheets.mjs';
 import { migrationCheckFromEnv, migrationCheckPath } from './migration-check.mjs';
@@ -115,15 +115,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (writable && (!credentials || readItems)) throw Error('Writable demo requires demo credentials and no Sheets connection');
   const dataDir = process.env.DEMO_DATA_DIR || '';
   if (dataDir && !writable) throw Error('Demo persistence requires writable demo mode');
+  const persistence = dataDir ? await import('./demo-persistence.mjs') : null;
   const writeStore = dataDir
-    ? (await import('./demo-persistence.mjs')).createPersistentDemoStore(dataDir)
+    ? persistence.createPersistentDemoStore(dataDir)
     : writable ? createDemoStore() : null;
   const enableCommunications = process.env.DEMO_COMMUNICATIONS === '1';
   if (enableCommunications && (!credentials || readItems)) throw Error('Demo communications require demo credentials and no Sheets connection');
-  const communications = enableCommunications ? createDemoCommunications() : null;
+  const noticeStore = dataDir && enableCommunications ? persistence.createPersistentCollection(dataDir,'notices',validateDemoNotices) : null;
+  const communications = enableCommunications ? createDemoCommunications({noticeStore}) : null;
   const enableSurveys = process.env.DEMO_SURVEYS === '1';
   if (enableSurveys && (!credentials || readItems)) throw Error('Demo surveys require demo credentials and no Sheets connection');
-  const surveys = enableSurveys ? createDemoSurveys() : null;
+  const surveyStore = dataDir && enableSurveys ? persistence.createPersistentCollection(dataDir,'surveys',validateDemoSurveys) : null;
+  const surveys = enableSurveys ? createDemoSurveys({store:surveyStore}) : null;
   const enableEntertainment = process.env.DEMO_ENTERTAINMENT === '1';
   if (enableEntertainment && !credentials) throw Error('Demo entertainment requires demo credentials');
   const entertainment = enableEntertainment ? createDemoEntertainment({
@@ -135,7 +138,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     demoAuth: createDemoAuth(credentials, { readItems, writeStore, communications, surveys, entertainment }),
   });
   server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
-  const shutdown = () => server.close(() => { writeStore?.close?.(); process.exit(0); });
+  const shutdown = () => server.close(() => { writeStore?.close?.(); noticeStore?.close(); surveyStore?.close(); process.exit(0); });
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }
