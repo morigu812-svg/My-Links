@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 1: isolated health endpoints only. No existing production files or data are changed. No authentication, link data, chat or proxy capabilities are implemented.
+Phase 2: isolated health endpoints and a public synthetic preview endpoint, with a separate GAS HTML Service test frontend in `gas/`. No existing production files or data are changed. No production authentication, link data, chat or proxy capabilities are implemented.
 
 ## Local verification
 
@@ -25,6 +25,6 @@ An authorized deployment mechanism must exist on the target VM (e.g. a configure
 
 - Confirm VM management access, resources, deployment tooling and HTTPS domain.
 - Verify health endpoints in an isolated environment.
-- Test GAS HTML Service compatibility, including iframe origin, navigation, storage and approved assets.
+- Follow `gas/README.md` to test GAS HTML Service compatibility, including exact iframe origin and HTTPS/CORS. Full navigation, storage, PWA and assets remain to be verified.
 - Design authenticated application APIs and migrate ordinary authorized data operations using a separate test dataset.
 - Run regression and security tests before production changes.
