@@ -122,7 +122,7 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
       const token = randomBytes(32).toString('hex');
       const expiresAt = now() + ttl;
       sessions.set(digest(token), { role, expiresAt });
-      return ok({ token, role, expiresAt, ...(communications ? {communicationsEnabled:true} : {}), ...(surveys ? {surveysEnabled:true} : {}), ...(entertainment ? {entertainmentEnabled:true} : {}) });
+      return ok({ token, role, expiresAt, ...(communications ? {communicationsEnabled:true,noticesPersistent:communications.noticesPersistent===true} : {}), ...(surveys ? {surveysEnabled:true,surveysPersistent:surveys.persistent===true} : {}), ...(entertainment ? {entertainmentEnabled:true} : {}) });
     }
     const match = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
     if (!match) return fail(401, 'authentication_required');
@@ -141,7 +141,7 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
     }
     if (req.url === prefix + '/surveys') {
       if (!surveys) return fail(403,'demo_surveys_disabled');
-      if (req.method === 'GET') return ok(surveys.snapshot(session));
+      if (req.method === 'GET') { try{return ok(surveys.snapshot(session));}catch{return fail(503,'demo_data_unavailable');} }
       const body = await jsonBody(req,8192);
       if (body.error) return fail(body.error,'invalid_body');
       if (sessions.get(key)!==session || session.expiresAt<=now()) return fail(401,'authentication_required');
@@ -152,7 +152,7 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
     const channel = req.url === prefix + '/notices' ? 'notices' : req.url === prefix + '/chat' ? 'chat' : req.url === prefix + '/direct' ? 'direct' : null;
     if (channel) {
       if (!communications) return fail(403,'demo_communications_disabled');
-      if (req.method === 'GET') return ok(communications.snapshot(channel,session));
+      if (req.method === 'GET') { try{return ok(communications.snapshot(channel,session));}catch{return fail(503,'demo_data_unavailable');} }
       if (channel === 'notices' && session.role !== 'admin') return fail(403,'forbidden');
       const body = await jsonBody(req);
       if (body.error) return fail(body.error,'invalid_body');
