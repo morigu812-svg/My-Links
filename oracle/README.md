@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 26: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 27: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -155,3 +155,7 @@ See `legacy/README.md` and `legacy/OracleSchemaAudit.gs` for the opt-in administ
 ## Admin rehearsal inspection API
 
 Set `DEMO_REHEARSAL_DIR` only for an isolated synthetic demo with its own demo credentials and no Sheets connection. `/api/v1/linkbase/demo/admin/rehearsal` returns validated count-only inspection metadata to a current administrator session. Finder displays an opt-in inspection panel; visitors cannot access it. The inspection uses one coalesced worker, a five-second inspection deadline and five-second result/failure cache, and a 24 MiB total fixture limit. The source must remain immutable and private while mounted. No records, paths, hashes or write/restore operations are exposed. See `deploy/README.md` for isolated container/Coolify preparation; no live deployment has been performed.
+
+## Core spreadsheet migration importer
+
+`legacy/CoreSnapshotExport.gs` and `legacy/core-import.mjs` implement an opt-in private offline export/import of the four actual core collections from an operator-frozen spreadsheet backup into independent versioned SQLite staging files. The current demo API and production access/serving behavior are unchanged. See `legacy/README.md` for usage, limitations and release gates.
