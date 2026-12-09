@@ -13,6 +13,7 @@ export const demoMethods = new Map([
   [prefix + '/chat', new Set(['GET','POST'])],
   [prefix + '/direct', new Set(['GET','POST'])],
   [prefix + '/surveys', new Set(['GET','POST'])],
+  [prefix + '/entertainment', new Set(['GET'])],
 ]);
 const digest = token => createHash('sha256').update(token).digest('hex');
 const fixture = Object.freeze([
@@ -87,7 +88,7 @@ async function jsonBody(req, limit=2048) {
   try { return { value: JSON.parse(Buffer.concat(chunks).toString('utf8')) }; }
   catch { return { error: 400 }; }
 }
-export function createDemoAuth(credentials, { now = Date.now, readItems, writeStore = null, communications = null, surveys = null } = {}) {
+export function createDemoAuth(credentials, { now = Date.now, readItems, writeStore = null, communications = null, surveys = null, entertainment = null } = {}) {
   if ((writeStore || communications || surveys) && readItems) throw Error('Writable demo store or communications and Sheets reader cannot be combined');
   readItems ||= async () => fixture;
   if (!credentials) return null;
@@ -120,7 +121,7 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
       const token = randomBytes(32).toString('hex');
       const expiresAt = now() + ttl;
       sessions.set(digest(token), { role, expiresAt });
-      return ok({ token, role, expiresAt, ...(communications ? {communicationsEnabled:true} : {}), ...(surveys ? {surveysEnabled:true} : {}) });
+      return ok({ token, role, expiresAt, ...(communications ? {communicationsEnabled:true} : {}), ...(surveys ? {surveysEnabled:true} : {}), ...(entertainment ? {entertainmentEnabled:true} : {}) });
     }
     const match = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
     if (!match) return fail(401, 'authentication_required');
@@ -133,6 +134,10 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
       return ok({});
     }
     if (req.url === prefix + '/session') return ok({ role: session.role, expiresAt: session.expiresAt });
+    if (req.url === prefix + '/entertainment') {
+      if (!entertainment) return fail(403,'demo_entertainment_disabled');
+      return ok(entertainment.snapshot());
+    }
     if (req.url === prefix + '/surveys') {
       if (!surveys) return fail(403,'demo_surveys_disabled');
       if (req.method === 'GET') return ok(surveys.snapshot(session));
