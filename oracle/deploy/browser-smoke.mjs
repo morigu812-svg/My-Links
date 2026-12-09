@@ -15,6 +15,9 @@ import { demoCredentials, createDemoAuth, createDemoStore } from '../demo-auth.m
 import { createDemoCommunications } from '../demo-communications.mjs';
 import { createDemoSurveys } from '../demo-surveys.mjs';
 import { createDemoEntertainment } from '../demo-entertainment.mjs';
+import { createRehearsalSet } from '../legacy/rehearsal-set.mjs';
+import { makeRehearsalFixture } from '../legacy/rehearsal-fixture.mjs';
+import { createRehearsalStatus } from '../rehearsal-status.mjs';
 
 const engine = process.argv[2] || 'chromium';
 assert.ok(['chromium','webkit'].includes(engine));
@@ -80,9 +83,11 @@ try{
   });
   frameOrigin=await listen(frontend);
   const allowedOrigins=new Set([frameOrigin]);
+  const rehearsalDir=join(dir,'rehearsal');
+  createRehearsalSet(rehearsalDir,makeRehearsalFixture());
   const real=createApiServer({allowedOrigins,demoAuth:createDemoAuth(credentials,{
     writeStore:createDemoStore(),communications:createDemoCommunications(),
-    surveys:createDemoSurveys(),entertainment:createDemoEntertainment(),
+    surveys:createDemoSurveys(),entertainment:createDemoEntertainment(),readRehearsal:createRehearsalStatus(rehearsalDir),
   })});
   // Serve the exact Node API request listener using TLS in this fixture.
   const api=httpsServer(tls,real.listeners('request')[0]);
@@ -124,6 +129,13 @@ try{
   await login(visitor,'visitor',visitorPassword);
   await expect(visitor.locator('#adminActions')).toBeHidden();
   await expect(admin.locator('#adminActions')).toBeVisible();
+  await expect(visitor.locator('#rehearsalPanel')).toBeHidden();
+  await checkVisible(admin,'#rehearsalPanel');
+  await admin.locator('#checkRehearsal').click();
+  await text(admin,'#rehearsalStatus','9 / 9 DB の整合性確認完了');
+  await expect(admin.locator('#rehearsalCounts dd')).toHaveCount(12);
+  await text(admin,'#rehearsalCounts','ワールドゲーム保存');
+  console.log('PASS: '+engine+' admin-only real SQLite inspection panel');
   // Real cross-origin fetch, including browser-managed CORS preflight.
   await admin.locator('#addItem').click();
   await admin.locator('#itemTitle').fill('Browser test item');
