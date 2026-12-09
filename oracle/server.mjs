@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { createDemoAuth, createDemoStore, demoCredentials, demoMethods } from './demo-auth.mjs';
 import { createDemoCommunications } from './demo-communications.mjs';
 import { createDemoSurveys } from './demo-surveys.mjs';
+import { createDemoEntertainment } from './demo-entertainment.mjs';
 import { demoSheetsFromEnv } from './demo-sheets.mjs';
 
 const routes = new Map([
@@ -106,9 +107,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const enableSurveys = process.env.DEMO_SURVEYS === '1';
   if (enableSurveys && (!credentials || readItems)) throw Error('Demo surveys require demo credentials and no Sheets connection');
   const surveys = enableSurveys ? createDemoSurveys() : null;
+  const enableEntertainment = process.env.DEMO_ENTERTAINMENT === '1';
+  if (enableEntertainment && !credentials) throw Error('Demo entertainment requires demo credentials');
+  const entertainment = enableEntertainment ? createDemoEntertainment({
+    gameOrigin:process.env.DEMO_GAME_ORIGIN||'',mediaOrigin:process.env.DEMO_MEDIA_ORIGIN||'',
+  }) : null;
   const server = createApiServer({
     allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS),
-    demoAuth: createDemoAuth(credentials, { readItems, writeStore, communications, surveys }),
+    demoAuth: createDemoAuth(credentials, { readItems, writeStore, communications, surveys, entertainment }),
   });
   server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
   const shutdown = () => server.close(() => process.exit(0));
