@@ -1,0 +1,6 @@
+**
+!server.mjs
+!demo-auth.mjs
+!demo-sheets.mjs
+!Dockerfile
+!.dockerignore
