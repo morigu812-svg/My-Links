@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 11: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional in-memory admin CRUD. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 12: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional in-memory admin CRUD. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -103,3 +103,7 @@ Music is disabled for actual playback unless DEMO_MEDIA_ORIGIN is configured as 
 ## Existing backend compatibility gate
 
 See `legacy/README.md` for an optional signed, server-to-server verification of the existing GAS session role, expiry, access gates and authorized-response counts. The original backend stays authoritative. This endpoint does not issue sessions, return records, migrate credentials, or change production data. It is disabled by default and independent of demo authentication. Test in a separate authorized environment with fictional data only.
+
+## Deployment readiness
+
+See `deploy/README.md` for actual-process and Docker smoke tests, the initial loopback-only Compose service, authorized VM preflight, rollback, and remaining real OCI/GAS release gates. CI tests the service startup and HTTP behavior in addition to the unit tests. No actual OCI or GAS deployment is implied by a successful CI run.
