@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 18: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 19: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -123,3 +123,7 @@ See `legacy/README.md` and `legacy/OracleSchemaAudit.gs` for the opt-in administ
 ## Full link-record schema prototype
 
 `legacy/link-schema.mjs` defines a separate offline SQLite rehearsal schema for all 13 normalized legacy link fields. `link-schema.test.mjs` compares the real source's header/record mapping and tests on-disk round-trip and rollback safeguards using fictional data. The running demo still stores only three item fields; its databases, authorization and APIs are unchanged. This is not an importer or a new link-serving service. See `legacy/README.md` for schema details and release blockers.
+
+## Auxiliary legacy schema prototypes
+
+`legacy/auxiliary-schema.mjs` defines separate offline storage for 8 official-link fields, 14 trash fields and 5 memo fields, with original-reader fixture tests. Together with `legacy/link-schema.mjs`, these cover 40 normalized field positions in four collections. No running API, existing storage, original access checks or production data are changed. See `legacy/README.md` for the separate memo gate and remaining release blockers.
