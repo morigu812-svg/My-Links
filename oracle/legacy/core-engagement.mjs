@@ -135,21 +135,28 @@ export function engagementOperation(db,op,args,time,CoreError){
   if(op==='views.record'){
     if(!exact(args,['events'])||!Array.isArray(args.events)||args.events.length<1||args.events.length>200)bad();
     const captured=Date.parse(db.prepare('SELECT captured_at FROM core_identity').get().captured_at);
-    let counted=0,alreadyCounted=0,historical=0;
+    let counted=0,alreadyCounted=0,historical=0,eventTotal=null,viewTotal=null;
+    const lookupEvent=db.prepare('SELECT link_id,recorded_at FROM core_view_events WHERE event_id=?');
+    const lookupCount=db.prepare('SELECT count FROM core_views WHERE link_id=?');
+    const insertEvent=db.prepare('INSERT INTO core_view_events VALUES (?,?,?)');
+    const increment=db.prepare('INSERT INTO core_views VALUES (?,1,1) ON CONFLICT(link_id) DO UPDATE SET count=count+1');
     for(const event of args.events){
       if(!exact(event,['eventId','id','recordedAt'])||!eventId(event.eventId)||!id(event.id)||!iso(event.recordedAt)||Date.parse(event.recordedAt)>time+30000)bad();
       if(Date.parse(event.recordedAt)<=captured){historical++;continue;}
-      const previous=db.prepare('SELECT link_id,recorded_at FROM core_view_events WHERE event_id=?').get(event.eventId);
+      const previous=lookupEvent.get(event.eventId);
       if(previous){
         if(previous.link_id!==event.id||previous.recorded_at!==event.recordedAt)throw new CoreError('event_conflict');
         alreadyCounted++;continue;
       }
-      if(db.prepare('SELECT count(*) AS n FROM core_view_events').get().n>=maxEvents)throw new CoreError('request_capacity');
-      const old=db.prepare('SELECT count FROM core_views WHERE link_id=?').get(event.id);
-      if(old&&!Number.isSafeInteger(old.count+1)||!old&&db.prepare('SELECT count(*) AS n FROM core_views').get().n>=maxViews)
-        throw new CoreError('request_capacity');
-      db.prepare('INSERT INTO core_view_events VALUES (?,?,?)').run(event.eventId,event.id,event.recordedAt);
-      db.prepare('INSERT INTO core_views VALUES (?,1,1) ON CONFLICT(link_id) DO UPDATE SET count=count+1').run(event.id);
+      if(eventTotal===null)eventTotal=db.prepare('SELECT count(*) AS n FROM core_view_events').get().n;
+      if(eventTotal>=maxEvents)throw new CoreError('request_capacity');
+      const old=lookupCount.get(event.id);
+      if(!old&&viewTotal===null)viewTotal=db.prepare('SELECT count(*) AS n FROM core_views').get().n;
+      if(old&&!Number.isSafeInteger(old.count+1)||!old&&viewTotal>=maxViews)throw new CoreError('request_capacity');
+      insertEvent.run(event.eventId,event.id,event.recordedAt);
+      increment.run(event.id);
+      eventTotal++;
+      if(!old)viewTotal++;
       counted++;
     }
     return {ok:true,counted,alreadyCounted,historical};
