@@ -54,7 +54,7 @@ export function createCoreRpc({store,issuer,key,now=Date.now}={}){
       return [200,{ok:true,v:1,datasetId:store.datasetId,nonce:proof.nonce,op:proof.op,result}];
     }catch(error){
       if(error instanceof CoreError){
-        const status={invalid_input:400,not_found:404,id_in_trash:409,id_in_links:409,replayed_request:409,request_capacity:503}[error.code];
+        const status={invalid_input:400,not_found:404,id_in_trash:409,id_in_links:409,replayed_request:409,event_conflict:409,engagement_not_ready:409,request_capacity:503}[error.code];
         if(status)return failure(status,error.code);
       }
       return failure(500,'core_operation_failed');
