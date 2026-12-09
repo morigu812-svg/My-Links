@@ -145,3 +145,21 @@ All writes are into an empty rehearsal database, with a transaction, uniqueness 
 ```sh
 node --test oracle/game-ranking-schema.test.mjs
 ```
+
+## Phase 22 — World-game ranking compatibility rehearsal
+
+The world-game score path is separate from the standalone GAS submission ranking in Phase 21. The original `virtual/arcade/world-ranking.mjs` and `sql/arcade-rankings-world-games.sql` define three additional normal-mode games: neon-race, quarry and flow-foundry. The ranking query in `sql/arcade-rankings.sql` uses a per-player/game/mode best-score row, dense ranks (ties share a rank), score descending, update time ascending, player ID ascending, and a top-50 limit. The offline prototype uses a new SQLite database with fictional player IDs and nicknames, score rows, foreign keys and these ordering rules. It does not merge records by nickname or expose the player ID in the ranking projection.
+
+| Game | Stored score | Fixture validation |
+| --- | --- | --- |
+| Neon Race | 1,000,000,000 minus elapsed milliseconds | Positive integer up to 999,999,000; faster completed laps sort first |
+| Quarry | Cumulative shipment count | Positive integer up to 1,000,000,000 |
+| FLOW FOUNDRY | districts × 100 + zero-based city level + 1 | Positive integer up to 1,000,000,000, remainder modulo 100 in 1–51 |
+
+The validation of encoded race/city scores is stricter than the legacy backend's generic numeric cap; inconsistent historical values are rejected for review, not silently changed. The prototype stores an already-verified snapshot of fictional best scores, not runs or a score-submission/identity service. It has no credentials, secret hashes, production user IDs, save data or external network requests. Its limits are 1,000 fictional players, 3,000 score rows and 4 MiB of JSON. A new database is required; reference, schema, duplicate and round-trip checks run before accepting a fixture. Tests execute the actual game-side score transformations, compare the source SQL's ranking rules and exercise SQLite close/reopen and rank projections. They do not execute PostgreSQL, verify the real deployment, authenticate players, or reproduce score submission/eligibility checks. The original SQL source also needs separate validation before any fresh PostgreSQL installation; this phase does not modify it. No Supabase project or original ranking service is accessed or changed.
+
+```sh
+node --test oracle/world-ranking-schema.test.mjs
+```
+
+Game save formats, existing identity/credential continuity, actual run verification, production score inventory, database integration and backup/rollback remain release gates. Keep actual records out of fixtures and CI.
