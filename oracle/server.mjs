@@ -7,6 +7,8 @@ import { createDemoEntertainment } from './demo-entertainment.mjs';
 import { demoSheetsFromEnv } from './demo-sheets.mjs';
 import { migrationCheckFromEnv, migrationCheckPath } from './migration-check.mjs';
 
+const coreRpcPath='/api/v1/linkbase/core/rpc';
+
 const routes = new Map([
   ['/health', { ok: true, service: 'link-base-cloud' }],
   ['/api/v1/linkbase/health', { ok: true, service: 'linkbase' }],
@@ -31,7 +33,7 @@ export function parseOrigins(value = '') {
   }));
 }
 
-export function createApiServer({ allowedOrigins = new Set(), demoAuth = null, migrationCheck = null } = {}) {
+export function createApiServer({ allowedOrigins = new Set(), demoAuth = null, migrationCheck = null, coreRpc = null } = {}) {
   const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -42,6 +44,18 @@ export function createApiServer({ allowedOrigins = new Set(), demoAuth = null, m
         'Content-Length': Buffer.byteLength(body) });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
+    if (req.url === coreRpcPath) {
+      if (!coreRpc) return reply(404,{ok:false,error:'not_found'});
+      if (req.headers.origin!==undefined) return reply(403,{ok:false,error:'server_only'});
+      if(req.method!=='POST'){
+        res.setHeader('Allow','POST');
+        return reply(405,{ok:false,error:'method_not_allowed'});
+      }
+      coreRpc(req).then(([status,value])=>reply(status,value)).catch(()=>{
+        if(!res.headersSent&&!res.destroyed)reply(500,{ok:false,error:'internal_error'});
+      });
+      return;
+    }
     if (req.url === migrationCheckPath) {
       if (!migrationCheck) return reply(404,{ok:false,error:'not_found'});
       if (req.headers.origin!==undefined) return reply(403,{ok:false,error:'server_only'});
@@ -137,13 +151,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const readRehearsal = rehearsalDir
     ? (await import('./rehearsal-status.mjs')).createRehearsalStatus(rehearsalDir)
     : null;
+  const core = process.env.ORACLE_CORE_ENABLED==='1'
+    ? (await import('./core-rpc.mjs')).coreRpcFromEnv(process.env) : null;
   const server = createApiServer({
+    coreRpc:core?.handler||null,
     allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS),
     migrationCheck: migrationCheckFromEnv(process.env),
     demoAuth: createDemoAuth(credentials, { readItems, writeStore, communications, surveys, entertainment, readRehearsal }),
   });
   server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
-  const shutdown = () => server.close(() => { writeStore?.close?.(); noticeStore?.close(); surveyStore?.close(); process.exit(0); });
+  const shutdown = () => server.close(() => { writeStore?.close?.(); noticeStore?.close(); surveyStore?.close(); core?.close(); process.exit(0); });
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }
