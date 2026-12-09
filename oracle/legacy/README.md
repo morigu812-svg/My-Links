@@ -177,3 +177,19 @@ No identity store, authentication token, wallet, virtual-world save, real player
 ```sh
 node --test oracle/game-save-archive.test.mjs
 ``
+
+## Phase 24 — World-game save archive rehearsal
+
+The original browser-local `virtual/save.js` uses version-1 JSON envelopes. This isolated SQLite archive preserves the exact original raw values of three explicitly selected keys: `linkBaseVirtualSaveV1:quarry` (Quarry schema 2), `linkBaseVirtualSaveV1:factory` (FLOW FOUNDRY schema 1), and `linkBaseVirtualSaveV1:race` (Neon Race track version 2, tutorial version 0 or 1). Its new archive wrapper is `link-base-world-saves` version 1; unlike the Phase 23 mini-game bundle, it is not an existing browser import format. The archive accepts one to three supported saves and never writes to browser storage. A restored archive is a set of original raw save strings for an isolated rehearsal, not a browser migration feature.
+
+Quarry records include equipment, raw materials, processed goods, output buffers, cargo, truck trip/manifest/paid state, cash, production progress and position. FLOW FOUNDRY includes district, resources, equipment, totals, counters and the original offline-progress timestamp. Race records include past times, record counts, sound/tutorial settings and the optional active run (vehicle position, time, energy, rivals, reward ID and event list). The original loaders retain their existing reset/clamp and offline-progress behavior. The archive does not run simulation, award credits, merge wallets, regenerate reward IDs or make ranking-eligibility decisions.
+
+The validator accepts only the current observed writer shapes, rejects unknown fields and unsupported schema versions, and limits each original value to 100,000 characters (the original readSave limit). It preserves the entire accepted original string without re-encoding the payload. Archive validation checks structure and selected value constraints, not every game-specific semantic rule; the real game loader remains authoritative. An unsupported value must be kept separately and reviewed rather than discarded or converted. A single archive can be inserted into a new versioned SQLite database, with transaction/read-back equality, SHA-256 checksum, schema verification and no overwrite. The checksum detects corruption, not malicious replacement or legitimate score provenance. Do not collect actual player data in CI. Wallet, identity, credentials, unrelated virtual worlds and game-ranking databases are excluded.
+
+Tests invoke the original save writer and reader with in-memory browser storage, the Quarry and FLOW FOUNDRY state loaders, and the original race validator with the actual vendored Three.js track geometry. The original race resume closure is tested with mocked UI/start/persistence dependencies and the actual score hook: a resumed ordinary race invalidates the run and retains its reward ID. Continuous-world rankings retain their separate existing rules. These are offline source-level/SQLite regression tests, not a rendered WebGL gameplay test, a real browser storage migration or verification of reward/ranking authorization. No existing save or production game is modified.
+
+```sh
+node --test oracle/world-save-archive.test.mjs
+```
+
+Actual browser/device testing, authorized per-user transfer design, existing-data reconciliation, wallet/reward consistency, service integration, production backup/rollback and deployment remain release gates.
