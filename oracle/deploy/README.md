@@ -63,3 +63,20 @@ This deployment is deliberately health-only. Do not publish it or use production
 ## Release gate
 
 Actual OCI deployment, reverse-proxy configuration, public HTTPS validation, GAS deployment and browser verification require authorized access to the target environment. A successful GitHub Actions container test is not evidence that any of those steps have occurred. Do not switch production before the existing authentication, data and full UI migration and regression checks are complete.
+
+## Browser integration test (independent of OCI)
+
+The migration-only CI also runs the actual Finder templates and real Node API request handlers in Chromium and WebKit. The fixture serves separate loopback HTTPS origins and embeds the frontend in a sandboxed iframe. The HtmlService template dispatcher is exercised with a simulated Apps Script runtime. Disposable passwords and test records are generated for each run; all external browser requests are blocked. The temporary self-signed certificate is accepted only by the fixture's browser contexts, not by deployed application code.
+
+The test covers desktop/mobile login, admin-only data editing, visitor search and favorites, theme, notices, group chat, survey creation/publication/response/results, the 2048 board, music listing with playback disabled when no media origin is configured, and logout. This is not testing the real Apps Script runtime, actual iPad hardware, OCI TLS certificate, live Sheets, original production account access, or live audio playback. Those remain release gates.
+
+To run on an existing authorized development machine with Node.js 22, OpenSSL and the test browsers:
+
+```sh
+npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.65.2
+npx playwright install chromium webkit
+node oracle/deploy/browser-smoke.mjs chromium
+node oracle/deploy/browser-smoke.mjs webkit
+```
+
+The tests do not require an OCI connection or access to production credentials. No changes to production dependencies or the original app are needed.
