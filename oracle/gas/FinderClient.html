@@ -1,0 +1,100 @@
+<script>
+'use strict';
+const FinderCore = (() => {
+  const routes = Object.freeze({
+    login: ['/auth/login', 'POST'], session: ['/session', 'GET'],
+    items: ['/items', 'GET'], summary: ['/admin/summary', 'GET'],
+    logout: ['/auth/logout', 'POST'],
+  });
+  class ApiError extends Error {
+    constructor(status, message) { super(message); this.status = status; }
+  }
+  function normalizeItems(data) {
+    if (!data || data.demo !== true || !Array.isArray(data.items) || data.items.length > 20) throw Error('データ形式が不正です');
+    const ids = new Set();
+    return data.items.map(item => {
+      if (!item || typeof item.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(item.id) ||
+          ids.has(item.id) || typeof item.title !== 'string' || !item.title.trim() ||
+          item.title.length > 160 || typeof item.category !== 'string' ||
+          !item.category.trim() || item.category.length > 64) throw Error('データ形式が不正です');
+      ids.add(item.id);
+      return {id: item.id, title: item.title, category: item.category};
+    });
+  }
+  const categories = items => [...new Set(items.map(item => item.category))].sort((a,b) => a.localeCompare(b,'ja'));
+  function filterItems(items, {category = '', favoritesOnly = false, favorites = new Set(), query = ''} = {}) {
+    const q = String(query).normalize('NFKC').toLocaleLowerCase('ja').trim();
+    return items.filter(item => (!category || item.category === category) &&
+      (!favoritesOnly || favorites.has(item.id)) &&
+      (!q || (item.title + ' ' + item.category).normalize('NFKC').toLocaleLowerCase('ja').includes(q)));
+  }
+  function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
+    let token = '', role = '', expiresAt = 0, generation = 0;
+    function clear() { token = ''; role = ''; expiresAt = 0; generation++; }
+    function session() {
+      if (token && expiresAt <= now()) clear();
+      return token ? {role, expiresAt} : null;
+    }
+    async function request(name, {body, bearer = ''} = {}) {
+      if (!Object.prototype.hasOwnProperty.call(routes, name)) throw Error('未対応のAPI');
+      let base;
+      try { base = new URL(origin); } catch { throw Error('APIの接続先が未設定です'); }
+      if (base.protocol !== 'https:' || base.origin !== origin || base.username || base.password) throw Error('HTTPS接続先を確認してください');
+      const [path, method] = routes[name];
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      try {
+        const r = await fetchImpl(base.origin + '/api/v1/linkbase/demo' + path, {
+          method, mode:'cors', credentials:'omit', cache:'no-store', redirect:'error',
+          headers:{ ...(body === undefined ? {} : {'Content-Type':'application/json'}), ...(bearer ? {Authorization:'Bearer ' + bearer} : {}) },
+          ...(body === undefined ? {} : {body:JSON.stringify(body)}), signal:controller.signal,
+        });
+        if (!r.ok) throw new ApiError(r.status, ({401:'認証に失敗しました。再ログインしてください。',403:'アクセスが許可されていません。',404:'検証用APIが無効です。',429:'ログイン試行回数が上限に達しました。',503:'データを取得できませんでした。'})[r.status] || 'APIエラー（HTTP ' + r.status + '）');
+        if (!(r.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw Error('API応答の形式が不正です');
+        const data = await r.json();
+        if (!data || data.ok !== true || data.demo !== true || data.service !== 'linkbase') throw Error('検証用APIの応答ではありません');
+        return data;
+      } catch (error) {
+        if (error.name === 'AbortError') throw Error('通信がタイムアウトしました');
+        throw error;
+      } finally { clearTimeout(timer); }
+    }
+    async function login(wantedRole, password) {
+      if (!['visitor','admin'].includes(wantedRole)) throw Error('権限を選択してください');
+      if (session()) throw Error('ログアウトしてから再ログインしてください');
+      clear();
+      const stamp = generation;
+      const data = await request('login', {body:{role:wantedRole,password}});
+      if (generation !== stamp) throw Error('ログイン処理が終了しました');
+      if (data.role !== wantedRole || !/^[a-f0-9]{64}$/.test(data.token || '') ||
+          !Number.isFinite(data.expiresAt) || data.expiresAt <= now()) throw Error('セッション情報が不正です');
+      token = data.token; role = data.role; expiresAt = data.expiresAt;
+      return session();
+    }
+    async function load() {
+      const current = session();
+      if (!current) throw new ApiError(401,'再ログインしてください');
+      const stamp = generation, bearer = token;
+      try {
+        const [data, summary] = await Promise.all([
+          request('items', {bearer}),
+          current.role === 'admin' ? request('summary', {bearer}) : Promise.resolve(null),
+        ]);
+        if (generation !== stamp || !session()) throw new ApiError(401,'セッションが終了しました');
+        if (summary && (!Number.isInteger(summary.sampleCount) || summary.sampleCount < 0 || summary.sampleCount > 20)) throw Error('集計の形式が不正です');
+        return {items:normalizeItems(data), sampleCount:summary ? summary.sampleCount : null};
+      } catch (error) {
+        if (error.status === 401 && generation === stamp) clear();
+        throw error;
+      }
+    }
+    async function logout() {
+      const bearer = token;
+      clear();
+      if (bearer) await request('logout', {bearer});
+    }
+    return Object.freeze({login,load,logout,session,clear});
+  }
+  return Object.freeze({createClient,normalizeItems,categories,filterItems,ApiError});
+})();
+</script>
