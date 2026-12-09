@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 25: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 26: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -151,3 +151,7 @@ See `legacy/README.md` and `legacy/OracleSchemaAudit.gs` for the opt-in administ
 ## Common offline rehearsal management
 
 `legacy/rehearsal-cli.mjs` creates, inspects, backs up and restores a coherent nine-database fictional fixture set using the existing versioned schema modules. It checks cross-database link references and produces count-only reports and file checksums. It does not alter the running demo API or merge or migrate live data. See `legacy/README.md` for commands and release gates.
+
+## Admin rehearsal inspection API
+
+Set `DEMO_REHEARSAL_DIR` only for an isolated synthetic demo with its own demo credentials and no Sheets connection. `/api/v1/linkbase/demo/admin/rehearsal` returns validated count-only inspection metadata to a current administrator session. Finder displays an opt-in inspection panel; visitors cannot access it. The inspection uses one coalesced worker, a five-second inspection deadline and five-second result/failure cache, and a 24 MiB total fixture limit. The source must remain immutable and private while mounted. No records, paths, hashes or write/restore operations are exposed. See `deploy/README.md` for isolated container/Coolify preparation; no live deployment has been performed.
