@@ -1,0 +1,33 @@
+# Phase 11 — Existing authentication and data compatibility
+
+This is a migration verification gate, not a production login replacement. It is deliberately separate from the synthetic Finder demo. Keep `main`, `test`, the production Apps Script deployment and its real data unchanged.
+
+## Existing behavior verified from source
+
+The original `Code.gs` (source blob eaa61c14f531911be7617ed098bef94d67dc25e8) remains the authority for these checks.
+
+| Existing behavior | Source functions | Migration rule |
+| --- | --- | --- |
+| Visitor password and browser binding, ban and downtime | authenticateVisitor, createVisitorSession_, isSessionValid_ | Do not issue a new session or loosen restrictions. |
+| Admin shared-password and supported identity login | authenticateAdmin, authenticateAdminWithSupabase, requireAdmin_ | Use the existing authorized session and verify role on the server. |
+| Audit-only token | authenticateAdmin, isSessionValid_ | Not accepted as visitor/admin. Separate audit flow still needs migration. |
+| Daytime/night session lifetime in JST | sessionDeadline_, cachedSessionDeadline_, isSessionValid_ | Preserve the actual expiry, including existing revocation/generation checks; no replacement with the demo 30-minute rule. |
+| Visitor terms, profile and reply gates | getLinks, visitorLinksForValidatedSession_, getLinksForToken_ | Invoke the existing getLinks(token) normally; never use a special bootstrap or parallel-login option. |
+| Link data, favorites and other writes | getLinks, getVisitorFavorites, setVisitorFavorite, saveLink, deleteLink | Do not change existing tables or send records or URLs to the migration checker. Writes remain out of scope. |
+
+The proof sends only a role, expiry time, current gate and the numbers of link/category entries in the authorized response. It never sends the original session token, credentials, browser ID, school, filter, link URLs, profile, favorites, messages or other records. The original session must pass server-side validation before and after the ordinary data read. No token is created by the new endpoint, and no privileged operation is granted by the response.
+
+## Isolated test setup
+
+1. Create an authorized test copy of the existing GAS backend with its required dependencies and dedicated fictional data. Do not use the live project, production script properties, database credentials or live data. Preserve existing access checks.
+2. Include the companion `OracleSessionCheck.gs` from this folder. Keep the original Code.gs unchanged. This file depends on the existing backend; it does not belong in the standalone demo GAS project.
+3. Deploy the Oracle test API through an authorized deployment mechanism with HTTPS. Use a single instance for this test. Generate a fresh 32-byte random shared signing key outside GitHub (for example, `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`). This is a service-to-service signing secret, not an SSH private key. Store it privately in GAS script properties and the Oracle test service environment; never place it in HTML, logs, commits or browser code.
+4. Set `ORACLE_MIGRATION_CHECK_ENABLED=1`, `ORACLE_MIGRATION_ISSUER` (an operator-chosen unique test deployment ID, 8–80 ASCII letters, numbers, underscores or hyphens), and `ORACLE_MIGRATION_SHARED_KEY` on both sides. Set `ORACLE_MIGRATION_API_ORIGIN` on GAS only to the approved HTTPS API origin with no trailing slash. The endpoint is disabled by default.
+5. In the authorized test copy, use the existing login flow to obtain the current test session. Invoke `oracleCheckMigrationSession(token)` using the test project's server-side call mechanism. Do not paste tokens into chat, command logs or a URL. The function calls the new fixed endpoint and returns a verified status, not session credentials. Do not expose a generic RPC proxy or change the existing bridge allowlist just to run this check.
+6. Test valid visitor/admin sessions, expired/revoked sessions, pending terms/profile/reply gates and rejection of audit-only sessions. Compare the counts and expiry with the existing response, and confirm that no new session, record, or write is produced.
+
+## Security and release gate
+
+The request is signed with HMAC-SHA256 over the exact UTF-8 payload, checked for issuer/audience, role, schema, timestamp (±30 seconds), expiry and replay. Oracle refuses browser-origin requests; no CORS exception or arbitrary forwarding is provided. The nonce cache is bounded and process-local; this is not a durable production identity service. HTTPS is required in deployment. Requests and secrets must not be logged. Disable the feature and remove the temporary secret after testing. A compromised signing key could forge a check result, but the check does not authorize data access or issue credentials.
+
+Node CI verifies the signature exchange with mocked Apps Script APIs, rejects tampering/replay/invalid roles and tests the current source's session-deadline function. Actual GAS and OCI connectivity, browser login, persistent storage, data migration, existing UI parity and the remaining features still need live verification. Do not switch production until these checks, backup and rollback are complete.
