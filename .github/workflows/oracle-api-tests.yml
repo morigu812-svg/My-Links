@@ -4,6 +4,17 @@ on:
     branches: ['オラクル']
     paths:
       - 'oracle/**'
+      - 'Code.gs'
+      - 'bridge.html'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'regression-tests/**'
+      - '*.html'
+      - '*.js'
+      - '*.css'
+      - 'virtual/**'
+      - 'assets/**'
+      - 'audio/**'
       - '.github/workflows/oracle-api-tests.yml'
 permissions:
   contents: read
@@ -31,6 +42,27 @@ jobs:
           DEMO_ENV_FILE="$file" DEMO_REHEARSAL_SOURCE=/tmp/fictional-rehearsal docker compose -f oracle/deploy/compose-rehearsal.yaml config -q
       - name: Build and smoke test actual Docker image
         run: node oracle/deploy/smoke.mjs --docker
+  release-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run original application regressions
+        run: npm test
+      - name: Build and verify original application release
+        run: |
+          private=$(mktemp -d)
+          trap 'rm -rf "$private"' EXIT
+          node oracle/deploy/release.mjs prepare "$private/release"
+          node oracle/deploy/release.mjs verify "$private/release"
+          test ! -e "$private/release/public/Code.gs"
+          test ! -e "$private/release/public/oracle"
+          test ! -e "$private/release/public/release.json"
   browser-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 12
