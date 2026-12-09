@@ -2550,11 +2550,15 @@ function recordLinkClick(linkId, browserId, visitorToken, visitId) {
     if (CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + visitorToken) !== browser) throw new Error('ブラウザIDが一致しません。');
 
     stage = 'リンク一覧の読み込み';
-    // 一覧キャッシュを再利用し、クリックのたびに Links シートを開かない。
-    const cachedLinks = getLinksForToken_(visitorToken);
-    const selected = cachedLinks.links.find(link => link.id === id);
-    if (!selected || selected.visibleToVisitors !== true) {
-      throw new Error('対象リンクが見つからないか、利用者に公開されていません。');
+    const oracleViews = typeof oracleCoreEngagementEnabled_ === 'function' && oracleCoreEngagementEnabled_();
+    // For Oracle, read the current publication rules once under the same GAS
+    // lock as the mutation. Preserve the legacy cache path when disabled.
+    let selected;
+    if(!oracleViews){
+      const cachedLinks=getLinksForToken_(visitorToken);
+      selected=cachedLinks.links.find(link=>link.id===id);
+      if(!selected||selected.visibleToVisitors!==true)
+        throw Error('対象リンクが見つからないか、利用者に公開されていません。');
     }
 
     if (visitId !== undefined && (typeof visitId !== 'string' || !/^[0-9a-f-]{36}$/i.test(visitId))) throw new Error('閲覧記録IDが不正です。');
@@ -2562,12 +2566,11 @@ function recordLinkClick(linkId, browserId, visitorToken, visitId) {
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
-      const oracleViews = typeof oracleCoreEngagementEnabled_ === 'function' && oracleCoreEngagementEnabled_();
       if(oracleViews){
         visitorProfileBrowser_(browser,visitorToken);
         requireLinkViewer_(visitorToken);
-        if(!getLinksForToken_(visitorToken,false).links.some(link=>link.id===id&&link.visibleToVisitors===true))
-          throw Error('対象リンクの公開条件が変更されました。');
+        selected=getLinksForToken_(visitorToken,false).links.find(link=>link.id===id&&link.visibleToVisitors===true);
+        if(!selected)throw Error('対象リンクが見つからないか、利用者に公開されていません。');
       }
       const viewSheet = oracleViews ? null : linkViewsSheet_();
       const logSheet = ensureClickLogSheet_();
@@ -2580,7 +2583,11 @@ function recordLinkClick(linkId, browserId, visitorToken, visitId) {
       logSheet.appendRow([logId, safeCell_(selected.id), safeCell_(selected.title), safeCell_(selected.url), recordedAt, safeCell_(browser), '', '']);
       if(oracleViews){
         SpreadsheetApp.flush();
-        oracleCoreRecordClick_(logId,selected.id,recordedAt);
+        // Use the persisted timestamp, so Sheets' date precision cannot cause a
+        // conflicting replay when the original log row is read during recovery.
+        const saved=logSheet.getRange(2,1,logSheet.getLastRow()-1,1).createTextFinder(logId).matchEntireCell(true).matchCase(true).findNext();
+        if(!saved)throw Error('クリック履歴の保存を確認できませんでした。');
+        oracleCoreRecordClick_(logId,selected.id,logSheet.getRange(saved.getRow(),5).getValue());
       }else incrementLinkView_(viewSheet, selected.id);
       return {ok: true, visitId:logId, title: selected.title, savedAt: new Date().toISOString()};
     } finally {
