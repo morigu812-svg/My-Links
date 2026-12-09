@@ -4,6 +4,14 @@ import { pathToFileURL } from 'node:url';
 const routes = new Map([
   ['/health', { ok: true, service: 'link-base-cloud' }],
   ['/api/v1/linkbase/health', { ok: true, service: 'linkbase' }],
+  // Public synthetic data: does not read production links or user records.
+  ['/api/v1/linkbase/preview', {
+    ok: true, service: 'linkbase', demo: true,
+    items: [
+      { id: 'sample-1', title: 'サンプル資料', category: '学習' },
+      { id: 'sample-2', title: 'サンプルお知らせ', category: 'お知らせ' },
+    ],
+  }],
 ]);
 const methods = new Set(['GET', 'HEAD']);
 
