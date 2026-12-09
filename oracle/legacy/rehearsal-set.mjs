@@ -56,7 +56,7 @@ function separate(src,dst){
   const inside=(a,b)=>{const r=relative(a,b);return r===''||(r!=='..'&&!r.startsWith('../')&&!r.startsWith('..\\')&&!isAbsolute(r));};
   if(inside(src,dst)||inside(dst,src))throw Error('Rehearsal directories must be separate');
 }
-function inventory(dir,hasManifest){
+function inventory(dir,hasManifest,totalLimit=maxTotal){
   sourceDir(dir);
   const expected=hasManifest?[...files,manifestName]:files;
   const found=readdirSync(dir);
@@ -64,7 +64,7 @@ function inventory(dir,hasManifest){
   let total=0;
   return files.map(name=>{
     const path=join(dir,name),stat=lstatSync(path);privateStat(stat,false);
-    if(stat.size<1||stat.size>maxFile||(total+=stat.size)>maxTotal)throw Error('Rehearsal file size limit');
+    if(stat.size<1||stat.size>maxFile||(total+=stat.size)>totalLimit)throw Error('Rehearsal file size limit');
     const data=readFileSync(path);
     if(data.length!==stat.size)throw Error('Rehearsal file changed during read');
     return {name,size:data.length,sha256:createHash('sha256').update(data).digest('hex')};
@@ -105,17 +105,18 @@ function inspectRecords(dir){
     worldSaves:Object.keys(data.worldSaves.storage).length,
   };
 }
-function verify(dir,manifest,hasManifest){
-  const before=inventory(dir,hasManifest);
+function verify(dir,manifest,hasManifest,totalLimit=maxTotal){
+  const before=inventory(dir,hasManifest,totalLimit);
   if(!sameInventory(before,manifest.files))throw Error('Rehearsal checksum mismatch');
   const counts=inspectRecords(dir);
-  if(!sameInventory(inventory(dir,hasManifest),before))throw Error('Rehearsal files changed during verification');
+  if(!sameInventory(inventory(dir,hasManifest,totalLimit),before))throw Error('Rehearsal files changed during verification');
   return counts;
 }
-export function inspectRehearsalSet(dir){
+export function inspectRehearsalSet(dir,{maxTotalBytes=maxTotal}={}){
+  if(!Number.isSafeInteger(maxTotalBytes)||maxTotalBytes<1||maxTotalBytes>maxTotal)throw Error('Invalid inspection size limit');
   sourceDir(dir);
   const manifest=readManifest(dir);
-  const counts=verify(dir,manifest,true);
+  const counts=verify(dir,manifest,true,maxTotalBytes);
   return {format,version:1,createdAt:manifest.createdAt,databases:files.length,counts};
 }
 function writeManifest(dir,manifest){
