@@ -126,3 +126,56 @@ test('Finder admin mutation contract, conflicts and role checks',async()=>{
   await assert.rejects(client.mutate('create',input),error=>error.status===403);
   assert.equal(writes,3);
 });
+
+test('Finder communication capability, API contract and response validation',async()=>{
+  const core=load();let calls=[],role='visitor',enabled=true,invalid=false,revoked=false;
+  const entry={id:'b'.repeat(32),text:'test',createdAt:'2026-01-01T00:00:00.000Z',role:'visitor'};
+  const client=core.createClient('https://example.com',{
+    now:()=>1000,
+    fetchImpl:async(url,init)=>{
+      calls.push({url,method:init.method,body:init.body,headers:init.headers});
+      if(url.endsWith('/auth/login'))return Response.json({ok:true,service:'linkbase',demo:true,role,token,expiresAt:2000,communicationsEnabled:enabled});
+      if(url.endsWith('/auth/logout'))return Response.json({ok:true,service:'linkbase',demo:true});
+      if(revoked)return Response.json({ok:false},{status:401});
+      if(url.endsWith('/chat'))return Response.json({ok:true,service:'linkbase',demo:true,messages:invalid?[{...entry,role:'super'}]:[entry]});
+      if(url.endsWith('/notices'))return Response.json({ok:true,service:'linkbase',demo:true,notices:[{id:entry.id,title:'Notice',text:entry.text,createdAt:entry.createdAt}]});
+      throw Error('Unexpected URL');
+    }
+  });
+  await client.login('visitor','test-only');
+  assert.equal(client.session().communicationsEnabled,true);
+  assert.deepEqual(plain(await client.communicate('chat')),[entry]);
+  assert.equal(calls.at(-1).method,'GET');
+  assert.equal(calls.at(-1).headers.Authorization,'Bearer '+token);
+  await client.communicate('chat',{operation:'post',text:'test'});
+  assert.equal(calls.at(-1).method,'POST');
+  assert.deepEqual(JSON.parse(calls.at(-1).body),{operation:'post',text:'test'});
+  const before=calls.length;
+  await assert.rejects(client.communicate('notices',{operation:'post',title:'a',text:'b'}),e=>e.status===403);
+  await assert.rejects(client.communicate('chat',{operation:'delete',id:entry.id}),e=>e.status===403);
+  assert.equal(calls.length,before);
+  invalid=true;
+  await assert.rejects(client.communicate('chat'));
+  invalid=false;
+  await client.logout();
+  role='admin';
+  await client.login('admin','test-only');
+  assert.equal((await client.communicate('notices',{operation:'post',title:'Notice',text:'test'}))[0].title,'Notice');
+  revoked=true;
+  await assert.rejects(client.communicate('chat'),e=>e.status===401);
+  assert.equal(client.session(),null);
+  revoked=false;enabled=false;
+  await client.login('admin','test-only');
+  const count=calls.length;
+  await assert.rejects(client.communicate('chat'),e=>e.status===403);
+  assert.equal(calls.length,count);
+});
+test('Finder main inline script parses and communication controls are present',()=>{
+  const html=readFileSync(new URL('./gas/Finder.html',import.meta.url),'utf8');
+  const main=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  // Syntax check only, not a browser execution test.
+  new Function(main);
+  for(const id of ['commsView','commsNav','noticesNav','chatNav','commsList','commsForm','confirmCommsDelete']){
+    assert.equal(html.split('id="'+id+'"').length,2);
+  }
+});
