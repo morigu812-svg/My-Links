@@ -124,15 +124,16 @@ function report(records,manifest){
     active:false};
 }
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b);}
-function verify(directory,manifest,withManifest){
+function verify(directory,manifest,withManifest,includeRecords=false){
   const before=inventory(directory,withManifest);
   if(!same(before,manifest.files))throw Error('Stage checksum mismatch');
   const records=recordsFromStage(directory);
   if(!same(before,inventory(directory,withManifest)))throw Error('Stage changed while inspecting');
   if(manifest.absent.some(n=>records[n].length!==0))throw Error('Missing table metadata mismatch');
-  return report(records,manifest);
+  const summary=report(records,manifest);
+  return includeRecords?{summary,records}:summary;
 }
-export function inspectCoreStage(directory){
+export function loadVerifiedCoreStage(directory){
   privatePath(directory,true);
   const m=parse(bytes(join(directory,manifestName),16384));
   if(!exact(m,['format','version','capturedAt','sourceSha256','absent','files'])||m.format!==format||m.version!==1||
@@ -140,8 +141,9 @@ export function inspectCoreStage(directory){
      !Array.isArray(m.absent)||!m.absent.every(n=>n!=='Links'&&names.includes(n))||new Set(m.absent).size!==m.absent.length||
      !Array.isArray(m.files)||m.files.length!==names.length||m.files.some((f,i)=>!exact(f,['name','size','sha256'])||
        f.name!==specs[names[i]].file||!Number.isSafeInteger(f.size)||f.size<1||f.size>maxFile||typeof f.sha256!=='string'||!/^[a-f0-9]{64}$/.test(f.sha256)))throw Error('Invalid stage manifest');
-  return verify(directory,m,true);
+  return verify(directory,m,true,true);
 }
+export function inspectCoreStage(directory){return loadVerifiedCoreStage(directory).summary;}
 export function importCoreBackup(source,directory){
   const original=bytes(source,maxInput),normalized=normalizeCoreSnapshot(parse(original));
   canonical(directory);
