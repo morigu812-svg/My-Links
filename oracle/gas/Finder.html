@@ -211,7 +211,7 @@
     const $ = id => document.getElementById(id);
     const api = FinderCore.createClient(document.querySelector('meta[name="oracle-api-origin"]').content);
     $('origin').textContent = location.origin;
-    const state = {items:[], favorites:new Set(), category:'', favoritesOnly:false, query:'', count:null, busy:false, canEdit:false, revision:null, editor:null};
+    const state = {items:[], favorites:new Set(), category:'', favoritesOnly:false, query:'', count:null, busy:false, canEdit:false, persistent:false, revision:null, editor:null};
     let timer, epoch=0;
     let channel='', channelEpoch=0, commsTimer, commsBusy=false, commsWriting=false, pendingDelete='', commsSignature=null, directData=null, selectedPeer='', replyTo='';
     let surveyActive=false,surveyBusy=false,surveyEpoch=0,surveyPending=null,surveyNeedsRefresh=false;
@@ -248,7 +248,7 @@
       epoch++; clearTimeout(timer); api.clear();
       leaveEntertainment();leaveSurvey();leaveComms();$('commsNav').hidden=true;$('surveyNav').hidden=true;$('entertainmentNav').hidden=true;
       state.items=[];state.favorites.clear();state.category='';state.favoritesOnly=false;state.query='';state.count=null;
-      state.canEdit=false;state.revision=null;closeEditor();$('adminActions').hidden=true;
+      state.canEdit=false;state.persistent=false;state.revision=null;closeEditor();$('adminActions').hidden=true;
       $('search').value='';$('items').replaceChildren();$('categories').replaceChildren();
       $('adminInfo').hidden=true;$('adminInfo').textContent='';$('roleLabel').textContent='';
       setBusy(false);$('workspace').hidden=true;$('loginPanel').hidden=false;
@@ -296,7 +296,7 @@
         $('items').append(card);
       }
       $('adminInfo').hidden=state.count===null;
-      $('adminInfo').textContent=state.count===null?'':'管理者用集計: '+state.count+'件 / '+(state.canEdit?'検証用書き込み可（再起動で初期化）':'読み取り専用');
+      $('adminInfo').textContent=state.count===null?'':'管理者用集計: '+state.count+'件 / '+(state.canEdit?(state.persistent?'検証用書き込み可（永続保存）':'検証用書き込み可（再起動で初期化）'):'読み取り専用');
     }
     function cancelCommsDelete(){pendingDelete='';$('commsConfirm').hidden=true;$('commsConfirmText').textContent='この検証用投稿を削除しますか？';$('confirmCommsDelete').textContent='削除する';}
     function setCommsBusy(value,writing=false){
@@ -730,14 +730,14 @@
       state.category=category;state.favoritesOnly=favoritesOnly;render();
     }
     function applyResult(result){
-      state.items=result.items;state.count=result.sampleCount;state.canEdit=result.canEdit===true;state.revision=result.revision;
+      state.items=result.items;state.count=result.sampleCount;state.canEdit=result.canEdit===true;state.persistent=result.persistent===true;state.revision=result.revision;
       const ids=new Set(state.items.map(item=>item.id));
       state.favorites=new Set([...state.favorites].filter(id=>ids.has(id)));
       if(!FinderCore.categories(state.items).includes(state.category))state.category='';
     }
     async function load(){
       const stamp=epoch;
-      closeEditor();setBusy(true);state.items=[];state.count=null;state.canEdit=false;state.revision=null;$('adminActions').hidden=true;
+      closeEditor();setBusy(true);state.items=[];state.count=null;state.canEdit=false;state.persistent=false;state.revision=null;$('adminActions').hidden=true;
       $('adminInfo').hidden=true;$('adminInfo').textContent='';$('count').textContent='';$('items').replaceChildren();
       for(let i=0;i<4;i++){const el=document.createElement('div');el.className='skeleton';el.setAttribute('aria-hidden','true');$('items').append(el);}
       status($('status'),'読み込み中…');
