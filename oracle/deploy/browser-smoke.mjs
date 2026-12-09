@@ -192,7 +192,7 @@ try{
   await admin.locator('#refresh').click();
   await text(admin,'#commsList','Synthetic private reply');
   await delay(2100);
-  const replyCard=admin.locator('#commsList article').filter({has:admin.locator('.comms-text',{hasText:'Synthetic private reply'})});
+  const replyCard=admin.locator('#commsList article').filter({hasText:'Synthetic private reply'});
   await replyCard.getByRole('button',{name:'リアクション 👍',exact:true}).click();
   await expect(replyCard.getByRole('button',{name:'リアクション 👍',exact:true})).toHaveAttribute('aria-pressed','true');
   const {frame:outsider}=await makePage({width:800,height:900});
