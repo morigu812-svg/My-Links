@@ -83,63 +83,7 @@ export function verifyPreparedCutover(directory){
     missingSourceTables:stage.missingSourceTables,activated:false,liveChecksRequired:true};
 }
 function environmentText(variables){
-  const quote=value=>'"'+String(value).replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\$/g,'\\
-  privateParent(destination);
-  if(/[\r\n]/.test(destination))throw Error('Invalid destination');
-  let u;
-  try{u=new URL(origin);}catch{throw Error('Exact HTTPS origin required');}
-  if(u.protocol!=='https:'||u.origin!==origin)throw Error('Exact HTTPS origin required');
-  mkdirSync(destination,{mode:0o700});
-  try{
-    const stage=join(destination,'stage'),db=join(destination,'core.sqlite'),backup=join(destination,'backup'),restored=join(destination,'restore-check.sqlite');
-    const imported=importCoreBackup(source,stage);
-    if(imported.version!==2||!imported.engagement)throw Error('Use the combined version 2 export; do not activate an incomplete snapshot');
-    const activation=activateCoreStage(stage,db);
-    if(!activation.engagement.ready)throw Error('Engagement not migrated');
-    const archived=backupCoreDatabase(db,backup);
-    const recovery=restoreCoreDatabase(backup,restored);
-    if(JSON.stringify(archived.status)!==JSON.stringify(recovery)||JSON.stringify(inspectCoreDatabase(db))!==JSON.stringify(recovery))
-      throw Error('Backup recovery did not preserve the source');
-    // Keep the verified restore as a separate private database. It is not active.
-    const release=prepareRelease(join(destination,'release'),origin);
-    verifyRelease(join(destination,'release'));
-    const issuer='linkbase-core-'+randomBytes(12).toString('hex'),key=randomBytes(32).toString('hex');
-    const variables={
-      ORACLE_CORE_ENABLED:'0',ORACLE_CORE_DB:db,ORACLE_CORE_DATASET_ID:activation.datasetId,
-      ORACLE_CORE_ISSUER:issuer,ORACLE_CORE_SHARED_KEY:key,
-    };
-    // EnvironmentFile quoting: absolute paths may contain spaces, but not line breaks.
-    const quote=value=>'"'+String(value).replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\$/g,'\\$').replace(/\x60/g,'\\\x60')+'"';
-    privateWrite(join(destination,'oracle.env'),Object.entries(variables).map(([k,v])=>k+'='+quote(v)).join('\n')+'\n');
-    privateWrite(join(destination,'gas-properties.json'),JSON.stringify({
-      ORACLE_CORE_ENABLED:'0',ORACLE_CORE_ENGAGEMENT_ENABLED:'0',ORACLE_CORE_API_ORIGIN:origin,
-      ORACLE_CORE_DATASET_ID:activation.datasetId,ORACLE_CORE_ISSUER:issuer,ORACLE_CORE_SHARED_KEY:key,
-    },null,2)+'\n');
-    const summary={
-      format:'link-base-cutover-preparation',version:2,commit:release.commit,
-      primaryDatabase:fingerprint(db),
-      counts:activation.counts,engagement:activation.engagement,missingSourceTables:activation.missingSourceTables,
-      backupAndRestoreVerified:true,releaseVerified:true,bridgeSourceAllowsOrigin:release.bridgeSourceAllowsOrigin,
-      publicFiles:release.publicFiles,activated:false,
-      remainingDependencies:['existing GAS authentication and remaining sheets','existing chat/notice/survey services and attachment storage','existing game ranking and browser-save storage'],
-      liveChecksRequired:true,
-    };
-    privateWrite(join(destination,'summary.json'),JSON.stringify(summary,null,2)+'\n');
-    verifyPreparedCutover(destination);
-    return summary;
-  }catch(error){
-    rmSync(destination,{recursive:true,force:true});
-    throw error;
-  }
-}
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  try{
-    if(process.argv.length===4&&process.argv[2]==='verify')console.log(JSON.stringify(verifyPreparedCutover(process.argv[3]),null,2));
-    else if(process.argv.length===5)console.log(JSON.stringify(prepareCutover(process.argv[2],process.argv[3],process.argv[4]),null,2));
-    else throw Error('Usage: prepare-cutover.mjs PRIVATE_EXPORT_JSON NEW_PRIVATE_DIR HTTPS_ORIGIN | verify PRIVATE_PREPARATION');
-  }catch(error){console.error('Cutover preparation stopped; no deployment was performed. Check the private input, file paths, source commit and database validation.');process.exitCode=1;}
-}
-).replace(/\x60/g,'\\\x60')+'"';
+  const quote=value=>'"'+String(value).replace(/[\\"$\x60]/g,char=>'\\'+char)+'"';
   return Object.entries(variables).map(([k,v])=>k+'='+quote(v)).join('\n')+'\n';
 }
 export function prepareCutover(source,destination,origin){
@@ -174,7 +118,8 @@ export function prepareCutover(source,destination,origin){
       ORACLE_CORE_DATASET_ID:activation.datasetId,ORACLE_CORE_ISSUER:issuer,ORACLE_CORE_SHARED_KEY:key,
     },null,2)+'\n');
     const summary={
-      format:'link-base-cutover-preparation',version:1,commit:release.commit,
+      format:'link-base-cutover-preparation',version:2,commit:release.commit,
+      primaryDatabase:fingerprint(db),
       counts:activation.counts,engagement:activation.engagement,missingSourceTables:activation.missingSourceTables,
       backupAndRestoreVerified:true,releaseVerified:true,bridgeSourceAllowsOrigin:release.bridgeSourceAllowsOrigin,
       publicFiles:release.publicFiles,activated:false,
@@ -182,6 +127,7 @@ export function prepareCutover(source,destination,origin){
       liveChecksRequired:true,
     };
     privateWrite(join(destination,'summary.json'),JSON.stringify(summary,null,2)+'\n');
+    verifyPreparedCutover(destination);
     return summary;
   }catch(error){
     rmSync(destination,{recursive:true,force:true});
@@ -190,7 +136,8 @@ export function prepareCutover(source,destination,origin){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
-    if(process.argv.length!==5)throw Error('Usage: prepare-cutover.mjs PRIVATE_EXPORT_JSON NEW_PRIVATE_DIR HTTPS_ORIGIN');
-    console.log(JSON.stringify(prepareCutover(process.argv[2],process.argv[3],process.argv[4]),null,2));
+    if(process.argv.length===4&&process.argv[2]==='verify')console.log(JSON.stringify(verifyPreparedCutover(process.argv[3]),null,2));
+    else if(process.argv.length===5)console.log(JSON.stringify(prepareCutover(process.argv[2],process.argv[3],process.argv[4]),null,2));
+    else throw Error('Usage: prepare-cutover.mjs PRIVATE_EXPORT_JSON NEW_PRIVATE_DIR HTTPS_ORIGIN | verify PRIVATE_PREPARATION');
   }catch(error){console.error('Cutover preparation stopped; no deployment was performed. Check the private input, file paths, source commit and database validation.');process.exitCode=1;}
 }
