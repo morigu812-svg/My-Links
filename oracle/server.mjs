@@ -1,0 +1,80 @@
+import { createServer } from 'node:http';
+import { pathToFileURL } from 'node:url';
+
+const routes = new Map([
+  ['/health', { ok: true, service: 'link-base-cloud' }],
+  ['/api/v1/linkbase/health', { ok: true, service: 'linkbase' }],
+]);
+const methods = new Set(['GET', 'HEAD']);
+
+export function parseOrigins(value = '') {
+  return new Set(value.split(',').map(v => v.trim()).filter(Boolean).map(v => {
+    const url = new URL(v);
+    if (url.protocol !== 'https:' || v !== url.origin) {
+      throw new Error('ALLOWED_ORIGINS must contain exact HTTPS origins');
+    }
+    return url.origin;
+  }));
+}
+
+export function createApiServer({ allowedOrigins = new Set() } = {}) {
+  const server = createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Vary', 'Origin');
+    const reply = (status, value) => {
+      const body = JSON.stringify(value);
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': Buffer.byteLength(body) });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    };
+    const origin = req.headers.origin;
+    if (origin !== undefined) {
+      if (typeof origin !== 'string' || !allowedOrigins.has(origin)) {
+        return reply(403, { ok: false, error: 'origin_not_allowed' });
+      }
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    }
+    // Only fixed application routes: never relay requests to arbitrary URLs.
+    if (!req.url || !req.url.startsWith('/') || req.url.startsWith('//')) {
+      return reply(400, { ok: false, error: 'invalid_request' });
+    }
+    const result = routes.get(req.url);
+    if (!result) return reply(404, { ok: false, error: 'not_found' });
+    if (req.method === 'OPTIONS') {
+      const requested = req.headers['access-control-request-method'];
+      const headers = req.headers['access-control-request-headers'];
+      if (!origin || !methods.has(requested) || headers) {
+        return reply(403, { ok: false, error: 'preflight_not_allowed' });
+      }
+      res.writeHead(204, {
+        'Access-Control-Allow-Methods': 'GET, HEAD',
+        'Access-Control-Max-Age': '300',
+        'Vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
+      });
+      return res.end();
+    }
+    if (!methods.has(req.method)) {
+      res.setHeader('Allow', 'GET, HEAD, OPTIONS');
+      return reply(405, { ok: false, error: 'method_not_allowed' });
+    }
+    return reply(200, result);
+  });
+  server.requestTimeout = 10000;
+  server.headersTimeout = 5000;
+  server.keepAliveTimeout = 5000;
+  return server;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const port = Number(process.env.PORT || '8080');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Invalid PORT');
+  }
+  const host = process.env.HOST || '127.0.0.1';
+  const server = createApiServer({ allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS) });
+  server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
+  const shutdown = () => server.close(() => process.exit(0));
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
