@@ -129,7 +129,7 @@
           </div>
           <section id="commsView" hidden aria-labelledby="commsHeading">
             <div class="content-heading"><h1 id="commsHeading">お知らせ</h1><span id="commsCount" class="count"></span></div>
-            <p class="sub">検証専用。個人情報や実際のリンク・認証情報を投稿しないでください。再起動で内容は消去されます。</p>
+            <p class="sub">検証専用。個人情報や実際のリンク・認証情報を投稿しないでください。<span id="commsStorage"></span></p>
             <p class="status" id="commsStatus" role="status" aria-live="polite"></p>
             <div id="directControls" hidden>
               <p class="sub">参加した検証セッション同士で通信します。退出・ログアウト・期限切れで関連する個人チャットは削除されます。</p>
@@ -152,7 +152,7 @@
           </section>
           <section id="surveyView" hidden aria-labelledby="surveyHeading">
             <div class="content-heading"><h1 id="surveyHeading">アンケート</h1></div>
-            <p class="sub">検証専用・個人情報を入力しないでください。回答は再起動で消去されます。</p>
+            <p class="sub">検証専用・個人情報を入力しないでください。<span id="surveyStorage"></span></p>
             <p class="status" id="surveyStatus" role="status" aria-live="polite"></p>
             <fieldset id="surveyInteractive" class="survey-interactive">
               <form target="_self" id="surveyCreate" class="survey-card" hidden>
@@ -404,6 +404,7 @@
       leaveEntertainment();leaveSurvey();leaveComms();channel=kind;
       $('collectionView').hidden=true;$('commsView').hidden=false;$('search').disabled=true;
       $('commsHeading').textContent=kind==='direct'?'個人チャット':kind==='chat'?'全体チャット':'お知らせ';
+      $('commsStorage').textContent=kind==='notices'&&session.noticesPersistent?' お知らせは永続保存されます。':' 再起動で内容は消去されます。';
       $('directControls').hidden=kind!=='direct';$('directJoin').hidden=false;$('directLeave').hidden=true;$('directPeerField').hidden=true;
       $('all').setAttribute('aria-current','false');$('favorites').setAttribute('aria-current','false');
       for(const button of $('categories').querySelectorAll('button'))button.setAttribute('aria-current','false');
@@ -604,6 +605,7 @@
       for(const button of $('categories').querySelectorAll('button'))button.setAttribute('aria-current','false');
       $('surveyNav').setAttribute('aria-current','true');
       $('surveyCreate').hidden=session.role!=='admin';
+      $('surveyStorage').textContent=session.surveysPersistent?' アンケートと回答は永続保存されます。':' 回答は再起動で消去されます。';
       if(session.role==='admin')resetSurveyCreate();
       loadSurveys();
     }
