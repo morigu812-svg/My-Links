@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 10: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional in-memory admin CRUD. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 11: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional in-memory admin CRUD. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -99,3 +99,7 @@ Set DEMO_ENTERTAINMENT=1 with demo authentication enabled. The read-only authent
 Other games are catalog entries only unless the operator configures DEMO_GAME_ORIGIN as an exact HTTPS origin of the authorized existing deployment. Launches open normal original game routes in a new tab, without transmitting the demo token or altering the existing authentication and access checks. This is not a full port of those games. If that origin is not configured, no external game links are shown.
 
 Music is disabled for actual playback unless DEMO_MEDIA_ORIGIN is configured as the exact HTTPS origin of an authorized media host serving the ten fixed /audio/bgm/track-N.mp3 paths. Configure this only for audio the operator has the right to distribute, and allow the approved GAS iframe origin via CORS on the media server. No MP3 bytes are copied or served by the Oracle API; no arbitrary URL forwarding, credentials, or player proxy is provided. Manual playback, native seek/pause controls, previous/next, volume, and stop are available. Playback stops on leaving the music panel or logging out and pauses when the document is hidden. Rankings, existing game saves, the full game suite, existing music requests and playlist management, live browser/media testing and OCI/GAS deployment remain separate work. CI checks catalog metadata and original game rule parity, authentication, fixed URLs, and script syntax, not live audio playback.
+
+## Existing backend compatibility gate
+
+See `legacy/README.md` for an optional signed, server-to-server verification of the existing GAS session role, expiry, access gates and authorized-response counts. The original backend stays authoritative. This endpoint does not issue sessions, return records, migrate credentials, or change production data. It is disabled by default and independent of demo authentication. Test in a separate authorized environment with fictional data only.
