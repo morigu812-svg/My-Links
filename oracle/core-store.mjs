@@ -93,6 +93,15 @@ function check(db){
   if(all.Trash.some(r=>ids.has(r.id)))throw Error('Active/trash conflict');
   return {datasetId:rows[0].dataset_id,capturedAt:rows[0].captured_at,counts:Object.fromEntries(names.map(n=>[n,all[n].length])),engagement:engagementStatus(db)};
 }
+// Validate a database without opening it for writes or changing its journal mode.
+export function inspectCoreDatabase(path){
+  privatePath(dirname(path),true);privatePath(path);
+  const db=new DatabaseSync(path,{readOnly:true});
+  try{
+    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=5000;');
+    return check(db);
+  }finally{db.close();}
+}
 export function activateCoreStage(stage,path){
   const {summary,records,engagement}=loadVerifiedCoreStage(stage);
   privatePath(dirname(path),true);
