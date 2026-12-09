@@ -43,7 +43,7 @@ async function jsonBody(req) {
   try { return { value: JSON.parse(Buffer.concat(chunks).toString('utf8')) }; }
   catch { return { error: 400 }; }
 }
-export function createDemoAuth(credentials, { now = Date.now } = {}) {
+export function createDemoAuth(credentials, { now = Date.now, readItems = async () => fixture } = {}) {
   if (!credentials) return null;
   const sessions = new Map();
   const ttl = 30 * 60 * 1000;
@@ -86,10 +86,14 @@ export function createDemoAuth(credentials, { now = Date.now } = {}) {
       return ok({});
     }
     if (req.url === prefix + '/session') return ok({ role: session.role, expiresAt: session.expiresAt });
-    if (req.url === prefix + '/items') return ok({ items: fixture });
-    if (req.url === prefix + '/admin/summary') {
-      if (session.role !== 'admin') return fail(403, 'forbidden');
-      return ok({ sampleCount: fixture.length });
+    const summary = req.url === prefix + '/admin/summary';
+    if (summary && session.role !== 'admin') return fail(403, 'forbidden');
+    if (summary || req.url === prefix + '/items') {
+      let items;
+      try { items = await readItems(); }
+      catch { return fail(503, 'demo_data_unavailable'); }
+      if (sessions.get(key) !== session || session.expiresAt <= now()) return fail(401, 'authentication_required');
+      return summary ? ok({ sampleCount: items.length }) : ok({ items });
     }
     return fail(404, 'not_found');
   };
