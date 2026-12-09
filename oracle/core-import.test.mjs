@@ -131,10 +131,10 @@ test('editor export writes only core and engagement sheets into a verified priva
   const run=()=>runInNewContext(exporter+'\nexportCoreMigrationBackup_();',{
     Date,PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},
     SpreadsheetApp:{openById:id=>{assert.equal(id,'backup-fixture');return {getName:()=> 'LINK BASE Migration Backup',
-      getSheetByName:name=>{calls.push(name);const t=f.tables[name]||extras[name];assert.ok(t);
+      getSheetByName:name=>{calls.push(name);const t=f.tables[name]||extras[name];if(!t)return null;
         const rows=t.map((row,i)=>row.map((v,j)=>i>0&&['作成日時','更新日時','削除日時'].includes(t[0][j])&&v?new Date(v):v));
-        return {getLastRow:()=>t.length,getLastColumn:()=>t[0].length,getRange:()=>({
-          getValues:()=>rows,getDisplayValues:()=>rows.map(row=>row.map(String)),getFormulas:()=>formula?[['=1']]:t.map(row=>row.map(()=>''))})};}};}},
+        return {getLastRow:()=>t.length,getLastColumn:()=>t[0].length,getRange:(a=1,b=1,n=rows.length,w=t[0].length)=>{const values=rows.slice(a-1,a-1+n).map(row=>row.slice(b-1,b-1+w));return {
+          getValues:()=>values,getDisplayValues:()=>values.map(row=>row.map(String)),getFormulas:()=>formula?[['=1']]:values.map(row=>row.map(()=>''))};}};}};}},
     DriveApp:{Access:{PRIVATE:'PRIVATE'},getFileById:()=>sourceFile,createFile:(name,text,type)=>{assert.equal(text,'');assert.equal(type,'text/plain');calls.push('create');return file;}},
     MimeType:{PLAIN_TEXT:'text/plain'},Utilities:{newBlob:v=>({getBytes:()=>Buffer.from(v)}),getUuid:()=> 'fictional'},
     console:{log:v=>logs.push(v)},
@@ -149,6 +149,11 @@ test('editor export writes only core and engagement sheets into a verified priva
   props.set('CORE_MIGRATION_EXPORT_ENABLED','1');shared=true;output='';
   assert.throws(run,/Core export failed/);assert.equal(trashed,true);assert.equal(output,'');
   formula=true;shared=false;assert.throws(run,/Formula cells/);assert.equal(output,'');
+  formula=false;delete extras.LinkViewCounts;delete extras.VisitorFavorites;
+  extras.ClickLogs=[['ID','リンクID','ブラウザID'],['private-log-1','l1','private-browser'],['private-log-2','l1','private-browser'],['private-log-3','removed','private-browser']];
+  run();
+  assert.deepEqual(JSON.parse(output).engagement,{favorites:null,views:[['リンクID','閲覧数','公開'],['l1',2,true],['removed',1,true]],viewsSource:'ClickLogs'});
+  assert.ok(!output.includes('private-browser')&&!output.includes('private-log-'));
 });
 test('CLI imports and inspects in separate Node processes without returning private record content',()=>withDir(dir=>{
   const src=input(dir),stage=join(dir,'stage'),script=fileURLToPath(new URL('./legacy/core-import.mjs',import.meta.url));
