@@ -59,3 +59,25 @@ test('CORS, input bounds and attempt limit', async t => {
   for (let i=0;i<18;i++) assert.equal((await request('/auth/login',{method:'POST',body:{role:'invalid'}})).status,401);
   assert.equal((await request('/auth/login',{method:'POST',body:{role:'visitor',password:'visitor-test'}})).status,429);
 });
+
+test('Sheets provider runs only after auth, and failures stay closed', async t => {
+  let calls = 0, fail = false;
+  const readItems = async () => {
+    calls++;
+    if(fail) throw Error('private upstream error');
+    return [{id:'s1',title:'Sheet fixture',category:'test'}];
+  };
+  const request = await launch(t, createDemoAuth(credentials, {readItems}));
+  assert.equal((await request('/items')).status,401);
+  assert.equal(calls,0);
+  const visitor = await (await request('/auth/login',{method:'POST',body:{role:'visitor',password:'visitor-test'}})).json();
+  assert.equal((await request('/admin/summary',{token:visitor.token})).status,403);
+  assert.equal(calls,0);
+  const data = await (await request('/items',{token:visitor.token})).json();
+  assert.equal(data.items[0].title,'Sheet fixture');
+  assert.equal(calls,1);
+  fail = true;
+  const error = await request('/items',{token:visitor.token});
+  assert.equal(error.status,503);
+  assert.deepEqual(await error.json(),{ok:false,error:'demo_data_unavailable'});
+});
