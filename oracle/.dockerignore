@@ -11,6 +11,8 @@
 !rehearsal-status.mjs
 !core-store.mjs
 !core-rpc.mjs
+!core-backup.mjs
+!core-recovery.mjs
 !legacy/
 !legacy/rehearsal-set.mjs
 !legacy/link-schema.mjs
