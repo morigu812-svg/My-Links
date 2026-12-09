@@ -38,6 +38,17 @@
     .editor-actions,.item-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
     .item-actions button{flex:1;min-width:0;font-size:13px;padding:6px}
     .danger{color:var(--error)}#editorTitle{margin-bottom:10px}
+    .survey-interactive{border:0;margin:0;padding:0;min-width:0}
+    .survey-list,#surveyQuestions{display:grid;gap:12px}
+    .survey-card{border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 12px;min-width:0;display:grid;gap:9px;overflow-wrap:anywhere}
+    .survey-card h2,.survey-card h3{margin:0}
+    .survey-card label{display:block;font-size:14px;min-width:0}
+    .survey-card input:not([type="checkbox"]),.survey-card select,.survey-card textarea{width:100%;min-width:0}
+    .survey-question{border:1px solid var(--line);border-radius:8px;padding:10px;margin:6px 0;min-width:0;display:grid;gap:8px}
+    .survey-question legend{max-width:100%;overflow-wrap:anywhere;font-weight:600}
+    .survey-check{display:flex!important;align-items:center;gap:8px}
+    .survey-result{display:grid;gap:4px;font-size:13px}
+    .survey-result progress{width:100%;accent-color:var(--accent)}
     .comms-list{display:grid;gap:10px;max-height:460px;overflow:auto;overscroll-behavior:contain}
     .comms-entry{padding:12px;border:1px solid var(--line);border-radius:9px;min-width:0}
     .comms-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px}
@@ -78,6 +89,7 @@
           <button type="button" class="side-item" id="all" aria-current="true">すべて</button>
           <button type="button" class="side-item" id="favorites">☆ お気に入り</button>
           <div class="side-label">カテゴリー</div><div id="categories"></div>
+          <button type="button" class="side-item" id="surveyNav" hidden>アンケート</button>
           <div id="commsNav" hidden>
             <div class="side-label">コミュニケーション</div>
             <button type="button" class="side-item" id="noticesNav">お知らせ</button>
@@ -128,6 +140,24 @@
               <button class="primary" id="postComms" type="submit">送信</button>
             </form>
           </section>
+          <section id="surveyView" hidden aria-labelledby="surveyHeading">
+            <div class="content-heading"><h1 id="surveyHeading">アンケート</h1></div>
+            <p class="sub">検証専用・個人情報を入力しないでください。回答は再起動で消去されます。</p>
+            <p class="status" id="surveyStatus" role="status" aria-live="polite"></p>
+            <fieldset id="surveyInteractive" class="survey-interactive">
+              <form id="surveyCreate" class="survey-card" hidden>
+                <h2>アンケートを作成</h2>
+                <label for="surveyTitle">タイトル</label><input id="surveyTitle" maxlength="80" required>
+                <div id="surveyQuestions"></div>
+                <div class="item-actions"><button type="button" id="addQuestion">＋ 質問を追加</button><button type="submit" class="primary">下書きを保存</button></div>
+              </form>
+              <div id="surveyConfirm" class="survey-card" hidden>
+                <p id="surveyConfirmText"></p>
+                <div class="item-actions"><button type="button" id="surveyConfirmAction" class="primary">確定</button><button type="button" id="surveyCancelAction">キャンセル</button></div>
+              </div>
+              <div id="surveyList" class="survey-list" aria-busy="false"></div>
+            </fieldset>
+          </section>
         </section>
       </div>
     </section>
@@ -142,11 +172,12 @@
     const state = {items:[], favorites:new Set(), category:'', favoritesOnly:false, query:'', count:null, busy:false, canEdit:false, revision:null, editor:null};
     let timer, epoch=0;
     let channel='', channelEpoch=0, commsTimer, commsBusy=false, commsWriting=false, pendingDelete='', commsSignature=null, directData=null, selectedPeer='', replyTo='';
+    let surveyActive=false,surveyBusy=false,surveyEpoch=0,surveyPending=null,surveyNeedsRefresh=false;
     function status(element, message, error=false){element.textContent=message;element.dataset.error=String(error);}
     function setBusy(value){
       state.busy=value;
-      $('refresh').disabled=value||commsBusy;
-      $('search').disabled=value||!!channel;
+      $('refresh').disabled=value||commsBusy||surveyBusy;
+      $('search').disabled=value||!!channel||surveyActive;
       $('items').setAttribute('aria-busy',String(value));
       $('addItem').disabled=value;
       for(const id of ['itemTitle','itemCategory','saveItem','cancelEdit'])$(id).disabled=value;
@@ -172,7 +203,7 @@
     }
     function reset(message, error=false){
       epoch++; clearTimeout(timer); api.clear();
-      leaveComms();$('commsNav').hidden=true;
+      leaveSurvey();leaveComms();$('commsNav').hidden=true;$('surveyNav').hidden=true;
       state.items=[];state.favorites.clear();state.category='';state.favoritesOnly=false;state.query='';state.count=null;
       state.canEdit=false;state.revision=null;closeEditor();$('adminActions').hidden=true;
       $('search').value='';$('items').replaceChildren();$('categories').replaceChildren();
@@ -326,8 +357,8 @@
     }
     function openComms(kind){
       const session=api.session();
-      if(!session?.communicationsEnabled||state.busy||commsWriting)return;
-      leaveComms();channel=kind;
+      if(!session?.communicationsEnabled||state.busy||commsWriting||surveyBusy)return;
+      leaveSurvey();leaveComms();channel=kind;
       $('collectionView').hidden=true;$('commsView').hidden=false;$('search').disabled=true;
       $('commsHeading').textContent=kind==='direct'?'個人チャット':kind==='chat'?'全体チャット':'お知らせ';
       $('directControls').hidden=kind!=='direct';$('directJoin').hidden=false;$('directLeave').hidden=true;$('directPeerField').hidden=true;
@@ -361,8 +392,191 @@
         if(stamp===channelEpoch){setCommsBusy(false);if(needsRefresh)loadComms(true);else scheduleComms();}
       }
     }
+    function el(tag,value,cls){
+      const node=document.createElement(tag);if(value!==undefined)node.textContent=value;if(cls)node.className=cls;return node;
+    }
+    function surveyButton(label,handler,cls){
+      const button=el('button',label,cls);button.type='button';button.addEventListener('click',handler);return button;
+    }
+    function surveyLabel(label,control,cls){
+      const node=el('label',undefined,cls);node.append(document.createTextNode(label+' '),control);return node;
+    }
+    function setSurveyBusy(value){
+      surveyBusy=value;$('refresh').disabled=value||state.busy||commsBusy;
+      $('surveyInteractive').disabled=value||surveyNeedsRefresh;
+      $('surveyList').setAttribute('aria-busy',String(value));
+    }
+    function clearSurveyConfirm(){surveyPending=null;$('surveyConfirm').hidden=true;$('surveyConfirmText').textContent='';}
+    function leaveSurvey(){
+      surveyEpoch++;surveyActive=false;surveyNeedsRefresh=false;setSurveyBusy(false);clearSurveyConfirm();
+      $('surveyList').replaceChildren();$('surveyQuestions').replaceChildren();$('surveyTitle').value='';
+      $('surveyCreate').hidden=true;$('surveyView').hidden=true;$('surveyNav').setAttribute('aria-current','false');
+      if(!channel){$('collectionView').hidden=false;$('search').disabled=state.busy;}
+      status($('surveyStatus'),'');
+    }
+    function syncQuestionButtons(){
+      const blocks=[...$('surveyQuestions').children];
+      $('addQuestion').disabled=blocks.length>=5;
+      blocks.forEach((block,i)=>{block.querySelector('legend').textContent='質問 '+(i+1);block.querySelector('[data-remove]').disabled=blocks.length<=1;});
+    }
+    function appendQuestion(){
+      const list=$('surveyQuestions');if(list.children.length>=5)return;
+      const block=el('fieldset',undefined,'survey-question');block.append(el('legend','質問'));
+      const type=el('select');type.dataset.field='type';
+      for(const [value,label] of [['single','単一選択'],['multiple','複数選択'],['text','記述式']]){
+        const option=el('option',label);option.value=value;type.append(option);
+      }
+      const title=el('input');title.dataset.field='title';title.required=true;title.maxLength=100;
+      const required=el('input');required.type='checkbox';required.checked=true;required.dataset.field='required';
+      const options=el('textarea');options.dataset.field='options';options.maxLength=304;options.required=true;
+      options.placeholder='選択肢1\n選択肢2';
+      const optionsLabel=surveyLabel('選択肢（1行に1つ・2〜5個）',options);
+      type.addEventListener('change',()=>{const free=type.value==='text';optionsLabel.hidden=free;options.required=!free;options.disabled=free;});
+      const remove=surveyButton('質問を削除',()=>{if(list.children.length>1){block.remove();syncQuestionButtons();}},'danger');
+      remove.dataset.remove='true';
+      block.append(surveyLabel('形式',type),surveyLabel('質問文',title),surveyLabel('必須',required,'survey-check'),optionsLabel,remove);
+      list.append(block);syncQuestionButtons();
+    }
+    function resetSurveyCreate(){
+      $('surveyTitle').value='';$('surveyQuestions').replaceChildren();appendQuestion();
+    }
+    function readQuestions(){
+      return [...$('surveyQuestions').children].map(block=>{
+        const get=field=>block.querySelector('[data-field="'+field+'"]');
+        const type=get('type').value,title=get('title').value.trim();
+        const options=type==='text'?[]:get('options').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+        if(!title||title.length>100||(type!=='text'&&(options.length<2||options.length>5||options.some(s=>s.length>60)||new Set(options).size!==options.length)))throw Error('質問文と、重複しない2〜5個の選択肢（各60文字以内）を確認してください。');
+        return {type,title,required:get('required').checked,options};
+      });
+    }
+    function confirmSurvey(operation,item){
+      if(surveyBusy||surveyNeedsRefresh)return;
+      surveyPending={operation,id:item.id};
+      $('surveyConfirmText').textContent='「'+item.title+'」を'+({publish:'公開',close:'回答受付終了',delete:'削除'})[operation]+'しますか？';
+      $('surveyConfirmAction').textContent=({publish:'公開する',close:'受付を終了する',delete:'削除する'})[operation];
+      $('surveyConfirm').hidden=false;$('surveyCancelAction').focus();
+    }
+    function appendSurveyResults(card,item){
+      const details=el('details');details.append(el('summary','回答結果（'+item.responseCount+'件）'));
+      item.questions.forEach((q,i)=>{
+        const r=item.results[i],section=el('section',undefined,'survey-question');
+        section.append(el('strong',q.title),el('p','回答数: '+r.answered+'件','sub'));
+        if(q.type==='text'){
+          if(!r.texts.length)section.append(el('p','記述回答なし','sub'));
+          else for(const value of r.texts)section.append(el('p',value,'comms-text'));
+        }else q.options.forEach((option,n)=>{
+          const row=el('div',undefined,'survey-result'),bar=el('progress');
+          bar.max=Math.max(1,r.answered);bar.value=r.counts[n];bar.setAttribute('aria-label',option+' '+r.counts[n]+'件');
+          row.append(el('span',option+'：'+r.counts[n]+'件'),bar);section.append(row);
+        });
+        details.append(section);
+      });
+      card.append(details);
+    }
+    function appendSurveyAnswer(card,item){
+      const form=el('form',undefined,'survey-list'),readers=[];
+      item.questions.forEach((q,i)=>{
+        const block=el('fieldset',undefined,'survey-question');
+        block.append(el('legend',(i+1)+'. '+q.title+(q.required?'（必須）':'')));
+        if(q.type==='text'){
+          const input=el('input');input.maxLength=160;input.required=q.required;input.setAttribute('aria-label',q.title);
+          block.append(input);readers.push(()=>input.value.trim()||null);
+        }else if(q.type==='single'){
+          const select=el('select');select.required=q.required;select.setAttribute('aria-label',q.title);
+          const empty=el('option','選択してください');empty.value='';select.append(empty);
+          q.options.forEach((value,n)=>{const option=el('option',value);option.value=String(n);select.append(option);});
+          block.append(select);readers.push(()=>select.value===''?null:Number(select.value));
+        }else{
+          const choices=q.options.map((value,n)=>{const input=el('input');input.type='checkbox';input.value=String(n);block.append(surveyLabel(value,input,'survey-check'));return input;});
+          readers.push(()=>{const selected=choices.filter(c=>c.checked).map(c=>Number(c.value));return selected.length?selected:null;});
+        }
+        form.append(block);
+      });
+      const submit=el('button','回答を送信','primary');submit.type='submit';form.append(submit);
+      form.addEventListener('submit',event=>{
+        event.preventDefault();if(surveyBusy||surveyNeedsRefresh)return;
+        const answers=readers.map(read=>read());
+        if(item.questions.some((q,i)=>q.required&&answers[i]===null)){status($('surveyStatus'),'必須の質問に回答してください。',true);return;}
+        writeSurvey({operation:'answer',id:item.id,answers});
+      });
+      card.append(form);
+    }
+    function renderSurveys(items){
+      const list=$('surveyList'),admin=api.session()?.role==='admin';
+      clearSurveyConfirm();list.replaceChildren();
+      if(!items.length)list.append(el('p','アンケートはまだありません。','empty'));
+      for(const item of items){
+        const card=el('article',undefined,'survey-card');
+        card.append(el('h2',item.title),el('p',({draft:'下書き',open:'回答受付中',closed:'回答受付終了'})[item.status],'sub'));
+        if(admin){
+          card.append(el('p',item.questions.length+'問 / '+item.responseCount+'件の回答','sub'));
+          const actions=el('div',undefined,'item-actions');
+          if(item.status==='draft')actions.append(surveyButton('公開',()=>confirmSurvey('publish',item)),surveyButton('削除',()=>confirmSurvey('delete',item),'danger'));
+          else if(item.status==='open')actions.append(surveyButton('受付終了',()=>confirmSurvey('close',item)));
+          card.append(actions);appendSurveyResults(card,item);
+        }else if(item.answered)card.append(el('p','回答済み'));
+        else if(item.status==='open')appendSurveyAnswer(card,item);
+        else card.append(el('p','回答受付は終了しました。','sub'));
+        list.append(card);
+      }
+    }
+    async function loadSurveys(){
+      if(!surveyActive||surveyBusy)return;
+      const stamp=surveyEpoch;setSurveyBusy(true);status($('surveyStatus'),'読み込み中…');
+      try{
+        const items=await api.survey();
+        if(stamp!==surveyEpoch||!api.session())return;
+        renderSurveys(items);surveyNeedsRefresh=false;status($('surveyStatus'),'取得完了');
+      }catch(error){
+        if(stamp!==surveyEpoch)return;
+        if(error.status===401||!api.session()){reset('セッションの期限が切れました。',true);return;}
+        surveyNeedsRefresh=true;$('surveyList').replaceChildren();status($('surveyStatus'),error.message+' 更新ボタンで再取得してください。',true);
+      }finally{if(stamp===surveyEpoch)setSurveyBusy(false);}
+    }
+    async function writeSurvey(body){
+      if(!surveyActive||surveyBusy||surveyNeedsRefresh)return;
+      const stamp=surveyEpoch;setSurveyBusy(true);status($('surveyStatus'),'送信中…');
+      try{
+        const items=await api.survey(body);
+        if(stamp!==surveyEpoch||!api.session())return;
+        renderSurveys(items);
+        if(body.operation==='create')resetSurveyCreate();
+        status($('surveyStatus'),body.operation==='answer'?'回答を送信しました。':'更新しました。');
+      }catch(error){
+        if(stamp!==surveyEpoch)return;
+        if(error.status===401||!api.session()){reset('セッションの期限が切れました。',true);return;}
+        clearSurveyConfirm();
+        surveyNeedsRefresh=![400,403,429].includes(error.status);
+        status($('surveyStatus'),error.message+(surveyNeedsRefresh?' 更新ボタンで結果を確認してから再操作してください。':' 入力・権限を確認してください。'),true);
+      }finally{if(stamp===surveyEpoch)setSurveyBusy(false);}
+    }
+    function openSurvey(){
+      const session=api.session();
+      if(!session?.surveysEnabled||state.busy||commsWriting||surveyBusy)return;
+      if(surveyActive){loadSurveys();return;}
+      leaveComms();closeEditor();surveyActive=true;
+      $('collectionView').hidden=true;$('surveyView').hidden=false;$('search').disabled=true;
+      $('all').setAttribute('aria-current','false');$('favorites').setAttribute('aria-current','false');
+      for(const button of $('categories').querySelectorAll('button'))button.setAttribute('aria-current','false');
+      $('surveyNav').setAttribute('aria-current','true');
+      $('surveyCreate').hidden=session.role!=='admin';
+      if(session.role==='admin')resetSurveyCreate();
+      loadSurveys();
+    }
+    $('addQuestion').addEventListener('click',appendQuestion);
+    $('surveyCancelAction').addEventListener('click',clearSurveyConfirm);
+    $('surveyConfirmAction').addEventListener('click',()=>{if(surveyPending)writeSurvey(surveyPending);});
+    $('surveyCreate').addEventListener('submit',event=>{
+      event.preventDefault();if(surveyBusy||surveyNeedsRefresh)return;
+      try{
+        const title=$('surveyTitle').value.trim(),questions=readQuestions();
+        if(!title||!questions.length)throw Error('タイトルと質問を入力してください。');
+        writeSurvey({operation:'create',title,questions});
+      }catch(error){status($('surveyStatus'),error.message,true);}
+    });
     function select(category,favoritesOnly){
-      if(state.busy||commsWriting)return;
+      if(state.busy||commsWriting||surveyBusy)return;
+      if(surveyActive)leaveSurvey();
       if(channel)leaveComms();
       state.category=category;state.favoritesOnly=favoritesOnly;render();
     }
@@ -398,7 +612,7 @@
       try{
         const session=await api.login(role,password);
         $('roleLabel').textContent=session.role==='admin'?'管理者':'利用者';
-        $('commsNav').hidden=!session.communicationsEnabled;
+        $('commsNav').hidden=!session.communicationsEnabled;$('surveyNav').hidden=!session.surveysEnabled;
         $('loginPanel').hidden=true;$('workspace').hidden=false;
         clearTimeout(timer);timer=setTimeout(()=>reset('セッションの期限が切れました。',true),Math.max(0,session.expiresAt-Date.now()));
         await load();
@@ -431,7 +645,8 @@
     $('all').addEventListener('click',()=>select('',false));
     $('favorites').addEventListener('click',()=>select('',true));
     $('search').addEventListener('input',event=>{state.query=event.target.value;render();});
-    $('refresh').addEventListener('click',()=>{if(channel)loadComms();else if(!state.busy)load();});
+    $('refresh').addEventListener('click',()=>{if(surveyActive)loadSurveys();else if(channel)loadComms();else if(!state.busy)load();});
+    $('surveyNav').addEventListener('click',openSurvey);
     $('noticesNav').addEventListener('click',()=>openComms('notices'));
     $('chatNav').addEventListener('click',()=>openComms('chat'));
     $('directNav').addEventListener('click',()=>openComms('direct'));
