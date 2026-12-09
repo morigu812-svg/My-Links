@@ -49,6 +49,12 @@
     .survey-check{display:flex!important;align-items:center;gap:8px}
     .survey-result{display:grid;gap:4px;font-size:13px}
     .survey-result progress{width:100%;accent-color:var(--accent)}
+    .game-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--side);padding:8px;border-radius:10px;width:min(100%,360px);margin:auto}
+    .game-tile{display:grid;place-items:center;aspect-ratio:1;border-radius:6px;background:var(--panel);font-weight:700;font-size:clamp(13px,4vw,25px);min-width:0}
+    .game-tile[data-filled="true"]{background:var(--select);color:var(--text)}
+    .game-controls{display:grid;grid-template-columns:repeat(3,minmax(0,64px));gap:6px;justify-content:center}
+    .game-up{grid-column:2}.game-left{grid-column:1;grid-row:2}.game-down{grid-column:2;grid-row:2}.game-right{grid-column:3;grid-row:2}
+    #musicAudio{width:100%;min-width:0}#musicVolume{width:100%}
     .comms-list{display:grid;gap:10px;max-height:460px;overflow:auto;overscroll-behavior:contain}
     .comms-entry{padding:12px;border:1px solid var(--line);border-radius:9px;min-width:0}
     .comms-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px}
@@ -90,6 +96,11 @@
           <button type="button" class="side-item" id="favorites">☆ お気に入り</button>
           <div class="side-label">カテゴリー</div><div id="categories"></div>
           <button type="button" class="side-item" id="surveyNav" hidden>アンケート</button>
+          <div id="entertainmentNav" hidden>
+            <div class="side-label">エンターテインメント</div>
+            <button type="button" class="side-item" id="gamesNav">GAMES</button>
+            <button type="button" class="side-item" id="musicNav">曲</button>
+          </div>
           <div id="commsNav" hidden>
             <div class="side-label">コミュニケーション</div>
             <button type="button" class="side-item" id="noticesNav">お知らせ</button>
@@ -158,11 +169,43 @@
               <div id="surveyList" class="survey-list" aria-busy="false"></div>
             </fieldset>
           </section>
+          <section id="entertainmentView" hidden aria-labelledby="entertainmentHeading">
+            <div class="content-heading"><h1 id="entertainmentHeading">GAMES</h1></div>
+            <p class="status" id="entertainmentStatus" role="status" aria-live="polite"></p>
+            <div id="gamesView" hidden>
+              <p class="sub">2048は既存の盤面計算を再利用した検証版です。他のゲームは、許可済みの既存サイトで通常の認証を経て開きます。</p>
+              <div id="gameCatalog" class="list"></div>
+              <section id="game2048" class="survey-card" hidden aria-labelledby="game2048Title">
+                <h2 id="game2048Title">2048</h2>
+                <p id="gameScore" role="status">スコア：0</p>
+                <div id="gameBoard" class="game-board" aria-label="2048の盤面"></div>
+                <div id="gameControls" class="game-controls" aria-label="移動方向">
+                  <button type="button" data-dir="up" class="game-up" aria-label="上">↑</button>
+                  <button type="button" data-dir="left" class="game-left" aria-label="左">←</button>
+                  <button type="button" data-dir="down" class="game-down" aria-label="下">↓</button>
+                  <button type="button" data-dir="right" class="game-right" aria-label="右">→</button>
+                </div>
+                <p class="sub">方向ボタンまたは矢印キーで操作します。記録は検証中の画面だけで保持されます。</p>
+                <div class="item-actions"><button type="button" id="gameRestart">新しく始める</button><button type="button" id="gameClose">ゲーム一覧に戻る</button></div>
+              </section>
+            </div>
+            <div id="musicView" hidden>
+              <p class="sub">既存10曲のリストを表示します。再生は運営者が配信権限を持つ音源の設定が必要です。自動再生は行いません。</p>
+              <section class="survey-card">
+                <h2 id="musicTitle">曲を選択してください</h2>
+                <audio id="musicAudio" controls preload="none" crossorigin="anonymous" aria-label="音楽プレーヤー"></audio>
+                <div class="item-actions"><button id="musicPrev" type="button" disabled>前の曲</button><button id="musicNext" type="button" disabled>次の曲</button><button id="musicStop" type="button" disabled>停止</button></div>
+                <label for="musicVolume">音量</label><input id="musicVolume" type="range" min="0" max="100" value="25">
+              </section>
+              <div id="musicCatalog" class="survey-list"></div>
+            </div>
+          </section>
         </section>
       </div>
     </section>
   </main>
   <?!= HtmlService.createHtmlOutputFromFile('FinderClient').getContent(); ?>
+  <?!= HtmlService.createHtmlOutputFromFile('EntertainmentClient').getContent(); ?>
   <script>
   (() => {
     'use strict';
@@ -173,11 +216,12 @@
     let timer, epoch=0;
     let channel='', channelEpoch=0, commsTimer, commsBusy=false, commsWriting=false, pendingDelete='', commsSignature=null, directData=null, selectedPeer='', replyTo='';
     let surveyActive=false,surveyBusy=false,surveyEpoch=0,surveyPending=null,surveyNeedsRefresh=false;
+    let entertainmentMode='',entertainmentBusy=false,entertainmentEpoch=0,entertainmentData=null,gameState=null,musicIndex=-1,musicEpoch=0;
     function status(element, message, error=false){element.textContent=message;element.dataset.error=String(error);}
     function setBusy(value){
       state.busy=value;
-      $('refresh').disabled=value||commsBusy||surveyBusy;
-      $('search').disabled=value||!!channel||surveyActive;
+      $('refresh').disabled=value||commsBusy||surveyBusy||entertainmentBusy;
+      $('search').disabled=value||!!channel||surveyActive||!!entertainmentMode;
       $('items').setAttribute('aria-busy',String(value));
       $('addItem').disabled=value;
       for(const id of ['itemTitle','itemCategory','saveItem','cancelEdit'])$(id).disabled=value;
@@ -203,7 +247,7 @@
     }
     function reset(message, error=false){
       epoch++; clearTimeout(timer); api.clear();
-      leaveSurvey();leaveComms();$('commsNav').hidden=true;$('surveyNav').hidden=true;
+      leaveEntertainment();leaveSurvey();leaveComms();$('commsNav').hidden=true;$('surveyNav').hidden=true;$('entertainmentNav').hidden=true;
       state.items=[];state.favorites.clear();state.category='';state.favoritesOnly=false;state.query='';state.count=null;
       state.canEdit=false;state.revision=null;closeEditor();$('adminActions').hidden=true;
       $('search').value='';$('items').replaceChildren();$('categories').replaceChildren();
@@ -358,7 +402,7 @@
     function openComms(kind){
       const session=api.session();
       if(!session?.communicationsEnabled||state.busy||commsWriting||surveyBusy)return;
-      leaveSurvey();leaveComms();channel=kind;
+      leaveEntertainment();leaveSurvey();leaveComms();channel=kind;
       $('collectionView').hidden=true;$('commsView').hidden=false;$('search').disabled=true;
       $('commsHeading').textContent=kind==='direct'?'個人チャット':kind==='chat'?'全体チャット':'お知らせ';
       $('directControls').hidden=kind!=='direct';$('directJoin').hidden=false;$('directLeave').hidden=true;$('directPeerField').hidden=true;
@@ -554,7 +598,7 @@
       const session=api.session();
       if(!session?.surveysEnabled||state.busy||commsWriting||surveyBusy)return;
       if(surveyActive){loadSurveys();return;}
-      leaveComms();closeEditor();surveyActive=true;
+      leaveEntertainment();leaveComms();closeEditor();surveyActive=true;
       $('collectionView').hidden=true;$('surveyView').hidden=false;$('search').disabled=true;
       $('all').setAttribute('aria-current','false');$('favorites').setAttribute('aria-current','false');
       for(const button of $('categories').querySelectorAll('button'))button.setAttribute('aria-current','false');
@@ -574,8 +618,112 @@
         writeSurvey({operation:'create',title,questions});
       }catch(error){status($('surveyStatus'),error.message,true);}
     });
+    function setEntertainmentBusy(value){
+      entertainmentBusy=value;$('refresh').disabled=value||state.busy||surveyBusy||commsBusy;
+    }
+    function stopMusic(){
+      musicEpoch++;const audio=$('musicAudio');audio.pause();audio.removeAttribute('src');audio.load();
+      musicIndex=-1;$('musicTitle').textContent='曲を選択してください';
+      for(const id of ['musicPrev','musicNext','musicStop'])$(id).disabled=true;
+    }
+    function leaveEntertainment(){
+      entertainmentEpoch++;entertainmentMode='';entertainmentData=null;gameState=null;setEntertainmentBusy(false);stopMusic();
+      $('gameCatalog').replaceChildren();$('gameBoard').replaceChildren();$('musicCatalog').replaceChildren();
+      $('game2048').hidden=true;$('entertainmentView').hidden=true;
+      $('gamesNav').setAttribute('aria-current','false');$('musicNav').setAttribute('aria-current','false');
+      if(!channel&&!surveyActive){$('collectionView').hidden=false;$('search').disabled=state.busy;}
+      status($('entertainmentStatus'),'');
+    }
+    function renderGame(){
+      if(!gameState)return;
+      const board=$('gameBoard');board.replaceChildren();
+      for(const row of gameState.board)for(const value of row){
+        const tile=el('div',value?String(value):'','game-tile');tile.dataset.filled=String(value!==0);
+        tile.setAttribute('aria-label',value?String(value):'空');board.append(tile);
+      }
+      $('gameScore').textContent='スコア：'+gameState.score.toLocaleString('ja-JP')+(gameState.over?' ／ ゲーム終了':'');
+      for(const button of $('gameControls').querySelectorAll('button'))button.disabled=gameState.over;
+    }
+    function startGame(){
+      if(entertainmentMode!=='games'||!api.session())return;
+      gameState=EntertainmentCore.newGame();$('gameCatalog').hidden=true;$('game2048').hidden=false;renderGame();
+    }
+    function gameMove(direction){
+      if(entertainmentMode!=='games'||!gameState||!api.session())return;
+      gameState=EntertainmentCore.move(gameState,direction);renderGame();
+    }
+    function renderEntertainment(){
+      if(!entertainmentData)return;
+      const games=$('gameCatalog'),music=$('musicCatalog');games.replaceChildren();music.replaceChildren();
+      games.hidden=!!gameState;$('game2048').hidden=!gameState;
+      for(const game of entertainmentData.games){
+        const card=el('article',undefined,'item');card.append(el('strong',game.name),el('p',game.description,'sub'));
+        if(game.local)card.append(surveyButton('検証版をプレイ',startGame,'primary'));
+        if(game.launch){
+          const link=el('a','既存サイトで開く');link.href=game.launch;link.target='_blank';link.rel='noopener noreferrer';card.append(link);
+        }else if(!game.local)card.append(el('p','既存サイト未設定','sub'));
+        games.append(card);
+      }
+      entertainmentData.tracks.forEach((track,index)=>{
+        const row=el('article',undefined,'survey-card');row.append(el('strong',(index+1)+'. '+track.title));
+        const button=surveyButton(track.src?'再生':'配信元未設定',()=>playTrack(index));button.disabled=!track.src;row.append(button);music.append(row);
+      });
+    }
+    async function playTrack(index){
+      const track=entertainmentData?.tracks[index];
+      if(entertainmentMode!=='music'||!track?.src||!api.session())return;
+      const audio=$('musicAudio'),stamp=++musicEpoch;
+      audio.pause();audio.src=track.src;audio.volume=Number($('musicVolume').value)/100;musicIndex=index;
+      $('musicTitle').textContent=track.title;
+      $('musicPrev').disabled=index<=0;$('musicNext').disabled=index>=entertainmentData.tracks.length-1;$('musicStop').disabled=false;
+      try{await audio.play();if(stamp===musicEpoch)status($('entertainmentStatus'),'再生中');}
+      catch{if(stamp===musicEpoch)status($('entertainmentStatus'),'音源を再生できません。配信元・権限・通信設定を確認してください。',true);}
+    }
+    async function loadEntertainment(){
+      if(!entertainmentMode||entertainmentBusy)return;
+      const stamp=entertainmentEpoch;setEntertainmentBusy(true);status($('entertainmentStatus'),'読み込み中…');
+      try{
+        const data=await api.entertainment();
+        if(stamp!==entertainmentEpoch||!api.session())return;
+        stopMusic();entertainmentData=data;renderEntertainment();
+        status($('entertainmentStatus'),entertainmentMode==='music'&&!data.tracks.some(t=>t.src)?'配信元が未設定です。曲の一覧のみ表示しています。':'取得完了');
+      }catch(error){
+        if(stamp!==entertainmentEpoch)return;
+        if(error.status===401||!api.session()){reset('セッションの期限が切れました。',true);return;}
+        stopMusic();entertainmentData=null;gameState=null;$('gameCatalog').replaceChildren();$('gameBoard').replaceChildren();$('musicCatalog').replaceChildren();$('game2048').hidden=true;
+        status($('entertainmentStatus'),error.message,true);
+      }finally{if(stamp===entertainmentEpoch)setEntertainmentBusy(false);}
+    }
+    function openEntertainment(mode){
+      if(!api.session()?.entertainmentEnabled||state.busy||commsWriting||surveyBusy)return;
+      if(entertainmentMode===mode){loadEntertainment();return;}
+      leaveEntertainment();leaveSurvey();leaveComms();closeEditor();entertainmentMode=mode;
+      $('collectionView').hidden=true;$('entertainmentView').hidden=false;$('search').disabled=true;
+      $('entertainmentHeading').textContent=mode==='games'?'LINK BASE GAMES':'曲';
+      $('gamesView').hidden=mode!=='games';$('musicView').hidden=mode!=='music';
+      $('all').setAttribute('aria-current','false');$('favorites').setAttribute('aria-current','false');
+      for(const button of $('categories').querySelectorAll('button'))button.setAttribute('aria-current','false');
+      $('gamesNav').setAttribute('aria-current',String(mode==='games'));$('musicNav').setAttribute('aria-current',String(mode==='music'));
+      loadEntertainment();
+    }
+    $('gamesNav').addEventListener('click',()=>openEntertainment('games'));
+    $('musicNav').addEventListener('click',()=>openEntertainment('music'));
+    $('gameControls').addEventListener('click',event=>{const direction=event.target.closest('button')?.dataset.dir;if(direction)gameMove(direction);});
+    $('gameRestart').addEventListener('click',()=>{if(gameState?.score){$('gameRestart').textContent='もう一度押して初期化';if(!$('gameRestart').dataset.confirm){$('gameRestart').dataset.confirm='1';return;}}delete $('gameRestart').dataset.confirm;$('gameRestart').textContent='新しく始める';startGame();});
+    $('gameClose').addEventListener('click',()=>{gameState=null;$('game2048').hidden=true;$('gameCatalog').hidden=false;delete $('gameRestart').dataset.confirm;$('gameRestart').textContent='新しく始める';});
+    document.addEventListener('keydown',event=>{
+      if(entertainmentMode!=='games'||!gameState||event.altKey||event.ctrlKey||event.metaKey||['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
+      const direction=({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'})[event.key];
+      if(direction){event.preventDefault();gameMove(direction);}
+    });
+    $('musicPrev').addEventListener('click',()=>playTrack(musicIndex-1));
+    $('musicNext').addEventListener('click',()=>playTrack(musicIndex+1));
+    $('musicStop').addEventListener('click',()=>{stopMusic();status($('entertainmentStatus'),'停止しました。');});
+    $('musicVolume').addEventListener('input',event=>{$('musicAudio').volume=Number(event.target.value)/100;});
+    $('musicAudio').addEventListener('error',()=>{if(entertainmentMode==='music'&&musicIndex>=0)status($('entertainmentStatus'),'音源を読み込めませんでした。',true);});
     function select(category,favoritesOnly){
       if(state.busy||commsWriting||surveyBusy)return;
+      if(entertainmentMode)leaveEntertainment();
       if(surveyActive)leaveSurvey();
       if(channel)leaveComms();
       state.category=category;state.favoritesOnly=favoritesOnly;render();
@@ -612,7 +760,7 @@
       try{
         const session=await api.login(role,password);
         $('roleLabel').textContent=session.role==='admin'?'管理者':'利用者';
-        $('commsNav').hidden=!session.communicationsEnabled;$('surveyNav').hidden=!session.surveysEnabled;
+        $('commsNav').hidden=!session.communicationsEnabled;$('surveyNav').hidden=!session.surveysEnabled;$('entertainmentNav').hidden=!session.entertainmentEnabled;
         $('loginPanel').hidden=true;$('workspace').hidden=false;
         clearTimeout(timer);timer=setTimeout(()=>reset('セッションの期限が切れました。',true),Math.max(0,session.expiresAt-Date.now()));
         await load();
@@ -645,7 +793,7 @@
     $('all').addEventListener('click',()=>select('',false));
     $('favorites').addEventListener('click',()=>select('',true));
     $('search').addEventListener('input',event=>{state.query=event.target.value;render();});
-    $('refresh').addEventListener('click',()=>{if(surveyActive)loadSurveys();else if(channel)loadComms();else if(!state.busy)load();});
+    $('refresh').addEventListener('click',()=>{if(entertainmentMode)loadEntertainment();else if(surveyActive)loadSurveys();else if(channel)loadComms();else if(!state.busy)load();});
     $('surveyNav').addEventListener('click',openSurvey);
     $('noticesNav').addEventListener('click',()=>openComms('notices'));
     $('chatNav').addEventListener('click',()=>openComms('chat'));
@@ -676,6 +824,7 @@
     document.addEventListener('visibilitychange',()=>{
       if(!$('workspace').hidden&&!api.session()){reset('セッションの期限が切れました。',true);return;}
       clearTimeout(commsTimer);
+      if(document.hidden&&entertainmentMode==='music')$('musicAudio').pause();
       if(!document.hidden&&channel&&!commsBusy)loadComms(true);
     });
   })();
