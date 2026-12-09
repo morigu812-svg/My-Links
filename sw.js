@@ -9,13 +9,14 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-bandwidth1-test';
+var CACHE_VERSION = 'link-base-site-refresh1-test';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
  './startup-features.js?v=startup-fix1',
+ './site-refresh.js?v=1',
  './thumbnail-editor.js?v=2',
  './thumbnail-editor.css?v=1',
  './ui-admin-auth.css?v=3',
@@ -288,7 +289,9 @@ self.addEventListener('fetch', function (event) {
           }).catch(function(){}));
           return cached;
         }
-        return fetch(request).then(function(response) {
+        // A manual refresh removes cached code; revalidate it against the origin.
+        var codeAsset = /\.(?:html|m?js|css|json|webmanifest)$/i.test(url.pathname);
+        return fetch(request, codeAsset ? {cache:'no-cache'} : undefined).then(function(response) {
           if(usableStaticResponse(response,url)) {
             var copy=response.clone();
             event.waitUntil(cache.put(request,copy).catch(function(){}));
