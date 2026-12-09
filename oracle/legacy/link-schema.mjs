@@ -23,7 +23,7 @@ const flags=new Set(['favorite','visibleToVisitors','isNew']);
 const maxRecords=1000;
 const maxPayload=16*1024*1024;
 const validString=(v,max)=>typeof v==='string'&&v.length<=max&&v.isWellFormed()&&!v.includes('\0');
-function valid(record){
+export function validateLinkRecord(record){
   if(!record||typeof record!=='object'||Array.isArray(record)||
      Object.keys(record).length!==keys.length||!keys.every(key=>Object.hasOwn(record,key)))return false;
   for(const [,key,,limit] of LINK_FIELDS){
@@ -46,7 +46,7 @@ function validateBatch(records){
   if(!Array.isArray(records)||records.length>maxRecords)throw Error('Unsupported record count');
   const ids=new Set();let bytes=0;
   records.forEach((record,i)=>{
-    if(!valid(record)||ids.has(record.id))throw Error('Invalid or duplicate normalized record at row '+(i+1));
+    if(!validateLinkRecord(record)||ids.has(record.id))throw Error('Invalid or duplicate normalized record at row '+(i+1));
     ids.add(record.id);bytes+=Buffer.byteLength(JSON.stringify(record));
     if(bytes>maxPayload)throw Error('Record batch exceeds rehearsal size limit');
   });
