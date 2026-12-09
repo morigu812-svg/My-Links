@@ -26,10 +26,10 @@
   <p class="sub">GAS配信・Oracle API通信の独立した検証画面です。本番データは扱いません。</p>
   <section>
     <h2>接続状態</h2>
-    <p id="status" role="status" aria-live="polite">未接続</p>
+    <p id="status" role="status" aria-live="polite">直接通信停止中</p>
     <p>画面のOrigin: <span id="origin"></span></p>
     <p>APIのOrigin: <span id="endpoint"></span></p>
-    <button type="button" id="connect">接続テスト</button>
+    <button type="button" id="connect" disabled>停止中</button>
   </section>
   <section>
     <h2>APIから取得したサンプル</h2>
@@ -40,12 +40,12 @@
     <p class="sub">管理者が別途設定した検証専用パスワードのみ使用してください。既存LINK BASEのパスワードは入力しないでください。</p>
     <form target="_self" id="login">
       <label for="role">権限</label>
-      <select id="role"><option value="visitor">利用者（テスト）</option><option value="admin">管理者（テスト）</option></select>
+      <select id="role" disabled><option value="visitor">利用者（テスト）</option><option value="admin">管理者（テスト）</option></select>
       <label for="password">検証用パスワード</label>
-      <input id="password" type="password" maxlength="128" autocomplete="new-password" required>
-      <button type="submit">ログイン</button>
+      <input id="password" type="password" disabled maxlength="128" autocomplete="new-password" required>
+      <button type="submit" disabled>ログイン停止中</button>
     </form>
-    <p id="authStatus" role="status" aria-live="polite">未ログイン</p>
+    <p id="authStatus" role="status" aria-live="polite">API接続設定が整うまでログインできません</p>
     <button type="button" id="logout" hidden>ログアウト</button>
     <ul id="privateItems"></ul>
   </section>
@@ -53,122 +53,9 @@
 <script>
 (function(){
   'use strict';
-  const get = id => document.getElementById(id);
-  const origin = document.querySelector('meta[name="oracle-api-origin"]').content;
-  get('origin').textContent = location.origin;
-  get('endpoint').textContent = origin || '未設定';
-  const paths = Object.freeze({
-    health: '/api/v1/linkbase/health',
-    preview: '/api/v1/linkbase/preview',
-    login: '/api/v1/linkbase/demo/auth/login',
-    items: '/api/v1/linkbase/demo/items',
-    summary: '/api/v1/linkbase/demo/admin/summary',
-    logout: '/api/v1/linkbase/demo/auth/logout'
-  });
-  let sessionToken = '';
-  async function request(name, { body, token } = {}) {
-    if (!Object.prototype.hasOwnProperty.call(paths, name)) throw Error('未対応のAPI');
-    const base = new URL(origin);
-    if (base.protocol !== 'https:' || base.origin !== origin) throw Error('HTTPSのAPI Originを設定してください');
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
-    try {
-      const response = await fetch(base.origin + paths[name], {
-        method: name === 'login' || name === 'logout' ? 'POST' : 'GET',
-        mode: 'cors', credentials: 'omit',
-        headers: { ...(body === undefined ? {} : {'Content-Type':'application/json'}), ...(token ? {Authorization:'Bearer ' + token} : {}) },
-        ...(body === undefined ? {} : {body:JSON.stringify(body)}),
-        cache: 'no-store', redirect: 'error', signal: controller.signal
-      });
-      if (!response.ok) throw Error('API応答: HTTP ' + response.status);
-      if (!(response.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw Error('JSONではない応答');
-      const data = await response.json();
-      if (!data || data.ok !== true || data.service !== 'linkbase') throw Error('不正なAPI応答');
-      return data;
-    } finally { clearTimeout(timer); }
-  }
-  function resetSession() {
-    sessionToken = '';
-    get('privateItems').replaceChildren();
-    get('logout').hidden = true;
-    get('login').hidden = false;
-  }
-  get('login').addEventListener('submit', async event => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const button = form.querySelector('button');
-    const role = get('role').value;
-    const password = get('password').value;
-    get('password').value = '';
-    button.disabled = true;
-    get('authStatus').textContent = '認証中…';
-    try {
-      const session = await request('login', {body:{role,password}});
-      if (session.demo !== true || session.role !== role || !/^[a-f0-9]{64}$/.test(session.token || '')) throw Error('不正なセッション');
-      sessionToken = session.token;
-      const data = await request('items', {token:sessionToken});
-      if (data.demo !== true || !Array.isArray(data.items) || data.items.length > 20 ||
-          !data.items.every(item => item && typeof item.title === 'string' && typeof item.category === 'string')) throw Error('不正なデータ');
-      let summary = '';
-      if (role === 'admin') {
-        const result = await request('summary', {token:sessionToken});
-        if (result.demo !== true || !Number.isInteger(result.sampleCount)) throw Error('不正な管理者データ');
-        summary = ' / 管理者用集計: ' + result.sampleCount + '件';
-      }
-      for (const item of data.items) {
-        const li = document.createElement('li');
-        li.textContent = item.title + ' / ' + item.category;
-        get('privateItems').append(li);
-      }
-      form.hidden = true;
-      get('logout').hidden = false;
-      get('authStatus').textContent = 'ログイン成功: ' + (role === 'admin' ? '管理者' : '利用者') + summary;
-    } catch (error) {
-      if (sessionToken) await request('logout', {token:sessionToken}).catch(() => {});
-      resetSession();
-      get('authStatus').textContent = '認証・取得失敗: ' + error.message;
-    } finally { button.disabled = false; }
-  });
-  get('logout').addEventListener('click', async () => {
-    get('logout').disabled = true;
-    try {
-      await request('logout', {token:sessionToken});
-      get('authStatus').textContent = 'ログアウトしました';
-    } catch {
-      get('authStatus').textContent = '端末のセッションを消去しました。サーバー側の失効は未確認です。';
-    } finally {
-      resetSession();
-      get('logout').disabled = false;
-    }
-  });
-  get('connect').addEventListener('click', async () => {
-    const button = get('connect');
-    button.disabled = true;
-    get('items').replaceChildren();
-    get('status').textContent = '接続中…';
-    try {
-      if (!origin) throw Error('ORACLE_API_ORIGINが未設定です');
-      await request('health');
-      const data = await request('preview');
-      if (data.demo !== true || !Array.isArray(data.items) || data.items.length > 20 ||
-          !data.items.every(item => item && typeof item.title === 'string' && typeof item.category === 'string')) {
-        throw Error('サンプルデータの形式が不正です');
-      }
-      for (const item of data.items) {
-        const li = document.createElement('li');
-        const title = document.createElement('strong');
-        const category = document.createElement('span');
-        title.textContent = item.title;
-        category.textContent = item.category;
-        li.append(title, category);
-        get('items').append(li);
-      }
-      get('status').textContent = '接続成功：サンプルの取得・表示が完了しました。';
-    } catch (error) {
-      get('status').textContent = error.name === 'AbortError' ? '通信タイムアウト' :
-        '接続失敗：' + error.message + '。HTTPS・CORS・接続先の許可設定を確認してください。';
-    } finally { button.disabled = false; }
-  });
+  document.getElementById('origin').textContent=location.origin;
+  document.getElementById('endpoint').textContent=document.querySelector('meta[name="oracle-api-origin"]').content;
+  document.getElementById('login').addEventListener('submit',event=>event.preventDefault());
 })();
 </script>
 </body>
