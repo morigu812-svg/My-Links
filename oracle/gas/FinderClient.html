@@ -114,6 +114,37 @@ const FinderCore = (() => {
       return result;
     });
   }
+  function transportMessage(error){
+    if(error?.name==='AbortError')return '通信がタイムアウトしました';
+    if(error instanceof TypeError)return typeof navigator!=='undefined'&&navigator.onLine===false
+      ?'端末がオフラインです':'HTTPS接続に失敗しました（DNS・TLS・CORS・サーバー稼働状態を確認）';
+    return error?.message||'通信エラー';
+  }
+  async function testPublicConnection(origin,{fetchImpl=fetch}={}){
+    if(!/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin))throw Error('API接続先が未設定です');
+    async function read(path,service){
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+      const start=Date.now();
+      try{
+        const r=await fetchImpl(origin+path,{method:'GET',mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal});
+        if(!r.ok)throw new ApiError(r.status,'HTTP '+r.status);
+        if(!/^application\/json\b/i.test(r.headers.get('content-type')||''))throw Error('JSONではない応答');
+        const data=await r.json();
+        if(!data||data.ok!==true||data.service!==service)throw Error('Oracle APIの応答形式が不正です');
+        return {data,ms:Date.now()-start,path};
+      }catch(error){
+        if(error instanceof ApiError)throw error;
+        throw Error(transportMessage(error));
+      }finally{clearTimeout(timer);}
+    }
+    async function health(){
+      try{return await read('/api/v1/linkbase/health','linkbase');}
+      catch(error){if(error.status!==404)throw error;return read('/health','link-base-cloud');}
+    }
+    const [h,p]=await Promise.allSettled([health(),read('/api/v1/linkbase/preview','linkbase').then(r=>({...r,items:normalizeItems(r.data)}))]);
+    return {health:h.status==='fulfilled'?{ok:true,ms:h.value.ms,path:h.value.path}:{ok:false,error:h.reason.message},
+      preview:p.status==='fulfilled'?{ok:true,ms:p.value.ms,items:p.value.items}:{ok:false,error:p.reason.message}};
+  }
   function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
     let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false, entertainmentEnabled = false, noticesPersistent = false, surveysPersistent = false, rehearsalEnabled = false;
     function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; entertainmentEnabled = false; noticesPersistent = false; surveysPersistent = false; rehearsalEnabled = false; generation++; }
@@ -141,7 +172,7 @@ const FinderCore = (() => {
         if (!data || data.ok !== true || data.demo !== true || data.service !== 'linkbase') throw Error('検証用APIの応答ではありません');
         return data;
       } catch (error) {
-        if (error.name === 'AbortError') throw Error('通信がタイムアウトしました');
+        if (error.name === 'AbortError' || error instanceof TypeError) throw Error(transportMessage(error));
         throw error;
       } finally { clearTimeout(timer); }
     }
@@ -284,6 +315,6 @@ const FinderCore = (() => {
     }
     return Object.freeze({login,load,mutate,communicate,survey,entertainment,rehearsal,logout,session,clear});
   }
-  return Object.freeze({createClient,normalizeItems,categories,filterItems,ApiError});
+  return Object.freeze({createClient,normalizeItems,categories,filterItems,ApiError,testPublicConnection});
 })();
 </script>
