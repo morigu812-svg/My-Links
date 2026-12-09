@@ -259,3 +259,31 @@ test('Finder entertainment client accepts only catalog routes and manual assets'
   await client.logout();enabled=false;await client.login('visitor','test-only');
   await assert.rejects(client.entertainment(),e=>e.status===403);
 });
+
+test('Finder rehearsal status is administrator-only, validates counts and rejects revoked sessions',async()=>{
+  const core=load();let role='visitor',enabled=true,invalid=false,revoked=false;
+  const calls=[];
+  const report={format:'link-base-offline-rehearsal',version:1,createdAt:'2026-12-09T01:00:00.000Z',checkedAt:'2026-12-09T01:01:00.000Z',databases:9,
+    counts:{links:1,official:1,trash:1,memos:1,favorites:1,viewCounts:1,commonScores:1,worldPlayers:1,worldScores:1,miniSaveFields:2,miniTransferCodes:0,worldSaves:3}};
+  const base={ok:true,demo:true,service:'linkbase'};
+  const client=core.createClient('https://example.com',{now:()=>1000,fetchImpl:async(url,init)=>{
+    calls.push({url,init});
+    if(url.endsWith('/auth/login'))return Response.json({...base,role,token,expiresAt:2000,rehearsalEnabled:enabled});
+    if(url.endsWith('/auth/logout'))return Response.json(base);
+    if(revoked)return Response.json({ok:false},{status:401});
+    return Response.json({...base,report:invalid?{...report,counts:{...report.counts,links:-1}}:report});
+  }});
+  await client.login('visitor','test-only');
+  assert.equal(client.session().rehearsalEnabled,false);
+  await assert.rejects(client.rehearsal(),e=>e.status===403);
+  assert.equal(calls.length,1);
+  await client.logout();role='admin';await client.login(role,'test-only');
+  assert.equal(client.session().rehearsalEnabled,true);
+  const r=plain(await client.rehearsal());assert.deepEqual(r.counts,report.counts);assert.equal(r.databases,9);
+  assert.equal(calls.at(-1).url,'https://example.com/api/v1/linkbase/demo/admin/rehearsal');
+  assert.equal(calls.at(-1).init.method,'GET');assert.equal(calls.at(-1).init.headers.Authorization,'Bearer '+token);
+  invalid=true;await assert.rejects(client.rehearsal());invalid=false;
+  revoked=true;await assert.rejects(client.rehearsal(),e=>e.status===401);assert.equal(client.session(),null);
+  revoked=false;enabled=false;await client.login(role,'test-only');
+  const count=calls.length;await assert.rejects(client.rehearsal(),e=>e.status===403);assert.equal(calls.length,count);
+});
