@@ -40,6 +40,7 @@ function valid(spec,record){
   return spec.fields.every(([,key,,max])=>text(record[key],max)&&
     (!spec.required.includes(key)||record[key].trim().length>0));
 }
+export function validateAuxiliaryRecord(kind,record){return valid(specFor(kind),record);}
 function batch(spec,records){
   if(!Array.isArray(records)||records.length>maxRecords)throw Error('Unsupported record count');
   let bytes=0;
