@@ -84,3 +84,17 @@ The tests do not require an OCI connection or access to production credentials. 
 ### Sandbox and chat regression coverage
 
 The Finder and diagnostic forms explicitly target their own frame. External game links retain their explicit new-tab target. The browser test rejects unexpected top-level navigation and uncaught page errors instead of ignoring them. It also checks group-chat keyboard entry (Enter to send, Shift+Enter to insert a newline), direct-chat opt-in, replies, reactions, a third administrator session's inability to read unrelated messages, and participant-exit cleanup. These checks use the simulated sandbox with the real API handlers; they are not an actual school iPad or deployed Apps Script test.
+
+## Phase 15: optional durable synthetic items
+
+The default health-only Compose project is unchanged. For a separate authorized synthetic test deployment, create a private local env file (0600) containing the two demo password hashes and exact ALLOWED_ORIGINS. Do not commit the file or use production credentials. Use the optional `compose-persistent.yaml` with a distinct Compose project name; it binds only to loopback port 18081 and mounts a named volume at `/app/data`. The image creates that directory for the non-root `node` user. An existing authorized Docker runtime is still required.
+
+```sh
+DEMO_ENV_FILE=/absolute/private/demo.env docker compose -p linkbase-oracle-persistent -f oracle/deploy/compose-persistent.yaml up -d --build
+```
+
+For a regular Node.js process, choose a new dedicated directory owned by the service user with permissions 0700 and set DEMO_DATA_DIR to its absolute path and DEMO_MUTATIONS=1. Use an up-to-date Node.js 22 LTS (node:sqlite available without a flag from 22.13). SQLite stores only the synthetic item list and revision in `linkbase-demo-items.sqlite`. Do not use network filesystems, shared volumes across replicas, or a production database. The service refuses an invalid, foreign or insecure database instead of wiping it. A failed or uncertain mutation requires refreshing the list, not blindly retrying.
+
+To back up, stop the isolated service cleanly and copy its database to a separate private backup directory using the authorized service user's normal file access. Do not copy a live SQLite file or delete the Docker volume; if a journal exists, resolve recovery before taking a backup. To restore, stop the service, preserve the old database, restore a verified backup into a separate private directory or test volume, then start and validate there first. Do not overwrite the current database or delete backups automatically. This is a documented offline procedure, not a scheduled backup system. Sessions remain memory-only and old sessions become invalid after restart; notices, chat, surveys, favorites and game state remain temporary.
+
+The Node test suite starts the real API in a subprocess, edits an item, stops and restarts it, and checks that the data/revision are restored and the old token is rejected. The Docker smoke test recreates the entire disposable container using its private named volume and checks the same persistence. Test volumes are removed after testing. Neither test contacts the actual OCI instance or production data.
