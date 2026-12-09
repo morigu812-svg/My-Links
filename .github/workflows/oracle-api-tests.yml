@@ -63,6 +63,8 @@ jobs:
           test ! -e "$private/release/public/Code.gs"
           test ! -e "$private/release/public/oracle"
           test ! -e "$private/release/public/release.json"
+      - name: Verify one-command cutover preparation
+        run: node oracle/deploy/cutover-smoke.mjs
   browser-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 12
