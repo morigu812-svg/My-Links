@@ -12,6 +12,7 @@ export const demoMethods = new Map([
   [prefix + '/notices', new Set(['GET','POST'])],
   [prefix + '/chat', new Set(['GET','POST'])],
   [prefix + '/direct', new Set(['GET','POST'])],
+  [prefix + '/surveys', new Set(['GET','POST'])],
 ]);
 const digest = token => createHash('sha256').update(token).digest('hex');
 const fixture = Object.freeze([
@@ -69,7 +70,7 @@ export function demoCredentials(env) {
     ['admin', parseHash(env.DEMO_ADMIN_HASH)],
   ]);
 }
-async function jsonBody(req) {
+async function jsonBody(req, limit=2048) {
   if (!/^application\/json(?:\s*;.*)?$/i.test(req.headers['content-type'] || '')) {
     return { error: 415 };
   }
@@ -77,7 +78,7 @@ async function jsonBody(req) {
   let size = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 2048) {
+    if (size > limit) {
       req.resume();
       return { error: 413 };
     }
@@ -86,8 +87,8 @@ async function jsonBody(req) {
   try { return { value: JSON.parse(Buffer.concat(chunks).toString('utf8')) }; }
   catch { return { error: 400 }; }
 }
-export function createDemoAuth(credentials, { now = Date.now, readItems, writeStore = null, communications = null } = {}) {
-  if ((writeStore || communications) && readItems) throw Error('Writable demo store or communications and Sheets reader cannot be combined');
+export function createDemoAuth(credentials, { now = Date.now, readItems, writeStore = null, communications = null, surveys = null } = {}) {
+  if ((writeStore || communications || surveys) && readItems) throw Error('Writable demo store or communications and Sheets reader cannot be combined');
   readItems ||= async () => fixture;
   if (!credentials) return null;
   const sessions = new Map();
@@ -119,7 +120,7 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
       const token = randomBytes(32).toString('hex');
       const expiresAt = now() + ttl;
       sessions.set(digest(token), { role, expiresAt });
-      return ok({ token, role, expiresAt, ...(communications ? {communicationsEnabled:true} : {}) });
+      return ok({ token, role, expiresAt, ...(communications ? {communicationsEnabled:true} : {}), ...(surveys ? {surveysEnabled:true} : {}) });
     }
     const match = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
     if (!match) return fail(401, 'authentication_required');
@@ -132,6 +133,16 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
       return ok({});
     }
     if (req.url === prefix + '/session') return ok({ role: session.role, expiresAt: session.expiresAt });
+    if (req.url === prefix + '/surveys') {
+      if (!surveys) return fail(403,'demo_surveys_disabled');
+      if (req.method === 'GET') return ok(surveys.snapshot(session));
+      const body = await jsonBody(req,8192);
+      if (body.error) return fail(body.error,'invalid_body');
+      if (sessions.get(key)!==session || session.expiresAt<=now()) return fail(401,'authentication_required');
+      const result = surveys.mutate(session,body.value);
+      if (result.status!==200) return fail(result.status,result.error);
+      return ok({surveys:result.surveys});
+    }
     const channel = req.url === prefix + '/notices' ? 'notices' : req.url === prefix + '/chat' ? 'chat' : req.url === prefix + '/direct' ? 'direct' : null;
     if (channel) {
       if (!communications) return fail(403,'demo_communications_disabled');
