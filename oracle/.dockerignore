@@ -2,5 +2,6 @@
 !server.mjs
 !demo-auth.mjs
 !demo-sheets.mjs
+!demo-communications.mjs
 !Dockerfile
 !.dockerignore
