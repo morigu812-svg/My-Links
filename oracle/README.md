@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 21: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 22: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -135,3 +135,7 @@ See `legacy/README.md` and `legacy/OracleSchemaAudit.gs` for the opt-in administ
 ## Common GAS ranking rehearsal
 
 `legacy/game-ranking-schema.mjs` defines a separate offline schema for the standalone legacy GAS ranking's four record fields and division key, with fixture-only top-50 ordering across all 17 divisions of 11 games. Tests compare the original standalone GAS code and client division catalog. This does not migrate actual scores, game saves, player identities, the distinct world ranking service, or submission authorization. See `legacy/README.md`.
+
+## World-game ranking rehearsal
+
+`legacy/world-ranking-schema.mjs` defines separate offline SQLite fixture storage for neon-race, quarry and flow-foundry best-score rows, with distinct fictional player references, game-specific score validation and top-50 dense ranks. Tests use existing game score conversions and compare the repository ranking SQL's ordering. No live ranking, player authentication, score submissions, original games or save data are changed. See `legacy/README.md` for the remaining release gates.
