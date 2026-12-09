@@ -1,0 +1,18 @@
+# Initial isolated health-only deployment. No real credentials or data.
+services:
+  api:
+    build:
+      context: ..
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18080:8080"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 1.0
+    environment:
+      ALLOWED_ORIGINS: ""
