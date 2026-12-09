@@ -19,10 +19,8 @@ export function normalizeRehearsalReport(report){
     counts:Object.fromEntries(COUNT_KEYS.map(k=>[k,report.counts[k]]))};
 }
 if(!isMainThread){
-  try{parentPort.postMessage({ok:true,report:normalizeRehearsalReport({...inspectRehearsalSet(workerData.directory),checkedAt:new Date().toISOString()})});}
+  try{parentPort.postMessage({ok:true,report:normalizeRehearsalReport({...inspectRehearsalSet(workerData.directory,{maxTotalBytes:24*1024*1024}),checkedAt:new Date().toISOString()})});}
   catch{parentPort.postMessage({ok:false});}
-}else{
-  // Worker code runs only in its own thread; importing the module is inert.
 }
 function inspect(directory){
   return new Promise((resolve,reject)=>{
@@ -30,8 +28,10 @@ function inspect(directory){
     let done=false;
     const finish=(error,result)=>{
       if(done)return;done=true;clearTimeout(timer);
-      worker.terminate().catch(()=>{});
-      if(error)reject(Error('Rehearsal inspection unavailable'));else resolve(result);
+      // Release the worker before allowing the next inspection to start.
+      worker.terminate().catch(()=>{}).then(()=>{
+        if(error)reject(Error('Rehearsal inspection unavailable'));else resolve(result);
+      });
     };
     const timer=setTimeout(()=>finish(true),5000);
     worker.once('error',()=>finish(true));
