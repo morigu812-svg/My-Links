@@ -7,6 +7,7 @@ const FinderCore = (() => {
     logout: ['/auth/logout', 'POST'], mutate: ['/admin/items', 'POST'],
     notices: ['/notices','GET'], postNotice: ['/notices','POST'],
     chat: ['/chat','GET'], postChat: ['/chat','POST'],
+    direct: ['/direct','GET'], postDirect: ['/direct','POST'],
   });
   class ApiError extends Error {
     constructor(status, message) { super(message); this.status = status; }
@@ -32,7 +33,7 @@ const FinderCore = (() => {
   }
   function normalizeCommunication(kind, data) {
     const notices = kind === 'notices';
-    if (!notices && kind !== 'chat') throw Error('未対応の通信機能');
+    if (!notices && !['chat','direct'].includes(kind)) throw Error('未対応の通信機能');
     const list = notices ? data.notices : data.messages;
     if (!Array.isArray(list) || list.length > (notices ? 20 : 100)) throw Error('通信データ形式が不正です');
     const ids = new Set();
@@ -42,8 +43,37 @@ const FinderCore = (() => {
           typeof item.createdAt !== 'string' || !Number.isFinite(Date.parse(item.createdAt)) ||
           (notices ? typeof item.title !== 'string' || !item.title.trim() || item.title.length > 80 : !['visitor','admin'].includes(item.role))) throw Error('通信データ形式が不正です');
       ids.add(item.id);
-      return {id:item.id,text:item.text,createdAt:item.createdAt,...(notices ? {title:item.title} : {role:item.role})};
+      const result={id:item.id,text:item.text,createdAt:item.createdAt,...(notices ? {title:item.title} : {role:item.role})};
+      if(kind==='direct'){
+        if(!/^[a-f0-9]{32}$/.test(item.from||'')||!/^[a-f0-9]{32}$/.test(item.to||'')||item.from===item.to)throw Error('送受信者情報が不正です');
+        result.from=item.from;result.to=item.to;
+      }
+      if(!notices&&item.replyTo!==undefined){
+        if(!/^[a-f0-9]{32}$/.test(item.replyTo)||item.replyTo===item.id)throw Error('返信情報が不正です');
+        result.replyTo=item.replyTo;
+      }
+      if(!notices&&item.reactions!==undefined){
+        const emojis=['👍','❤️','😂','🎉','😮'];
+        if(!Array.isArray(item.reactions)||item.reactions.length>5||!item.reactions.every(r=>r&&emojis.includes(r.emoji)&&Number.isInteger(r.count)&&r.count>=1&&r.count<=256)||
+           new Set(item.reactions.map(r=>r.emoji)).size!==item.reactions.length||
+           typeof item.myReaction!=='string'||(item.myReaction!==''&&!item.reactions.some(r=>r.emoji===item.myReaction)))throw Error('リアクション情報が不正です');
+        result.reactions=item.reactions.map(r=>({emoji:r.emoji,count:r.count}));result.myReaction=item.myReaction;
+      }
+      return result;
     });
+  }
+  function normalizeDirect(data){
+    const self=data.self;
+    if(self!==null&&(typeof self!=='string'||!/^[a-f0-9]{32}$/.test(self)))throw Error('参加情報が不正です');
+    if(!Array.isArray(data.peers)||data.peers.length>63)throw Error('参加者情報が不正です');
+    const seen=new Set();
+    const peers=data.peers.map(p=>{
+      if(!p||typeof p.id!=='string'||!/^[a-f0-9]{32}$/.test(p.id)||p.id===self||seen.has(p.id)||!['admin','visitor'].includes(p.role))throw Error('参加者情報が不正です');
+      seen.add(p.id);return {id:p.id,role:p.role};
+    });
+    const messages=normalizeCommunication('direct',data);
+    if((!self&&(peers.length||messages.length))||messages.some(m=>!((m.from===self&&seen.has(m.to))||(m.to===self&&seen.has(m.from)))))throw Error('個人チャットの範囲が不正です');
+    return {self,peers,messages};
   }
   function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
     let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false;
@@ -131,14 +161,14 @@ const FinderCore = (() => {
     async function communicate(kind, body) {
       const current = session();
       if (!current) throw new ApiError(401,'再ログインしてください');
-      if (!current.communicationsEnabled || !['notices','chat'].includes(kind)) throw new ApiError(403,'検証用通信機能は無効です');
-      if (body && ((kind === 'notices' || body.operation === 'delete') && current.role !== 'admin')) throw new ApiError(403,'管理者権限が必要です');
+      if (!current.communicationsEnabled || !['notices','chat','direct'].includes(kind)) throw new ApiError(403,'検証用通信機能は無効です');
+      if (body && ((kind === 'notices' || (kind==='chat'&&body.operation === 'delete')) && current.role !== 'admin')) throw new ApiError(403,'管理者権限が必要です');
       const stamp = generation, bearer = token;
-      const route = body ? (kind === 'notices' ? 'postNotice' : 'postChat') : kind;
+      const route = body ? (kind === 'notices' ? 'postNotice' : kind==='direct'?'postDirect':'postChat') : kind;
       try {
         const data = await request(route,{body,bearer});
         if (generation !== stamp || !session()) throw new ApiError(401,'セッションが終了しました');
-        return normalizeCommunication(kind,data);
+        return kind==='direct'?normalizeDirect(data):normalizeCommunication(kind,data);
       } catch (error) {
         if (error.status === 401 && generation === stamp) clear();
         throw error;
