@@ -26,10 +26,15 @@ async function verifyRefresh(refresh, assert) {
 }
 (async()=>{
  await verifyRefresh(refreshSite, (value, message)=>assert.ok(value, message));
- for (const [file,count] of [['index.html',2],['admin.html',2],['admin-audit.html',1]]) {
+ for (const [file,count] of [['index.html',0],['admin.html',1],['admin-audit.html',0]]) {
   const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
   assert.equal((html.match(/data-site-refresh\b/g)||[]).length,count,file);
-  assert.ok(html.includes('./site-refresh.js?v=1'),file);
+  assert.equal(html.includes('./site-refresh.js?v=1'), count > 0, file);
+  if (count > 0) {
+    const button = html.indexOf('data-site-refresh');
+    assert.ok(button > html.indexOf('id="finderWindow"'), 'refresh button must be inside the manager workspace');
+    assert.ok(button > html.indexOf('<aside') && button < html.indexOf('</aside>'), 'refresh button must be in the sidebar');
+  }
  }
  console.log('PASS site refresh, scoped cache removal, offline/failure safety and page integration');
 })().catch(error=>{console.error(error);process.exitCode=1});
