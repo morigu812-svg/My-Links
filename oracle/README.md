@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 20: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 21: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -131,3 +131,7 @@ See `legacy/README.md` and `legacy/OracleSchemaAudit.gs` for the opt-in administ
 ## Favorites and aggregate views rehearsal
 
 `legacy/engagement-schema.mjs` adds an independent offline prototype for the two VisitorFavorites and three LinkViewCounts fields, plus fixture-only reference validation and public-count link ranking. It covers five more normalized field positions, for a total of 45 across six collections. The projections require an already-approved fictional link list; they are not authorization or API endpoints. Existing code, user identity, click histories, per-user rankings, game rankings and real data are unchanged. See `legacy/README.md`.
+
+## Common GAS ranking rehearsal
+
+`legacy/game-ranking-schema.mjs` defines a separate offline schema for the standalone legacy GAS ranking's four record fields and division key, with fixture-only top-50 ordering across all 17 divisions of 11 games. Tests compare the original standalone GAS code and client division catalog. This does not migrate actual scores, game saves, player identities, the distinct world ranking service, or submission authorization. See `legacy/README.md`.
