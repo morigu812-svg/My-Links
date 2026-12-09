@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scryptSync } from 'node:crypto';
+import { createDemoCommunications } from './demo-communications.mjs';
 import { createApiServer, parseOrigins } from './server.mjs';
 import { createDemoAuth, createDemoStore, demoCredentials } from './demo-auth.mjs';
 const prefix = '/api/v1/linkbase/demo';
@@ -144,4 +145,61 @@ test('demo store enforces schema, capacity and isolated state',()=>{
   assert.equal(store.mutate({...base,revision:18}).status,409);
   assert.equal(store.snapshot().revision,18);
   assert.equal(createDemoStore().snapshot().items.length,2);
+});
+
+test('authenticated notices and chat, admin moderation and post bounds',async t=>{
+  let time=1700000000000;
+  const communications=createDemoCommunications({now:()=>time});
+  const request=await launch(t,createDemoAuth(credentials,{now:()=>time,communications}));
+  const login=async(role,password)=>(await(await request('/auth/login',{method:'POST',body:{role,password}})).json());
+  const visitor=await login('visitor','visitor-test'),admin=await login('admin','admin-test');
+  const post=(path,token,body)=>request(path,{method:'POST',token,body});
+  const get=(path,token)=>request(path,{token});
+  const notice={operation:'post',title:'テスト',text:'検証用のお知らせ'};
+  assert.equal(visitor.communicationsEnabled,true);
+  assert.equal((await get('/notices')).status,401);
+  assert.equal((await post('/notices',visitor.token,notice)).status,403);
+  const published=await(await post('/notices',admin.token,notice)).json();
+  assert.equal(published.notices.length,1);
+  assert.equal((await(await get('/notices',visitor.token)).json()).notices[0].title,notice.title);
+  const msg={operation:'post',text:'テストメッセージ'};
+  assert.equal((await post('/chat',visitor.token,{...msg,role:'admin'})).status,400);
+  assert.equal((await post('/chat',visitor.token,{...msg,text:'x'.repeat(401)})).status,400);
+  const sent=await(await post('/chat',visitor.token,msg)).json();
+  assert.equal(sent.messages[0].role,'visitor');
+  assert.equal(sent.messages[0].text,msg.text);
+  assert.equal((await post('/chat',visitor.token,msg)).status,429);
+  assert.equal((await(await get('/chat',admin.token)).json()).messages.length,1);
+  const deletion={operation:'delete',id:sent.messages[0].id};
+  assert.equal((await post('/chat',visitor.token,deletion)).status,403);
+  assert.equal((await(await post('/chat',admin.token,deletion)).json()).messages.length,0);
+  time+=2000;
+  assert.equal((await post('/chat',visitor.token,msg)).status,200);
+  assert.equal((await post('/notices',admin.token,{operation:'delete',id:published.notices[0].id})).status,200);
+  assert.equal((await(await get('/notices',visitor.token)).json()).notices.length,0);
+  const preflight=await request('/chat',{method:'OPTIONS',headers:{'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization, content-type'}});
+  assert.equal(preflight.status,204);
+  assert.equal((await request('/notices',{method:'OPTIONS',headers:{'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'x-other'}})).status,403);
+  time+=30*60*1000;
+  assert.equal((await get('/chat',visitor.token)).status,401);
+});
+test('communication feature disabled by default and independent of read-only Sheets',async t=>{
+  assert.throws(()=>createDemoAuth(credentials,{communications:createDemoCommunications(),readItems:async()=>[]}));
+  const request=await launch(t,createDemoAuth(credentials));
+  const session=await(await request('/auth/login',{method:'POST',body:{role:'admin',password:'admin-test'}})).json();
+  assert.equal(session.communicationsEnabled,undefined);
+  assert.equal((await request('/chat',{token:session.token})).status,403);
+  assert.equal((await request('/notices',{method:'POST',token:session.token,body:{operation:'post',title:'a',text:'b'}})).status,403);
+});
+test('bounded communication history and independent store',()=>{
+  let time=1700000000000;
+  const store=createDemoCommunications({now:()=>time});
+  const visitor={role:'visitor'},admin={role:'admin'};
+  for(let i=0;i<101;i++){time+=2000;assert.equal(store.mutate('chat',visitor,{operation:'post',text:'sample '+i}).status,200);}
+  assert.equal(store.snapshot('chat').messages.length,100);
+  assert.equal(store.snapshot('chat').messages[0].text,'sample 1');
+  for(let i=0;i<20;i++){time+=2000;assert.equal(store.mutate('notices',admin,{operation:'post',title:'sample',text:'notice '+i}).status,200);}
+  time+=2000;
+  assert.equal(store.mutate('notices',admin,{operation:'post',title:'sample',text:'overflow'}).status,409);
+  assert.equal(createDemoCommunications().snapshot('chat').messages.length,0);
 });
