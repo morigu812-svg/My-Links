@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="oracle-api-origin" content="<?= apiOrigin ?>">
+  <style>
+    :root{color-scheme:light dark;font-family:system-ui,sans-serif}
+    body{margin:0;background:Canvas;color:CanvasText}
+    main{max-width:720px;margin:auto;padding:24px}
+    h1{font-size:24px;margin-bottom:8px}
+    .sub{opacity:.75;font-size:14px}
+    section{border:1px solid GrayText;border-radius:12px;padding:16px;margin-top:20px}
+    button{font:inherit;min-height:44px;padding:8px 16px;border-radius:8px;cursor:pointer}
+    #items{padding:0;list-style:none}
+    #items li{border-top:1px solid GrayText;padding:12px 0;display:flex;gap:12px;justify-content:space-between}
+    #origin,#endpoint{overflow-wrap:anywhere;font-family:monospace;font-size:12px}
+  </style>
+</head>
+<body>
+<main>
+  <h1>LINK BASE Cloud</h1>
+  <p class="sub">GAS配信・Oracle API通信の独立した検証画面です。本番データは扱いません。</p>
+  <section>
+    <h2>接続状態</h2>
+    <p id="status" role="status" aria-live="polite">未接続</p>
+    <p>画面のOrigin: <span id="origin"></span></p>
+    <p>APIのOrigin: <span id="endpoint"></span></p>
+    <button type="button" id="connect">接続テスト</button>
+  </section>
+  <section>
+    <h2>APIから取得したサンプル</h2>
+    <ul id="items"></ul>
+  </section>
+</main>
+<script>
+(function(){
+  'use strict';
+  const get = id => document.getElementById(id);
+  const origin = document.querySelector('meta[name="oracle-api-origin"]').content;
+  get('origin').textContent = location.origin;
+  get('endpoint').textContent = origin || '未設定';
+  const paths = Object.freeze({
+    health: '/api/v1/linkbase/health',
+    preview: '/api/v1/linkbase/preview'
+  });
+  async function request(name) {
+    if (!Object.prototype.hasOwnProperty.call(paths, name)) throw Error('未対応のAPI');
+    const base = new URL(origin);
+    if (base.protocol !== 'https:' || base.origin !== origin) throw Error('HTTPSのAPI Originを設定してください');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(base.origin + paths[name], {
+        method: 'GET', mode: 'cors', credentials: 'omit',
+        cache: 'no-store', redirect: 'error', signal: controller.signal
+      });
+      if (!response.ok) throw Error('API応答: HTTP ' + response.status);
+      if (!(response.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw Error('JSONではない応答');
+      const data = await response.json();
+      if (!data || data.ok !== true || data.service !== 'linkbase') throw Error('不正なAPI応答');
+      return data;
+    } finally { clearTimeout(timer); }
+  }
+  get('connect').addEventListener('click', async () => {
+    const button = get('connect');
+    button.disabled = true;
+    get('items').replaceChildren();
+    get('status').textContent = '接続中…';
+    try {
+      if (!origin) throw Error('ORACLE_API_ORIGINが未設定です');
+      await request('health');
+      const data = await request('preview');
+      if (data.demo !== true || !Array.isArray(data.items) || data.items.length > 20 ||
+          !data.items.every(item => item && typeof item.title === 'string' && typeof item.category === 'string')) {
+        throw Error('サンプルデータの形式が不正です');
+      }
+      for (const item of data.items) {
+        const li = document.createElement('li');
+        const title = document.createElement('strong');
+        const category = document.createElement('span');
+        title.textContent = item.title;
+        category.textContent = item.category;
+        li.append(title, category);
+        get('items').append(li);
+      }
+      get('status').textContent = '接続成功：サンプルの取得・表示が完了しました。';
+    } catch (error) {
+      get('status').textContent = error.name === 'AbortError' ? '通信タイムアウト' :
+        '接続失敗：' + error.message + '。HTTPS・CORS・接続先の許可設定を確認してください。';
+    } finally { button.disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>
