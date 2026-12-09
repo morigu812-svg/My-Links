@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <base target="_top">
   <meta charset="utf-8">
   <meta name="oracle-api-origin" content="<?= apiOrigin ?>">
   <style>
@@ -38,7 +37,7 @@
   <section>
     <h2>テスト用ログイン</h2>
     <p class="sub">管理者が別途設定した検証専用パスワードのみ使用してください。既存LINK BASEのパスワードは入力しないでください。</p>
-    <form id="login">
+    <form target="_self" id="login">
       <label for="role">権限</label>
       <select id="role"><option value="visitor">利用者（テスト）</option><option value="admin">管理者（テスト）</option></select>
       <label for="password">検証用パスワード</label>
