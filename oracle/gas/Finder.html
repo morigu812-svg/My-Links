@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <base target="_top">
   <meta charset="utf-8">
   <meta name="oracle-api-origin" content="<?= apiOrigin ?>">
   <style>
@@ -73,7 +72,7 @@
       <div class="login-body">
         <h1>LINK BASE</h1>
         <p class="sub">Oracle Cloud 接続検証版。既存のパスワードや本番データは使用しません。</p>
-        <form id="loginForm" class="login-form">
+        <form target="_self" id="loginForm" class="login-form">
           <label for="role">検証用権限</label>
           <select id="role"><option value="visitor">利用者</option><option value="admin">管理者</option></select>
           <label for="password">検証用パスワード</label>
@@ -114,7 +113,7 @@
           <p class="status" id="status" role="status" aria-live="polite"></p>
           <p id="adminInfo" hidden></p>
           <div id="adminActions" hidden><button type="button" id="addItem" class="primary">＋ 検証項目を追加</button></div>
-          <form id="editor" hidden aria-labelledby="editorTitle">
+          <form target="_self" id="editor" hidden aria-labelledby="editorTitle">
             <h2 id="editorTitle">項目を編集</h2>
             <div id="editorFields" class="editor-fields">
               <label for="itemTitle">タイトル</label><input id="itemTitle" maxlength="160">
@@ -144,10 +143,10 @@
               <button type="button" id="confirmCommsDelete" class="danger">削除する</button>
               <button type="button" id="cancelCommsDelete">キャンセル</button>
             </div>
-            <form class="comms-form" id="commsForm" hidden>
+            <form target="_self" class="comms-form" id="commsForm" hidden>
               <div id="noticeTitleField" hidden><label for="noticeTitle">タイトル</label><input id="noticeTitle" maxlength="80"></div>
               <div id="replyPanel" hidden><span id="replyLabel"></span> <button type="button" id="cancelReply">返信を解除</button></div>
-              <label for="commsText">本文</label><textarea id="commsText" maxlength="400" required></textarea>
+              <label for="commsText">本文（チャットはEnterで送信・Shift+Enterで改行）</label><textarea id="commsText" maxlength="400" required></textarea>
               <button class="primary" id="postComms" type="submit">送信</button>
             </form>
           </section>
@@ -156,7 +155,7 @@
             <p class="sub">検証専用・個人情報を入力しないでください。回答は再起動で消去されます。</p>
             <p class="status" id="surveyStatus" role="status" aria-live="polite"></p>
             <fieldset id="surveyInteractive" class="survey-interactive">
-              <form id="surveyCreate" class="survey-card" hidden>
+              <form target="_self" id="surveyCreate" class="survey-card" hidden>
                 <h2>アンケートを作成</h2>
                 <label for="surveyTitle">タイトル</label><input id="surveyTitle" maxlength="80" required>
                 <div id="surveyQuestions"></div>
@@ -519,6 +518,7 @@
     }
     function appendSurveyAnswer(card,item){
       const form=el('form',undefined,'survey-list'),readers=[];
+      form.target='_self';
       item.questions.forEach((q,i)=>{
         const block=el('fieldset',undefined,'survey-question');
         block.append(el('legend',(i+1)+'. '+q.title+(q.required?'（必須）':'')));
@@ -622,7 +622,8 @@
       entertainmentBusy=value;$('refresh').disabled=value||state.busy||surveyBusy||commsBusy;
     }
     function stopMusic(){
-      musicEpoch++;const audio=$('musicAudio');audio.pause();audio.removeAttribute('src');audio.load();
+      musicEpoch++;const audio=$('musicAudio');audio.pause();
+      if(audio.hasAttribute('src')){audio.removeAttribute('src');audio.load();}
       musicIndex=-1;$('musicTitle').textContent='曲を選択してください';
       for(const id of ['musicPrev','musicNext','musicStop'])$(id).disabled=true;
     }
@@ -804,6 +805,13 @@
     $('cancelReply').addEventListener('click',clearReply);
     $('cancelCommsDelete').addEventListener('click',cancelCommsDelete);
     $('confirmCommsDelete').addEventListener('click',()=>{if(pendingDelete==='leave-direct')writeComms({operation:'leave'});else if(pendingDelete)writeComms({operation:'delete',id:pendingDelete});});
+    // Enter sends chat; Shift+Enter and IME composition retain normal textarea behavior.
+    $('commsText').addEventListener('keydown',event=>{
+      if(!['chat','direct'].includes(channel)||event.key!=='Enter'||event.shiftKey||
+         event.altKey||event.ctrlKey||event.metaKey||event.isComposing||event.keyCode===229)return;
+      event.preventDefault();
+      if(!commsBusy&&!$('commsForm').hidden&&$('commsText').value.trim())$('commsForm').requestSubmit($('postComms'));
+    });
     $('commsForm').addEventListener('submit',event=>{
       event.preventDefault();
       const text=$('commsText').value.trim(),title=$('noticeTitle').value.trim();
