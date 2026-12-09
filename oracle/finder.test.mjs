@@ -179,3 +179,23 @@ test('Finder main inline script parses and communication controls are present',(
     assert.equal(html.split('id="'+id+'"').length,2);
   }
 });
+
+test('Finder direct chat response scope and fixed route',async()=>{
+  const core=load(),a='a'.repeat(32),b='b'.repeat(32),c='c'.repeat(32);
+  const message={id:'d'.repeat(32),from:a,to:b,role:'visitor',createdAt:'2026-01-01T00:00:00.000Z',text:'fixture'};
+  let invalid=false,last;
+  const client=core.createClient('https://example.com',{now:()=>1000,fetchImpl:async(url,init)=>{
+    last={url,init};
+    if(url.endsWith('/auth/login'))return Response.json({ok:true,service:'linkbase',demo:true,role:'visitor',token,expiresAt:2000,communicationsEnabled:true});
+    return Response.json({ok:true,service:'linkbase',demo:true,self:a,peers:[{id:b,role:'visitor'}],messages:[invalid?{...message,from:c}:message]});
+  }});
+  await client.login('visitor','test-only');
+  const data=await client.communicate('direct');
+  assert.equal(data.self,a);assert.equal(data.peers[0].id,b);
+  assert.deepEqual(plain(data.messages),[message]);
+  await client.communicate('direct',{operation:'post',peer:b,text:'fixture',replyTo:message.id});
+  assert.equal(last.url,'https://example.com/api/v1/linkbase/demo/direct');
+  assert.equal(last.init.method,'POST');
+  assert.equal(JSON.parse(last.init.body).peer,b);
+  invalid=true;await assert.rejects(client.communicate('direct'));
+});
