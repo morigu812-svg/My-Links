@@ -1,0 +1,31 @@
+# Independent, read-only inspection service for fictional rehearsal data.
+# Configure the private test env file and absolute fixture directory explicitly.
+services:
+  api:
+    build:
+      context: ..
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18082:8080"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 1.0
+    env_file:
+      - path: ${DEMO_ENV_FILE:-./demo.env}
+        required: true
+    environment:
+      DEMO_REHEARSAL_DIR: "/app/rehearsal"
+      DEMO_DATA_DIR: ""
+      DEMO_MUTATIONS: "0"
+    volumes:
+      - type: bind
+        source: ${DEMO_REHEARSAL_SOURCE:?Set an absolute private fixture directory}
+        target: /app/rehearsal
+        read_only: true
+        bind:
+          create_host_path: false
