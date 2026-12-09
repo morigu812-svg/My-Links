@@ -84,3 +84,45 @@ test('GAS dispatcher selects only named templates',()=>{
   assert.equal(get({parameter:{view:'diagnostics'}}),'Index');
   assert.equal(get({parameter:{view:'../other'}}),'Finder');
 });
+
+test('Finder admin mutation contract, conflicts and role checks',async()=>{
+  const core=load();let role='admin',writes=0,conflict=false,revoked=false;
+  const client=core.createClient('https://example.com',{
+    now:()=>1000,
+    fetchImpl:async (url,init)=>{
+      if(url.endsWith('/auth/login'))return Response.json({ok:true,service:'linkbase',demo:true,role,token,expiresAt:2000});
+      if(url.endsWith('/auth/logout'))return Response.json({ok:true,service:'linkbase',demo:true});
+      if(url.endsWith('/admin/items')){
+        writes++;
+        assert.equal(init.method,'POST');
+        assert.equal(init.headers.Authorization,'Bearer '+token);
+        assert.equal(init.headers['Content-Type'],'application/json');
+        assert.deepEqual(JSON.parse(init.body),{operation:'create',revision:0,title:'資料',category:'学習'});
+        if(revoked)return Response.json({ok:false},{status:401});
+        if(conflict)return Response.json({ok:false},{status:409});
+        return Response.json({...fixture,revision:1,canEdit:true,items:[...fixture.items,{id:'3',title:'資料',category:'学習'}]});
+      }
+      if(url.endsWith('/admin/summary'))return Response.json({ok:true,service:'linkbase',demo:true,sampleCount:2});
+      return Response.json({...fixture,canEdit:true,revision:0});
+    },
+  });
+  const input={revision:0,title:'資料',category:'学習'};
+  await client.login('admin','test-only');
+  const initial=await client.load();
+  assert.equal(initial.canEdit,true);
+  assert.equal(initial.revision,0);
+  const result=await client.mutate('create',input);
+  assert.equal(result.revision,1);
+  assert.equal(result.sampleCount,3);
+  conflict=true;
+  await assert.rejects(client.mutate('create',input),error=>error.status===409);
+  assert.equal(writes,2);
+  assert.equal(client.session().role,'admin');
+  revoked=true;
+  await assert.rejects(client.mutate('create',input),error=>error.status===401);
+  assert.equal(client.session(),null);
+  role='visitor';await client.login('visitor','test-only');
+  assert.equal((await client.load()).canEdit,false);
+  await assert.rejects(client.mutate('create',input),error=>error.status===403);
+  assert.equal(writes,3);
+});
