@@ -171,7 +171,7 @@ const FinderCore = (() => {
         const canEdit = current.role === 'admin' && data.canEdit === true;
         if (canEdit && (!Number.isSafeInteger(data.revision) || data.revision < 0)) throw Error('データの更新番号が不正です');
         return {items, sampleCount:summary ? (canEdit ? items.length : summary.sampleCount) : null,
-          canEdit, revision:canEdit ? data.revision : null};
+          canEdit, persistent:canEdit&&data.persistent===true, revision:canEdit ? data.revision : null};
       } catch (error) {
         if (error.status === 401 && generation === stamp) clear();
         throw error;
@@ -190,7 +190,7 @@ const FinderCore = (() => {
         if (generation !== stamp || !session()) throw new ApiError(401,'セッションが終了しました');
         if (data.canEdit !== true || !Number.isSafeInteger(data.revision) || data.revision !== revision + 1) throw Error('更新結果が不正です');
         const items = normalizeItems(data);
-        return {items,sampleCount:items.length,canEdit:true,revision:data.revision};
+        return {items,sampleCount:items.length,canEdit:true,persistent:data.persistent===true,revision:data.revision};
       } catch (error) {
         if (error.status === 401 && generation === stamp) clear();
         throw error;
