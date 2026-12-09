@@ -38,6 +38,14 @@
     .editor-actions,.item-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
     .item-actions button{flex:1;min-width:0;font-size:13px;padding:6px}
     .danger{color:var(--error)}#editorTitle{margin-bottom:10px}
+    .comms-list{display:grid;gap:10px;max-height:460px;overflow:auto;overscroll-behavior:contain}
+    .comms-entry{padding:12px;border:1px solid var(--line);border-radius:9px;min-width:0}
+    .comms-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+    .comms-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}
+    .comms-form{display:grid;gap:8px;margin-top:16px}
+    textarea{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:7px;min-height:88px;resize:vertical;padding:10px;max-width:100%}
+    textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    #commsConfirm{border:1px solid var(--line);border-radius:9px;padding:12px;margin:12px 0}
     @media(max-width:650px){body{padding:0}.finder-window{border:0;border-radius:0;min-height:100vh}.login-window{margin:0}.finder-layout{grid-template-columns:118px minmax(0,1fr)}.sidebar{padding:8px 4px}.side-item{font-size:12px;padding:6px}.finder-content{padding:14px}.finder-toolbar{padding:8px}.toolbar-actions{flex-basis:100%}#search{max-width:none}.list{grid-template-columns:minmax(0,1fr)}h1{font-size:20px}}
   </style>
 </head>
@@ -70,8 +78,14 @@
           <button type="button" class="side-item" id="all" aria-current="true">すべて</button>
           <button type="button" class="side-item" id="favorites">☆ お気に入り</button>
           <div class="side-label">カテゴリー</div><div id="categories"></div>
+          <div id="commsNav" hidden>
+            <div class="side-label">コミュニケーション</div>
+            <button type="button" class="side-item" id="noticesNav">お知らせ</button>
+            <button type="button" class="side-item" id="chatNav">全体チャット</button>
+          </div>
         </aside>
         <section class="finder-content">
+          <div id="collectionView">
           <div class="content-heading"><h1 id="viewTitle">すべて</h1><span class="count" id="count"></span></div>
           <p class="status" id="status" role="status" aria-live="polite"></p>
           <p id="adminInfo" hidden></p>
@@ -89,6 +103,23 @@
             </div>
           </form>
           <div id="items" class="list" aria-busy="false"></div>
+          </div>
+          <section id="commsView" hidden aria-labelledby="commsHeading">
+            <div class="content-heading"><h1 id="commsHeading">お知らせ</h1><span id="commsCount" class="count"></span></div>
+            <p class="sub">検証専用。個人情報や実際のリンク・認証情報を投稿しないでください。再起動で内容は消去されます。</p>
+            <p class="status" id="commsStatus" role="status" aria-live="polite"></p>
+            <div id="commsList" class="comms-list" aria-busy="false"></div>
+            <div id="commsConfirm" hidden>
+              <p>この検証用投稿を削除しますか？</p>
+              <button type="button" id="confirmCommsDelete" class="danger">削除する</button>
+              <button type="button" id="cancelCommsDelete">キャンセル</button>
+            </div>
+            <form class="comms-form" id="commsForm" hidden>
+              <div id="noticeTitleField" hidden><label for="noticeTitle">タイトル</label><input id="noticeTitle" maxlength="80"></div>
+              <label for="commsText">本文</label><textarea id="commsText" maxlength="400" required></textarea>
+              <button class="primary" id="postComms" type="submit">送信</button>
+            </form>
+          </section>
         </section>
       </div>
     </section>
@@ -102,11 +133,12 @@
     $('origin').textContent = location.origin;
     const state = {items:[], favorites:new Set(), category:'', favoritesOnly:false, query:'', count:null, busy:false, canEdit:false, revision:null, editor:null};
     let timer, epoch=0;
+    let channel='', channelEpoch=0, commsTimer, commsBusy=false, commsWriting=false, pendingDelete='', commsSignature=null;
     function status(element, message, error=false){element.textContent=message;element.dataset.error=String(error);}
     function setBusy(value){
       state.busy=value;
-      $('refresh').disabled=value;
-      $('search').disabled=value;
+      $('refresh').disabled=value||commsBusy;
+      $('search').disabled=value||!!channel;
       $('items').setAttribute('aria-busy',String(value));
       $('addItem').disabled=value;
       for(const id of ['itemTitle','itemCategory','saveItem','cancelEdit'])$(id).disabled=value;
@@ -132,6 +164,7 @@
     }
     function reset(message, error=false){
       epoch++; clearTimeout(timer); api.clear();
+      leaveComms();$('commsNav').hidden=true;
       state.items=[];state.favorites.clear();state.category='';state.favoritesOnly=false;state.query='';state.count=null;
       state.canEdit=false;state.revision=null;closeEditor();$('adminActions').hidden=true;
       $('search').value='';$('items').replaceChildren();$('categories').replaceChildren();
@@ -143,12 +176,12 @@
       if(state.busy || !api.session()) return;
       $('adminActions').hidden=!state.canEdit;
       $('addItem').disabled=state.items.length>=20;
-      $('all').setAttribute('aria-current',String(!state.category&&!state.favoritesOnly));
-      $('favorites').setAttribute('aria-current',String(state.favoritesOnly));
+      $('all').setAttribute('aria-current',String(!channel&&!state.category&&!state.favoritesOnly));
+      $('favorites').setAttribute('aria-current',String(!channel&&state.favoritesOnly));
       $('categories').replaceChildren();
       for(const category of FinderCore.categories(state.items)){
         const button=document.createElement('button');button.type='button';button.className='side-item';
-        button.textContent=category;button.setAttribute('aria-current',String(state.category===category&&!state.favoritesOnly));
+        button.textContent=category;button.setAttribute('aria-current',String(!channel&&state.category===category&&!state.favoritesOnly));
         button.addEventListener('click',()=>select(category,false));$('categories').append(button);
       }
       $('viewTitle').textContent=state.favoritesOnly?'お気に入り':state.category||'すべて';
@@ -183,7 +216,106 @@
       $('adminInfo').hidden=state.count===null;
       $('adminInfo').textContent=state.count===null?'':'管理者用集計: '+state.count+'件 / '+(state.canEdit?'検証用書き込み可（再起動で初期化）':'読み取り専用');
     }
-    function select(category,favoritesOnly){state.category=category;state.favoritesOnly=favoritesOnly;render();}
+    function cancelCommsDelete(){pendingDelete='';$('commsConfirm').hidden=true;}
+    function setCommsBusy(value,writing=false){
+      commsBusy=value;commsWriting=value&&writing;
+      $('refresh').disabled=value||state.busy;
+      $('commsList').setAttribute('aria-busy',String(value));
+      for(const id of ['noticeTitle','commsText','postComms','confirmCommsDelete','cancelCommsDelete'])$(id).disabled=commsWriting;
+    }
+    function leaveComms(){
+      clearTimeout(commsTimer);channelEpoch++;channel='';commsSignature=null;
+      setCommsBusy(false);cancelCommsDelete();
+      $('commsList').replaceChildren();$('commsCount').textContent='';$('commsText').value='';$('noticeTitle').value='';
+      status($('commsStatus'),'');$('commsForm').hidden=true;
+      $('commsView').hidden=true;$('collectionView').hidden=false;
+      $('search').disabled=state.busy;
+      $('noticesNav').setAttribute('aria-current','false');$('chatNav').setAttribute('aria-current','false');
+    }
+    function scheduleComms(){
+      clearTimeout(commsTimer);
+      if(channel&&!document.hidden&&!commsBusy&&api.session())commsTimer=setTimeout(()=>loadComms(true),10000);
+    }
+    function displayComms(items){
+      const signature=JSON.stringify(items);
+      if(commsSignature===signature)return;
+      commsSignature=signature;
+      const list=$('commsList');
+      const nearBottom=list.scrollHeight-list.scrollTop-list.clientHeight<48;
+      list.replaceChildren();$('commsCount').textContent=items.length+'件';
+      if(pendingDelete&&!items.some(item=>item.id===pendingDelete))cancelCommsDelete();
+      if(!items.length){const p=document.createElement('p');p.className='empty';p.textContent='投稿はまだありません。';list.append(p);}
+      for(const item of items){
+        const card=document.createElement('article');card.className='comms-entry';
+        const meta=document.createElement('div');meta.className='comms-meta';
+        const name=document.createElement('strong');name.textContent=channel==='notices'?item.title:(item.role==='admin'?'管理者':'利用者');
+        const date=document.createElement('time');date.dateTime=item.createdAt;date.textContent=new Date(item.createdAt).toLocaleString('ja-JP');
+        meta.append(name,date);
+        if(api.session()?.role==='admin'){
+          const button=document.createElement('button');button.type='button';button.className='danger';button.textContent='削除';
+          button.addEventListener('click',()=>{if(commsWriting)return;pendingDelete=item.id;$('commsConfirm').hidden=false;$('cancelCommsDelete').focus();});
+          meta.append(button);
+        }
+        const text=document.createElement('p');text.className='comms-text';text.textContent=item.text;
+        card.append(meta,text);list.append(card);
+      }
+      if(channel==='chat'&&nearBottom)list.scrollTop=list.scrollHeight;
+    }
+    function validComms(stamp){return stamp===channelEpoch&&!!channel&&!!api.session();}
+    async function loadComms(quiet=false){
+      if(!channel||commsBusy)return;
+      clearTimeout(commsTimer);const stamp=channelEpoch,kind=channel;
+      setCommsBusy(true);
+      if(!quiet)status($('commsStatus'),'読み込み中…');
+      try{
+        const items=await api.communicate(kind);
+        if(validComms(stamp)){displayComms(items);if(!quiet||!$('commsStatus').dataset.error||$('commsStatus').dataset.error!=='true')status($('commsStatus'),'取得完了');}
+      }catch(error){
+        if(stamp!==channelEpoch)return;
+        if(error.status===401||!api.session()){reset('セッションの期限が切れました。',true);return;}
+        status($('commsStatus'),error.message,true);
+      }finally{if(stamp===channelEpoch){setCommsBusy(false);scheduleComms();}}
+    }
+    function openComms(kind){
+      const session=api.session();
+      if(!session?.communicationsEnabled||state.busy||commsWriting)return;
+      leaveComms();channel=kind;
+      $('collectionView').hidden=true;$('commsView').hidden=false;$('search').disabled=true;
+      $('commsHeading').textContent=kind==='chat'?'全体チャット':'お知らせ';
+      $('all').setAttribute('aria-current','false');$('favorites').setAttribute('aria-current','false');
+      for(const button of $('categories').querySelectorAll('button'))button.setAttribute('aria-current','false');
+      $('noticesNav').setAttribute('aria-current',String(kind==='notices'));
+      $('chatNav').setAttribute('aria-current',String(kind==='chat'));
+      $('noticeTitleField').hidden=kind!=='notices';$('noticeTitle').required=kind==='notices';
+      $('commsForm').hidden=kind==='notices'&&session.role!=='admin';
+      $('postComms').textContent=kind==='notices'?'配信する':'送信';
+      loadComms();
+    }
+    async function writeComms(body){
+      if(!channel||commsBusy)return;
+      clearTimeout(commsTimer);const stamp=channelEpoch,kind=channel;
+      setCommsBusy(true,true);status($('commsStatus'),'送信中…');
+      let needsRefresh=false;
+      try{
+        const items=await api.communicate(kind,body);
+        if(!validComms(stamp))return;
+        displayComms(items);cancelCommsDelete();
+        if(body.operation==='post'){$('commsText').value='';$('noticeTitle').value='';}
+        status($('commsStatus'),body.operation==='post'?'送信しました。':'削除しました。');
+      }catch(error){
+        if(stamp!==channelEpoch)return;
+        if(error.status===401||!api.session()){reset('セッションの期限が切れました。',true);return;}
+        cancelCommsDelete();needsRefresh=true;
+        status($('commsStatus'),'操作結果を確認できませんでした。'+error.message+' 一覧を確認してから再操作してください。',true);
+      }finally{
+        if(stamp===channelEpoch){setCommsBusy(false);if(needsRefresh)loadComms(true);else scheduleComms();}
+      }
+    }
+    function select(category,favoritesOnly){
+      if(state.busy||commsWriting)return;
+      if(channel)leaveComms();
+      state.category=category;state.favoritesOnly=favoritesOnly;render();
+    }
     function applyResult(result){
       state.items=result.items;state.count=result.sampleCount;state.canEdit=result.canEdit===true;state.revision=result.revision;
       const ids=new Set(state.items.map(item=>item.id));
@@ -216,6 +348,7 @@
       try{
         const session=await api.login(role,password);
         $('roleLabel').textContent=session.role==='admin'?'管理者':'利用者';
+        $('commsNav').hidden=!session.communicationsEnabled;
         $('loginPanel').hidden=true;$('workspace').hidden=false;
         clearTimeout(timer);timer=setTimeout(()=>reset('セッションの期限が切れました。',true),Math.max(0,session.expiresAt-Date.now()));
         await load();
@@ -248,7 +381,17 @@
     $('all').addEventListener('click',()=>select('',false));
     $('favorites').addEventListener('click',()=>select('',true));
     $('search').addEventListener('input',event=>{state.query=event.target.value;render();});
-    $('refresh').addEventListener('click',()=>{if(!state.busy)load();});
+    $('refresh').addEventListener('click',()=>{if(channel)loadComms();else if(!state.busy)load();});
+    $('noticesNav').addEventListener('click',()=>openComms('notices'));
+    $('chatNav').addEventListener('click',()=>openComms('chat'));
+    $('cancelCommsDelete').addEventListener('click',cancelCommsDelete);
+    $('confirmCommsDelete').addEventListener('click',()=>{if(pendingDelete)writeComms({operation:'delete',id:pendingDelete});});
+    $('commsForm').addEventListener('submit',event=>{
+      event.preventDefault();
+      const text=$('commsText').value.trim(),title=$('noticeTitle').value.trim();
+      if(!text||(channel==='notices'&&!title))return;
+      writeComms({operation:'post',text,...(channel==='notices'?{title}:{})});
+    });
     $('theme').addEventListener('click',()=>{
       const dark=document.documentElement.dataset.theme!=='dark';
       document.documentElement.dataset.theme=dark?'dark':'light';
@@ -259,7 +402,11 @@
       const stamp=epoch;
       try{await request;}catch{if(stamp===epoch&&!api.session())status($('loginStatus'),'端末の情報は消去しました。サーバー側の失効は未確認です。',true);}
     });
-    document.addEventListener('visibilitychange',()=>{if(!$('workspace').hidden&&!api.session())reset('セッションの期限が切れました。',true);});
+    document.addEventListener('visibilitychange',()=>{
+      if(!$('workspace').hidden&&!api.session()){reset('セッションの期限が切れました。',true);return;}
+      clearTimeout(commsTimer);
+      if(!document.hidden&&channel&&!commsBusy)loadComms(true);
+    });
   })();
   </script>
 </body>
