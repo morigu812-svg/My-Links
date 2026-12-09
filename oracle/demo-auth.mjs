@@ -7,6 +7,7 @@ export const demoMethods = new Map([
   [prefix + '/session', new Set(['GET'])],
   [prefix + '/items', new Set(['GET'])],
   [prefix + '/admin/summary', new Set(['GET'])],
+  [prefix + '/admin/items', new Set(['POST'])],
   [prefix + '/auth/logout', new Set(['POST'])],
 ]);
 const digest = token => createHash('sha256').update(token).digest('hex');
@@ -14,6 +15,45 @@ const fixture = Object.freeze([
   Object.freeze({ id: 'demo-1', title: '学習資料（テスト）', category: '学習' }),
   Object.freeze({ id: 'demo-2', title: 'お知らせ（テスト）', category: 'お知らせ' }),
 ]);
+// Independent, bounded, memory-only synthetic data store. Never writes to Sheets.
+export function createDemoStore() {
+  let items = fixture.map(item => Object.freeze({...item}));
+  let revision = 0;
+  const fail = (status, error) => ({status, error});
+  const snapshot = () => ({items: items.slice(), revision});
+  function mutate(body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        !['create','update','delete'].includes(body.operation) ||
+        !Number.isSafeInteger(body.revision) || body.revision < 0) return fail(400,'invalid_item');
+    const op = body.operation;
+    const keys = op === 'create' ? ['operation','revision','title','category'] :
+      op === 'update' ? ['operation','revision','id','title','category'] : ['operation','revision','id'];
+    if (Object.keys(body).length !== keys.length || !keys.every(key => Object.hasOwn(body,key))) return fail(400,'invalid_item');
+    if (body.revision !== revision) return fail(409,'revision_conflict');
+    const id = body.id;
+    if (op !== 'create' && (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id))) return fail(400,'invalid_item');
+    const index = items.findIndex(item => item.id === id);
+    if (op !== 'create' && index === -1) return fail(404,'item_not_found');
+    if (op === 'delete') {
+      items = items.filter(item => item.id !== id);
+    } else {
+      if (typeof body.title !== 'string' || typeof body.category !== 'string') return fail(400,'invalid_item');
+      const title = body.title.trim(), category = body.category.trim();
+      if (!title || title.length > 160 || !category || category.length > 64 ||
+          /[\u0000-\u001f\u007f]/.test(title + category)) return fail(400,'invalid_item');
+      if (op === 'create') {
+        if (items.length >= 20) return fail(409,'item_capacity');
+        items = [...items,Object.freeze({id:'demo-'+randomBytes(16).toString('hex'),title,category})];
+      } else {
+        items = items.map((item,i) => i === index ? Object.freeze({id,title,category}) : item);
+      }
+    }
+    revision++;
+    return {status:200,...snapshot()};
+  }
+  return Object.freeze({snapshot,mutate});
+}
+
 function parseHash(value) {
   if (!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(value || '')) throw Error('Invalid demo password hash');
   const [salt, hash] = value.split(':');
@@ -43,7 +83,9 @@ async function jsonBody(req) {
   try { return { value: JSON.parse(Buffer.concat(chunks).toString('utf8')) }; }
   catch { return { error: 400 }; }
 }
-export function createDemoAuth(credentials, { now = Date.now, readItems = async () => fixture } = {}) {
+export function createDemoAuth(credentials, { now = Date.now, readItems, writeStore = null } = {}) {
+  if (writeStore && readItems) throw Error('Writable demo store and Sheets reader cannot be combined');
+  readItems ||= async () => fixture;
   if (!credentials) return null;
   const sessions = new Map();
   const ttl = 30 * 60 * 1000;
@@ -86,9 +128,24 @@ export function createDemoAuth(credentials, { now = Date.now, readItems = async 
       return ok({});
     }
     if (req.url === prefix + '/session') return ok({ role: session.role, expiresAt: session.expiresAt });
+    if (req.url === prefix + '/admin/items') {
+      if (session.role !== 'admin') return fail(403,'forbidden');
+      if (!writeStore) return fail(403,'demo_read_only');
+      const body = await jsonBody(req);
+      if (body.error) return fail(body.error,'invalid_body');
+      if (sessions.get(key) !== session || session.expiresAt <= now()) return fail(401,'authentication_required');
+      const result = writeStore.mutate(body.value);
+      if (result.status !== 200) return fail(result.status,result.error);
+      return ok({items:result.items,revision:result.revision,canEdit:true});
+    }
     const summary = req.url === prefix + '/admin/summary';
     if (summary && session.role !== 'admin') return fail(403, 'forbidden');
     if (summary || req.url === prefix + '/items') {
+      if (writeStore) {
+        const {items,revision} = writeStore.snapshot();
+        return summary ? ok({sampleCount:items.length}) :
+          ok({items,...(session.role === 'admin' ? {revision,canEdit:true} : {})});
+      }
       let items;
       try { items = await readItems(); }
       catch { return fail(503, 'demo_data_unavailable'); }
