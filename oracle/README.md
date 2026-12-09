@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 5: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 6: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional in-memory admin CRUD. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -52,7 +52,7 @@ A branch-scoped GitHub Actions workflow runs the Node 22 test suite on Oracle ch
 5. Configure DEMO_SHEETS_ID with the new sheet ID and DEMO_SHEETS_CREDENTIALS_FILE with the path to the mounted secret file. Both demo auth hashes must also be configured. Omit both Sheets settings to use the built-in fixtures. Partial or invalid configuration stops startup.
 6. After authorized HTTPS deployment, sign into the GAS test page with the separate demo credentials. The authenticated item list and admin sample count will read the test sheet. The public connectivity preview does not read it.
 
-The adapter uses the Google OAuth service account flow with the Sheets read-only scope and the fixed DemoItems!A1:C21 range, never caller-supplied destinations. It uses short outbound deadlines, a 15-second data cache and coalesces simultaneous refreshes. Invalid schema, permission errors or upstream failures fail closed (HTTP 503), not stale-data fallback. No write API is implemented. Google recommends its official auth client libraries for production; the dependency-free JWT exchange here is scoped to the test adapter and needs further review before production use.
+The adapter uses the Google OAuth service account flow with the Sheets read-only scope and the fixed DemoItems!A1:C21 range, never caller-supplied destinations. It uses short outbound deadlines, a 15-second data cache and coalesces simultaneous refreshes. Invalid schema, permission errors or upstream failures fail closed (HTTP 503), not stale-data fallback. The Sheets adapter has no write API; the separate in-memory demo store never writes to Google Sheets. Google recommends its official auth client libraries for production; the dependency-free JWT exchange here is scoped to the test adapter and needs further review before production use.
 
 References:
 - https://developers.google.com/identity/protocols/oauth2/service-account
@@ -63,3 +63,11 @@ Live Google OAuth/Sheets and GAS browser verification require the actual test en
 ## Finder test workspace
 
 See `gas/README.md`. The GAS default page uses the Finder-style layout with the authenticated demo data reader; `?view=diagnostics` retains the original connectivity test. The frontend has search, categories, in-memory favorites, light/dark themes, refresh, session expiry and logout. CI runs frontend model/API-client tests in addition to the API tests. Actual Apps Script deployment, real browser testing, existing identity policy, full UI parity and production migration remain pending.
+
+## Optional writable admin demo
+
+Set DEMO_MUTATIONS=1 only for an isolated test deployment with both demo authentication hashes configured and neither Sheets configuration set. Startup refuses to combine writes with a Sheets connection. With the flag omitted, all data stays read-only. The existing fixtures initialize a process-local store, limited to 20 sample items; changes are lost on restart and are not synchronized across replicas. Do not use real data.
+
+The Finder workspace shows add, edit and confirmed delete controls only when the authenticated administrator receives canEdit=true from the API. POST /api/v1/linkbase/demo/admin/items accepts only explicit create, update or delete operations on the synthetic records, checks the admin session, validates bounded fields and requires the last revision number. Stale revisions return 409. No automatic write retries are performed; refresh the list after a failed or uncertain response. Visitors can only read the sample data. The public preview is unchanged.
+
+CI tests role enforcement, read-only mode, data validation, stale revisions, capacity, session revocation and the frontend API client. Live GAS and OCI browser tests and production migration are still outstanding.
