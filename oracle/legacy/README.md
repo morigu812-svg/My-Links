@@ -193,3 +193,34 @@ node --test oracle/world-save-archive.test.mjs
 ```
 
 Actual browser/device testing, authorized per-user transfer design, existing-data reconciliation, wallet/reward consistency, service integration, production backup/rollback and deployment remain release gates.
+
+## Phase 25 — Common offline rehearsal-set management
+
+`rehearsal-set.mjs` coordinates the nine separate, versioned SQLite prototypes from Phases 18–24. It does not merge their physical schemas, create a live database service or attach production storage. `rehearsal-fixture.mjs` generates a fixed fictional dataset spanning all nine databases. `rehearsal-cli.mjs` provides a common command-line interface; its create command accepts no external data input.
+
+| Database | Scope |
+| --- | --- |
+| rehearsal-links.sqlite | Normalized link records |
+| rehearsal-official.sqlite | Official links |
+| rehearsal-trash.sqlite | Deleted links |
+| rehearsal-memos.sqlite | Memo records |
+| rehearsal-engagement.sqlite | Favorites and aggregate link views |
+| rehearsal-gasRanking.sqlite | Common GAS score fixtures |
+| rehearsal-worldRanking.sqlite | World-game score fixtures |
+| rehearsal-miniSaves.sqlite | Portable mini-game save fixture |
+| rehearsal-worldSaves.sqlite | Three world-game save fixtures |
+
+A set is only accepted if its nine files and manifest exist, every database passes its existing schema and record validation, the engagement mirror contains exactly the ordered active-link identifiers, no link is both active and trashed, and both game archives exist. These extra cross-set rules are conservative fixture consistency checks, not production access-control or reconciliation rules. Read-only inspection returns counts and format metadata, not individual records, URLs, nicknames, or identities. The manifest records names, sizes and SHA-256 hashes; it detects accidental changes, not a maliciously rewritten set. Files are limited to 64 MiB each and 128 MiB total, in addition to the original schema limits.
+
+From a local authorized Node.js 22.13+ environment, with an existing private parent directory, use absolute canonical paths and new destination names:
+
+```sh
+node oracle/legacy/rehearsal-cli.mjs create /absolute/private/rehearsal-001
+node oracle/legacy/rehearsal-cli.mjs inspect /absolute/private/rehearsal-001
+node oracle/legacy/rehearsal-cli.mjs backup /absolute/private/rehearsal-001 /absolute/private/rehearsal-backup-001
+node oracle/legacy/rehearsal-cli.mjs restore /absolute/private/rehearsal-backup-001 /absolute/private/rehearsal-restored-001
+```
+
+Each set is offline and must be exclusively managed by one operator. The source must not be written while these operations run; there is no distributed lock or cross-database live transaction. Directories and files must be private and owned by the operator, with no symlink aliases, unexpected files or SQLite sidecars. Creation and copy operations use a new directory and write the manifest last after validation. On a handled failure they attempt to remove only their own known generated files; an interrupted or incomplete directory is not a valid set and needs explicit operator review. The original set and existing destination are never overwritten. Backups preserve the exact database bytes and manifest metadata and are not encrypted. The prior synthetic demo service's backup utility is separate and unchanged.
+
+CI tests creation of all nine schemas, read-only inspection, exact file-level backup/restore, cross-database reference mismatches even after rehashing, cleanup after rejected input, and the four CLI commands in separate Node processes. This is one common management tool for independent fixture databases, not an application repository/service layer or a production migration. Live service integration, real source data reconciliation, session/permission parity, production backup automation and actual Oracle deployment remain release gates.
