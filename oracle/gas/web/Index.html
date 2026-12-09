@@ -70,7 +70,7 @@
     .connection-card h2{font-size:15px;margin:0}.connection-card p{margin:8px 0;font-size:13px}
     .connection-card .list{grid-template-columns:1fr;gap:6px}.connection-card .item{padding:8px 10px;gap:3px}
     .connection-indicator{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--muted);margin-right:7px}
-    .connection-indicator[data-state="ok"]{background:#28a745}.connection-indicator[data-state="error"]{background:#d14343}
+    .connection-indicator[data-state="ok"]{background:#28a745}.connection-indicator[data-state="error"]{background:#d14343}.connection-indicator[data-state="partial"]{background:#d98d16}
   </style>
 </head>
 <body>
@@ -83,6 +83,7 @@
         <section class="connection-card" aria-label="Oracle APIの接続確認">
           <div class="connection-header"><h2><span id="connectionIndicator" class="connection-indicator"></span>Oracle API</h2><button id="publicConnect" type="button">再確認</button></div>
           <p id="publicConnectionStatus" role="status" aria-live="polite">接続状態を確認中…</p>
+          <p id="publicConnectionDetails" class="sub" style="white-space:pre-line;overflow-wrap:anywhere"></p>
           <div id="publicSamples" class="list"></div>
           <p class="sub">ログイン前に公開テストデータだけ表示します。本番データではありません。</p>
         </section>
@@ -343,6 +344,37 @@ const FinderCore = (() => {
       return result;
     });
   }
+  function transportMessage(error){
+    if(error?.name==='AbortError')return '通信がタイムアウトしました';
+    if(error instanceof TypeError)return typeof navigator!=='undefined'&&navigator.onLine===false
+      ?'端末がオフラインです':'HTTPS接続に失敗しました（DNS・TLS・CORS・サーバー稼働状態を確認）';
+    return error?.message||'通信エラー';
+  }
+  async function testPublicConnection(origin,{fetchImpl=fetch}={}){
+    if(!/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin))throw Error('API接続先が未設定です');
+    async function read(path,service){
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+      const start=Date.now();
+      try{
+        const r=await fetchImpl(origin+path,{method:'GET',mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal});
+        if(!r.ok)throw new ApiError(r.status,'HTTP '+r.status);
+        if(!/^application\/json\b/i.test(r.headers.get('content-type')||''))throw Error('JSONではない応答');
+        const data=await r.json();
+        if(!data||data.ok!==true||data.service!==service)throw Error('Oracle APIの応答形式が不正です');
+        return {data,ms:Date.now()-start,path};
+      }catch(error){
+        if(error instanceof ApiError)throw error;
+        throw Error(transportMessage(error));
+      }finally{clearTimeout(timer);}
+    }
+    async function health(){
+      try{return await read('/api/v1/linkbase/health','linkbase');}
+      catch(error){if(error.status!==404)throw error;return read('/health','link-base-cloud');}
+    }
+    const [h,p]=await Promise.allSettled([health(),read('/api/v1/linkbase/preview','linkbase').then(r=>({...r,items:normalizeItems(r.data)}))]);
+    return {health:h.status==='fulfilled'?{ok:true,ms:h.value.ms,path:h.value.path}:{ok:false,error:h.reason.message},
+      preview:p.status==='fulfilled'?{ok:true,ms:p.value.ms,items:p.value.items}:{ok:false,error:p.reason.message}};
+  }
   function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
     let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false, entertainmentEnabled = false, noticesPersistent = false, surveysPersistent = false, rehearsalEnabled = false;
     function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; entertainmentEnabled = false; noticesPersistent = false; surveysPersistent = false; rehearsalEnabled = false; generation++; }
@@ -370,7 +402,7 @@ const FinderCore = (() => {
         if (!data || data.ok !== true || data.demo !== true || data.service !== 'linkbase') throw Error('検証用APIの応答ではありません');
         return data;
       } catch (error) {
-        if (error.name === 'AbortError') throw Error('通信がタイムアウトしました');
+        if (error.name === 'AbortError' || error instanceof TypeError) throw Error(transportMessage(error));
         throw error;
       } finally { clearTimeout(timer); }
     }
@@ -513,7 +545,7 @@ const FinderCore = (() => {
     }
     return Object.freeze({login,load,mutate,communicate,survey,entertainment,rehearsal,logout,session,clear});
   }
-  return Object.freeze({createClient,normalizeItems,categories,filterItems,ApiError});
+  return Object.freeze({createClient,normalizeItems,categories,filterItems,ApiError,testPublicConnection});
 })();
 </script>
 
@@ -1262,36 +1294,26 @@ function hasLegalMove(board){
   const get=id=>document.getElementById(id);
   const origin=document.querySelector('meta[name="oracle-api-origin"]').content;
   const button=get('publicConnect'),message=get('publicConnectionStatus'),indicator=get('connectionIndicator'),list=get('publicSamples');
-  async function read(path){
-    if(!/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin))throw Error('API接続先が未設定です');
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-    try{
-      const r=await fetch(origin+'/api/v1/linkbase/'+path,{method:'GET',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal});
-      if(!r.ok)throw Error('HTTP '+r.status);
-      if(!/^application\/json\b/i.test(r.headers.get('content-type')||''))throw Error('JSON応答ではありません');
-      const data=await r.json();
-      if(!data||data.ok!==true||data.service!=='linkbase')throw Error('API応答の形式が不正です');
-      return data;
-    }finally{clearTimeout(timer);}
-  }
+  const details=get('publicConnectionDetails');
   async function check(){
     if(button.disabled)return;
-    button.disabled=true;indicator.dataset.state='';list.replaceChildren();message.textContent='Oracleへ接続中…';
+    button.disabled=true;indicator.dataset.state='';list.replaceChildren();details.textContent='';message.textContent='Oracleへ接続中…';
     try{
-      const start=performance.now();
-      await read('health');
-      const elapsed=Math.round(performance.now()-start);
-      const data=await read('preview');
-      const items=FinderCore.normalizeItems(data);
-      for(const item of items){
-        const card=document.createElement('div');card.className='item';
-        const title=document.createElement('div');title.className='item-title';title.textContent=item.title;
-        const category=document.createElement('div');category.className='category';category.textContent=item.category;
-        card.append(title,category);list.append(card);
+      const result=await FinderCore.testPublicConnection(origin);
+      const h=result.health,p=result.preview;
+      details.textContent='稼働確認: '+(h.ok?'成功 '+h.ms+' ms ('+h.path+')':h.error)+'\nデータ取得: '+(p.ok?'成功 '+p.ms+' ms':p.error);
+      if(p.ok){
+        for(const item of p.items){
+          const card=document.createElement('div');card.className='item';
+          const title=document.createElement('div');title.className='item-title';title.textContent=item.title;
+          const category=document.createElement('div');category.className='category';category.textContent=item.category;
+          card.append(title,category);list.append(card);
+        }
       }
-      indicator.dataset.state='ok';message.textContent='接続成功 · '+elapsed+' ms · サンプル '+items.length+'件';
+      indicator.dataset.state=h.ok&&p.ok?'ok':h.ok||p.ok?'partial':'error';
+      message.textContent=h.ok&&p.ok?'接続成功 · サンプル '+p.items.length+'件':h.ok||p.ok?'一部のAPIに接続できません':'APIに接続できません';
     }catch(error){
-      indicator.dataset.state='error';message.textContent=error.name==='AbortError'?'通信がタイムアウトしました':'接続確認に失敗しました（'+error.message+'）。HTTPS・CORS設定を確認してください。';
+      indicator.dataset.state='error';message.textContent='接続確認に失敗しました';details.textContent=error.message;
     }finally{button.disabled=false;}
   }
   button.addEventListener('click',check);
