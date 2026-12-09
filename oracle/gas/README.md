@@ -17,6 +17,10 @@ For optional authenticated synthetic Sheets data, follow the dedicated test shee
 
 ## Finder workspace
 
-The default page is a new, isolated Finder-style test UI based on the existing two-pane layout in index.html and index-page.css. It is not a full port. It supports demo login, read-only sample cards, category and title search, in-memory favorites, theme switching, refresh, loading placeholders and logout. The admin demo also shows the sample count. It exposes no production links, passwords, user records, arbitrary URL forwarding or production write functions. Existing authentication and UI, cross-page navigation, PWA, chat, games, music, notices, attachments and production persistence are separate migration work.
+The default page is a new, isolated Finder-style test UI based on the existing two-pane layout in index.html and index-page.css. It is not a full port. It supports demo login, sample cards (read-only by default), category and title search, in-memory favorites, theme switching, refresh, loading placeholders and logout. The admin demo also shows the sample count. It exposes no production links, passwords, user records, arbitrary URL forwarding or production write functions. Existing authentication and UI, cross-page navigation, PWA, chat, games, music, notices, attachments and production persistence are separate migration work.
 
 Use separately provisioned test credentials. With demo auth disabled, the Finder cannot log in; the public diagnostic page can still test health and sample preview. The exact HTTPS API origin and actual iframe origin must be configured by the operator. Favorites and sessions are intentionally not persistent. Node CI tests the frontend model and API client with simulated responses, not the live GAS browser environment.
+
+## Optional administrator editing test
+
+Enable DEMO_MUTATIONS=1 on the separate Oracle test API, with demo authentication enabled and Sheets settings omitted. Sign in as the test administrator, add a fictional item, edit its title/category, and confirm deletion. Sign in as a test visitor separately to verify the updated list and absence of editing controls. The read-only Sheets configuration never allows edits. All writable demo changes live in memory and disappear when the API restarts; no production data is connected. Do not use existing credentials or personal data.
