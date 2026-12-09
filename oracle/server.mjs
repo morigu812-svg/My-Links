@@ -113,7 +113,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (readItems && !credentials) throw Error('Demo authentication must be enabled for Sheets data');
   const writable = process.env.DEMO_MUTATIONS === '1';
   if (writable && (!credentials || readItems)) throw Error('Writable demo requires demo credentials and no Sheets connection');
-  const writeStore = writable ? createDemoStore() : null;
+  const dataDir = process.env.DEMO_DATA_DIR || '';
+  if (dataDir && !writable) throw Error('Demo persistence requires writable demo mode');
+  const writeStore = dataDir
+    ? (await import('./demo-persistence.mjs')).createPersistentDemoStore(dataDir)
+    : writable ? createDemoStore() : null;
   const enableCommunications = process.env.DEMO_COMMUNICATIONS === '1';
   if (enableCommunications && (!credentials || readItems)) throw Error('Demo communications require demo credentials and no Sheets connection');
   const communications = enableCommunications ? createDemoCommunications() : null;
@@ -131,7 +135,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     demoAuth: createDemoAuth(credentials, { readItems, writeStore, communications, surveys, entertainment }),
   });
   server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
-  const shutdown = () => server.close(() => process.exit(0));
+  const shutdown = () => server.close(() => { writeStore?.close?.(); process.exit(0); });
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }
