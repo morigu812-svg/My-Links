@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { createDemoAuth, demoCredentials, demoMethods } from './demo-auth.mjs';
+import { createDemoAuth, createDemoStore, demoCredentials, demoMethods } from './demo-auth.mjs';
 import { demoSheetsFromEnv } from './demo-sheets.mjs';
 
 const routes = new Map([
@@ -56,7 +56,7 @@ export function createApiServer({ allowedOrigins = new Set(), demoAuth = null } 
     if (req.method === 'OPTIONS') {
       const requested = req.headers['access-control-request-method'];
       const headers = (req.headers['access-control-request-headers'] || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
-      const permittedHeaders = demo ? new Set(req.url.endsWith('/auth/login') ? ['content-type'] : ['authorization']) : new Set();
+      const permittedHeaders = demo ? new Set(req.url.endsWith('/auth/login') ? ['content-type'] : req.url === '/api/v1/linkbase/demo/admin/items' ? ['authorization','content-type'] : ['authorization']) : new Set();
       if (!origin || !permitted.has(requested) || headers.some(h => !permittedHeaders.has(h))) {
         return reply(403, { ok: false, error: 'preflight_not_allowed' });
       }
@@ -95,9 +95,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const credentials = demoCredentials(process.env);
   const readItems = demoSheetsFromEnv(process.env);
   if (readItems && !credentials) throw Error('Demo authentication must be enabled for Sheets data');
+  const writable = process.env.DEMO_MUTATIONS === '1';
+  if (writable && (!credentials || readItems)) throw Error('Writable demo requires demo credentials and no Sheets connection');
+  const writeStore = writable ? createDemoStore() : null;
   const server = createApiServer({
     allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS),
-    demoAuth: createDemoAuth(credentials, { readItems }),
+    demoAuth: createDemoAuth(credentials, { readItems, writeStore }),
   });
   server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
   const shutdown = () => server.close(() => process.exit(0));
