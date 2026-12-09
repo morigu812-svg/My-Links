@@ -9,6 +9,8 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createServer} from 'node:net';
 import {setTimeout as delay} from 'node:timers/promises';
+import {createRehearsalSet} from '../legacy/rehearsal-set.mjs';
+import {makeRehearsalFixture} from '../legacy/rehearsal-fixture.mjs';
 
 const mode=process.argv[2]||'--node';
 if(!['--node','--docker'].includes(mode))throw Error('Use --node or --docker');
@@ -57,11 +59,13 @@ async function ready(){
   throw Error('API did not become healthy');
 }
 try{
+  dir=mkdtempSync(join(tmpdir(),'linkbase-smoke-'));
+  const rehearsalDir=join(dir,'rehearsal');
+  createRehearsalSet(rehearsalDir,makeRehearsalFixture());
   if(mode==='--docker'){
     docker(['build','--tag',tag,root],{stdio:'inherit'});built=true;
     const user=docker(['image','inspect','--format','{{.Config.User}}',tag]).trim();
     assert.equal(user,'node','Container must run as unprivileged node user');
-    dir=mkdtempSync(join(tmpdir(),'linkbase-smoke-'));
     const envPath=join(dir,'env');
     writeFileSync(envPath,Object.entries({...env,DEMO_DATA_DIR:'/app/data'}).map(([k,v])=>k+'='+v).join('\n')+'\n',{mode:0o600});
     docker(['volume','create',volume]);volumeCreated=true;
@@ -75,7 +79,7 @@ try{
   }else{
     const port=await choosePort();
     child=spawn(process.execPath,[join(root,'server.mjs')],{
-      env:{...env,HOST:'127.0.0.1',PORT:String(port)},stdio:['ignore','ignore','ignore']});
+      env:{...env,HOST:'127.0.0.1',PORT:String(port),DEMO_REHEARSAL_DIR:rehearsalDir},stdio:['ignore','ignore','ignore']});
     base='http://127.0.0.1:'+port;
   }
   await ready();
@@ -89,6 +93,15 @@ try{
   const login=(role,password)=>json(prefix+'/auth/login',{method:'POST',body:{role,password}});
   const visitor=await login('visitor',visitorPassword),admin=await login('admin',adminPassword);
   assert.equal(visitor.role,'visitor');assert.equal(admin.role,'admin');
+  assert.equal(visitor.rehearsalEnabled,undefined);
+  assert.equal((await request(prefix+'/admin/rehearsal',{token:visitor.token})).status,403);
+  if(mode==='--node'){
+    assert.equal(admin.rehearsalEnabled,true);
+    assert.equal((await json(prefix+'/admin/rehearsal',{token:admin.token})).report.databases,9);
+  }else{
+    assert.equal(admin.rehearsalEnabled,undefined);
+    assert.equal((await request(prefix+'/admin/rehearsal',{token:admin.token})).status,403);
+  }
   const items=await json(prefix+'/items',{token:admin.token});
   assert.equal(items.canEdit,true);
   const body={operation:'create',revision:items.revision,title:'Synthetic smoke item',category:'Test'};
@@ -149,6 +162,23 @@ try{
     assert.deepEqual((await json(prefix+'/chat',{token:fresh.token})).messages,[]);
     assert.equal((await request(prefix+'/admin/items',{method:'POST',token:fresh.token,body})).status,409);
     console.log('PASS: named-volume items/notices/surveys recovery, ephemeral chat and old session invalidation');
+    // Separate inspection-only container. Match the non-root CI operator who owns
+    // the private fixture, rather than relaxing its permissions. Mount read-only.
+    const uid=process.getuid?.(),gid=process.getgid?.();
+    assert.ok(Number.isInteger(uid)&&uid>0&&Number.isInteger(gid),'Non-root smoke operator required');
+    docker(['rm','--force',name]);created=false;
+    docker(['run','--detach','--name',name,'--user',uid+':'+gid,
+      '--env-file',join(dir,'env'),'--env','DEMO_DATA_DIR=','--env','DEMO_REHEARSAL_DIR=/app/rehearsal',
+      '--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','128',
+      '--memory','256m','--cpus','1','--mount','type=bind,src='+rehearsalDir+',dst=/app/rehearsal,readonly',
+      '--publish','127.0.0.1::8080',tag]);
+    created=true;
+    base='http://'+docker(['port',name,'8080/tcp']).trim();
+    await ready();
+    const inspected=await login('admin',adminPassword);
+    assert.equal(inspected.rehearsalEnabled,true);
+    assert.equal((await json(prefix+'/admin/rehearsal',{token:inspected.token})).report.databases,9);
+    console.log('PASS: non-root Docker read-only rehearsal mount and real worker inspection');
   }
   console.log('SMOKE_OK '+mode);
 }finally{
