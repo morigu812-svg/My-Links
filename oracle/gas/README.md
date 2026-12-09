@@ -4,13 +4,19 @@ This is an isolated connectivity/display test, not the production LINK BASE UI. 
 
 1. Deploy the Oracle API container through an authorized deployment mechanism and configure a valid HTTPS origin.
 2. Create a new standalone Apps Script project (do not replace existing Code.gs).
-3. Copy Code.gs and Index.html from this folder. Set the script property ORACLE_API_ORIGIN to the exact HTTPS API origin, without a trailing slash.
+3. Copy Code.gs, Index.html, Finder.html and FinderClient.html from this folder. Set the script property ORACLE_API_ORIGIN to the exact HTTPS API origin, without a trailing slash.
 4. Deploy as a web app using an access setting appropriate to the authorized test users. Use a dedicated test deployment.
-5. Open the page. Copy the displayed iframe Origin into the API server's ALLOWED_ORIGINS configuration as an exact HTTPS origin and restart/redeploy it.
-6. Click the connection test. Success means both the health endpoint and synthetic preview endpoint can be read and rendered.
+5. Open the deployed URL (the default page is the Finder demo). For connectivity diagnostics, open the same web app URL with ?view=diagnostics. Copy the displayed iframe Origin into the API server's ALLOWED_ORIGINS configuration as an exact HTTPS origin and restart/redeploy it.
+6. On the diagnostics page, click the connection test. Success means both the health endpoint and synthetic preview endpoint can be read and rendered.
 
 Apps Script HTML Service runs in an iframe. Its actual origin may differ from script.google.com and may change. Do not allow all googleusercontent.com hosts, wildcard origins, null origins, or disable browser security. If a stable approved origin cannot be established, revisit the frontend deployment design.
 
 No API keys, passwords or privileged credentials should be placed in the HTML, script property for this public origin, or GitHub. CORS is not authentication. Existing UI, login/session policy, production Sheets and chat must be migrated separately and verified before any cutover.
 
 For optional authenticated synthetic Sheets data, follow the dedicated test sheet and demo authentication setup in the parent README. Never enter production credentials. The public preview remains independent of Sheets.
+
+## Finder workspace
+
+The default page is a new, isolated Finder-style test UI based on the existing two-pane layout in index.html and index-page.css. It is not a full port. It supports demo login, read-only sample cards, category and title search, in-memory favorites, theme switching, refresh, loading placeholders and logout. The admin demo also shows the sample count. It exposes no production links, passwords, user records, arbitrary URL forwarding or production write functions. Existing authentication and UI, cross-page navigation, PWA, chat, games, music, notices, attachments and production persistence are separate migration work.
+
+Use separately provisioned test credentials. With demo auth disabled, the Finder cannot log in; the public diagnostic page can still test health and sample preview. The exact HTTPS API origin and actual iframe origin must be configured by the operator. Favorites and sessions are intentionally not persistent. Node CI tests the frontend model and API client with simulated responses, not the live GAS browser environment.
