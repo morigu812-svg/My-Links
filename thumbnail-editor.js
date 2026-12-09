@@ -13,7 +13,7 @@ window.createLinkBaseThumbnailEditor=function(upload){
  async function encode(source){
   const objectUrl=URL.createObjectURL(source);
   try{const image=new Image();image.src=objectUrl;await image.decode();if(!image.naturalWidth||image.naturalWidth*image.naturalHeight>64000000)throw Error('画像の解像度が大きすぎます。縮小してから選択してください。');
-   const scale=Math.min(1,1280/image.naturalWidth,1280/image.naturalHeight),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',0.85).split(',')[1];
+   const scale=Math.min(1,720/image.naturalWidth,720/image.naturalHeight),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',0.85).split(',')[1];
   }finally{URL.revokeObjectURL(objectUrl);}
  }
  return {

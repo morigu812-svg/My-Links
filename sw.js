@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-thumb-lite1-main';
+var CACHE_VERSION = 'link-base-thumb-upload720-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -17,7 +17,7 @@ var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 var STATIC_ASSETS = [
  './startup-features.js?v=startup-fix1',
  './site-refresh.js?v=1',
- './thumbnail-editor.js?v=2',
+ './thumbnail-editor.js?v=720',
  './thumbnail-editor.css?v=1',
  './ui-admin-auth.css?v=audit-normal1',
  './ui-admin-directory-history.css?v=1',
