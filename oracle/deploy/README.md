@@ -1,0 +1,65 @@
+# Deployment validation (Phase 12)
+
+## What has been prepared
+
+- The application is isolated in the oracle directory and the migration branch.
+- The actual-process smoke test starts Node.js or a newly built Docker container using disposable credentials, checks real HTTP requests for health, authentication, CORS, authorized edits, notices, chat, survey, catalog, signed migration proof and logout, then stops and cleans up its temporary service.
+- No requests reach the existing GAS, production database, media host or OCI during CI.
+- The initial Compose configuration binds a health-only API to 127.0.0.1:18080, without altering the existing Nginx, ports 80/443 or production services. The image runs as node, with a read-only filesystem and restricted capabilities/resources.
+
+## Before deployment on the existing instance
+
+Confirm an authorized execution channel is available on the actual VM. The following harmless shell preflight is suitable for an authorized existing terminal session or, if the instance supports it, OCI Run Command. No sudo, SSH private key, secrets, file modifications or server restart are involved.
+
+```sh
+id -un
+uname -m
+command -v node >/dev/null && node --version || true
+command -v docker >/dev/null && docker --version || true
+command -v git >/dev/null && git --version || true
+```
+
+Oracle's Run Command documentation lists Oracle Autonomous Linux, Oracle Linux, CentOS and Windows Server as supported platform images; Ubuntu is not listed. An enabled agent alone does not prove commands can run. On a supported configured instance, Run Command runs as ocarun and needs its own IAM permissions; root-required operations need separately granted OS privileges. Do not grant unrestricted sudo, disable access controls or replace the existing VM to force this test. If no authorized execution path works, stop and recover access using the supported instance administration process.
+
+Reference: https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/runningcommands.htm
+
+## Validate before installing
+
+With an authorized checkout of the reviewed Oracle branch and Node.js 22 available:
+
+```sh
+node --test oracle/*.test.mjs
+node oracle/deploy/smoke.mjs --node
+```
+
+With an already authorized Docker installation (no automatic installation or permission changes):
+
+```sh
+node oracle/deploy/smoke.mjs --docker
+docker compose -f oracle/deploy/compose.yaml config -q
+```
+
+The tests use disposable credentials and loopback only; they create no public endpoint. On an actual production VM, confirm adequate CPU, memory and disk before building an image. Prefer an isolated test environment.
+
+## First isolated deployment
+
+Only after the operator confirms the runtime, spare resources, and that loopback port 18080 is free:
+
+```sh
+docker compose -p linkbase-oracle-test -f oracle/deploy/compose.yaml up -d --build
+curl --fail --silent --show-error http://127.0.0.1:18080/health
+```
+
+Expected: {"ok":true,"service":"link-base-cloud"}.
+
+Rollback removes only this Compose project, not any existing service:
+
+```sh
+docker compose -p linkbase-oracle-test -f oracle/deploy/compose.yaml down
+```
+
+This deployment is deliberately health-only. Do not publish it or use production credentials yet. Once the VM check succeeds, an authorized administrator must configure a dedicated test HTTPS origin on the existing approved reverse proxy, keeping all existing virtual hosts and routes unchanged. Verify certificate and endpoint, then configure the isolated GAS project's exact allowed origin and demo credentials using private runtime settings. The original application remains unchanged. No extra OCI resources are provisioned by this procedure.
+
+## Release gate
+
+Actual OCI deployment, reverse-proxy configuration, public HTTPS validation, GAS deployment and browser verification require authorized access to the target environment. A successful GitHub Actions container test is not evidence that any of those steps have occurred. Do not switch production before the existing authentication, data and full UI migration and regression checks are complete.
