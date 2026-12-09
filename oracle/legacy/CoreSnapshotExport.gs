@@ -31,9 +31,12 @@ function exportCoreMigrationBackup_() {
     const formulas = range.getFormulas();
     if (formulas.some(row => row.some(Boolean)))
       throw Error('Formula cells require explicit migration review: ' + name);
-    tables[name] = range.getValues().map(row => row.map(value => {
+    const values = range.getValues();
+    const dateHeaders = ['作成日時','更新日時','削除日時'];
+    tables[name] = values.map((row,i) => row.map((value,j) => {
       if (value instanceof Date) {
-        if (!Number.isFinite(value.getTime())) throw Error('Invalid date in ' + name);
+        if (i === 0 || !dateHeaders.includes(values[0][j]) || !Number.isFinite(value.getTime()))
+          throw Error('Unsupported date cell in ' + name);
         return value.toISOString();
       }
       if (typeof value === 'string' || typeof value === 'boolean' ||
