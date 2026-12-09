@@ -11,6 +11,7 @@ export const demoMethods = new Map([
   [prefix + '/auth/logout', new Set(['POST'])],
   [prefix + '/notices', new Set(['GET','POST'])],
   [prefix + '/chat', new Set(['GET','POST'])],
+  [prefix + '/direct', new Set(['GET','POST'])],
 ]);
 const digest = token => createHash('sha256').update(token).digest('hex');
 const fixture = Object.freeze([
@@ -96,7 +97,7 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
   const ok = value => [200, { ok: true, service: 'linkbase', demo: true, ...value }];
   function prune() {
     const time = now();
-    for (const [key, session] of sessions) if (session.expiresAt <= time) sessions.delete(key);
+    for (const [key, session] of sessions) if (session.expiresAt <= time) { communications?.leave(session); sessions.delete(key); }
   }
   return async function handle(req) {
     prune();
@@ -126,21 +127,23 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
     const session = sessions.get(key);
     if (!session || session.expiresAt <= now()) return fail(401, 'authentication_required');
     if (req.url === prefix + '/auth/logout') {
+      communications?.leave(session);
       sessions.delete(key);
       return ok({});
     }
     if (req.url === prefix + '/session') return ok({ role: session.role, expiresAt: session.expiresAt });
-    const channel = req.url === prefix + '/notices' ? 'notices' : req.url === prefix + '/chat' ? 'chat' : null;
+    const channel = req.url === prefix + '/notices' ? 'notices' : req.url === prefix + '/chat' ? 'chat' : req.url === prefix + '/direct' ? 'direct' : null;
     if (channel) {
       if (!communications) return fail(403,'demo_communications_disabled');
-      if (req.method === 'GET') return ok(communications.snapshot(channel));
+      if (req.method === 'GET') return ok(communications.snapshot(channel,session));
       if (channel === 'notices' && session.role !== 'admin') return fail(403,'forbidden');
       const body = await jsonBody(req);
       if (body.error) return fail(body.error,'invalid_body');
       if (sessions.get(key) !== session || session.expiresAt <= now()) return fail(401,'authentication_required');
       const result = communications.mutate(channel,session,body.value);
       if (result.status !== 200) return fail(result.status,result.error);
-      return ok(channel === 'notices' ? {notices:result.notices} : {messages:result.messages});
+      const {status,...payload}=result;
+      return ok(payload);
     }
     if (req.url === prefix + '/admin/items') {
       if (session.role !== 'admin') return fail(403,'forbidden');
