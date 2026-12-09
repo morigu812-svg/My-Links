@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createDemoAuth, createDemoStore, demoCredentials, demoMethods } from './demo-auth.mjs';
 import { createDemoCommunications } from './demo-communications.mjs';
+import { createDemoSurveys } from './demo-surveys.mjs';
 import { demoSheetsFromEnv } from './demo-sheets.mjs';
 
 const routes = new Map([
@@ -57,7 +58,7 @@ export function createApiServer({ allowedOrigins = new Set(), demoAuth = null } 
     if (req.method === 'OPTIONS') {
       const requested = req.headers['access-control-request-method'];
       const headers = (req.headers['access-control-request-headers'] || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
-      const permittedHeaders = demo ? new Set(req.url.endsWith('/auth/login') ? ['content-type'] : ['/api/v1/linkbase/demo/admin/items','/api/v1/linkbase/demo/notices','/api/v1/linkbase/demo/chat','/api/v1/linkbase/demo/direct'].includes(req.url) ? ['authorization','content-type'] : ['authorization']) : new Set();
+      const permittedHeaders = demo ? new Set(req.url.endsWith('/auth/login') ? ['content-type'] : ['/api/v1/linkbase/demo/admin/items','/api/v1/linkbase/demo/notices','/api/v1/linkbase/demo/chat','/api/v1/linkbase/demo/direct','/api/v1/linkbase/demo/surveys'].includes(req.url) ? ['authorization','content-type'] : ['authorization']) : new Set();
       if (!origin || !permitted.has(requested) || headers.some(h => !permittedHeaders.has(h))) {
         return reply(403, { ok: false, error: 'preflight_not_allowed' });
       }
@@ -102,9 +103,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const enableCommunications = process.env.DEMO_COMMUNICATIONS === '1';
   if (enableCommunications && (!credentials || readItems)) throw Error('Demo communications require demo credentials and no Sheets connection');
   const communications = enableCommunications ? createDemoCommunications() : null;
+  const enableSurveys = process.env.DEMO_SURVEYS === '1';
+  if (enableSurveys && (!credentials || readItems)) throw Error('Demo surveys require demo credentials and no Sheets connection');
+  const surveys = enableSurveys ? createDemoSurveys() : null;
   const server = createApiServer({
     allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS),
-    demoAuth: createDemoAuth(credentials, { readItems, writeStore, communications }),
+    demoAuth: createDemoAuth(credentials, { readItems, writeStore, communications, surveys }),
   });
   server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
   const shutdown = () => server.close(() => process.exit(0));
