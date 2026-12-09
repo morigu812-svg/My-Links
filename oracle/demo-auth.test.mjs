@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scryptSync } from 'node:crypto';
 import { createDemoCommunications } from './demo-communications.mjs';
+import { createDemoSurveys } from './demo-surveys.mjs';
 import { createApiServer, parseOrigins } from './server.mjs';
 import { createDemoAuth, createDemoStore, demoCredentials } from './demo-auth.mjs';
 const prefix = '/api/v1/linkbase/demo';
@@ -265,4 +266,78 @@ test('group replies and reaction toggle do not expose actor identifiers',()=>{
   const reply=store.mutate('chat',b,{operation:'post',text:'sample reply',replyTo:first.id}).messages[1];
   assert.equal(reply.replyTo,first.id);
   assert.equal(reply.from,undefined);
+});
+
+const surveyQuestions=[
+  {type:'single',title:'好きな色',required:true,options:['青','緑']},
+  {type:'multiple',title:'選択',required:true,options:['A','B','C']},
+  {type:'text',title:'コメント',required:false,options:[]},
+];
+test('survey draft, publication, answer validation, private aggregates and closing',async t=>{
+  let time=1700000000000;
+  const surveys=createDemoSurveys({now:()=>time});
+  const request=await launch(t,createDemoAuth(credentials,{now:()=>time,surveys}));
+  const login=async(role,password)=>(await(await request('/auth/login',{method:'POST',body:{role,password}})).json());
+  const visitor=await login('visitor','visitor-test'),admin=await login('admin','admin-test');
+  const get=token=>request('/surveys',{token});
+  const post=(token,body)=>request('/surveys',{method:'POST',token,body});
+  const create={operation:'create',title:'検証アンケート',questions:surveyQuestions};
+  assert.equal(visitor.surveysEnabled,true);
+  assert.equal((await get()).status,401);
+  assert.equal((await post(visitor.token,create)).status,403);
+  assert.equal((await post(admin.token,{...create,questions:[{...surveyQuestions[0],options:['a','a']}]})).status,400);
+  const draft=(await(await post(admin.token,create)).json()).surveys[0];
+  assert.equal(draft.status,'draft');
+  assert.deepEqual((await(await get(visitor.token)).json()).surveys,[]);
+  const answer={operation:'answer',id:draft.id,answers:[0,[0,2],'テスト回答']};
+  assert.equal((await post(visitor.token,answer)).status,404);
+  assert.equal((await post(admin.token,{operation:'publish',id:draft.id})).status,200);
+  const open=(await(await get(visitor.token)).json()).surveys[0];
+  assert.equal(open.status,'open');
+  assert.equal(open.results,undefined);assert.equal(open.responseCount,undefined);
+  assert.equal((await post(admin.token,answer)).status,403);
+  assert.equal((await post(visitor.token,{...answer,answers:[null,[1],null]})).status,400);
+  assert.equal((await post(visitor.token,{...answer,answers:[0,[1,1],null]})).status,400);
+  assert.equal((await post(visitor.token,{...answer,answers:[2,[1],null]})).status,400);
+  assert.equal((await post(visitor.token,{...answer,answers:[0,[],null]})).status,400);
+  const submitted=(await(await post(visitor.token,answer)).json()).surveys[0];
+  assert.equal(submitted.answered,true);
+  assert.equal(submitted.results,undefined);
+  assert.equal((await post(visitor.token,answer)).status,409);
+  const second=await login('visitor','visitor-test');
+  assert.equal((await post(second.token,{...answer,answers:[1,[1,2],null]})).status,200);
+  const stats=(await(await get(admin.token)).json()).surveys[0];
+  assert.equal(stats.responseCount,2);
+  assert.deepEqual(stats.results,[{answered:2,counts:[1,1]},{answered:2,counts:[1,1,2]},{answered:1,texts:['テスト回答']}]);
+  assert.equal((await post(admin.token,{operation:'delete',id:draft.id})).status,409);
+  assert.equal((await post(visitor.token,{operation:'close',id:draft.id})).status,403);
+  assert.equal((await post(admin.token,{operation:'close',id:draft.id})).status,200);
+  const third=await login('visitor','visitor-test');
+  assert.equal((await post(third.token,answer)).status,409);
+  const other=(await(await post(admin.token,create)).json()).surveys[1];
+  assert.equal((await post(admin.token,{operation:'delete',id:other.id})).status,200);
+  const preflight=await request('/surveys',{method:'OPTIONS',headers:{'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization, content-type'}});
+  assert.equal(preflight.status,204);
+  assert.equal((await request('/surveys',{method:'OPTIONS',headers:{'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'x-other'}})).status,403);
+  assert.equal((await post(admin.token,{...create,title:'x'.repeat(8200)})).status,413);
+  time+=30*60*1000;
+  assert.equal((await get(visitor.token)).status,401);
+});
+test('survey opt-in, schema and independent memory bounds',async t=>{
+  assert.throws(()=>createDemoAuth(credentials,{surveys:createDemoSurveys(),readItems:async()=>[]}));
+  const request=await launch(t,createDemoAuth(credentials));
+  const session=await(await request('/auth/login',{method:'POST',body:{role:'admin',password:'admin-test'}})).json();
+  assert.equal(session.surveysEnabled,undefined);
+  assert.equal((await request('/surveys',{token:session.token})).status,403);
+  const store=createDemoSurveys(),admin={role:'admin'};
+  const base={operation:'create',title:'sample',questions:surveyQuestions};
+  assert.equal(store.mutate(admin,{...base,questions:[]}).status,400);
+  assert.equal(store.mutate(admin,{...base,questions:[{...surveyQuestions[2],options:['a']}]}).status,400);
+  for(let i=0;i<20;i++)assert.equal(store.mutate(admin,base).status,200);
+  assert.equal(store.mutate(admin,base).status,409);
+  const id=store.snapshot(admin).surveys[0].id;
+  assert.equal(store.mutate(admin,{operation:'publish',id}).status,200);
+  for(let i=0;i<100;i++)assert.equal(store.mutate({role:'visitor'},{operation:'answer',id,answers:[0,[1],null]}).status,200);
+  assert.equal(store.mutate({role:'visitor'},{operation:'answer',id,answers:[0,[1],null]}).status,409);
+  assert.equal(createDemoSurveys().snapshot(admin).surveys.length,0);
 });
