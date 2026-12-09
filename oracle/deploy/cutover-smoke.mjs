@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {LINK_FIELDS} from '../legacy/link-schema.mjs';
 import {OFFICIAL_FIELDS,TRASH_FIELDS,MEMO_FIELDS} from '../legacy/auxiliary-schema.mjs';
-import {prepareCutover} from './prepare-cutover.mjs';
+import {prepareCutover,verifyPreparedCutover} from './prepare-cutover.mjs';
 import {verifyRelease} from './release.mjs';
 import {inspectCoreDatabase} from '../core-store.mjs';
 
@@ -48,6 +48,25 @@ try{
   for(const file of ['Code.gs','oracle','release.json','oracle.env','core.sqlite'])
     assert.equal(existsSync(join(dest,'release','public',file)),false);
   assert.throws(()=>prepareCutover(source,dest,origin),/EEXIST/);
+  const report=verifyPreparedCutover(dest);
+  assert.equal(report.ok,true);
+  assert.equal(report.activated,false);
+  assert.ok(!JSON.stringify(report).includes(gas.ORACLE_CORE_SHARED_KEY));
+  const gasPath=join(dest,'gas-properties.json');
+  writeFileSync(gasPath,JSON.stringify({...gas,ORACLE_CORE_ENABLED:'1'}));
+  assert.throws(()=>verifyPreparedCutover(dest),/GAS configuration mismatch/);
+  writeFileSync(gasPath,JSON.stringify(gas));
+  const envPath=join(dest,'oracle.env');
+  writeFileSync(envPath,env.replace(gas.ORACLE_CORE_SHARED_KEY,'0'.repeat(64)));
+  assert.throws(()=>verifyPreparedCutover(dest),/Oracle configuration mismatch/);
+  writeFileSync(envPath,env);
+  const primary=join(dest,'core.sqlite'),original=readFileSync(primary);
+  const corrupted=Buffer.from(original);
+  corrupted[corrupted.length-1]^=1;
+  writeFileSync(primary,corrupted);
+  assert.throws(()=>verifyPreparedCutover(dest),/checksum mismatch/);
+  writeFileSync(primary,original);
+  assert.equal(verifyPreparedCutover(dest).ok,true);
   console.log('CUTOVER_PREPARATION_OK');
 }catch(error){console.error('Cutover smoke test failed:',error.message);process.exitCode=1;}
 finally{rmSync(dir,{recursive:true,force:true});}
