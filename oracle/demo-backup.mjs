@@ -1,8 +1,8 @@
 // Offline backup/restore of synthetic data only. Stop the isolated service first.
 // Never uses existing credentials or modifies a live database; never overwrites a destination.
 import {createHash} from 'node:crypto';
-import {copyFileSync, constants, lstatSync, mkdirSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
-import {join,isAbsolute,resolve,relative} from 'node:path';
+import {copyFileSync, constants, lstatSync, realpathSync, mkdirSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
+import {join,isAbsolute,resolve,relative,dirname,basename} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createPersistentDemoStore,createPersistentCollection} from './demo-persistence.mjs';
 import {validateDemoNotices} from './demo-communications.mjs';
@@ -62,8 +62,11 @@ function readManifest(dir){
   return value;
 }
 function transfer(src,dst,restoring){
-  normalized(src);normalized(dst);assertSeparate(src,dst);
+  normalized(src);normalized(dst);
   checkPrivate(lstatSync(src),true);
+  const realSource=realpathSync(src),realDestination=join(realpathSync(dirname(dst)),basename(dst));
+  assertSeparate(realSource,realDestination);
+  if(realSource!==src||realDestination!==dst)throw Error('Use canonical directories without symlink aliases');
   const files=inspect(src);
   const manifest=restoring?readManifest(src):{format:1,createdAt:new Date().toISOString(),files};
   if(JSON.stringify(files)!==JSON.stringify(manifest.files))throw Error('Backup checksum mismatch');
