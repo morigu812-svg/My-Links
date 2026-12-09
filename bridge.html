@@ -18,6 +18,25 @@
     'https://my-links-fzej.onrender.com', // LINK BASE Render版
     'https://linkbase.freemyip.com' // authorized Oracle hosting origin
   ];
+  const ORACLE_ORIGIN = 'https://linkbase.freemyip.com';
+  // Only the explicitly authorized Oracle site may be nested inside the GAS
+  // portal. Existing Render/GitHub clients still have to be the top window.
+  // Require the actual ancestor WindowProxy, not merely an origin string.
+  function portalAncestors() {
+    const result = [];
+    let current = window.parent;
+    const visited = new Set([window]);
+    try {
+      while (current && !visited.has(current) && result.length < 12) {
+        visited.add(current);
+        if (current === window.top) return result;
+        result.push(current);
+        current = current.parent;
+      }
+    } catch (_) {}
+    return []; // malformed/deep ancestry fails closed
+  }
+  let boundWindow = null, boundOrigin = '';
   const ALLOWED_METHODS = new Set([
     'getAdminSetupStatus',
     'uploadBgmMp3',
@@ -138,7 +157,9 @@
 
   window.addEventListener('message', event => {
     if (ALLOWED_ORIGINS.indexOf(event.origin) === -1) return;
-    if (event.source !== window.top) return;
+    const authorizedWindow = event.source === window.top ||
+      (event.origin === ORACLE_ORIGIN && portalAncestors().includes(event.source));
+    if (!authorizedWindow || (boundWindow && (event.source !== boundWindow || event.origin !== boundOrigin))) return;
 
     const request = event.data;
     if (!request || request.type !== 'DAILY_CORE_REQUEST') return;
@@ -163,6 +184,10 @@
       return;
     }
 
+    // Bind only after validating the original request envelope and allowlist.
+    // A different ancestor cannot take over an established bridge.
+    boundWindow = event.source;
+    boundOrigin = event.origin;
     try {
       const runner = google.script.run
         .withSuccessHandler(result => send(event.source, {
@@ -186,6 +211,11 @@
     // 親ページのオリジンは読めないため、許可リストの各オリジン宛てに準備完了を通知する
     ALLOWED_ORIGINS.forEach(origin => {
       window.top.postMessage({ type: 'DAILY_CORE_BRIDGE_READY' }, origin);
+    });
+    // The GAS portal adds outer sandbox frames. READY contains no sensitive data;
+    // an exact targetOrigin ensures only the authorized Oracle ancestor sees it.
+    portalAncestors().forEach(ancestor => {
+      ancestor.postMessage({ type: 'DAILY_CORE_BRIDGE_READY' }, ORACLE_ORIGIN);
     });
   });
 })();
