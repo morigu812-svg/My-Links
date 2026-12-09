@@ -57,7 +57,7 @@ export function createApiServer({ allowedOrigins = new Set(), demoAuth = null } 
     if (req.method === 'OPTIONS') {
       const requested = req.headers['access-control-request-method'];
       const headers = (req.headers['access-control-request-headers'] || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
-      const permittedHeaders = demo ? new Set(req.url.endsWith('/auth/login') ? ['content-type'] : ['/api/v1/linkbase/demo/admin/items','/api/v1/linkbase/demo/notices','/api/v1/linkbase/demo/chat'].includes(req.url) ? ['authorization','content-type'] : ['authorization']) : new Set();
+      const permittedHeaders = demo ? new Set(req.url.endsWith('/auth/login') ? ['content-type'] : ['/api/v1/linkbase/demo/admin/items','/api/v1/linkbase/demo/notices','/api/v1/linkbase/demo/chat','/api/v1/linkbase/demo/direct'].includes(req.url) ? ['authorization','content-type'] : ['authorization']) : new Set();
       if (!origin || !permitted.has(requested) || headers.some(h => !permittedHeaders.has(h))) {
         return reply(403, { ok: false, error: 'preflight_not_allowed' });
       }
