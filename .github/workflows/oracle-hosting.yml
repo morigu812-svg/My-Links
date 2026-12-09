@@ -1,0 +1,31 @@
+name: Oracle hosting compatibility
+on:
+  push:
+    branches: [oracle-hosting]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact GAS bridge origin
+        run: node tests/oracle-hosting-bridge.cjs
+      - name: Original application regression tests
+        run: npm test
+      - name: Build public website only
+        if: always()
+        run: |
+          npm run build
+          test -f dist/index.html
+          test -f dist/admin.html
+          test ! -e dist/Code.gs
+          test ! -e dist/.git
+          test ! -e dist/oracle
