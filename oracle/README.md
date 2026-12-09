@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 6: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional in-memory admin CRUD. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 7: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional in-memory admin CRUD. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -71,3 +71,11 @@ Set DEMO_MUTATIONS=1 only for an isolated test deployment with both demo authent
 The Finder workspace shows add, edit and confirmed delete controls only when the authenticated administrator receives canEdit=true from the API. POST /api/v1/linkbase/demo/admin/items accepts only explicit create, update or delete operations on the synthetic records, checks the admin session, validates bounded fields and requires the last revision number. Stale revisions return 409. No automatic write retries are performed; refresh the list after a failed or uncertain response. Visitors can only read the sample data. The public preview is unchanged.
 
 CI tests role enforcement, read-only mode, data validation, stale revisions, capacity, session revocation and the frontend API client. Live GAS and OCI browser tests and production migration are still outstanding.
+
+## Optional notices and group chat demo
+
+Enable DEMO_COMMUNICATIONS=1 only on the isolated test API, with both demo authentication hashes configured and neither Sheets setting present. It is disabled by default and independent of DEMO_MUTATIONS. No live service, production data, personal information, existing passwords, links or attachments should be used.
+
+GET /api/v1/linkbase/demo/notices and /chat require an authenticated test session. POST accepts bounded plain text operations; only admins can publish or delete notices and moderate chat, while either role can send a chat message. Sender role and timestamps are server-generated. A session can post at most once every two seconds, and the whole store accepts at most 60 posts per minute. Notices are capped at 20; chat retains the newest 100 messages. Data is process-local and is cleared on restart. There is no individual identity, direct messaging, persistent history, approval workflow, read receipts or real-time push in this demo.
+
+The Finder sidebar shows the two panels only when the login response enables the feature. The active visible panel refreshes after a 10-second interval; no background polling takes place when leaving the panel or hiding the document. Writes are not automatically retried. Admin deletion requires confirmation. The browser renders messages as text, not HTML or clickable links. Production moderation, privacy, identity, storage, existing approval rules and integration remain separate work. Actual GAS/OCI deployment and browser testing remain outstanding.
