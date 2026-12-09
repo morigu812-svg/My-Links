@@ -86,7 +86,7 @@ async function jsonBody(req) {
   catch { return { error: 400 }; }
 }
 export function createDemoAuth(credentials, { now = Date.now, readItems, writeStore = null, communications = null } = {}) {
-  if (writeStore && readItems) throw Error('Writable demo store and Sheets reader cannot be combined');
+  if ((writeStore || communications) && readItems) throw Error('Writable demo store or communications and Sheets reader cannot be combined');
   readItems ||= async () => fixture;
   if (!credentials) return null;
   const sessions = new Map();
@@ -118,7 +118,7 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
       const token = randomBytes(32).toString('hex');
       const expiresAt = now() + ttl;
       sessions.set(digest(token), { role, expiresAt });
-      return ok({ token, role, expiresAt });
+      return ok({ token, role, expiresAt, ...(communications ? {communicationsEnabled:true} : {}) });
     }
     const match = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
     if (!match) return fail(401, 'authentication_required');
