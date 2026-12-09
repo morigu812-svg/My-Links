@@ -1,13 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,createHash,randomBytes,randomUUID} from 'node:crypto';
-import {readFileSync,writeFileSync,mkdtempSync,rmSync,lstatSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdtempSync,rmSync,lstatSync,existsSync,chmodSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import {once} from 'node:events';
 import {importCoreBackup,inspectCoreStage,normalizeCoreSnapshot} from './legacy/core-import.mjs';
-import {activateCoreStage,openCoreStore} from './core-store.mjs';
+import {activateCoreStage,openCoreStore,inspectCoreDatabase} from './core-store.mjs';
+import {backupCoreDatabase,inspectCoreBackup,restoreCoreDatabase} from './core-backup.mjs';
 import {coreRpcFromEnv,createCoreRpc,coreRpcPath} from './core-rpc.mjs';
 import {createApiServer} from './server.mjs';
 import {LINK_FIELDS} from './legacy/link-schema.mjs';
@@ -314,4 +315,54 @@ test('actual GAS engagement entry points preserve visitor identity and visibilit
   const before=logs.length;assert.throws(()=>ctx.recordLinkClick('l1','fixture-browser','visitor',randomUUID()),/auth denied/);
   assert.equal(logs.length,before);
   assert.ok(calls.includes('views.record'));
+},true));
+
+test('private live database backup and verified restore retain all six collections and event receipts without modifying source',()=>withStore(({dir,path,store})=>{
+  const event={eventId:randomUUID(),id:'l1',recordedAt:new Date(time).toISOString()};
+  const receipt=nonce();
+  mutation(store,'views.record',{events:[event]},receipt);
+  mutation(store,'memos.save',{id:'m2',title:'更新メモ',body:'非公開本文'});
+  const before=inspectCoreDatabase(path),backup=join(dir,'archive'),dest=join(dir,'restored.sqlite');
+  const result=backupCoreDatabase(path,backup);
+  assert.deepEqual(result.status,before);
+  assert.deepEqual(inspectCoreBackup(backup),result);
+  assert.equal(lstatSync(join(backup,'core.sqlite')).mode&0o077,0);
+  assert.equal(lstatSync(join(backup,'backup.json')).mode&0o077,0);
+  assert.equal(lstatSync(backup).mode&0o077,0);
+  assert.throws(()=>backupCoreDatabase(path,backup),/EEXIST/);
+  mutation(store,'links.delete',{id:'l1'});
+  assert.equal(store.execute('links.get',{}).links.some(x=>x.id==='l1'),false);
+  assert.deepEqual(restoreCoreDatabase(backup,dest),before);
+  const restored=openCoreStore(dest);
+  try{
+    assert.equal(restored.datasetId,store.datasetId);
+    assert.equal(restored.execute('links.get',{}).links.some(x=>x.id==='l1'),true);
+    assert.deepEqual(restored.execute('favorites.get',{profile}).ids,['l1','deleted-link']);
+    assert.equal(restored.execute('memos.get',{}).memos.some(m=>m.body==='非公開本文'),true);
+    assert.equal(restored.execute('views.get',{}).entries.find(x=>x.id==='l1').count,43);
+    assert.throws(()=>mutation(restored,'views.record',{events:[event]},receipt),/replayed_request/);
+    assert.equal(mutation(restored,'views.record',{events:[event]}).alreadyCounted,1);
+  }finally{restored.close();}
+  assert.throws(()=>restoreCoreDatabase(backup,dest),/EEXIST/);
+  assert.equal(store.execute('links.get',{}).links.some(x=>x.id==='l1'),false);
+},true));
+test('backup and restore refuse tampered, shared, symlinked and pre-existing paths',()=>withStore(({dir,path})=>{
+  const backup=join(dir,'archive');
+  backupCoreDatabase(path,backup);
+  const link=join(dir,'alias.sqlite');
+  symlinkSync(path,link);
+  assert.throws(()=>backupCoreDatabase(link,join(dir,'bad')),/Private owned/);
+  assert.equal(existsSync(join(dir,'bad')),false);
+  const file=join(backup,'core.sqlite'),original=readFileSync(file);
+  chmodSync(file,0o644);
+  assert.throws(()=>inspectCoreBackup(backup),/Private owned/);
+  chmodSync(file,0o600);
+  const changed=Buffer.from(original);changed[changed.length-1]^=1;writeFileSync(file,changed);
+  assert.throws(()=>restoreCoreDatabase(backup,join(dir,'invalid.sqlite')),/checksum/);
+  assert.equal(existsSync(join(dir,'invalid.sqlite')),false);
+  writeFileSync(file,original);
+  const manifest=join(backup,'backup.json'),data=JSON.parse(readFileSync(manifest,'utf8'));
+  data.status.counts.Links++;
+  writeFileSync(manifest,JSON.stringify(data));
+  assert.throws(()=>inspectCoreBackup(backup),/validation mismatch/);
 },true));
