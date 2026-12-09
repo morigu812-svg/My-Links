@@ -81,18 +81,18 @@
         <h1>LINK BASE</h1>
         <p class="sub">Oracle Cloud 接続検証版。既存のパスワードや本番データは使用しません。</p>
         <section class="connection-card" aria-label="Oracle APIの接続確認">
-          <div class="connection-header"><h2><span id="connectionIndicator" class="connection-indicator"></span>Oracle API</h2><button id="publicConnect" type="button">再確認</button></div>
-          <p id="publicConnectionStatus" role="status" aria-live="polite">接続状態を確認中…</p>
-          <p id="publicConnectionDetails" class="sub" style="white-space:pre-line;overflow-wrap:anywhere"></p>
+          <div class="connection-header"><h2><span id="connectionIndicator" class="connection-indicator"></span>Oracle API</h2><button id="publicConnect" type="button" disabled>停止中</button></div>
+          <p id="publicConnectionStatus" role="status" aria-live="polite">直接通信停止中</p>
+          <p id="publicConnectionDetails" class="sub" style="white-space:pre-line;overflow-wrap:anywhere">ブラウザからOracleへの直接通信を停止しています。 許可された接続設定が整うまでAPI機能は利用できません。</p>
           <div id="publicSamples" class="list"></div>
-          <p class="sub">ログイン前に公開テストデータだけ表示します。本番データではありません。</p>
+          <p class="sub">試験版の画面表示のみ。本番データや認証情報は使用しません。</p>
         </section>
         <form target="_self" id="loginForm" class="login-form">
           <label for="role">検証用権限</label>
-          <select id="role"><option value="visitor">利用者</option><option value="admin">管理者</option></select>
+          <select id="role" disabled><option value="visitor">利用者</option><option value="admin">管理者</option></select>
           <label for="password">検証用パスワード</label>
-          <input id="password" type="password" required maxlength="128" autocomplete="new-password">
-          <button class="primary" id="loginButton" type="submit">ログイン</button>
+          <input id="password" type="password" disabled required maxlength="128" autocomplete="new-password">
+          <button class="primary" id="loginButton" type="submit" disabled>ログイン停止中</button>
         </form>
         <p id="loginStatus" class="status" role="status" aria-live="polite"></p>
         <p class="sub">画面のOrigin: <span id="origin" style="overflow-wrap:anywhere"></span></p>
@@ -344,67 +344,19 @@ const FinderCore = (() => {
       return result;
     });
   }
-  function transportMessage(error){
-    if(error?.name==='AbortError')return '通信がタイムアウトしました';
-    if(error instanceof TypeError)return typeof navigator!=='undefined'&&navigator.onLine===false
-      ?'端末がオフラインです':'HTTPS接続に失敗しました（DNS・TLS・CORS・サーバー稼働状態を確認）';
-    return error?.message||'通信エラー';
+  async function testPublicConnection(){
+    const unavailable={ok:false,error:'ブラウザからOracleへの直接通信を停止しています。'};
+    return {health:{...unavailable},preview:{...unavailable}};
   }
-  async function testPublicConnection(origin,{fetchImpl=fetch}={}){
-    if(!/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin))throw Error('API接続先が未設定です');
-    async function read(path,service){
-      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
-      const start=Date.now();
-      try{
-        const r=await fetchImpl(origin+path,{method:'GET',mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal});
-        if(!r.ok)throw new ApiError(r.status,'HTTP '+r.status);
-        if(!/^application\/json\b/i.test(r.headers.get('content-type')||''))throw Error('JSONではない応答');
-        const data=await r.json();
-        if(!data||data.ok!==true||data.service!==service)throw Error('Oracle APIの応答形式が不正です');
-        return {data,ms:Date.now()-start,path};
-      }catch(error){
-        if(error instanceof ApiError)throw error;
-        throw Error(transportMessage(error));
-      }finally{clearTimeout(timer);}
-    }
-    async function health(){
-      try{return await read('/api/v1/linkbase/health','linkbase');}
-      catch(error){if(error.status!==404)throw error;return read('/health','link-base-cloud');}
-    }
-    const [h,p]=await Promise.allSettled([health(),read('/api/v1/linkbase/preview','linkbase').then(r=>({...r,items:normalizeItems(r.data)}))]);
-    return {health:h.status==='fulfilled'?{ok:true,ms:h.value.ms,path:h.value.path}:{ok:false,error:h.reason.message},
-      preview:p.status==='fulfilled'?{ok:true,ms:p.value.ms,items:p.value.items}:{ok:false,error:p.reason.message}};
-  }
-  function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
+  function createClient(origin, {now = Date.now} = {}) {
     let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false, entertainmentEnabled = false, noticesPersistent = false, surveysPersistent = false, rehearsalEnabled = false;
     function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; entertainmentEnabled = false; noticesPersistent = false; surveysPersistent = false; rehearsalEnabled = false; generation++; }
     function session() {
       if (token && expiresAt <= now()) clear();
       return token ? {role, expiresAt, communicationsEnabled, surveysEnabled, entertainmentEnabled, noticesPersistent, surveysPersistent, rehearsalEnabled} : null;
     }
-    async function request(name, {body, bearer = ''} = {}) {
-      if (!Object.prototype.hasOwnProperty.call(routes, name)) throw Error('未対応のAPI');
-      let base;
-      try { base = new URL(origin); } catch { throw Error('APIの接続先が未設定です'); }
-      if (base.protocol !== 'https:' || base.origin !== origin || base.username || base.password) throw Error('HTTPS接続先を確認してください');
-      const [path, method] = routes[name];
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 10000);
-      try {
-        const r = await fetchImpl(base.origin + '/api/v1/linkbase/demo' + path, {
-          method, mode:'cors', credentials:'omit', cache:'no-store', redirect:'error',
-          headers:{ ...(body === undefined ? {} : {'Content-Type':'application/json'}), ...(bearer ? {Authorization:'Bearer ' + bearer} : {}) },
-          ...(body === undefined ? {} : {body:JSON.stringify(body)}), signal:controller.signal,
-        });
-        if (!r.ok) throw new ApiError(r.status, ({401:'認証に失敗しました。再ログインしてください。',403:'アクセスが許可されていません。',404:'APIまたは項目が見つかりません。',409:'データが変更されたか、項目数の上限に達しました。',429:'操作回数の上限に達しました。少し時間をおいて再試行してください。',503:'データを取得できませんでした。'})[r.status] || 'APIエラー（HTTP ' + r.status + '）');
-        if (!(r.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw Error('API応答の形式が不正です');
-        const data = await r.json();
-        if (!data || data.ok !== true || data.demo !== true || data.service !== 'linkbase') throw Error('検証用APIの応答ではありません');
-        return data;
-      } catch (error) {
-        if (error.name === 'AbortError' || error instanceof TypeError) throw Error(transportMessage(error));
-        throw error;
-      } finally { clearTimeout(timer); }
+    async function request(){
+      throw new ApiError(503,'ブラウザからOracleへの直接通信を停止しています。');
     }
     async function login(wantedRole, password) {
       if (!['visitor','admin'].includes(wantedRole)) throw Error('権限を選択してください');
@@ -1288,37 +1240,6 @@ function hasLegalMove(board){
     });
   })();
   </script>
-<script>
-(function(){
-  'use strict';
-  const get=id=>document.getElementById(id);
-  const origin=document.querySelector('meta[name="oracle-api-origin"]').content;
-  const button=get('publicConnect'),message=get('publicConnectionStatus'),indicator=get('connectionIndicator'),list=get('publicSamples');
-  const details=get('publicConnectionDetails');
-  async function check(){
-    if(button.disabled)return;
-    button.disabled=true;indicator.dataset.state='';list.replaceChildren();details.textContent='';message.textContent='Oracleへ接続中…';
-    try{
-      const result=await FinderCore.testPublicConnection(origin);
-      const h=result.health,p=result.preview;
-      details.textContent='稼働確認: '+(h.ok?'成功 '+h.ms+' ms ('+h.path+')':h.error)+'\nデータ取得: '+(p.ok?'成功 '+p.ms+' ms':p.error);
-      if(p.ok){
-        for(const item of p.items){
-          const card=document.createElement('div');card.className='item';
-          const title=document.createElement('div');title.className='item-title';title.textContent=item.title;
-          const category=document.createElement('div');category.className='category';category.textContent=item.category;
-          card.append(title,category);list.append(card);
-        }
-      }
-      indicator.dataset.state=h.ok&&p.ok?'ok':h.ok||p.ok?'partial':'error';
-      message.textContent=h.ok&&p.ok?'接続成功 · サンプル '+p.items.length+'件':h.ok||p.ok?'一部のAPIに接続できません':'APIに接続できません';
-    }catch(error){
-      indicator.dataset.state='error';message.textContent='接続確認に失敗しました';details.textContent=error.message;
-    }finally{button.disabled=false;}
-  }
-  button.addEventListener('click',check);
-  check();
-})();
-</script>
+
 </body>
 </html>
