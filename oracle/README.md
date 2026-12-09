@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 16: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 17: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -115,3 +115,7 @@ Set DEMO_DATA_DIR to a dedicated private absolute directory on a local disk or D
 ## Optional persistent notices, surveys and verified offline backups
 
 With DEMO_DATA_DIR and DEMO_COMMUNICATIONS=1, the existing notice collection uses `linkbase-demo-notices.sqlite`; with DEMO_DATA_DIR and DEMO_SURVEYS=1, survey definitions, publication status and anonymous test responses use `linkbase-demo-surveys.sqlite`. Existing item data retains its original schema. Each collection is updated in a SQLite transaction with schema and size validation (up to 2 MiB of serialized collection data). A failed write returns 503 without reporting success. Chat messages, participant identities, respondent session markers, login tokens and favorites are never persisted. A new session can answer a previously answered open survey: one response per session is not one response per person. Keep all data fictional. See the deployment README for the offline backup and restore CLI, which verifies checksums and database content and refuses existing destinations.
+
+## Legacy schema preflight
+
+See `legacy/README.md` and `legacy/OracleSchemaAudit.gs` for the opt-in administrator-only header inventory on a separately authorized fictional legacy GAS copy. It compares eight known sheet schemas with the demo storage coverage and blocks real migration until field and access-policy parity is implemented. It does not read data rows, export records, write sheets, or contact Oracle. Node CI tests the source header definitions and simulated GAS access; actual test spreadsheet execution remains pending.
