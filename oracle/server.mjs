@@ -5,6 +5,7 @@ import { createDemoCommunications } from './demo-communications.mjs';
 import { createDemoSurveys } from './demo-surveys.mjs';
 import { createDemoEntertainment } from './demo-entertainment.mjs';
 import { demoSheetsFromEnv } from './demo-sheets.mjs';
+import { migrationCheckFromEnv, migrationCheckPath } from './migration-check.mjs';
 
 const routes = new Map([
   ['/health', { ok: true, service: 'link-base-cloud' }],
@@ -30,7 +31,7 @@ export function parseOrigins(value = '') {
   }));
 }
 
-export function createApiServer({ allowedOrigins = new Set(), demoAuth = null } = {}) {
+export function createApiServer({ allowedOrigins = new Set(), demoAuth = null, migrationCheck = null } = {}) {
   const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -41,6 +42,18 @@ export function createApiServer({ allowedOrigins = new Set(), demoAuth = null } 
         'Content-Length': Buffer.byteLength(body) });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
+    if (req.url === migrationCheckPath) {
+      if (!migrationCheck) return reply(404,{ok:false,error:'not_found'});
+      if (req.headers.origin!==undefined) return reply(403,{ok:false,error:'server_only'});
+      if(req.method!=='POST'){
+        res.setHeader('Allow','POST');
+        return reply(405,{ok:false,error:'method_not_allowed'});
+      }
+      migrationCheck(req).then(([status,value])=>reply(status,value)).catch(()=>{
+        if(!res.headersSent&&!res.destroyed)reply(500,{ok:false,error:'internal_error'});
+      });
+      return;
+    }
     const origin = req.headers.origin;
     if (origin !== undefined) {
       if (typeof origin !== 'string' || !allowedOrigins.has(origin)) {
@@ -114,6 +127,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }) : null;
   const server = createApiServer({
     allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS),
+    migrationCheck: migrationCheckFromEnv(process.env),
     demoAuth: createDemoAuth(credentials, { readItems, writeStore, communications, surveys, entertainment }),
   });
   server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
