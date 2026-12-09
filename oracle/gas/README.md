@@ -38,3 +38,7 @@ Set DEMO_SURVEYS=1 with demo credentials and without Sheets settings. Sign in as
 ## Optional games and music test
 
 Include EntertainmentClient.html in the separate GAS project along with Finder.html, FinderClient.html, Index.html and Code.gs. Enable DEMO_ENTERTAINMENT=1 in the isolated API. Verify GAMES and 曲 are visible after demo login. The 2048 test board runs locally using the existing game rule functions; no score is submitted. The other games open their normal authorized existing deployment only if DEMO_GAME_ORIGIN is configured; no access checks are removed. The ten music titles are always shown, while playback requires a rights-cleared HTTPS media origin set by the operator (DEMO_MEDIA_ORIGIN). Confirm manual playback, seek, volume and stopping on panel exit or logout using approved media. No actual audio bytes or production data have been migrated. Browser testing is pending.
+
+## Administrator database inspection
+
+If the isolated API explicitly enables `DEMO_REHEARSAL_DIR`, the Finder administrator collection page includes a 移行用データベース検査 panel. Press 整合性を確認 to view counts and the set creation/check timestamps for nine fictional databases. The server independently checks admin authorization and reports generic errors. The panel clears on logout and is not offered to visitors. It cannot edit, copy or restore any database, and does not show production migration progress. The report may be cached for five seconds; no polling is performed.
