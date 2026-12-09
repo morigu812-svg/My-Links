@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createDemoAuth, demoCredentials, demoMethods } from './demo-auth.mjs';
+import { demoSheetsFromEnv } from './demo-sheets.mjs';
 
 const routes = new Map([
   ['/health', { ok: true, service: 'link-base-cloud' }],
@@ -91,7 +92,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     throw new Error('Invalid PORT');
   }
   const host = process.env.HOST || '127.0.0.1';
-  const server = createApiServer({ allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS), demoAuth: createDemoAuth(demoCredentials(process.env)) });
+  const credentials = demoCredentials(process.env);
+  const readItems = demoSheetsFromEnv(process.env);
+  if (readItems && !credentials) throw Error('Demo authentication must be enabled for Sheets data');
+  const server = createApiServer({
+    allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGINS),
+    demoAuth: createDemoAuth(credentials, { readItems }),
+  });
   server.listen(port, host, () => console.log('LINK BASE Cloud API listening'));
   const shutdown = () => server.close(() => process.exit(0));
   process.on('SIGTERM', shutdown);
