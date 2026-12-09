@@ -9,6 +9,8 @@ export const demoMethods = new Map([
   [prefix + '/admin/summary', new Set(['GET'])],
   [prefix + '/admin/items', new Set(['POST'])],
   [prefix + '/auth/logout', new Set(['POST'])],
+  [prefix + '/notices', new Set(['GET','POST'])],
+  [prefix + '/chat', new Set(['GET','POST'])],
 ]);
 const digest = token => createHash('sha256').update(token).digest('hex');
 const fixture = Object.freeze([
@@ -83,7 +85,7 @@ async function jsonBody(req) {
   try { return { value: JSON.parse(Buffer.concat(chunks).toString('utf8')) }; }
   catch { return { error: 400 }; }
 }
-export function createDemoAuth(credentials, { now = Date.now, readItems, writeStore = null } = {}) {
+export function createDemoAuth(credentials, { now = Date.now, readItems, writeStore = null, communications = null } = {}) {
   if (writeStore && readItems) throw Error('Writable demo store and Sheets reader cannot be combined');
   readItems ||= async () => fixture;
   if (!credentials) return null;
@@ -128,6 +130,18 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
       return ok({});
     }
     if (req.url === prefix + '/session') return ok({ role: session.role, expiresAt: session.expiresAt });
+    const channel = req.url === prefix + '/notices' ? 'notices' : req.url === prefix + '/chat' ? 'chat' : null;
+    if (channel) {
+      if (!communications) return fail(403,'demo_communications_disabled');
+      if (req.method === 'GET') return ok(communications.snapshot(channel));
+      if (channel === 'notices' && session.role !== 'admin') return fail(403,'forbidden');
+      const body = await jsonBody(req);
+      if (body.error) return fail(body.error,'invalid_body');
+      if (sessions.get(key) !== session || session.expiresAt <= now()) return fail(401,'authentication_required');
+      const result = communications.mutate(channel,session,body.value);
+      if (result.status !== 200) return fail(result.status,result.error);
+      return ok(channel === 'notices' ? {notices:result.notices} : {messages:result.messages});
+    }
     if (req.url === prefix + '/admin/items') {
       if (session.role !== 'admin') return fail(403,'forbidden');
       if (!writeStore) return fail(403,'demo_read_only');
