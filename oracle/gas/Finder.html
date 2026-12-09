@@ -82,6 +82,7 @@
             <div class="side-label">コミュニケーション</div>
             <button type="button" class="side-item" id="noticesNav">お知らせ</button>
             <button type="button" class="side-item" id="chatNav">全体チャット</button>
+            <button type="button" class="side-item" id="directNav">個人チャット</button>
           </div>
         </aside>
         <section class="finder-content">
@@ -108,6 +109,12 @@
             <div class="content-heading"><h1 id="commsHeading">お知らせ</h1><span id="commsCount" class="count"></span></div>
             <p class="sub">検証専用。個人情報や実際のリンク・認証情報を投稿しないでください。再起動で内容は消去されます。</p>
             <p class="status" id="commsStatus" role="status" aria-live="polite"></p>
+            <div id="directControls" hidden>
+              <p class="sub">参加した検証セッション同士で通信します。退出・ログアウト・期限切れで関連する個人チャットは削除されます。</p>
+              <button type="button" id="directJoin">参加する</button>
+              <button type="button" id="directLeave" hidden>退出して履歴を消す</button>
+              <div id="directPeerField" hidden><label for="directPeer">相手</label><select id="directPeer"></select></div>
+            </div>
             <div id="commsList" class="comms-list" aria-busy="false"></div>
             <div id="commsConfirm" hidden>
               <p>この検証用投稿を削除しますか？</p>
@@ -116,6 +123,7 @@
             </div>
             <form class="comms-form" id="commsForm" hidden>
               <div id="noticeTitleField" hidden><label for="noticeTitle">タイトル</label><input id="noticeTitle" maxlength="80"></div>
+              <div id="replyPanel" hidden><span id="replyLabel"></span> <button type="button" id="cancelReply">返信を解除</button></div>
               <label for="commsText">本文</label><textarea id="commsText" maxlength="400" required></textarea>
               <button class="primary" id="postComms" type="submit">送信</button>
             </form>
@@ -133,7 +141,7 @@
     $('origin').textContent = location.origin;
     const state = {items:[], favorites:new Set(), category:'', favoritesOnly:false, query:'', count:null, busy:false, canEdit:false, revision:null, editor:null};
     let timer, epoch=0;
-    let channel='', channelEpoch=0, commsTimer, commsBusy=false, commsWriting=false, pendingDelete='', commsSignature=null;
+    let channel='', channelEpoch=0, commsTimer, commsBusy=false, commsWriting=false, pendingDelete='', commsSignature=null, directData=null, selectedPeer='', replyTo='';
     function status(element, message, error=false){element.textContent=message;element.dataset.error=String(error);}
     function setBusy(value){
       state.busy=value;
@@ -222,21 +230,40 @@
       $('refresh').disabled=value||state.busy;
       $('commsList').setAttribute('aria-busy',String(value));
       for(const id of ['noticeTitle','commsText','cancelCommsDelete'])$(id).disabled=commsWriting;
-      for(const id of ['postComms','confirmCommsDelete'])$(id).disabled=value;
+      for(const id of ['postComms','confirmCommsDelete','directJoin','directLeave','directPeer'])$(id).disabled=value;
     }
+    function clearReply(){replyTo='';$('replyPanel').hidden=true;$('replyLabel').textContent='';}
     function leaveComms(){
       clearTimeout(commsTimer);channelEpoch++;channel='';commsSignature=null;
-      setCommsBusy(false);cancelCommsDelete();
+      setCommsBusy(false);cancelCommsDelete();clearReply();directData=null;selectedPeer='';$('directControls').hidden=true;$('directPeer').replaceChildren();delete $('directPeer').dataset.options;
       $('commsList').replaceChildren();$('commsCount').textContent='';$('commsText').value='';$('noticeTitle').value='';
       status($('commsStatus'),'');$('commsForm').hidden=true;
       $('commsView').hidden=true;$('collectionView').hidden=false;
       $('search').disabled=state.busy;
-      $('noticesNav').setAttribute('aria-current','false');$('chatNav').setAttribute('aria-current','false');
+      $('noticesNav').setAttribute('aria-current','false');$('chatNav').setAttribute('aria-current','false');$('directNav').setAttribute('aria-current','false');
     }
     function scheduleComms(){
       clearTimeout(commsTimer);
       if(channel&&!document.hidden&&!commsBusy&&api.session())commsTimer=setTimeout(()=>loadComms(true),10000);
     }
+    function updateDirect(data){
+      directData=data;
+      const select=$('directPeer');
+      if(!data.peers.some(p=>p.id===selectedPeer)){selectedPeer='';clearReply();}
+      const options=[['','相手を選択'],...data.peers.map(p=>[p.id,(p.role==='admin'?'管理者':'利用者')+' '+p.id.slice(0,8)])];
+      const signature=JSON.stringify(options);
+      if(select.dataset.options!==signature){
+        select.replaceChildren();
+        for(const [value,label] of options){const option=document.createElement('option');option.value=value;option.textContent=label;select.append(option);}
+        select.dataset.options=signature;
+      }
+      select.value=selectedPeer;
+      $('directJoin').hidden=!!data.self;$('directLeave').hidden=!data.self;
+      $('directPeerField').hidden=!data.self;
+      $('commsForm').hidden=!data.self||!selectedPeer;
+      displayComms(data.messages.filter(m=>selectedPeer&&((m.from===data.self&&m.to===selectedPeer)||(m.to===data.self&&m.from===selectedPeer))));
+    }
+    function displayPayload(payload){if(channel==='direct')updateDirect(payload);else displayComms(payload);}
     function displayComms(items){
       const signature=JSON.stringify(items);
       if(commsSignature===signature)return;
@@ -245,22 +272,42 @@
       const nearBottom=list.scrollHeight-list.scrollTop-list.clientHeight<48;
       list.replaceChildren();$('commsCount').textContent=items.length+'件';
       if(pendingDelete&&!items.some(item=>item.id===pendingDelete))cancelCommsDelete();
+      if(replyTo&&!items.some(item=>item.id===replyTo))clearReply();
       if(!items.length){const p=document.createElement('p');p.className='empty';p.textContent='投稿はまだありません。';list.append(p);}
       for(const item of items){
         const card=document.createElement('article');card.className='comms-entry';
         const meta=document.createElement('div');meta.className='comms-meta';
-        const name=document.createElement('strong');name.textContent=channel==='notices'?item.title:(item.role==='admin'?'管理者':'利用者');
+        const name=document.createElement('strong');name.textContent=channel==='notices'?item.title:channel==='direct'&&item.from===directData?.self?'自分':(item.role==='admin'?'管理者':'利用者');
         const date=document.createElement('time');date.dateTime=item.createdAt;date.textContent=new Date(item.createdAt).toLocaleString('ja-JP');
         meta.append(name,date);
-        if(api.session()?.role==='admin'){
+        if(channel==='direct'?item.from===directData?.self:api.session()?.role==='admin'){
           const button=document.createElement('button');button.type='button';button.className='danger';button.textContent='削除';
           button.addEventListener('click',()=>{if(commsWriting)return;pendingDelete=item.id;$('commsConfirm').hidden=false;$('cancelCommsDelete').focus();});
           meta.append(button);
         }
         const text=document.createElement('p');text.className='comms-text';text.textContent=item.text;
-        card.append(meta,text);list.append(card);
+        card.append(meta);
+        if(item.replyTo){
+          const parent=items.find(m=>m.id===item.replyTo), quote=document.createElement('p');quote.className='sub';
+          quote.textContent=parent?'返信: '+parent.text.slice(0,80):'返信元は表示できません';card.append(quote);
+        }
+        card.append(text);
+        if(channel!=='notices'){
+          const actions=document.createElement('div');actions.className='item-actions';
+          const reply=document.createElement('button');reply.type='button';reply.textContent='返信';
+          reply.addEventListener('click',()=>{if(commsWriting)return;replyTo=item.id;$('replyPanel').hidden=false;$('replyLabel').textContent='返信: '+item.text.slice(0,80);$('commsText').focus();});
+          actions.append(reply);
+          for(const emoji of ['👍','❤️','😂','🎉','😮']){
+            const button=document.createElement('button');button.type='button';const count=item.reactions?.find(r=>r.emoji===emoji)?.count||0;
+            button.textContent=emoji+(count?' '+count:'');button.setAttribute('aria-pressed',String(item.myReaction===emoji));
+            button.setAttribute('aria-label','リアクション '+emoji);
+            button.addEventListener('click',()=>writeComms({operation:'react',id:item.id,emoji}));actions.append(button);
+          }
+          card.append(actions);
+        }
+        list.append(card);
       }
-      if(channel==='chat'&&nearBottom)list.scrollTop=list.scrollHeight;
+      if(channel!=='notices'&&nearBottom)list.scrollTop=list.scrollHeight;
     }
     function validComms(stamp){return stamp===channelEpoch&&!!channel&&!!api.session();}
     async function loadComms(quiet=false){
@@ -270,7 +317,7 @@
       if(!quiet)status($('commsStatus'),'読み込み中…');
       try{
         const items=await api.communicate(kind);
-        if(validComms(stamp)){displayComms(items);if(!quiet||!$('commsStatus').dataset.error||$('commsStatus').dataset.error!=='true')status($('commsStatus'),'取得完了');}
+        if(validComms(stamp)){displayPayload(items);if(!quiet||!$('commsStatus').dataset.error||$('commsStatus').dataset.error!=='true')status($('commsStatus'),'取得完了');}
       }catch(error){
         if(stamp!==channelEpoch)return;
         if(error.status===401||!api.session()){reset('セッションの期限が切れました。',true);return;}
@@ -282,13 +329,15 @@
       if(!session?.communicationsEnabled||state.busy||commsWriting)return;
       leaveComms();channel=kind;
       $('collectionView').hidden=true;$('commsView').hidden=false;$('search').disabled=true;
-      $('commsHeading').textContent=kind==='chat'?'全体チャット':'お知らせ';
+      $('commsHeading').textContent=kind==='direct'?'個人チャット':kind==='chat'?'全体チャット':'お知らせ';
+      $('directControls').hidden=kind!=='direct';$('directJoin').hidden=false;$('directLeave').hidden=true;$('directPeerField').hidden=true;
       $('all').setAttribute('aria-current','false');$('favorites').setAttribute('aria-current','false');
       for(const button of $('categories').querySelectorAll('button'))button.setAttribute('aria-current','false');
       $('noticesNav').setAttribute('aria-current',String(kind==='notices'));
       $('chatNav').setAttribute('aria-current',String(kind==='chat'));
+      $('directNav').setAttribute('aria-current',String(kind==='direct'));
       $('noticeTitleField').hidden=kind!=='notices';$('noticeTitle').required=kind==='notices';
-      $('commsForm').hidden=kind==='notices'&&session.role!=='admin';
+      $('commsForm').hidden=kind==='direct'||(kind==='notices'&&session.role!=='admin');
       $('postComms').textContent=kind==='notices'?'配信する':'送信';
       loadComms();
     }
@@ -300,9 +349,9 @@
       try{
         const items=await api.communicate(kind,body);
         if(!validComms(stamp))return;
-        displayComms(items);cancelCommsDelete();
-        if(body.operation==='post'){$('commsText').value='';$('noticeTitle').value='';}
-        status($('commsStatus'),body.operation==='post'?'送信しました。':'削除しました。');
+        displayPayload(items);cancelCommsDelete();
+        if(body.operation==='post'){$('commsText').value='';$('noticeTitle').value='';clearReply();}
+        status($('commsStatus'),({post:'送信しました。',delete:'削除しました。',react:'リアクションを更新しました。',join:'参加しました。',leave:'退出しました。'})[body.operation]||'更新しました。');
       }catch(error){
         if(stamp!==channelEpoch)return;
         if(error.status===401||!api.session()){reset('セッションの期限が切れました。',true);return;}
@@ -385,13 +434,19 @@
     $('refresh').addEventListener('click',()=>{if(channel)loadComms();else if(!state.busy)load();});
     $('noticesNav').addEventListener('click',()=>openComms('notices'));
     $('chatNav').addEventListener('click',()=>openComms('chat'));
+    $('directNav').addEventListener('click',()=>openComms('direct'));
+    $('directJoin').addEventListener('click',()=>writeComms({operation:'join'}));
+    $('directLeave').addEventListener('click',()=>{if(confirm('個人チャットの参加を終了し、関連する検証履歴を削除しますか？'))writeComms({operation:'leave'});});
+    $('directPeer').addEventListener('change',event=>{if(commsBusy||!directData)return;selectedPeer=event.target.value;clearReply();cancelCommsDelete();$('commsText').value='';commsSignature=null;updateDirect(directData);});
+    $('cancelReply').addEventListener('click',clearReply);
     $('cancelCommsDelete').addEventListener('click',cancelCommsDelete);
     $('confirmCommsDelete').addEventListener('click',()=>{if(pendingDelete)writeComms({operation:'delete',id:pendingDelete});});
     $('commsForm').addEventListener('submit',event=>{
       event.preventDefault();
       const text=$('commsText').value.trim(),title=$('noticeTitle').value.trim();
       if(!text||(channel==='notices'&&!title))return;
-      writeComms({operation:'post',text,...(channel==='notices'?{title}:{})});
+      if(channel==='direct'&&!selectedPeer)return;
+      writeComms({operation:'post',text,...(channel==='notices'?{title}:{}),...(channel==='direct'?{peer:selectedPeer}:{}),...(channel!=='notices'&&replyTo?{replyTo}:{})});
     });
     $('theme').addEventListener('click',()=>{
       const dark=document.documentElement.dataset.theme!=='dark';
