@@ -33,6 +33,11 @@
     #adminInfo{padding:12px;border:1px solid var(--line);border-radius:8px}.note{padding:10px 16px;background:var(--side);color:var(--muted);font-size:12px;border-bottom:1px solid var(--line)}
     .skeleton{height:102px;background:var(--side);border:1px solid var(--line);border-radius:9px}
     .empty{grid-column:1/-1;text-align:center;padding:32px;color:var(--muted)}
+    #editor{margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:9px}
+    .editor-fields{display:grid;gap:8px}.editor-fields label{font-size:13px}
+    .editor-actions,.item-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .item-actions button{flex:1;min-width:0;font-size:13px;padding:6px}
+    .danger{color:var(--error)}#editorTitle{margin-bottom:10px}
     @media(max-width:650px){body{padding:0}.finder-window{border:0;border-radius:0;min-height:100vh}.login-window{margin:0}.finder-layout{grid-template-columns:118px minmax(0,1fr)}.sidebar{padding:8px 4px}.side-item{font-size:12px;padding:6px}.finder-content{padding:14px}.finder-toolbar{padding:8px}.toolbar-actions{flex-basis:100%}#search{max-width:none}.list{grid-template-columns:minmax(0,1fr)}h1{font-size:20px}}
   </style>
 </head>
@@ -70,6 +75,19 @@
           <div class="content-heading"><h1 id="viewTitle">すべて</h1><span class="count" id="count"></span></div>
           <p class="status" id="status" role="status" aria-live="polite"></p>
           <p id="adminInfo" hidden></p>
+          <div id="adminActions" hidden><button type="button" id="addItem" class="primary">＋ 検証項目を追加</button></div>
+          <form id="editor" hidden aria-labelledby="editorTitle">
+            <h2 id="editorTitle">項目を編集</h2>
+            <div id="editorFields" class="editor-fields">
+              <label for="itemTitle">タイトル</label><input id="itemTitle" maxlength="160">
+              <label for="itemCategory">カテゴリー</label><input id="itemCategory" maxlength="64">
+            </div>
+            <p id="deletePrompt" hidden></p>
+            <div class="editor-actions">
+              <button id="saveItem" type="submit" class="primary">保存</button>
+              <button id="cancelEdit" type="button">キャンセル</button>
+            </div>
+          </form>
           <div id="items" class="list" aria-busy="false"></div>
         </section>
       </div>
@@ -82,7 +100,7 @@
     const $ = id => document.getElementById(id);
     const api = FinderCore.createClient(document.querySelector('meta[name="oracle-api-origin"]').content);
     $('origin').textContent = location.origin;
-    const state = {items:[], favorites:new Set(), category:'', favoritesOnly:false, query:'', count:null, busy:false};
+    const state = {items:[], favorites:new Set(), category:'', favoritesOnly:false, query:'', count:null, busy:false, canEdit:false, revision:null, editor:null};
     let timer, epoch=0;
     function status(element, message, error=false){element.textContent=message;element.dataset.error=String(error);}
     function setBusy(value){
@@ -90,10 +108,32 @@
       $('refresh').disabled=value;
       $('search').disabled=value;
       $('items').setAttribute('aria-busy',String(value));
+      $('addItem').disabled=value;
+      for(const id of ['itemTitle','itemCategory','saveItem','cancelEdit'])$(id).disabled=value;
+    }
+    function closeEditor(){
+      state.editor=null;$('editor').hidden=true;
+      $('itemTitle').value='';$('itemCategory').value='';$('deletePrompt').textContent='';
+    }
+    function openEditor(operation,item){
+      if(state.busy||!state.canEdit||api.session()?.role!=='admin')return;
+      state.editor={operation,id:item?.id,revision:state.revision};
+      const deleting=operation==='delete';
+      $('editorTitle').textContent=operation==='create'?'検証項目を追加':deleting?'検証項目を削除':'検証項目を編集';
+      $('editorFields').hidden=deleting;
+      $('itemTitle').required=!deleting;$('itemCategory').required=!deleting;
+      $('itemTitle').value=item?.title||'';$('itemCategory').value=item?.category||'';
+      $('deletePrompt').hidden=!deleting;
+      $('deletePrompt').textContent=deleting?'「'+item.title+'」を削除しますか？':'';
+      $('saveItem').textContent=deleting?'削除する':'保存';
+      $('saveItem').classList.toggle('danger',deleting);
+      $('editor').hidden=false;
+      (deleting?$('cancelEdit'):$('itemTitle')).focus();
     }
     function reset(message, error=false){
       epoch++; clearTimeout(timer); api.clear();
       state.items=[];state.favorites.clear();state.category='';state.favoritesOnly=false;state.query='';state.count=null;
+      state.canEdit=false;state.revision=null;closeEditor();$('adminActions').hidden=true;
       $('search').value='';$('items').replaceChildren();$('categories').replaceChildren();
       $('adminInfo').hidden=true;$('adminInfo').textContent='';$('roleLabel').textContent='';
       setBusy(false);$('workspace').hidden=true;$('loginPanel').hidden=false;
@@ -101,6 +141,8 @@
     }
     function render(){
       if(state.busy || !api.session()) return;
+      $('adminActions').hidden=!state.canEdit;
+      $('addItem').disabled=state.items.length>=20;
       $('all').setAttribute('aria-current',String(!state.category&&!state.favoritesOnly));
       $('favorites').setAttribute('aria-current',String(state.favoritesOnly));
       $('categories').replaceChildren();
@@ -125,25 +167,39 @@
           if(state.favorites.has(item.id))state.favorites.delete(item.id);else state.favorites.add(item.id);
           if(state.favoritesOnly)render();else sync();
         });
-        footer.append(category,favorite);card.append(title,footer);$('items').append(card);
+        footer.append(category,favorite);card.append(title,footer);
+        if(state.canEdit){
+          const actions=document.createElement('div');actions.className='item-actions';
+          for(const [operation,label] of [['update','編集'],['delete','削除']]){
+            const button=document.createElement('button');button.type='button';button.textContent=label;
+            button.setAttribute('aria-label',item.title+'を'+label);
+            if(operation==='delete')button.className='danger';
+            button.addEventListener('click',()=>openEditor(operation,item));actions.append(button);
+          }
+          card.append(actions);
+        }
+        $('items').append(card);
       }
       $('adminInfo').hidden=state.count===null;
-      $('adminInfo').textContent=state.count===null?'':'管理者用集計: '+state.count+'件';
+      $('adminInfo').textContent=state.count===null?'':'管理者用集計: '+state.count+'件 / '+(state.canEdit?'検証用書き込み可（再起動で初期化）':'読み取り専用');
     }
     function select(category,favoritesOnly){state.category=category;state.favoritesOnly=favoritesOnly;render();}
+    function applyResult(result){
+      state.items=result.items;state.count=result.sampleCount;state.canEdit=result.canEdit===true;state.revision=result.revision;
+      const ids=new Set(state.items.map(item=>item.id));
+      state.favorites=new Set([...state.favorites].filter(id=>ids.has(id)));
+      if(!FinderCore.categories(state.items).includes(state.category))state.category='';
+    }
     async function load(){
       const stamp=epoch;
-      setBusy(true);state.items=[];state.count=null;
+      closeEditor();setBusy(true);state.items=[];state.count=null;state.canEdit=false;state.revision=null;$('adminActions').hidden=true;
       $('adminInfo').hidden=true;$('adminInfo').textContent='';$('count').textContent='';$('items').replaceChildren();
       for(let i=0;i<4;i++){const el=document.createElement('div');el.className='skeleton';el.setAttribute('aria-hidden','true');$('items').append(el);}
       status($('status'),'読み込み中…');
       try{
         const result=await api.load();
         if(stamp!==epoch)return;
-        state.items=result.items;state.count=result.sampleCount;
-        const ids=new Set(state.items.map(item=>item.id));
-        state.favorites=new Set([...state.favorites].filter(id=>ids.has(id)));
-        if(!FinderCore.categories(state.items).includes(state.category))state.category='';
+        applyResult(result);
         status($('status'),'取得完了');
       }catch(error){
         if(stamp!==epoch)return;
@@ -164,6 +220,30 @@
         clearTimeout(timer);timer=setTimeout(()=>reset('セッションの期限が切れました。',true),Math.max(0,session.expiresAt-Date.now()));
         await load();
       }catch(error){reset(error.message,true);}finally{$('loginButton').disabled=false;}
+    });
+    $('addItem').addEventListener('click',()=>openEditor('create'));
+    $('cancelEdit').addEventListener('click',closeEditor);
+    $('editor').addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(state.busy||!state.editor||!state.canEdit)return;
+      const stamp=epoch;
+      const {operation,id,revision}=state.editor;
+      const title=$('itemTitle').value,category=$('itemCategory').value;
+      setBusy(true);status($('status'),'更新中…');
+      try{
+        const result=await api.mutate(operation,{id,revision,title,category});
+        if(stamp!==epoch)return;
+        applyResult(result);closeEditor();status($('status'),'更新しました。');
+      }catch(error){
+        if(stamp!==epoch)return;
+        if(error.status===401||!api.session()){reset('セッションの期限が切れました。再ログインしてください。',true);return;}
+        // A timed-out write may already have committed. Reload instead of retrying.
+        closeEditor();
+        await load();
+        if(stamp===epoch)status($('status'),'更新結果を確認できませんでした。'+error.message+' 再取得した一覧を確認してください。',true);
+      }finally{
+        if(stamp===epoch){setBusy(false);render();}
+      }
     });
     $('all').addEventListener('click',()=>select('',false));
     $('favorites').addEventListener('click',()=>select('',true));
