@@ -8,6 +8,10 @@ import {pathToFileURL} from 'node:url';
 import {LINK_FIELDS,initializeLinkSchema,insertRehearsalRecords,readLinkSchema} from './link-schema.mjs';
 import {OFFICIAL_FIELDS,TRASH_FIELDS,MEMO_FIELDS,initializeAuxiliarySchema,insertAuxiliaryRecords,readAuxiliarySchema} from './auxiliary-schema.mjs';
 
+import {normalizeEngagement,validateEngagement} from './core-engagement.mjs';
+const engagementFile='engagement.json';
+const stageFiles=version=>[...Object.values(specs).map(s=>s.file),...(version===2?[engagementFile]:[])];
+
 const aux=kind=>({init:db=>initializeAuxiliarySchema(db,kind),insert:(db,rows)=>insertAuxiliaryRecords(db,kind,rows),read:db=>readAuxiliarySchema(db,kind)});
 const specs=Object.freeze({
   Links:{fields:LINK_FIELDS,file:'links.sqlite',init:initializeLinkSchema,insert:insertRehearsalRecords,read:readLinkSchema},
@@ -77,11 +81,11 @@ function crossCheck(records){
   if(records.Trash.some(x=>ids.has(x.id)))throw Error('Active and trashed IDs overlap; reconcile the backup');
 }
 export function normalizeCoreSnapshot(snapshot){
-  if(!exact(snapshot,['format','version','capturedAt','tables'])||snapshot.format!=='link-base-core-backup'||
-     snapshot.version!==1||!iso(snapshot.capturedAt)||!exact(snapshot.tables,names))throw Error('Invalid core backup format');
+  if(!snapshot||![1,2].includes(snapshot.version)||!exact(snapshot,['format','version','capturedAt','tables',...(snapshot.version===2?['engagement']:[])])||snapshot.format!=='link-base-core-backup'||
+     !iso(snapshot.capturedAt)||!exact(snapshot.tables,names))throw Error('Invalid core backup format');
   const records=Object.fromEntries(names.map(n=>[n,normalizeTable(n,snapshot.tables[n])]));
   crossCheck(records);
-  return {capturedAt:snapshot.capturedAt,absent:names.filter(n=>snapshot.tables[n]===null),records};
+  return {capturedAt:snapshot.capturedAt,absent:names.filter(n=>snapshot.tables[n]===null),records,...(snapshot.version===2?{engagement:normalizeEngagement(snapshot.engagement)}:{})};
 }
 function canonical(path){if(typeof path!=='string'||!isAbsolute(path)||resolve(path)!==path||path===dirname(path))throw Error('Use dedicated canonical absolute paths');}
 function privatePath(path,directory=false){
@@ -100,9 +104,9 @@ function bytes(path,limit){
   return buf;
 }
 function parse(buf){try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buf));}catch{throw Error('Invalid UTF-8 JSON');}}
-function inventory(directory,withManifest){
+function inventory(directory,withManifest,version=1){
   privatePath(directory,true);
-  const files=names.map(n=>specs[n].file);
+  const files=stageFiles(version);
   const expected=withManifest?[...files,manifestName]:files;
   const found=readdirSync(directory);
   if(found.length!==expected.length||!expected.every(f=>found.includes(f)))throw Error('Unexpected or missing stage files/SQLite sidecars');
@@ -118,29 +122,30 @@ function recordsFromStage(directory){
   crossCheck(result);
   return result;
 }
-function report(records,manifest){
-  return {format,version:1,capturedAt:manifest.capturedAt,counts:Object.fromEntries(names.map(n=>[n,records[n].length])),
+function report(records,manifest,engagement){
+  return {format,version:manifest.version,capturedAt:manifest.capturedAt,counts:Object.fromEntries(names.map(n=>[n,records[n].length])),
     missingSourceTables:manifest.absent.slice(),invalidExclusionRecords:records.Links.filter(r=>r.excludedFilters===null).length,
-    active:false};
+    active:false,...(engagement?{engagement:{favoriteCount:engagement.favorites.length,viewCount:engagement.views.length,favoritesPresent:engagement.favoritesPresent,viewsSource:engagement.viewsSource}}:{})};
 }
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b);}
 function verify(directory,manifest,withManifest,includeRecords=false){
-  const before=inventory(directory,withManifest);
+  const before=inventory(directory,withManifest,manifest.version);
   if(!same(before,manifest.files))throw Error('Stage checksum mismatch');
   const records=recordsFromStage(directory);
-  if(!same(before,inventory(directory,withManifest)))throw Error('Stage changed while inspecting');
+  const engagement=manifest.version===2?validateEngagement(parse(bytes(join(directory,engagementFile),maxFile))):null;
+  if(!same(before,inventory(directory,withManifest,manifest.version)))throw Error('Stage changed while inspecting');
   if(manifest.absent.some(n=>records[n].length!==0))throw Error('Missing table metadata mismatch');
-  const summary=report(records,manifest);
-  return includeRecords?{summary,records}:summary;
+  const summary=report(records,manifest,engagement);
+  return includeRecords?{summary,records,engagement}:summary;
 }
 export function loadVerifiedCoreStage(directory){
   privatePath(directory,true);
   const m=parse(bytes(join(directory,manifestName),16384));
-  if(!exact(m,['format','version','capturedAt','sourceSha256','absent','files'])||m.format!==format||m.version!==1||
+  if(!exact(m,['format','version','capturedAt','sourceSha256','absent','files'])||m.format!==format||![1,2].includes(m.version)||
      !iso(m.capturedAt)||typeof m.sourceSha256!=='string'||!/^[a-f0-9]{64}$/.test(m.sourceSha256)||
      !Array.isArray(m.absent)||!m.absent.every(n=>n!=='Links'&&names.includes(n))||new Set(m.absent).size!==m.absent.length||
-     !Array.isArray(m.files)||m.files.length!==names.length||m.files.some((f,i)=>!exact(f,['name','size','sha256'])||
-       f.name!==specs[names[i]].file||!Number.isSafeInteger(f.size)||f.size<1||f.size>maxFile||typeof f.sha256!=='string'||!/^[a-f0-9]{64}$/.test(f.sha256)))throw Error('Invalid stage manifest');
+     !Array.isArray(m.files)||m.files.length!==stageFiles(m.version).length||m.files.some((f,i)=>!exact(f,['name','size','sha256'])||
+       f.name!==stageFiles(m.version)[i]||!Number.isSafeInteger(f.size)||f.size<1||f.size>maxFile||typeof f.sha256!=='string'||!/^[a-f0-9]{64}$/.test(f.sha256)))throw Error('Invalid stage manifest');
   return verify(directory,m,true,true);
 }
 export function inspectCoreStage(directory){return loadVerifiedCoreStage(directory).summary;}
@@ -160,12 +165,14 @@ export function importCoreBackup(source,directory){
       }finally{db.close();}
     }
     if(sha(bytes(source,maxInput))!==sha(original))throw Error('Source changed during import');
-    const manifest={format,version:1,capturedAt:normalized.capturedAt,sourceSha256:sha(original),absent:normalized.absent,files:inventory(directory,false)};
+    const version=normalized.engagement?2:1;
+    if(normalized.engagement)writeFileSync(join(directory,engagementFile),JSON.stringify(normalized.engagement),{mode:0o600,flag:'wx'});
+    const manifest={format,version,capturedAt:normalized.capturedAt,sourceSha256:sha(original),absent:normalized.absent,files:inventory(directory,false,version)};
     verify(directory,manifest,false);
     writeFileSync(join(directory,manifestName),JSON.stringify(manifest,null,2)+'\n',{mode:0o600,flag:'wx'});
     return inspectCoreStage(directory);
   }catch(error){
-    for(const name of [...names.flatMap(n=>['','-journal','-wal','-shm'].map(s=>specs[n].file+s)),manifestName]){
+    for(const name of [...names.flatMap(n=>['','-journal','-wal','-shm'].map(s=>specs[n].file+s)),engagementFile,manifestName]){
       try{rmSync(join(directory,name),{force:true});}catch{}
     }
     try{rmdirSync(directory);}catch{}
