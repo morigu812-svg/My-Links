@@ -7,6 +7,7 @@ export const demoMethods = new Map([
   [prefix + '/session', new Set(['GET'])],
   [prefix + '/items', new Set(['GET'])],
   [prefix + '/admin/summary', new Set(['GET'])],
+  [prefix + '/admin/rehearsal', new Set(['GET'])],
   [prefix + '/admin/items', new Set(['POST'])],
   [prefix + '/auth/logout', new Set(['POST'])],
   [prefix + '/notices', new Set(['GET','POST'])],
@@ -89,8 +90,8 @@ async function jsonBody(req, limit=2048) {
   try { return { value: JSON.parse(Buffer.concat(chunks).toString('utf8')) }; }
   catch { return { error: 400 }; }
 }
-export function createDemoAuth(credentials, { now = Date.now, readItems, writeStore = null, communications = null, surveys = null, entertainment = null } = {}) {
-  if ((writeStore || communications || surveys) && readItems) throw Error('Writable demo store or communications and Sheets reader cannot be combined');
+export function createDemoAuth(credentials, { now = Date.now, readItems, writeStore = null, communications = null, surveys = null, entertainment = null, readRehearsal = null } = {}) {
+  if ((writeStore || communications || surveys || readRehearsal) && readItems) throw Error('Writable demo store or communications and Sheets reader cannot be combined');
   readItems ||= async () => fixture;
   if (!credentials) return null;
   const sessions = new Map();
@@ -122,7 +123,7 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
       const token = randomBytes(32).toString('hex');
       const expiresAt = now() + ttl;
       sessions.set(digest(token), { role, expiresAt });
-      return ok({ token, role, expiresAt, ...(communications ? {communicationsEnabled:true,noticesPersistent:communications.noticesPersistent===true} : {}), ...(surveys ? {surveysEnabled:true,surveysPersistent:surveys.persistent===true} : {}), ...(entertainment ? {entertainmentEnabled:true} : {}) });
+      return ok({ token, role, expiresAt, ...(communications ? {communicationsEnabled:true,noticesPersistent:communications.noticesPersistent===true} : {}), ...(surveys ? {surveysEnabled:true,surveysPersistent:surveys.persistent===true} : {}), ...(entertainment ? {entertainmentEnabled:true} : {}), ...(readRehearsal && role==='admin' ? {rehearsalEnabled:true} : {}) });
     }
     const match = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
     if (!match) return fail(401, 'authentication_required');
@@ -135,6 +136,18 @@ export function createDemoAuth(credentials, { now = Date.now, readItems, writeSt
       return ok({});
     }
     if (req.url === prefix + '/session') return ok({ role: session.role, expiresAt: session.expiresAt });
+    if (req.url === prefix + '/admin/rehearsal') {
+      if (session.role !== 'admin') return fail(403,'forbidden');
+      if (!readRehearsal) return fail(403,'demo_rehearsal_disabled');
+      let report;
+      try { report = await readRehearsal(); }
+      catch {
+        if (sessions.get(key)!==session || session.expiresAt<=now()) return fail(401,'authentication_required');
+        return fail(503,'demo_data_unavailable');
+      }
+      if (sessions.get(key)!==session || session.expiresAt<=now()) return fail(401,'authentication_required');
+      return ok({report});
+    }
     if (req.url === prefix + '/entertainment') {
       if (!entertainment) return fail(403,'demo_entertainment_disabled');
       return ok(entertainment.snapshot());
