@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="oracle-api-origin" content="<?= apiOrigin ?>">
+  <style>
+    :root{font-family:"BIZ UDPGothic","Yu Gothic UI",system-ui,sans-serif;color-scheme:light;--bg:#edf0f4;--panel:#fff;--side:#f5f6f8;--text:#27292d;--muted:#626773;--line:#d8dce2;--select:#e3eaf5;--accent:#205caa;--error:#ad2635}
+    :root[data-theme="dark"]{color-scheme:dark;--bg:#13171c;--panel:#20252b;--side:#191e24;--text:#f2f4f6;--muted:#aab3bf;--line:#3a444e;--select:#303d50;--accent:#91bfff;--error:#ffb0b8}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);padding:24px 16px}
+    [hidden]{display:none!important}button,input,select{font:inherit;color:inherit}
+    button,input,select{min-height:44px;max-width:100%}button{cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+    button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    input,select{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:10px;min-width:0}
+    .finder-window{max-width:1180px;margin:auto;border:1px solid var(--line);background:var(--panel);border-radius:12px;overflow:hidden;min-width:0}
+    .finder-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--side);border-bottom:1px solid var(--line)}
+    .traffic-lights{display:flex;gap:7px;flex-shrink:0}.traffic-lights i{width:11px;height:11px;border-radius:50%;background:#ff6059}.traffic-lights i:nth-child(2){background:#ffbd2e}.traffic-lights i:nth-child(3){background:#28c840}
+    .finder-title{font-weight:650;font-size:14px}.toolbar-actions{display:flex;gap:8px;align-items:center;flex:1;justify-content:flex-end;flex-wrap:wrap;min-width:0}
+    #search{flex:1;min-width:100px;max-width:280px}
+    .finder-layout{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:520px}
+    .sidebar{padding:14px 10px;background:var(--side);border-right:1px solid var(--line);min-width:0}
+    .side-label{font-size:12px;font-weight:600;color:var(--muted);margin:18px 8px 6px}
+    .side-item{display:block;text-align:left;width:100%;background:transparent;border-color:transparent;overflow-wrap:anywhere;font-size:14px}
+    .side-item[aria-current="true"]{background:var(--select);font-weight:650}
+    .finder-content{padding:24px;min-width:0}.content-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:14px}
+    h1,h2,p{margin-top:0}h1{font-size:24px;overflow-wrap:anywhere;margin-bottom:0}h2{font-size:18px}.sub,.count,.category{color:var(--muted);font-size:13px}
+    .status{font-size:13px;min-height:20px;margin:12px 0;overflow-wrap:anywhere}.status[data-error="true"]{color:var(--error)}
+    .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:12px}
+    .item{border:1px solid var(--line);border-radius:9px;padding:14px;min-width:0;display:grid;gap:12px;align-content:space-between}
+    .item-title{font-weight:650;overflow-wrap:anywhere}.item-footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .category{overflow-wrap:anywhere;min-width:0}.favorite{min-width:44px;font-size:18px;padding:4px 8px}.favorite[aria-pressed="true"]{color:var(--accent)}
+    .login-window{max-width:520px;margin:6vh auto 0}.login-body{padding:26px}.login-form{display:grid;gap:10px}.login-form label{font-size:13px}.primary{background:var(--accent);color:var(--panel);font-weight:650;border-color:transparent}
+    #adminInfo{padding:12px;border:1px solid var(--line);border-radius:8px}.note{padding:10px 16px;background:var(--side);color:var(--muted);font-size:12px;border-bottom:1px solid var(--line)}
+    .skeleton{height:102px;background:var(--side);border:1px solid var(--line);border-radius:9px}
+    .empty{grid-column:1/-1;text-align:center;padding:32px;color:var(--muted)}
+    @media(max-width:650px){body{padding:0}.finder-window{border:0;border-radius:0;min-height:100vh}.login-window{margin:0}.finder-layout{grid-template-columns:118px minmax(0,1fr)}.sidebar{padding:8px 4px}.side-item{font-size:12px;padding:6px}.finder-content{padding:14px}.finder-toolbar{padding:8px}.toolbar-actions{flex-basis:100%}#search{max-width:none}.list{grid-template-columns:minmax(0,1fr)}h1{font-size:20px}}
+  </style>
+</head>
+<body>
+  <main>
+    <section id="loginPanel" class="finder-window login-window">
+      <header class="finder-toolbar"><span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="finder-title">LINK BASE Cloud</span></header>
+      <div class="login-body">
+        <h1>LINK BASE</h1>
+        <p class="sub">Oracle Cloud 接続検証版。既存のパスワードや本番データは使用しません。</p>
+        <form id="loginForm" class="login-form">
+          <label for="role">検証用権限</label>
+          <select id="role"><option value="visitor">利用者</option><option value="admin">管理者</option></select>
+          <label for="password">検証用パスワード</label>
+          <input id="password" type="password" required maxlength="128" autocomplete="new-password">
+          <button class="primary" id="loginButton" type="submit">ログイン</button>
+        </form>
+        <p id="loginStatus" class="status" role="status" aria-live="polite"></p>
+        <p class="sub">画面のOrigin: <span id="origin" style="overflow-wrap:anywhere"></span></p>
+      </div>
+    </section>
+    <section id="workspace" class="finder-window" hidden>
+      <header class="finder-toolbar"><span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="finder-title">LINK BASE / <span id="roleLabel"></span></span>
+        <div class="toolbar-actions"><input id="search" type="search" aria-label="検索" placeholder="検索"><button type="button" id="refresh">更新</button><button type="button" id="theme" aria-pressed="false">夜間</button><button type="button" id="logout">ログアウト</button></div>
+      </header>
+      <div class="note">検証用データのみ・お気に入りはこのセッション内だけ保存されます。</div>
+      <div class="finder-layout">
+        <aside class="sidebar" aria-label="サイドバー">
+          <div class="side-label">一覧</div>
+          <button type="button" class="side-item" id="all" aria-current="true">すべて</button>
+          <button type="button" class="side-item" id="favorites">☆ お気に入り</button>
+          <div class="side-label">カテゴリー</div><div id="categories"></div>
+        </aside>
+        <section class="finder-content">
+          <div class="content-heading"><h1 id="viewTitle">すべて</h1><span class="count" id="count"></span></div>
+          <p class="status" id="status" role="status" aria-live="polite"></p>
+          <p id="adminInfo" hidden></p>
+          <div id="items" class="list" aria-busy="false"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <?!= HtmlService.createHtmlOutputFromFile('FinderClient').getContent(); ?>
+  <script>
+  (() => {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const api = FinderCore.createClient(document.querySelector('meta[name="oracle-api-origin"]').content);
+    $('origin').textContent = location.origin;
+    const state = {items:[], favorites:new Set(), category:'', favoritesOnly:false, query:'', count:null, busy:false};
+    let timer, epoch=0;
+    function status(element, message, error=false){element.textContent=message;element.dataset.error=String(error);}
+    function setBusy(value){
+      state.busy=value;
+      $('refresh').disabled=value;
+      $('search').disabled=value;
+      $('items').setAttribute('aria-busy',String(value));
+    }
+    function reset(message, error=false){
+      epoch++; clearTimeout(timer); api.clear();
+      state.items=[];state.favorites.clear();state.category='';state.favoritesOnly=false;state.query='';state.count=null;
+      $('search').value='';$('items').replaceChildren();$('categories').replaceChildren();
+      $('adminInfo').hidden=true;$('adminInfo').textContent='';$('roleLabel').textContent='';
+      setBusy(false);$('workspace').hidden=true;$('loginPanel').hidden=false;
+      status($('loginStatus'),message,error);
+    }
+    function render(){
+      if(state.busy || !api.session()) return;
+      $('all').setAttribute('aria-current',String(!state.category&&!state.favoritesOnly));
+      $('favorites').setAttribute('aria-current',String(state.favoritesOnly));
+      $('categories').replaceChildren();
+      for(const category of FinderCore.categories(state.items)){
+        const button=document.createElement('button');button.type='button';button.className='side-item';
+        button.textContent=category;button.setAttribute('aria-current',String(state.category===category&&!state.favoritesOnly));
+        button.addEventListener('click',()=>select(category,false));$('categories').append(button);
+      }
+      $('viewTitle').textContent=state.favoritesOnly?'お気に入り':state.category||'すべて';
+      const visible=FinderCore.filterItems(state.items,state);
+      $('count').textContent=visible.length+'件';$('items').replaceChildren();
+      if(!visible.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='該当する項目がありません。';$('items').append(empty);}
+      for(const item of visible){
+        const card=document.createElement('article');card.className='item';
+        const title=document.createElement('div');title.className='item-title';title.textContent=item.title;
+        const footer=document.createElement('div');footer.className='item-footer';
+        const category=document.createElement('span');category.className='category';category.textContent=item.category;
+        const favorite=document.createElement('button');favorite.type='button';favorite.className='favorite';
+        function sync(){const selected=state.favorites.has(item.id);favorite.textContent=selected?'★':'☆';favorite.setAttribute('aria-pressed',String(selected));favorite.setAttribute('aria-label',item.title+'のお気に入り');}
+        sync();favorite.addEventListener('click',()=>{
+          if(!api.session()){reset('セッションの期限が切れました。',true);return;}
+          if(state.favorites.has(item.id))state.favorites.delete(item.id);else state.favorites.add(item.id);
+          if(state.favoritesOnly)render();else sync();
+        });
+        footer.append(category,favorite);card.append(title,footer);$('items').append(card);
+      }
+      $('adminInfo').hidden=state.count===null;
+      $('adminInfo').textContent=state.count===null?'':'管理者用集計: '+state.count+'件';
+    }
+    function select(category,favoritesOnly){state.category=category;state.favoritesOnly=favoritesOnly;render();}
+    async function load(){
+      const stamp=epoch;
+      setBusy(true);state.items=[];state.count=null;
+      $('adminInfo').hidden=true;$('adminInfo').textContent='';$('count').textContent='';$('items').replaceChildren();
+      for(let i=0;i<4;i++){const el=document.createElement('div');el.className='skeleton';el.setAttribute('aria-hidden','true');$('items').append(el);}
+      status($('status'),'読み込み中…');
+      try{
+        const result=await api.load();
+        if(stamp!==epoch)return;
+        state.items=result.items;state.count=result.sampleCount;
+        const ids=new Set(state.items.map(item=>item.id));
+        state.favorites=new Set([...state.favorites].filter(id=>ids.has(id)));
+        if(!FinderCore.categories(state.items).includes(state.category))state.category='';
+        status($('status'),'取得完了');
+      }catch(error){
+        if(stamp!==epoch)return;
+        if(error.status===401||!api.session()){reset('セッションの期限が切れました。再ログインしてください。',true);return;}
+        status($('status'),error.message,true);
+      }finally{
+        if(stamp===epoch){setBusy(false);render();}
+      }
+    }
+    $('loginForm').addEventListener('submit',async event=>{
+      event.preventDefault();$('loginButton').disabled=true;
+      const password=$('password').value;const role=$('role').value;$('password').value='';
+      status($('loginStatus'),'認証中…');
+      try{
+        const session=await api.login(role,password);
+        $('roleLabel').textContent=session.role==='admin'?'管理者':'利用者';
+        $('loginPanel').hidden=true;$('workspace').hidden=false;
+        clearTimeout(timer);timer=setTimeout(()=>reset('セッションの期限が切れました。',true),Math.max(0,session.expiresAt-Date.now()));
+        await load();
+      }catch(error){reset(error.message,true);}finally{$('loginButton').disabled=false;}
+    });
+    $('all').addEventListener('click',()=>select('',false));
+    $('favorites').addEventListener('click',()=>select('',true));
+    $('search').addEventListener('input',event=>{state.query=event.target.value;render();});
+    $('refresh').addEventListener('click',()=>{if(!state.busy)load();});
+    $('theme').addEventListener('click',()=>{
+      const dark=document.documentElement.dataset.theme!=='dark';
+      document.documentElement.dataset.theme=dark?'dark':'light';
+      $('theme').textContent=dark?'標準':'夜間';$('theme').setAttribute('aria-pressed',String(dark));
+    });
+    $('logout').addEventListener('click',async()=>{
+      const request=api.logout();reset('ログアウトしました。');
+      const stamp=epoch;
+      try{await request;}catch{if(stamp===epoch&&!api.session())status($('loginStatus'),'端末の情報は消去しました。サーバー側の失効は未確認です。',true);}
+    });
+    document.addEventListener('visibilitychange',()=>{if(!$('workspace').hidden&&!api.session())reset('セッションの期限が切れました。',true);});
+  })();
+  </script>
+</body>
+</html>
