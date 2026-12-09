@@ -33,7 +33,7 @@ function doGet(e) {
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
 
-  ensureSheet_();
+  if (!(typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_())) ensureSheet_();
 
   return HtmlService
     .createHtmlOutputFromFile('index')
@@ -315,6 +315,7 @@ function refreshLinksCacheFromSheet_(sheet) {
   return result;
 }
 function readLinksForDisplay_() {
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) return oracleCoreLinkResult_(oracleCoreRpc_('links.get',{}).links);
   const spreadsheetId = PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY);
   if (!spreadsheetId) throw new Error('スプレッドシートIDが未設定です。');
   const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
@@ -1212,7 +1213,8 @@ function getLinksForToken_(viewerToken, knownIsAdmin, performanceData, knownProf
   if (!isAdmin && (knownProfile ? !visitorProfileComplete_(knownProfile) : visitorProfileRequired_(viewerToken))) return {links:[], categories:[], profileRequired:true};
   if (!isAdmin && visitorReplyGate_(viewerToken)) return {links:[], categories:[], replyRequired:true};
   const cacheStartedAt = Date.now();
-  let result = readChunkedJsonCache_('LINK_CORE_LINKS_ALL_V4');
+  const oracleCoreActive = typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_();
+  let result = oracleCoreActive ? null : readChunkedJsonCache_('LINK_CORE_LINKS_ALL_V4');
   if (performanceData) {
     performanceData.cacheReadMs = Date.now() - cacheStartedAt;
     performanceData.cacheHit = !!result;
@@ -1223,7 +1225,7 @@ function getLinksForToken_(viewerToken, knownIsAdmin, performanceData, knownProf
     result = readLinksForDisplay_();
     if (performanceData) performanceData.sheetReadMs = Date.now() - sheetStartedAt;
     const cacheWriteStartedAt = Date.now();
-    writeChunkedJsonCache_('LINK_CORE_LINKS_ALL_V4', result, LINKS_CACHE_TTL_SECONDS);
+    if (!oracleCoreActive) writeChunkedJsonCache_('LINK_CORE_LINKS_ALL_V4', result, LINKS_CACHE_TTL_SECONDS);
     if (performanceData) performanceData.cacheWriteMs = Date.now() - cacheWriteStartedAt;
   } else if (performanceData) {
     performanceData.sheetReadMs = 0;
@@ -1243,6 +1245,7 @@ function getLinksForToken_(viewerToken, knownIsAdmin, performanceData, knownProf
     return filtered;
   }
   if (performanceData) performanceData.filterMs = 0;
+  if (oracleCoreActive) requireAdmin_(viewerToken);
   return result;
 }
 
@@ -1436,6 +1439,7 @@ function saveLink(input, adminToken) {
   if (!input || typeof input !== 'object') {
     throw new Error('リンクの入力内容がありません。');
   }
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) return oracleCoreSaveLink_(input,adminToken);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -1582,6 +1586,7 @@ function deleteLink(id, adminToken) {
   requireAdmin_(adminToken, 'deleteLink');
   const linkId = cleanText_(id, 200);
   if (!linkId) throw new Error('削除するリンクIDがありません。');
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) return oracleCoreLinkResult_(oracleCoreWrite_('links.delete',{id:linkId},adminToken).links);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -1704,6 +1709,7 @@ function trashRowToItem_(row, columns) {
 /** ゴミ箱の一覧を返す（新しい削除順）。管理者のみ。 */
 function getTrash(adminToken) {
   requireAdmin_(adminToken);
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) { const result=oracleCoreRpc_('trash.get',{}); requireAdmin_(adminToken); return result; }
   const sheet = ensureTrashSheet_();
   const columns = getTrashColumnMap_(sheet);
   const lastRow = sheet.getLastRow();
@@ -1726,6 +1732,7 @@ function restoreTrash(id, adminToken) {
   requireAdmin_(adminToken, 'restoreTrash');
   const trashId = cleanText_(id, 200);
   if (!trashId) throw new Error('復元するリンクIDがありません。');
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) return oracleCoreLinkResult_(oracleCoreWrite_('trash.restore',{id:trashId},adminToken).links);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -1782,6 +1789,7 @@ function deleteTrashPermanently(id, adminToken) {
   requireAdmin_(adminToken, 'deleteTrashPermanently');
   const trashId = cleanText_(id, 200);
   if (!trashId) throw new Error('削除するリンクIDがありません。');
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) return oracleCoreWrite_('trash.delete',{id:trashId},adminToken);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -1808,6 +1816,7 @@ function deleteTrashPermanently(id, adminToken) {
 /** ゴミ箱をすべて空にする（復元不可）。管理者のみ。 */
 function emptyTrash(adminToken) {
   requireAdmin_(adminToken, 'emptyTrash');
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) return oracleCoreWrite_('trash.empty',{},adminToken);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -1856,6 +1865,13 @@ function getOfficialLinks(viewerToken) {
   requireLinkViewer_(viewerToken);
   if (!isSessionValid_('ADMIN', viewerToken) && visitorProfileRequired_(viewerToken)) return {links:[], profileRequired:true};
   if (!isSessionValid_('ADMIN', viewerToken) && visitorReplyGate_(viewerToken)) return {links:[], replyRequired:true};
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) {
+    const result=oracleCoreRpc_('official.get',{});
+    requireLinkViewer_(viewerToken);
+    if (!isSessionValid_('ADMIN', viewerToken) && visitorProfileRequired_(viewerToken)) return {links:[], profileRequired:true};
+    if (!isSessionValid_('ADMIN', viewerToken) && visitorReplyGate_(viewerToken)) return {links:[], replyRequired:true};
+    return result;
+  }
   const cached = readJsonCache_('LINK_CORE_OFFICIAL_LINKS_V1');
   if (cached) return cached;
   const sheet = ensureOfficialSheet_();
@@ -1890,6 +1906,7 @@ function saveOfficialLink(input, adminToken) {
   const description = cleanText_(input.description, 1000);
   const icon = cleanText_(input.icon, 20), kind = cleanText_(input.kind, 40) || 'custom';
   if (!name) throw new Error('サイト名を入力してください。');
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) return oracleCoreWrite_('official.save',{id,name,url,description,icon,kind},adminToken);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -1923,6 +1940,7 @@ function deleteOfficialLink(id, adminToken) {
   requireAdmin_(adminToken, 'deleteOfficialLink');
   const linkId = cleanText_(id, 200);
   if (!linkId) throw new Error('削除する公式リンクIDがありません。');
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) return oracleCoreWrite_('official.delete',{id:linkId},adminToken);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -1999,6 +2017,7 @@ function requireMemo_(memoToken, adminToken) {
 
 function getMemos(memoToken, adminToken) {
   requireMemo_(memoToken, adminToken);
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) { const result=oracleCoreRpc_('memos.get',{}); requireMemo_(memoToken,adminToken); return result; }
   const cached = readJsonCache_('LINK_CORE_MEMOS_V1');
   if (cached) return cached;
   const sheet = ensureMemosSheet_();
@@ -2035,6 +2054,10 @@ function saveMemo(input, memoToken, adminToken) {
   const body = cleanText_(input.body, 20000);
   if (!title) throw new Error('タイトルを入力してください。');
   if (!body) throw new Error('本文を入力してください。');
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) {
+    const id=cleanText_(input.id,200)||Utilities.getUuid();
+    return oracleCoreWrite_('memos.save',{id,title,body},adminToken,memoToken);
+  }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -2081,6 +2104,7 @@ function deleteMemo(id, memoToken, adminToken) {
   auditAdminOperation_(adminToken, 'deleteMemo');
   const memoId = cleanText_(id, 200);
   if (!memoId) throw new Error('削除するメモIDがありません。');
+  if (typeof oracleCoreEnabled_ === 'function' && oracleCoreEnabled_()) return oracleCoreWrite_('memos.delete',{id:memoId},adminToken,memoToken);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -3700,7 +3724,7 @@ function staffChatSheet_(create) {
 
 function recordLinkOperation_(linksSheet, action, id, title) {
   try {
-    const spreadsheet = linksSheet.getParent();
+    const spreadsheet = linksSheet ? linksSheet.getParent() : SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
     const sheet = spreadsheet.getSheetByName('LinkOperationLogs') || spreadsheet.insertSheet('LinkOperationLogs');
     if (!sheet.getLastRow()) sheet.appendRow(['日時', '操作', 'リンクID', 'リンク名']);
     sheet.appendRow([new Date(), action, safeCell_(String(id)), safeCell_(String(title || ''))]);
@@ -5651,4 +5675,85 @@ function saveEmojiBroadcast(input, adminToken) {
   } finally {
     lock.releaseLock();
   }
+}
+
+
+/* Oracle core primary storage adapter (opt-in; no browser RPC added).
+ * Preserve the existing application authentication, visitor publication gates,
+ * memo-specific authorization, and audit calls. All four collections switch
+ * together; never fall back to a stale spreadsheet/cache when enabled.
+ * Other features still use their original GAS/Supabase storage.
+ */
+function oracleCoreEnabled_() {
+  return PropertiesService.getScriptProperties().getProperty('ORACLE_CORE_ENABLED') === '1';
+}
+function oracleCoreRpc_(op,args) {
+  const p=PropertiesService.getScriptProperties();
+  if(p.getProperty('ORACLE_CORE_ENABLED')!=='1')throw Error('Oracle保存先が無効です。');
+  const origin=String(p.getProperty('ORACLE_CORE_API_ORIGIN')||'');
+  const issuer=String(p.getProperty('ORACLE_CORE_ISSUER')||'');
+  const key=String(p.getProperty('ORACLE_CORE_SHARED_KEY')||'');
+  const datasetId=String(p.getProperty('ORACLE_CORE_DATASET_ID')||'');
+  if(!/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin)||
+     !/^[A-Za-z0-9_-]{8,80}$/.test(issuer)||!/^[a-f0-9]{64}$/.test(key)||!/^[a-f0-9]{32}$/.test(datasetId))
+    throw Error('Oracle保存先の設定が不正です。');
+  const nonce=Utilities.getUuid().replace(/-/g,'').toLowerCase();
+  const payload=JSON.stringify({v:1,aud:'linkbase-oracle-core-v1',iss:issuer,datasetId,iat:Date.now(),nonce,op,args});
+  const signature=Utilities.computeHmacSha256Signature(payload,key,Utilities.Charset.UTF_8)
+    .map(b=>(b&255).toString(16).padStart(2,'0')).join('');
+  let response;
+  try{
+    response=UrlFetchApp.fetch(origin+'/api/v1/linkbase/core/rpc',{
+      method:'post',contentType:'application/json',payload:JSON.stringify({payload,signature}),
+      followRedirects:false,validateHttpsCertificates:true,muteHttpExceptions:true
+    });
+  }catch(_){throw Error('Oracleとの通信に失敗しました。操作結果を再読み込みして確認してください。');}
+  let data;
+  try{data=JSON.parse(response.getContentText());}catch(_){throw Error('Oracleからの応答が不正です。');}
+  if(response.getResponseCode()!==200){
+    if(data&&data.error==='id_in_trash')throw Error('同じIDがゴミ箱にあります。先に復元または削除してください。');
+    if(data&&data.error==='id_in_links')throw Error('同じIDのリンクが既にあります。');
+    if(data&&data.error==='not_found')throw Error('対象データが見つかりません。');
+    throw Error('Oracleでの処理に失敗しました。再読み込みして操作結果を確認してください。');
+  }
+  if(!data||data.ok!==true||data.v!==1||data.datasetId!==datasetId||data.nonce!==nonce||data.op!==op||
+      !data.result||typeof data.result!=='object'||Array.isArray(data.result))throw Error('Oracleからの応答が不正です。');
+  const field=op.indexOf('memos.')===0?'memos':op==='trash.get'||op==='trash.delete'||op==='trash.empty'?'trash':'links';
+  if(!Array.isArray(data.result[field]))throw Error('Oracleからの一覧応答が不正です。');
+  return data.result;
+}
+function oracleCoreLinkResult_(links) {
+  return {links:links,categories:Array.from(new Set(links.map(link=>link.category).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ja')),thumbnailSupportVersion:1};
+}
+function oracleCoreWrite_(op,args,adminToken,memoToken) {
+  const lock=LockService.getScriptLock();
+  lock.waitLock(10000);
+  try{
+    // Authenticated only by the original GAS gates. Tokens stay in GAS.
+    if(op.indexOf('memos.')===0)requireMemo_(memoToken,adminToken);
+    else requireAdmin_(adminToken);
+    const result=oracleCoreRpc_(op,args);
+    // Keep the original admin operation history in Sheets for now.
+    if(result.operation&&(op==='links.save'||op==='links.delete')){
+      const entry=result.operation;
+      recordLinkOperation_(null,entry.action,entry.id,entry.title);
+    }
+    if(op.indexOf('memos.')===0)requireMemo_(memoToken,adminToken);
+    else requireAdmin_(adminToken);
+    delete result.operation;
+    return result;
+  }finally{lock.releaseLock();}
+}
+function oracleCoreSaveLink_(input,adminToken) {
+  const id=cleanText_(input.id,200)||Utilities.getUuid();
+  const title=cleanText_(input.title,200);
+  const url=normalizeUrl_(input.url);
+  const category=cleanText_(input.category,50);
+  const memo=cleanText_(input.memo,10000);
+  if(!title)throw Error('タイトルを入力してください。');
+  const args={id,title,url,category,memo,visibleToVisitors:input.visibleToVisitors!==false,
+    openMode:input.openMode==='external'?'external':'internal',isNew:input.isNew===true};
+  if(input.thumbnailUrl!==undefined)args.thumbnailUrl=normalizeThumbnailUrl_(input.thumbnailUrl);
+  if(input.excludedFilters!==undefined)args.excludedFilters=normalizeExcludedFilters_(input.excludedFilters);
+  return oracleCoreLinkResult_(oracleCoreWrite_('links.save',args,adminToken).links);
 }
