@@ -7,5 +7,6 @@
 !demo-entertainment.mjs
 !migration-check.mjs
 !demo-persistence.mjs
+!demo-backup.mjs
 !Dockerfile
 !.dockerignore
