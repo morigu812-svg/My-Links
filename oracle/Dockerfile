@@ -1,6 +1,6 @@
 FROM node:22-bookworm-slim
 WORKDIR /app
-COPY server.mjs demo-auth.mjs demo-sheets.mjs demo-communications.mjs demo-surveys.mjs demo-entertainment.mjs migration-check.mjs demo-persistence.mjs ./
+COPY server.mjs demo-auth.mjs demo-sheets.mjs demo-communications.mjs demo-surveys.mjs demo-entertainment.mjs migration-check.mjs demo-persistence.mjs demo-backup.mjs ./
 RUN mkdir -m 0700 /app/data && chown node:node /app/data
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
 USER node
