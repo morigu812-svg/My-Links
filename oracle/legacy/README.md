@@ -112,3 +112,24 @@ Tests run the actual original source's normalization/reader functions using fict
 ```sh
 node --test oracle/auxiliary-schema.test.mjs
 ```
+
+## Phase 20 — Favorites and aggregate link-view schema rehearsal
+
+`engagement-schema.mjs` defines another independent, offline SQLite STRICT prototype. The legacy `VisitorFavorites` sheet has two columns (利用者, リンクID), while `LinkViewCounts` has three (リンクID, 閲覧数, 公開). This adds five field positions to the 40 normalized field positions covered by Phases 18–19. The fixture link-ID table supports foreign-key checks; it is not a replacement for the full link record schema or the original authorization system.
+
+| Collection | Stored fields | Boundary |
+| --- | --- | --- |
+| VisitorFavorites | profile identifier, link ID | Composite uniqueness prevents duplicate favorites for the same profile/link pair. The legacy profile is derived from a browser secret under an authenticated visitor session. The prototype never stores that secret or accepts actual user data. |
+| LinkViewCounts | link ID, nonnegative safe integer count, boolean visibility | Keep the original count and visibility separately; do not convert private counts into public rankings. |
+
+The tests exercise the original `visitorFavoritesProfile_`, `getVisitorFavorites`, `linkViewsSnapshot_` and `getLinkViewCounts` functions using fictional data and mocked dependencies. The fixture-only favorites projection also intersects stored favorites with a supplied already-approved link-ID list. This extra intersection is a conservative test-design choice, not a replacement for the original session, publication and per-visitor access checks. A profile identifier is not proof of identity. Neither projection is an API, and no client-provided identity or allowlist should be trusted by any future API.
+
+The aggregate ranking prototype sorts approved links with public counts in descending count order, assigns sequential ranks, uses the supplied approved-link order to break ties, and retains the legacy zero-count default when a count record is absent. Links outside that list and nonpublic counts are excluded entirely, including from ranks. The ranking and tie-break rule are new test design choices; exact production UI parity has not been established. No individual click history, per-user click ranking, tracking identifiers, or game leaderboard is imported or implemented. Raw click logs and game score sources remain outside this phase. No URLs are fetched or served.
+
+Only fictional, bounded fixtures are accepted: up to 1,000 link IDs and view rows, 10,000 favorites and 8 MiB of JSON. Duplicate rows, unresolved link references (including stale favorites/counts), invalid or fractional counts, invalid profile formats, extra fields and foreign schemas are blocked rather than repaired or discarded. These limits and strict validation are rehearsal choices; existing data with unresolved references or unexpected values must be reviewed before a real migration. The original source order is retained and inserts occur in a transaction into empty tables with read-back verification. No existing DB is overwritten. The prototype remains separate from the running API and the synthetic-demo backup CLI.
+
+```sh
+node --test oracle/engagement-schema.test.mjs
+```
+
+Actual user identity, existing data reconciliation, source-side access policy, retention and authorization, deployment and integration remain unverified. Do not put real browser secrets, profile hashes, user histories or live records into fixtures or CI.
