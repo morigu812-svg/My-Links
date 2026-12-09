@@ -9,6 +9,8 @@
 !demo-persistence.mjs
 !demo-backup.mjs
 !rehearsal-status.mjs
+!core-store.mjs
+!core-rpc.mjs
 !legacy/
 !legacy/rehearsal-set.mjs
 !legacy/link-schema.mjs
@@ -18,5 +20,6 @@
 !legacy/world-ranking-schema.mjs
 !legacy/game-save-archive.mjs
 !legacy/world-save-archive.mjs
+!legacy/core-import.mjs
 !Dockerfile
 !.dockerignore
