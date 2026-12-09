@@ -31,3 +31,30 @@ The proof sends only a role, expiry time, current gate and the numbers of link/c
 The request is signed with HMAC-SHA256 over the exact UTF-8 payload, checked for issuer/audience, role, schema, timestamp (±30 seconds), expiry and replay. Oracle refuses browser-origin requests; no CORS exception or arbitrary forwarding is provided. The nonce cache is bounded and process-local; this is not a durable production identity service. HTTPS is required in deployment. Requests and secrets must not be logged. Disable the feature and remove the temporary secret after testing. A compromised signing key could forge a check result, but the check does not authorize data access or issue credentials.
 
 Node CI verifies the signature exchange with mocked Apps Script APIs, rejects tampering/replay/invalid roles and tests the current source's session-deadline function. Actual GAS and OCI connectivity, browser login, persistent storage, data migration, existing UI parity and the remaining features still need live verification. Do not switch production until these checks, backup and rollback are complete.
+
+## Phase 17 — Read-only legacy schema preflight
+
+The original `Code.gs` source defines 13 Links columns; the synthetic SQLite item store currently retains only id, title and category. The other ten columns, including publication state, must not be silently dropped. Matching three fields is not a compatible production link record, and does not grant any new access. In particular, the original authorization/publication rules remain authoritative; there is no importer, new link-serving endpoint or change to them in this phase.
+
+| Existing sheet | Source of expected columns | Current migration coverage |
+| --- | --- | --- |
+| Links | HEADERS, readLinksFromData_, rowToLink_ | Three comparable demo fields; ten unmapped; all real-data imports blocked |
+| Trash | TRASH_HEADERS | Not migrated |
+| OfficialLinks | OFFICIAL_HEADERS | Not migrated |
+| Memos | MEMOS_HEADERS | Not migrated |
+| ChatMessages | CHAT_HEADERS, CHAT_IMAGE_HEADERS | Original history and attachments not migrated |
+| ClickLogs | CLICK_LOG_HEADERS | Not migrated |
+| NoticeReads | ensureNoticeReadSheet_ | Original read receipts not migrated |
+| LinkViewCounts | linkViewsSheet_ | Not migrated |
+
+These are eight explicitly verified sheets from Code.gs, not an exhaustive inventory of all storage sources. Actual notice/survey data, account identity, private chat, favorites, game records, media and approval workflows are unverified in this audit. The existing demo notice/survey databases are not evidence that their production equivalents have been migrated.
+
+### Run only on a dedicated test copy
+
+1. Include `OracleSchemaAudit.gs` in a separately authorized legacy GAS test project with the original backend dependencies and a dedicated fictional spreadsheet. Do not deploy it over production. Preserve existing access checks. The original spreadsheet property in the test copy must point only to that fictional spreadsheet.
+2. In that test project set `ORACLE_SCHEMA_AUDIT_ENABLED=1` and `ORACLE_SCHEMA_AUDIT_TEST_SHEET_ID` to the same dedicated test spreadsheet ID. This configuration is a guard against accidental mismatch, not proof that the chosen project is isolated. The operator must verify isolation beforehand.
+3. Use the normal authorized administrator session of the test project to invoke `oracleAuditMigrationSchema(adminToken)` through its existing server-side mechanism. Never paste the token into chat, URLs, or logs. Do not extend the public bridge allowlist or add a generic spreadsheet reader. The original ADMIN session is verified before and after the inventory; visitors and audit-only sessions are not accepted.
+4. Inspect the returned fixed-schema report. It reports missing required/optional columns, duplicate known columns, counts of unknown/blank columns, physical data row counts and the current demo field coverage. It does not return unknown header text, spreadsheet IDs, row data, URLs, individual records or credentials. It reads only the first row, never calls sheet creation or data-writing functions, and never sends data to Oracle. Optional Links columns follow readLinksFromData_ and missing values require review; the other schemas use conservative review rules. Physical row count means last used row minus one, not a count of valid records. Sheets wider than 512 columns are flagged instead of read.
+5. The report deliberately sets `migrationReady:false` and every sheet's `migrationStatus:'blocked'`, even when headers match. Do not use header agreement as permission to import. Resolve data model, publication/access parity, source ownership, privacy, references, record validation and backup/rollback before implementing a real migration. Disable the audit after testing.
+
+Node CI uses the actual legacy header definitions and an in-memory GAS API mock to prove the report detects schema drift and data loss, doesn't read data rows, refuses non-admin sessions, and doesn't expose unknown header text. It does not run against an actual spreadsheet. No production data is accessed or copied by CI.
