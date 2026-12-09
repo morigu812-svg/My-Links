@@ -221,7 +221,8 @@
       commsBusy=value;commsWriting=value&&writing;
       $('refresh').disabled=value||state.busy;
       $('commsList').setAttribute('aria-busy',String(value));
-      for(const id of ['noticeTitle','commsText','postComms','confirmCommsDelete','cancelCommsDelete'])$(id).disabled=commsWriting;
+      for(const id of ['noticeTitle','commsText','cancelCommsDelete'])$(id).disabled=commsWriting;
+      for(const id of ['postComms','confirmCommsDelete'])$(id).disabled=value;
     }
     function leaveComms(){
       clearTimeout(commsTimer);channelEpoch++;channel='';commsSignature=null;
