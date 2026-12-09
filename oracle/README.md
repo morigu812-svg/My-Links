@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 12: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional in-memory admin CRUD. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 15: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -52,7 +52,7 @@ A branch-scoped GitHub Actions workflow runs the Node 22 test suite on Oracle ch
 5. Configure DEMO_SHEETS_ID with the new sheet ID and DEMO_SHEETS_CREDENTIALS_FILE with the path to the mounted secret file. Both demo auth hashes must also be configured. Omit both Sheets settings to use the built-in fixtures. Partial or invalid configuration stops startup.
 6. After authorized HTTPS deployment, sign into the GAS test page with the separate demo credentials. The authenticated item list and admin sample count will read the test sheet. The public connectivity preview does not read it.
 
-The adapter uses the Google OAuth service account flow with the Sheets read-only scope and the fixed DemoItems!A1:C21 range, never caller-supplied destinations. It uses short outbound deadlines, a 15-second data cache and coalesces simultaneous refreshes. Invalid schema, permission errors or upstream failures fail closed (HTTP 503), not stale-data fallback. The Sheets adapter has no write API; the separate in-memory demo store never writes to Google Sheets. Google recommends its official auth client libraries for production; the dependency-free JWT exchange here is scoped to the test adapter and needs further review before production use.
+The adapter uses the Google OAuth service account flow with the Sheets read-only scope and the fixed DemoItems!A1:C21 range, never caller-supplied destinations. It uses short outbound deadlines, a 15-second data cache and coalesces simultaneous refreshes. Invalid schema, permission errors or upstream failures fail closed (HTTP 503), not stale-data fallback. The Sheets adapter has no write API; the separate demo store never writes to Google Sheets. Google recommends its official auth client libraries for production; the dependency-free JWT exchange here is scoped to the test adapter and needs further review before production use.
 
 References:
 - https://developers.google.com/identity/protocols/oauth2/service-account
@@ -66,7 +66,7 @@ See `gas/README.md`. The GAS default page uses the Finder-style layout with the 
 
 ## Optional writable admin demo
 
-Set DEMO_MUTATIONS=1 only for an isolated test deployment with both demo authentication hashes configured and neither Sheets configuration set. Startup refuses to combine writes with a Sheets connection. With the flag omitted, all data stays read-only. The existing fixtures initialize a process-local store, limited to 20 sample items; changes are lost on restart and are not synchronized across replicas. Do not use real data.
+Set DEMO_MUTATIONS=1 only for an isolated test deployment with both demo authentication hashes configured and neither Sheets configuration set. Startup refuses to combine writes with a Sheets connection. With the flag omitted, all data stays read-only. The existing fixtures initialize a process-local store, limited to 20 sample items; changes are lost on restart unless DEMO_DATA_DIR is explicitly configured; replica synchronization is not supported. Do not use real data.
 
 The Finder workspace shows add, edit and confirmed delete controls only when the authenticated administrator receives canEdit=true from the API. POST /api/v1/linkbase/demo/admin/items accepts only explicit create, update or delete operations on the synthetic records, checks the admin session, validates bounded fields and requires the last revision number. Stale revisions return 409. No automatic write retries are performed; refresh the list after a failed or uncertain response. Visitors can only read the sample data. The public preview is unchanged.
 
@@ -107,3 +107,7 @@ See `legacy/README.md` for an optional signed, server-to-server verification of 
 ## Deployment readiness
 
 See `deploy/README.md` for actual-process and Docker smoke tests, the initial loopback-only Compose service, authorized VM preflight, rollback, and remaining real OCI/GAS release gates. CI tests the service startup and HTTP behavior in addition to the unit tests. No actual OCI or GAS deployment is implied by a successful CI run.
+
+## Optional persistent synthetic items
+
+Set DEMO_DATA_DIR to a dedicated private absolute directory on a local disk or Docker volume, only with DEMO_MUTATIONS=1 and isolated test credentials. Node.js 22.13 or later is required for the built-in node:sqlite module; use the current Node.js 22 LTS patch release. The service user must own the directory (0700) and database file (0600). The SQLite store preserves the item list and its revision in one transaction, refuses invalid or unrelated database files instead of reseeding them, and returns HTTP 503 on storage failures. The Finder administrator view indicates persistent mode. Sessions, favorites, notices, chats, surveys and game state remain temporary. No real data should be stored here. See `deploy/README.md` for the optional named-volume deployment and offline backup instructions.
