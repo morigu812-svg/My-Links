@@ -1,0 +1,203 @@
+// Browser integration test against real API handlers on disposable local HTTPS origins.
+// Apps Script templating/iframe are simulated; no actual GAS, OCI or production data.
+import assert from 'node:assert/strict';
+import { randomBytes, scryptSync } from 'node:crypto';
+import { createServer as httpsServer } from 'node:https';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import { chromium, webkit, expect } from '@playwright/test';
+import { createApiServer } from '../server.mjs';
+import { demoCredentials, createDemoAuth, createDemoStore } from '../demo-auth.mjs';
+import { createDemoCommunications } from '../demo-communications.mjs';
+import { createDemoSurveys } from '../demo-surveys.mjs';
+import { createDemoEntertainment } from '../demo-entertainment.mjs';
+
+const engine = process.argv[2] || 'chromium';
+assert.ok(['chromium','webkit'].includes(engine));
+const dir=mkdtempSync(join(tmpdir(),'linkbase-browser-'));
+const servers=[];
+let browser;
+const password=()=>randomBytes(24).toString('base64url');
+const hash=value=>{const salt=randomBytes(16);return salt.toString('hex')+':'+scryptSync(value,salt,32).toString('hex');};
+const visitorPassword=password(),adminPassword=password();
+const read=name=>readFileSync(new URL('../gas/'+name,import.meta.url),'utf8');
+const prefix='/api/v1/linkbase/demo';
+async function listen(server){
+  servers.push(server);
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+  return 'https://127.0.0.1:'+server.address().port;
+}
+async function close(server){
+  await new Promise(resolve=>{server.close(resolve);server.closeAllConnections?.();});
+}
+const pageErrors=[];
+async function checkVisible(frame,selector){await expect(frame.locator(selector)).toBeVisible();}
+async function text(frame,selector,value){await expect(frame.locator(selector)).toContainText(value);}
+async function panel(frame,nav,view,status){
+  await frame.locator(nav).click();
+  await checkVisible(frame,view);
+  await expect(frame.locator(status)).toContainText('取得完了');
+}
+try{
+  // Self-signed loopback certificate only; never weaken TLS in deployed code.
+  const cert=join(dir,'cert.pem'),key=join(dir,'key.pem');
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-sha256','-nodes','-days','1',
+    '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1,DNS:localhost','-keyout',key,'-out',cert],{stdio:'ignore'});
+  const tls={key:readFileSync(key),cert:readFileSync(cert)};
+  const credentials=demoCredentials({DEMO_VISITOR_HASH:hash(visitorPassword),DEMO_ADMIN_HASH:hash(adminPassword)});
+  let apiOrigin,frameOrigin;
+  // Evaluate actual doGet and expand only the known, static HtmlService template includes.
+  function render(query){
+    const context={
+      PropertiesService:{getScriptProperties:()=>({getProperty:name=>name==='ORACLE_API_ORIGIN'?apiOrigin:''})},
+      HtmlService:{
+        createHtmlOutputFromFile:name=>({getContent:()=>read(name+'.html')}),
+        createTemplateFromFile:name=>({
+          apiOrigin:'',
+          evaluate(){
+            assert.ok(['Finder','Index'].includes(name));
+            const html=read(name+'.html').replaceAll('<?= apiOrigin ?>',this.apiOrigin)
+              .replace(/<\?!= HtmlService\.createHtmlOutputFromFile\('([A-Za-z]+)'\)\.getContent\(\); \?>/g,(_,file)=>{
+                assert.ok(['FinderClient','EntertainmentClient'].includes(file));return read(file+'.html');
+              });
+            assert.ok(!html.includes('<?'),'Unexpanded template scriptlet');
+            return {html,setTitle(){return this;},addMetaTag(){return this;}};
+          },
+        }),
+      },
+    };
+    const doGet=runInNewContext(read('Code.gs')+'\ndoGet;',context);
+    return doGet({parameter:{view:query}}).html;
+  }
+  const frontend=httpsServer(tls,(req,res)=>{
+    if(!['/','/diagnostics'].includes(req.url)){res.writeHead(404);res.end();return;}
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+    res.end(render(req.url==='/diagnostics'?'diagnostics':''));
+  });
+  frameOrigin=await listen(frontend);
+  const allowedOrigins=new Set([frameOrigin]);
+  const real=createApiServer({allowedOrigins,demoAuth:createDemoAuth(credentials,{
+    writeStore:createDemoStore(),communications:createDemoCommunications(),
+    surveys:createDemoSurveys(),entertainment:createDemoEntertainment(),
+  })});
+  // Serve the exact Node API request listener using TLS in this fixture.
+  const api=httpsServer(tls,real.listeners('request')[0]);
+  apiOrigin=await listen(api);
+  const wrapper=await listen(httpsServer(tls,(req,res)=>{
+    if(req.url!=='/'){res.writeHead(404);res.end();return;}
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+    res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100vw;height:100vh;border:0;display:block}</style><iframe id="app" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" src="'+frameOrigin+'/"></iframe>');
+  }));
+  browser=await (engine==='webkit'?webkit:chromium).launch();
+  async function makePage(viewport){
+    // Certificate exception is confined to these isolated test browser contexts.
+    const ctx=await browser.newContext({viewport,ignoreHTTPSErrors:true});
+    // Refuse all external traffic: tests cannot touch production services.
+    await ctx.route('**/*',route=>{
+      const origin=new URL(route.request().url()).origin;
+      return [apiOrigin,frameOrigin,wrapper].includes(origin)?route.continue():route.abort();
+    });
+    const page=await ctx.newPage();
+    page.on('pageerror',err=>pageErrors.push(err.message));
+    await page.goto(wrapper);
+    const frame=page.frameLocator('#app');
+    await checkVisible(frame,'#loginPanel');
+    await text(frame,'#origin',frameOrigin);
+    return {page,frame};
+  }
+  const {frame:admin}=await makePage({width:1280,height:900});
+  const {frame:visitor}=await makePage({width:390,height:844});
+  async function login(frame,role,pw){
+    await frame.locator('#role').selectOption(role);
+    await frame.locator('#password').fill(pw);
+    await frame.locator('#loginButton').click();
+    await checkVisible(frame,'#workspace');
+    await text(frame,'#status','取得完了');
+  }
+  await login(admin,'admin',adminPassword);
+  await login(visitor,'visitor',visitorPassword);
+  await expect(visitor.locator('#adminActions')).toBeHidden();
+  await expect(admin.locator('#adminActions')).toBeVisible();
+  // Real cross-origin fetch, including browser-managed CORS preflight.
+  await admin.locator('#addItem').click();
+  await admin.locator('#itemTitle').fill('Browser test item');
+  await admin.locator('#itemCategory').fill('Browser category');
+  await admin.locator('#saveItem').click();
+  await text(admin,'#status','更新しました');
+  await visitor.locator('#refresh').click();
+  await text(visitor,'#status','取得完了');
+  await visitor.locator('#search').fill('Browser test');
+  const card=visitor.locator('#items .item').filter({hasText:'Browser test item'});
+  await expect(card).toBeVisible();
+  await card.locator('.favorite').click();
+  await visitor.locator('#favorites').click();
+  await expect(card).toBeVisible();
+  await visitor.locator('#search').fill('');
+  await visitor.locator('#all').click();
+  await visitor.locator('#theme').click();
+  assert.equal(await visitor.locator('html').getAttribute('data-theme'),'dark');
+  console.log('PASS: '+engine+' authenticated desktop/mobile Finder, edits, search, favorites and theme');
+
+  await panel(admin,'#noticesNav','#commsView','#commsStatus');
+  await admin.locator('#noticeTitle').fill('Browser notice');
+  await admin.locator('#commsText').fill('Synthetic notice');
+  await admin.locator('#postComms').click();
+  await text(admin,'#commsList','Browser notice');
+  await panel(visitor,'#noticesNav','#commsView','#commsStatus');
+  await text(visitor,'#commsList','Synthetic notice');
+  await expect(visitor.locator('#commsForm')).toBeHidden();
+  await panel(visitor,'#chatNav','#commsView','#commsStatus');
+  await visitor.locator('#commsText').fill('Synthetic chat');
+  await visitor.locator('#postComms').click();
+  await text(visitor,'#commsList','Synthetic chat');
+  await panel(admin,'#chatNav','#commsView','#commsStatus');
+  await text(admin,'#commsList','Synthetic chat');
+  console.log('PASS: '+engine+' notices and group chat');
+
+  await panel(admin,'#surveyNav','#surveyView','#surveyStatus');
+  await admin.locator('#surveyTitle').fill('Browser survey');
+  await admin.locator('#surveyQuestions [data-field="title"]').fill('Choose one');
+  await admin.locator('#surveyQuestions [data-field="options"]').fill('A\nB');
+  await admin.locator('#surveyCreate button[type="submit"]').click();
+  await text(admin,'#surveyList','Browser survey');
+  const survey=admin.locator('#surveyList .survey-card').filter({hasText:'Browser survey'});
+  await survey.getByRole('button',{name:'公開',exact:true}).click();
+  await admin.locator('#surveyConfirmAction').click();
+  await text(admin,'#surveyList','回答受付中');
+  await panel(visitor,'#surveyNav','#surveyView','#surveyStatus');
+  await visitor.locator('#surveyList select').selectOption('0');
+  await visitor.getByRole('button',{name:'回答を送信',exact:true}).click();
+  await text(visitor,'#surveyList','回答済み');
+  await admin.locator('#refresh').click();
+  await text(admin,'#surveyList','1件の回答');
+  console.log('PASS: '+engine+' survey creation, publish, response and results');
+
+  await panel(visitor,'#gamesNav','#entertainmentView','#entertainmentStatus');
+  await expect(visitor.locator('#gameCatalog .item')).toHaveCount(13);
+  await visitor.getByRole('button',{name:'検証版をプレイ',exact:true}).click();
+  await expect(visitor.locator('#gameBoard .game-tile')).toHaveCount(16);
+  await visitor.locator('#gameControls [data-dir="left"]').click();
+  await checkVisible(visitor,'#gameScore');
+  await visitor.locator('#gameClose').click();
+  await checkVisible(visitor,'#gameCatalog');
+  await visitor.locator('#musicNav').click();
+  await expect(visitor.locator('#musicCatalog .survey-card')).toHaveCount(10);
+  await expect(visitor.locator('#musicCatalog button').first()).toBeDisabled();
+  assert.equal(await visitor.locator('#musicAudio').getAttribute('src'),null);
+  await visitor.locator('#logout').click();
+  await checkVisible(visitor,'#loginPanel');
+  await expect(visitor.locator('#workspace')).toBeHidden();
+  await expect(visitor.locator('#musicCatalog .survey-card')).toHaveCount(0);
+  await admin.locator('#logout').click();
+  await checkVisible(admin,'#loginPanel');
+  assert.deepEqual(pageErrors,[]);
+  console.log('PASS: '+engine+' game, disabled unconfigured audio, logout and no uncaught page errors');
+  console.log('BROWSER_SMOKE_OK '+engine);
+}finally{
+  if(browser)await browser.close();
+  for(const server of servers.reverse())await close(server);
+  rmSync(dir,{recursive:true,force:true});
+}
