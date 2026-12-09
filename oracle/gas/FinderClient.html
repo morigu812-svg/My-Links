@@ -10,6 +10,7 @@ const FinderCore = (() => {
     direct: ['/direct','GET'], postDirect: ['/direct','POST'],
     surveys: ['/surveys','GET'], postSurvey: ['/surveys','POST'],
     entertainment: ['/entertainment','GET'],
+    rehearsal: ['/admin/rehearsal','GET'],
   });
   class ApiError extends Error {
     constructor(status, message) { super(message); this.status = status; }
@@ -114,11 +115,11 @@ const FinderCore = (() => {
     });
   }
   function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
-    let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false, entertainmentEnabled = false, noticesPersistent = false, surveysPersistent = false;
-    function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; entertainmentEnabled = false; noticesPersistent = false; surveysPersistent = false; generation++; }
+    let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false, entertainmentEnabled = false, noticesPersistent = false, surveysPersistent = false, rehearsalEnabled = false;
+    function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; entertainmentEnabled = false; noticesPersistent = false; surveysPersistent = false; rehearsalEnabled = false; generation++; }
     function session() {
       if (token && expiresAt <= now()) clear();
-      return token ? {role, expiresAt, communicationsEnabled, surveysEnabled, entertainmentEnabled, noticesPersistent, surveysPersistent} : null;
+      return token ? {role, expiresAt, communicationsEnabled, surveysEnabled, entertainmentEnabled, noticesPersistent, surveysPersistent, rehearsalEnabled} : null;
     }
     async function request(name, {body, bearer = ''} = {}) {
       if (!Object.prototype.hasOwnProperty.call(routes, name)) throw Error('未対応のAPI');
@@ -153,7 +154,7 @@ const FinderCore = (() => {
       if (generation !== stamp) throw Error('ログイン処理が終了しました');
       if (data.role !== wantedRole || !/^[a-f0-9]{64}$/.test(data.token || '') ||
           !Number.isFinite(data.expiresAt) || data.expiresAt <= now()) throw Error('セッション情報が不正です');
-      token = data.token; role = data.role; expiresAt = data.expiresAt; communicationsEnabled = data.communicationsEnabled === true; surveysEnabled = data.surveysEnabled === true; entertainmentEnabled = data.entertainmentEnabled === true; noticesPersistent = data.noticesPersistent === true; surveysPersistent = data.surveysPersistent === true;
+      token = data.token; role = data.role; expiresAt = data.expiresAt; communicationsEnabled = data.communicationsEnabled === true; surveysEnabled = data.surveysEnabled === true; entertainmentEnabled = data.entertainmentEnabled === true; noticesPersistent = data.noticesPersistent === true; surveysPersistent = data.surveysPersistent === true; rehearsalEnabled = role==='admin'&&data.rehearsalEnabled===true;
       return session();
     }
     async function load() {
@@ -227,6 +228,25 @@ const FinderCore = (() => {
         throw error;
       }
     }
+    async function rehearsal(){
+      const current=session();
+      if(!current)throw new ApiError(401,'再ログインしてください');
+      if(current.role!=='admin'||!current.rehearsalEnabled)throw new ApiError(403,'管理者専用の検証機能です');
+      const stamp=generation;
+      try{
+        const data=await request('rehearsal',{bearer:token});
+        if(generation!==stamp||!session())throw new ApiError(401,'セッションが終了しました');
+        const r=data.report,keys=['links','official','trash','memos','favorites','viewCounts','commonScores','worldPlayers','worldScores','miniSaveFields','miniTransferCodes','worldSaves'];
+        const date=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
+        if(!r||r.format!=='link-base-offline-rehearsal'||r.version!==1||r.databases!==9||
+           !date(r.createdAt)||!date(r.checkedAt)||!r.counts||Array.isArray(r.counts)||
+           Object.keys(r.counts).length!==keys.length||!keys.every(k=>Object.hasOwn(r.counts,k)&&Number.isSafeInteger(r.counts[k])&&r.counts[k]>=0&&r.counts[k]<=10000))throw Error('検証結果の形式が不正です');
+        return {createdAt:r.createdAt,checkedAt:r.checkedAt,databases:9,counts:Object.fromEntries(keys.map(k=>[k,r.counts[k]]))};
+      }catch(error){
+        if(error.status===401&&generation===stamp)clear();
+        throw error;
+      }
+    }
     async function entertainment(){
       const current=session();
       if(!current)throw new ApiError(401,'再ログインしてください');
@@ -262,7 +282,7 @@ const FinderCore = (() => {
       clear();
       if (bearer) await request('logout', {bearer});
     }
-    return Object.freeze({login,load,mutate,communicate,survey,entertainment,logout,session,clear});
+    return Object.freeze({login,load,mutate,communicate,survey,entertainment,rehearsal,logout,session,clear});
   }
   return Object.freeze({createClient,normalizeItems,categories,filterItems,ApiError});
 })();
