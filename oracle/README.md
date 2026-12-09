@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 17: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 18: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace with optional admin CRUD with durable SQLite storage. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -119,3 +119,7 @@ With DEMO_DATA_DIR and DEMO_COMMUNICATIONS=1, the existing notice collection use
 ## Legacy schema preflight
 
 See `legacy/README.md` and `legacy/OracleSchemaAudit.gs` for the opt-in administrator-only header inventory on a separately authorized fictional legacy GAS copy. It compares eight known sheet schemas with the demo storage coverage and blocks real migration until field and access-policy parity is implemented. It does not read data rows, export records, write sheets, or contact Oracle. Node CI tests the source header definitions and simulated GAS access; actual test spreadsheet execution remains pending.
+
+## Full link-record schema prototype
+
+`legacy/link-schema.mjs` defines a separate offline SQLite rehearsal schema for all 13 normalized legacy link fields. `link-schema.test.mjs` compares the real source's header/record mapping and tests on-disk round-trip and rollback safeguards using fictional data. The running demo still stores only three item fields; its databases, authorization and APIs are unchanged. This is not an importer or a new link-serving service. See `legacy/README.md` for schema details and release blockers.
