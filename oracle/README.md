@@ -1,6 +1,6 @@
 # Oracle API foundation
 
-Phase 4: isolated health, synthetic preview, optional test authentication and a read-only adapter for a dedicated synthetic Google Sheet, with a separate GAS test frontend. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
+Phase 5: isolated health, synthetic preview, optional test authentication, a read-only adapter for a dedicated synthetic Google Sheet, and a Finder-style GAS test workspace. No existing production files or data are changed. Production authentication, production Sheets, link data, chat and existing UI are not implemented.
 
 ## Local verification
 
@@ -59,3 +59,7 @@ References:
 - https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/get
 
 Live Google OAuth/Sheets and GAS browser verification require the actual test environment. CI mocks Google responses and never accesses the live sheet.
+
+## Finder test workspace
+
+See `gas/README.md`. The GAS default page uses the Finder-style layout with the authenticated demo data reader; `?view=diagnostics` retains the original connectivity test. The frontend has search, categories, in-memory favorites, light/dark themes, refresh, session expiry and logout. CI runs frontend model/API-client tests in addition to the API tests. Actual Apps Script deployment, real browser testing, existing identity policy, full UI parity and production migration remain pending.
