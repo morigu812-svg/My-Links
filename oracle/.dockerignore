@@ -3,5 +3,6 @@
 !demo-auth.mjs
 !demo-sheets.mjs
 !demo-communications.mjs
+!demo-surveys.mjs
 !Dockerfile
 !.dockerignore
