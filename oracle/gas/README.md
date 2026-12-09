@@ -1,4 +1,16 @@
-# GAS frontend proof (separate project)
+# Current GAS web preview (oracle/gas/web)
+
+The active web test uses `web/Code.gs`, which serves the two fixed HTML files in `web/` from the Oracle branch. `web/Index.html` contains the isolated main-derived visitor, administrator and login UI previews with default Liquid Glass (ocean wallpaper). The previews use fictional data; screen selection does not grant any privileges. The diagnostics page is also stopped. No browser-to-Oracle requests, form submissions, production credentials or data writes are enabled. The preview is not a working application migration.
+
+Before reconnecting, the authorized deployment operator must independently confirm the existing Oracle service, HTTPS, and approved client/network access. Do not add alternate access paths to bypass managed-device restrictions. Existing authentication, role checks, approved origins and migration gates must remain in place. No deployment changes are made by these GitHub commits.
+
+Run `node --test oracle/gas-web.test.mjs` from the repository root for loader and UI-bundle regression checks. The tests use mocks only and do not establish live GAS or Oracle connectivity.
+
+---
+
+## Previous isolated Finder demo documentation (not the active web preview)
+
+### GAS frontend proof (separate project)
 
 This is an isolated connectivity/display test, not the production LINK BASE UI. It reads no production data, supports optional isolated test sign-in, and never forwards traffic to arbitrary URLs.
 
