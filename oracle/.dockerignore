@@ -8,5 +8,15 @@
 !migration-check.mjs
 !demo-persistence.mjs
 !demo-backup.mjs
+!rehearsal-status.mjs
+!legacy/
+!legacy/rehearsal-set.mjs
+!legacy/link-schema.mjs
+!legacy/auxiliary-schema.mjs
+!legacy/engagement-schema.mjs
+!legacy/game-ranking-schema.mjs
+!legacy/world-ranking-schema.mjs
+!legacy/game-save-archive.mjs
+!legacy/world-save-archive.mjs
 !Dockerfile
 !.dockerignore
