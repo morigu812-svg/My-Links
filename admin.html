@@ -52,12 +52,71 @@
 <link rel="stylesheet" href="./log-dashboard.css?v=recovery-v1"><script src="./log-dashboard.js?v=recovery-v1"></script><link rel="stylesheet" href="./ui-admin-settings.css?v=2"><script src="./admin-activity.js?v=2"></script><link rel="stylesheet" href="./site-thumbnails.css?v=5"><script src="./site-thumbnails.js?v=thumbnail2" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./sidebar-customize.js?v=power2"></script><link rel="stylesheet" href="./sidebar-customize.css?v=4"><link rel="stylesheet" href="./sidebar-layout.css?v=2"><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=5"><script src="./startup-features.js?v=startup-fix1"></script><link rel="stylesheet" href="./survey-forms.css?v=1"><script src="./survey-forms.js?v=1"></script><script src="./broadcasts.js?v=visitor-alerts1"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./admin-ux.css?v=1"><meta name="bgm-github-ref" content="main"><link rel="stylesheet" href="./bgm.css?v=3"><script src="./visitor-main-panels.js?v=1"></script><script src="./bgm.js?v=bandwidth1"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=10">
 <link rel="stylesheet" href="./admin-navigation.css?v=2">
 
+<style>#authTitle.offline-title-taps{touch-action:manipulation;-webkit-user-select:none;user-select:none}</style>
 </head>
 <body>
 <section id="authGate" class="auth-gate" aria-labelledby="authTitle">
   <form id="authForm" onsubmit="return false" class="auth-card">
     <div class="auth-mark">LINK BASE</div>
     <h1 id="authTitle">管理者ログイン</h1>
+    <script id="offline-title-sequence">
+(() => {
+  'use strict';
+  const title = document.getElementById('authTitle');
+  const gate = document.getElementById('authGate');
+  if (!title || !gate) return;
+
+  const phrase = '管理者ログイン';
+  const letters = Array.from(phrase);
+  const sequence = letters.flatMap((_, index) => [index, index]);
+  let progress = 0;
+  const reset = () => { progress = 0; };
+  const offline = () => navigator.onLine === false;
+  const visible = () => !gate.hidden && !gate.classList.contains('is-hidden') &&
+    title.getClientRects().length > 0;
+
+  function syncTitle() {
+    title.classList.toggle('offline-title-taps', offline());
+    if (title.textContent !== phrase) { reset(); return; }
+    if (!offline()) {
+      if (title.children.length) title.textContent = phrase;
+      reset();
+      return;
+    }
+    if (title.children.length === letters.length &&
+        letters.every((letter, i) =>
+          title.children[i].dataset.offlineTitleIndex === String(i) &&
+          title.children[i].textContent === letter)) return;
+    reset();
+    title.replaceChildren(...letters.map((letter, i) => {
+      const span = document.createElement('span');
+      span.textContent = letter;
+      span.dataset.offlineTitleIndex = String(i);
+      return span;
+    }));
+  }
+
+  title.addEventListener('click', event => {
+    if (!offline() || !visible()) { reset(); return; }
+    const target = event.target;
+    const index = target.parentElement === title ?
+      Number(target.dataset.offlineTitleIndex) : -1;
+    progress = index === sequence[progress] ? progress + 1 : index === 0 ? 1 : 0;
+    if (progress === sequence.length) {
+      reset();
+      window.location.assign('https://two048-jgxu.onrender.com/');
+    }
+  });
+  const connectionChanged = () => { reset(); syncTitle(); };
+  window.addEventListener('online', connectionChanged);
+  window.addEventListener('offline', connectionChanged);
+  window.addEventListener('pagehide', reset);
+  new MutationObserver(syncTitle).observe(title, { childList: true, characterData: true, subtree: true });
+  new MutationObserver(() => { if (!visible()) reset(); })
+    .observe(gate, { attributes: true, attributeFilter: ['class', 'hidden'] });
+  syncTitle();
+})();
+    </script>
     <p id="authDescription">管理者パスワードを入力してください。</p>
     <div id="authEmailGroup" hidden><label for="authEmail">メールアドレス</label><input id="authEmail" type="email" autocomplete="username"></div>
     <label id="passwordLabel" for="authPassword">管理者パスワード</label>
