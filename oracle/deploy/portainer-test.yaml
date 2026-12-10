@@ -36,6 +36,8 @@ services:
       DEMO_VISITOR_HASH: "${DEMO_VISITOR_HASH:-}"
       DEMO_ADMIN_HASH: "${DEMO_ADMIN_HASH:-}"
       DEMO_DATA_DIR: "${DEMO_DATA_DIR:-}"
+      # Optional read-only inspection of the separately verified rehearsal copy.
+      DEMO_REHEARSAL_DIR: "${DEMO_REHEARSAL_DIR:-}"
       DEMO_MUTATIONS: "${DEMO_ENABLED:-0}"
       DEMO_COMMUNICATIONS: "${DEMO_ENABLED:-0}"
       DEMO_SURVEYS: "${DEMO_ENABLED:-0}"
