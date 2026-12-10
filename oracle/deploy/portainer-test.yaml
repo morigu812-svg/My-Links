@@ -1,5 +1,5 @@
 # Portainer GitOps trial only: separate from the existing 18080/18081 services.
-# No public listener, production credentials, volumes, or migration activation.
+# Loopback only; optional isolated demo data copy. No production activation.
 services:
   api:
     build:
@@ -19,6 +19,12 @@ services:
     pids_limit: 128
     mem_limit: 256m
     cpus: 1.0
+    volumes:
+      - type: bind
+        source: /var/lib/linkbase-portainer-demo
+        target: /app/data
+        bind:
+          create_host_path: false
     environment:
       NODE_ENV: production
       HOST: "0.0.0.0"
@@ -26,4 +32,11 @@ services:
       ALLOWED_ORIGINS: ""
       ORACLE_CORE_ENABLED: "0"
       ORACLE_MIGRATION_CHECK_ENABLED: "0"
-      DEMO_MUTATIONS: "0"
+      # Remain health-only until the operator explicitly configures the demo.
+      DEMO_VISITOR_HASH: "${DEMO_VISITOR_HASH:-}"
+      DEMO_ADMIN_HASH: "${DEMO_ADMIN_HASH:-}"
+      DEMO_DATA_DIR: "${DEMO_DATA_DIR:-}"
+      DEMO_MUTATIONS: "${DEMO_ENABLED:-0}"
+      DEMO_COMMUNICATIONS: "${DEMO_ENABLED:-0}"
+      DEMO_SURVEYS: "${DEMO_ENABLED:-0}"
+      DEMO_ENTERTAINMENT: "${DEMO_ENABLED:-0}"
