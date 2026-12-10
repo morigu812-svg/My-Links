@@ -296,17 +296,13 @@ try{
     const ctx=await browser.newContext({viewport});
     try{
       const requests=[];
-      await ctx.route('https://my-links-phdf.onrender.com/',route=>{
-        requests.push(route.request().url());
-        return route.fulfill({contentType:'text/html',body:'<!doctype html><title>main fixture</title><h1>LINK BASE main</h1>'});
-      });
+      await ctx.route('**/*',route=>{requests.push(route.request().url());return route.abort();});
       const page=await ctx.newPage();
       await page.setContent(previewHtml);
-      await expect(page.locator('iframe')).toHaveAttribute('src','https://my-links-phdf.onrender.com/');
-      await expect(page.frameLocator('iframe').locator('h1')).toHaveText('LINK BASE main');
-      await expect(page.locator('[data-screen]')).toHaveCount(0);
-      assert.deepEqual(requests,['https://my-links-phdf.onrender.com/']);
-      console.log('PASS: '+engine+' live main frame routing, '+viewport.width+'x'+viewport.height);
+      await expect(page.locator('h1')).toHaveText('LINK BASE');
+      await expect(page.locator('iframe')).toHaveCount(0);
+      assert.deepEqual(requests,[]);
+      console.log('PASS: '+engine+' no embedded external app, '+viewport.width+'x'+viewport.height);
     }finally{await ctx.close();}
   }
   // Actual active web diagnostics: browser CORS, login, real API-backed writes,
