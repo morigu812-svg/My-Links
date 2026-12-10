@@ -1043,7 +1043,6 @@ document.getElementById('authSubmit').disabled = false;
       ...(state.publicationRulesReady?{excludedFilters}:{}),
       openMode: 'external'
     };
-    // 同じURLのリンクが既にある場合は、保存前に確認する（ブロックはしない）。
     const editingLink = input.id ? state.links.find(function(link){ return link.id===input.id; }) : null;
     const canonicalUrl = normalizeUrlForCompare(input.url);
     if (canonicalUrl && (!editingLink || normalizeUrlForCompare(editingLink.url)!==canonicalUrl)) {
@@ -1075,7 +1074,6 @@ document.getElementById('authSubmit').disabled = false;
     }
   });
 
-  // スマホ・タブレットで検索欄の外をタップしたらキーボードを閉じる
   (function(){
     const search = $('search');
     function blurSearchOutside(event) {
@@ -1100,7 +1098,6 @@ document.getElementById('authSubmit').disabled = false;
 
   function updateSidebar() {
     document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('selected', button.dataset.view === state.view && !state.category));
-    // ゴミ箱パネルが開いている間だけ、ゴミ箱ボタンを選択状態にする。
     const trashButton = $('sideTrash');
     if (trashButton) trashButton.classList.toggle('selected', !$('trashPanel').hidden);
     const diagnosisButton = $('sideDiagnosis');
@@ -2427,7 +2424,6 @@ document.getElementById('authSubmit').disabled = false;
       td.colSpan=5;td.className='click-log-empty';td.textContent='問題のあるリンクはありませんでした。';
       tr.appendChild(td);body.appendChild(tr);return;
     }
-    // 問題のあるリンクを先に並べる：切れている → 要確認 → 重複 → OK。
     const order={dead:0,unknown:1,dup:2,ok:3};
     const rows=diagnosisResults.slice().sort(function(a,b){
       const ra=a.status==='ok'&&a.duplicateCount>1?'dup':a.status;
@@ -2452,7 +2448,6 @@ document.getElementById('authSubmit').disabled = false;
       remove.addEventListener('click',async()=>{
         if(!confirm('「'+(item.title||'（タイトルなし）')+'」を削除しますか？\nゴミ箱に移動します。'))return;
         await deleteLinkWithUndo({id:item.id,title:item.title});
-        // 削除に失敗した場合は一覧に残っているので、診断結果の行も残す。
         if(state.links.some(function(link){return link.id===item.id;}))return;
         diagnosisResults=diagnosisResults.filter(function(x){return x.id!==item.id;});
         renderDiagnosis();updateDiagnosisSummary();
@@ -2499,8 +2494,6 @@ document.getElementById('authSubmit').disabled = false;
         else{if(!Number.isSafeInteger(result.nextOffset)||result.nextOffset<=offset)throw new Error('診断の取得位置が不正です。再実行してください。');offset=result.nextOffset;}
       }
     }catch(error){
-      // バッチ単位で失敗しても、ここまでの結果は残す。最初から1件も取れていない場合は
-      // 空の表示と誤読されないよう、エラー行に置き換える（ゴミ箱と同じ方針）。
       if(token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
       failed=true;failMessage=error.message||'通信エラー';
       if(!diagnosisResults.length)renderDiagnosisError(failMessage);
@@ -3521,7 +3514,6 @@ $('closeChat').addEventListener('click', closeMainChat);
       updatePersonalChatNotice();
       if (personalChatUnread.length) void adminVisitorDirectChat.refresh();
     } catch (_) {
-      // 次回の定期確認で再試行する。
     } finally { personalChatChecking = false; }
   }
   setInterval(() => { void checkVisitorPersonalChat(); },15000);

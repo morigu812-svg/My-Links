@@ -686,7 +686,6 @@ async function checkVisitorDmNotice() {
   visitorDmNotice.hidden = count === 0;
   if (count) void viewerDirectChat.refresh();
  } catch (_) {
-  // 通知確認の失敗は、次回の確認で再試行する。
  } finally { visitorDmChecking = false; }
 }
 setInterval(() => { void checkVisitorDmNotice(); }, 15000);

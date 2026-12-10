@@ -234,7 +234,6 @@ function writeJsonCache_(key, value, ttl) {
 function readChunkedJsonCache_(key) {
   try {
     const cache = CacheService.getScriptCache();
-    // メタ情報と全チャンク候補を1回のgetAllで取得し、CacheServiceとの往復を1回にまとめる。
     const keys = [key + '_META'];
     for (let i = 0; i < LINKS_CACHE_MAX_CHUNKS; i++) keys.push(key + '_PART_' + i);
     const cached = cache.getAll(keys);
@@ -266,7 +265,6 @@ function writeChunkedJsonCache_(key, value, ttl) {
       values[key + '_PART_' + i] = raw.slice(i * LINKS_CACHE_CHUNK_LENGTH, (i + 1) * LINKS_CACHE_CHUNK_LENGTH);
     }
     cache.putAll(values, ttl);
-    // メタ情報は全パーツを書き終えてから保存する。
     cache.put(key + '_META', JSON.stringify({count:count}), ttl);
     if (oldMeta && Number.isInteger(oldMeta.count)) {
       const stale = [];
@@ -323,7 +321,6 @@ function readLinksForDisplay_() {
   const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
   const sheet = spreadsheet.getSheetByName(SHEET_NAME);
   if (!sheet) throw new Error('Linksシートがありません。管理者画面で初期設定を行ってください。');
-  // ヘッダーと全データを一度の読み取りで取得する。
   return readLinksFromData_(sheet.getDataRange().getValues());
 }
 
@@ -1437,7 +1434,6 @@ function saveLink(input, adminToken) {
       rowValues[columns[header] - 1] = valuesByHeader[header];
     });
 
-    // 1行分を一括で書き込む
     sheet.getRange(targetRow, 1, 1, width).setValues([rowValues]);
     recordLinkOperation_(sheet, action, id, title);
 
@@ -1585,7 +1581,6 @@ function ensureTrashSheet_() {
   return sheet;
 }
 
-/** Trash シートの列名 → 列番号（1始まり）。不足列があればエラーにする。 */
 function getTrashColumnMap_(sheet) {
   const lastColumn = sheet.getLastColumn();
   if (lastColumn < 1) throw new Error('Trashシートのヘッダーがありません。');
@@ -1600,7 +1595,6 @@ function getTrashColumnMap_(sheet) {
   return map;
 }
 
-/** Links の1行分を Trash の行に変換する。 */
 function rowToTrashValues_(rowValues, columns) {
   const get = header => rowValues[columns[header] - 1];
   return [
@@ -1619,7 +1613,6 @@ function moveRowToTrash_(rowValues, columns) {
   trashSheet.appendRow(values.slice(0, width));
 }
 
-/** Trash の1行を管理画面へ返す形に変換する。 */
 function trashRowToItem_(row, columns) {
   const get = header => row[columns[header] - 1];
   const favorite = get('お気に入り');
@@ -1700,7 +1693,6 @@ function restoreTrash(id, adminToken) {
       }
     }
 
-    // Trash の値を Links の列順に並べ替えて末尾へ追加する。
     const width = sheet.getLastColumn();
     const rowValues = new Array(width).fill('');
     TRASH_HEADERS.forEach(header => {
@@ -1763,7 +1755,6 @@ function emptyTrash(adminToken) {
 }
 
 
-/* 公式リンク用クラウド保存。既存 Links シートは変更しない。 */
 const OFFICIAL_SHEET_NAME = 'OfficialLinks';
 const OFFICIAL_HEADERS = ['ID', 'サイト名', 'URL', '説明', 'アイコン', '種別', '作成日時', '更新日時'];
 
@@ -1878,7 +1869,6 @@ function deleteOfficialLink(id, adminToken) {
 }
 
 
-/* 独立メモ機能。既存の Links / OfficialLinks シートには触れず、Memos シートのみを利用する。 */
 const MEMOS_SHEET_NAME = 'Memos';
 const MEMOS_HEADERS = ['ID', 'タイトル', '本文', '作成日時', '更新日時'];
 
@@ -2814,7 +2804,6 @@ function diagnoseLinks(offset, adminToken) {
   var start = Math.max(0, parseInt(offset, 10) || 0);
   var links = readLinksForDisplay_().links;
   var duplicates = diagnoseDuplicates_(links);
-  // URL ごとに1件にまとめる（重複リンクは同じ URL を1回だけ確認する）。
   var targets = [];
   var seen = {};
   links.forEach(function(link) {
@@ -3070,7 +3059,6 @@ function getStaffChatMessages(adminToken, browserId, pageOptions) {
     }
     if (!finished) cursor = start - 1;
   }
-  // 従来どおり画面の表示順は古い→新しい。
   messages.reverse();
   return Object.assign({messages, nextCursor: cursor >= first ? cursor : null},metadata);
 }
