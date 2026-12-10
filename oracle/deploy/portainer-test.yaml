@@ -6,6 +6,8 @@ services:
       context: ..
       dockerfile: Dockerfile
     pull_policy: build
+    labels:
+      org.linkbase.gitops-verification: "trial-02"
     restart: unless-stopped
     ports:
       - "127.0.0.1:18082:8080"
