@@ -1,6 +1,6 @@
-# Current GAS main application
+# GAS and Oracle API integration status
 
-The active web/Index.html embeds the live main deployment at https://my-links-phdf.onrender.com/. Authentication, storage and application functionality remain with that existing deployment. This is not an Oracle backend migration. The existing GAS loader fetches the wrapper from the Oracle branch, so this HTML update needs no GAS code replacement. The older diagnostics and standalone demo remain separate.
+The external main-site iframe was removed at the operator's request. The current web entry displays an explicit connection-in-progress page, not a working application. The intended architecture is the main UI served by GAS with its authenticated server methods calling the signed Oracle core RPC. Actual backend code installation, private signing configuration, verified data import and activation remain pending. Existing production GAS and main/test branches are unchanged.
 
 # Current GAS web preview (oracle/gas/web)
 
