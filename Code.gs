@@ -5124,12 +5124,34 @@ function incrementLinkView_(sheet,id){
   else sheet.appendRow([safeCell_(id),1,true]);
   invalidateLinkViews_();
 }
+const LINK_SORT_MODES_ = ['popular','least','newest','oldest','title'];
+const LINK_SORT_PROPERTY_ = 'LINK_CORE_LINK_SORT_MODE';
+function readLinkSortMode_() {
+  const mode=PropertiesService.getScriptProperties().getProperty(LINK_SORT_PROPERTY_);
+  return LINK_SORT_MODES_.includes(mode)?mode:'popular';
+}
+function getLinkSortSettings(token) {
+  requireAdminAudit_(token);
+  return {sortMode:readLinkSortMode_()};
+}
+function saveLinkSortSettings(mode,token) {
+  requireAdminAudit_(token);
+  if(typeof mode!=='string'||!LINK_SORT_MODES_.includes(mode))throw new Error('並び替え方法が不正です。');
+  const lock=LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    requireAdminAudit_(token);
+    PropertiesService.getScriptProperties().setProperty(LINK_SORT_PROPERTY_,mode);
+    return {ok:true,sortMode:mode};
+  } finally {lock.releaseLock();}
+}
+
 function getLinkViewCounts(viewerToken) {
   requireLinkViewer_(viewerToken);
   const admin=isSessionValid_('ADMIN',viewerToken);
   const available=getLinksForToken_(viewerToken,admin).links;
   const stats=new Map(linkViewsSnapshot_().entries.map(item=>[item.id,item]));
-  return {links:available.map(link=>{
+  return {sortMode:readLinkSortMode_(),links:available.map(link=>{
     const item=stats.get(String(link.id))||{count:0,public:true};
     return admin?{id:link.id,title:link.title,count:item.count,public:item.public}:{id:link.id,...(item.public?{count:item.count}:{})};
   })};

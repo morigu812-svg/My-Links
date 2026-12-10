@@ -194,7 +194,12 @@ async function refreshVisitorOnline(active = !document.hidden) {
   if (token === visitorToken) $('visitorOnlineCount').textContent = 'オンライン人数を確認できません';
  } finally { visitorOnlineBusy = false; }
 }
-setInterval(() => { if (!document.hidden) void refreshVisitorOnline(); }, 30000);
+setInterval(() => {
+ if(document.hidden)return;
+ void refreshVisitorOnline();
+ const workspace=document.querySelector('#linksPanel .workspace');
+ if(visitorToken&&workspace&&!workspace.hidden&&!document.getElementById('chatOverlay')?.classList.contains('open')&&$('list').querySelector('.lc-link-card[data-link-id]'))void refreshLinkViewCounts();
+}, 30000);
 document.addEventListener('visibilitychange', () => { void refreshVisitorOnline(!document.hidden); });
 window.addEventListener('pagehide', () => { void refreshVisitorOnline(false); });
 
@@ -279,12 +284,22 @@ function openedLinks(items){
    .sort((a,b)=>b.openedAt-a.openedAt)
    .map(item=>item.link);
 }
-function sortLinksByPopularity(items, counts) {
- const rank = value => Number.isFinite(value) ? Math.max(0,value) : -1;
- return items.slice().sort((a,b) =>
-  rank(counts.get(String(b.id))) - rank(counts.get(String(a.id))) ||
-  String(b.createdAt||'').localeCompare(String(a.createdAt||'')) ||
-  String(a.id).localeCompare(String(b.id)));
+function sortLinksByPopularity(items, counts, mode='popular') {
+ const rank = value => Number.isFinite(value) ? Math.max(0,value) : null;
+ const stamp = link => String(link.createdAt||'');
+ return items.slice().sort((a,b) => {
+  const newest = stamp(b).localeCompare(stamp(a));
+  let primary=0;
+  if(mode==='newest')primary=newest;
+  else if(mode==='oldest')primary=Number(!stamp(a))-Number(!stamp(b))||stamp(a).localeCompare(stamp(b));
+  else if(mode==='title')primary=String(a.title||'').localeCompare(String(b.title||''),'ja',{numeric:true});
+  else {
+   const av=rank(counts.get(String(a.id))),bv=rank(counts.get(String(b.id)));
+   // Unknown and hidden counts stay last in both count orders.
+   primary=Number(av===null)-Number(bv===null)||(mode==='least'?(av??0)-(bv??0):(bv??0)-(av??0));
+  }
+  return primary||newest||String(a.id).localeCompare(String(b.id));
+ });
 }
 function reorderLinkCards(list, orderedLinks, idKey) {
  const cards = Array.from(list.children).filter(card =>
@@ -308,7 +323,7 @@ function reorderLinkCards(list, orderedLinks, idKey) {
 function orderVisitorLinks(items){
  if(view==='history')return items;
  if(view==='recent')return items.slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
- return sortLinksByPopularity(items,visitorViewCounts);
+ return sortLinksByPopularity(items,visitorViewCounts,visitorLinkSortMode);
 }
 function visibleLinks(){
  const q=$('search').value.trim().toLowerCase();
@@ -730,7 +745,7 @@ function paintVisitorViewCounts(){
  });
  if(visitorToken&&view!=='history'&&view!=='recent'&&cards.length>1)reorderLinkCards($('list'),visibleLinks(),'linkId');
 }
-let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0;
+let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0,visitorLinkSortMode='popular';
 async function refreshLinkViewCounts(force=false){
  const token=visitorToken;if(!token||viewCountsBusyToken===token||visitorDowntimeDialog.open)return;
  if(!force&&viewCountsFetchedToken===token&&Date.now()-viewCountsFetchedAt<30000)return;
@@ -738,6 +753,7 @@ async function refreshLinkViewCounts(force=false){
  try{
   const result=await call('getLinkViewCounts',token);
   if(token!==visitorToken||request!==viewCountsRequest)return;
+  visitorLinkSortMode=['popular','least','newest','oldest','title'].includes(result?.sortMode)?result.sortMode:'popular';
   visitorViewCounts.clear();
   for(const item of result.links||[])if(Number.isFinite(item.count))visitorViewCounts.set(String(item.id),item.count);
   viewCountsFetchedToken=token;viewCountsFetchedAt=Date.now();paintVisitorViewCounts();
@@ -1220,7 +1236,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
       if(initialData.termsRequired)throw new Error('規約への同意を確認できません。');
     }
     if(initialData.profileRequired)throw new Error('利用者情報の保存を確認できません。もう一度ログインしてください。');
-    visitorViewCounts.clear();
+    visitorViewCounts.clear();visitorLinkSortMode='popular';
     applyVisitorLinks(initialData);
     writeNoticeStorage('linkBaseRegisteredBrowserV1',JSON.stringify({browserId:getNoticeBrowserId(),registered:true}));
     view='all';
