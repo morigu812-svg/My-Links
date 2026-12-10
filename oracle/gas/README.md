@@ -1,3 +1,7 @@
+# Current GAS main application
+
+The active web/Index.html embeds the live main deployment at https://my-links-phdf.onrender.com/. Authentication, storage and application functionality remain with that existing deployment. This is not an Oracle backend migration. The existing GAS loader fetches the wrapper from the Oracle branch, so this HTML update needs no GAS code replacement. The older diagnostics and standalone demo remain separate.
+
 # Current GAS web preview (oracle/gas/web)
 
 The active web test uses `web/Code.gs`, which serves the two fixed HTML files in `web/` from the Oracle branch. `web/Index.html` contains the isolated main-derived visitor, administrator and login UI previews with default Liquid Glass (ocean wallpaper). The previews use fictional data; screen selection does not grant any privileges. The diagnostics page is also stopped. No browser-to-Oracle requests, form submissions, production credentials or data writes are enabled. The preview is not a working application migration.
