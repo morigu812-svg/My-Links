@@ -4,6 +4,7 @@ import {randomBytes,createHash} from 'node:crypto';
 import {lstatSync,realpathSync,mkdirSync,writeFileSync,rmSync,readFileSync,readdirSync,openSync,readSync,closeSync} from 'node:fs';
 import {dirname,resolve,join,isAbsolute} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
 import {importCoreBackup,inspectCoreStage} from '../legacy/core-import.mjs';
 import {activateCoreStage,inspectCoreDatabase} from '../core-store.mjs';
 import {backupCoreDatabase,restoreCoreDatabase,inspectCoreBackup} from '../core-backup.mjs';
@@ -16,7 +17,9 @@ function privateParent(path){
     (process.getuid&&s.uid!==process.getuid()))throw Error('Use a private operator-owned destination parent');
 }
 function privateWrite(path,value){writeFileSync(path,value,{mode:0o600,flag:'wx'});}
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Stage and primary stores enumerate collections in different insertion orders.
+// Compare all keys, values and types, not serialized object key order.
+const same=isDeepStrictEqual;
 function privateFile(path,max){
   privateParent(path);
   const s=lstatSync(path);
@@ -68,7 +71,10 @@ export function verifyPreparedCutover(directory){
     !same(status.counts,summary.counts)||!same(status.engagement,summary.engagement)||
     !same(status.counts,stage.counts)||status.capturedAt!==stage.capturedAt||
     !same(stage.missingSourceTables,summary.missingSourceTables)||stage.version!==2||
-    status.engagement.ready!==true||!same(fingerprint(db),before))throw Error('Cutover data report mismatch');
+    status.engagement.ready!==true||status.engagement.clickEvents!==0||
+    !same({favoriteCount:status.engagement.favoriteCount,viewCount:status.engagement.viewCount,
+      favoritesPresent:status.engagement.favoritesPresent,viewsSource:status.engagement.viewsSource},stage.engagement)||
+    !same(fingerprint(db),before))throw Error('Cutover data report mismatch');
   const gas=JSON.parse(smallText(join(directory,'gas-properties.json')));
   if(!gas||typeof gas!=='object'||Array.isArray(gas)||Object.keys(gas).length!==6||
     gas.ORACLE_CORE_ENABLED!=='0'||gas.ORACLE_CORE_ENGAGEMENT_ENABLED!=='0'||
@@ -101,7 +107,7 @@ export function prepareCutover(source,destination,origin){
     if(!activation.engagement.ready)throw Error('Engagement not migrated');
     const archived=backupCoreDatabase(db,backup);
     const recovery=restoreCoreDatabase(backup,restored);
-    if(JSON.stringify(archived.status)!==JSON.stringify(recovery)||JSON.stringify(inspectCoreDatabase(db))!==JSON.stringify(recovery))
+    if(!same(archived.status,recovery)||!same(inspectCoreDatabase(db),recovery))
       throw Error('Backup recovery did not preserve the source');
     // Keep the verified restore as a separate private database. It is not active.
     const release=prepareRelease(join(destination,'release'),origin);
