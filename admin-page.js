@@ -537,18 +537,19 @@ function watchSessionExpiry(deadline, onExpired) {
   const viewsDialog=document.createElement('section');viewsDialog.id='linkViewsDialog';viewsDialog.innerHTML='<div class="views-heading"><h2>閲覧数・公開設定</h2><button type="button" data-close>閉じる</button></div><p>利用者がリンクを開いた回数です。公開をOFFにすると、利用者には件数を返しません。</p><div id="linkViewsSummary" class="views-overview"></div><p>閲覧数が多い順に表示しています。ここでの公開設定は「閲覧数」の表示だけを変更します。</p><label>サイトを検索 <input type="search" id="linkViewsSearch" placeholder="サイト名"></label><p id="linkViewsStatus" role="status"></p><div class="views-table-head"><span>サイト</span><span>閲覧数 ↓</span><span>閲覧数の公開</span></div><div id="linkViewsRows"></div>';mountAdminSettingsPanel(viewsDialog,'閲覧数・公開設定','linkViewsSettings');
   viewsDialog.querySelector('[data-close]').onclick=()=>viewsDialog.close();
   let adminViewItems=[];
-  let adminViewCountsToken='',adminViewCountsAt=0,adminViewCountsPending=null;
+  let adminViewCountsToken='',adminViewCountsAt=0,adminViewCountsPending=null,adminLinkSortMode='popular';
   const adminViewCounts=new Map();
   function syncAdminViewCountSession(){
     const token=adminSession.getItem(ADMIN_TOKEN_KEY)||'';
     if(token!==adminViewCountsToken){
-      adminViewCountsToken=token;adminViewCountsAt=0;adminViewCountsPending=null;adminViewCounts.clear();adminViewItems=[];
+      adminViewCountsToken=token;adminViewCountsAt=0;adminViewCountsPending=null;adminViewCounts.clear();adminViewItems=[];adminLinkSortMode='popular';
     }
     return token;
   }
   function paintAdminCardViewCounts(){
     const token=syncAdminViewCountSession();
-    for(const card of $('list').querySelectorAll('.lc-link-card[data-id]')){
+    const list=$('list'),cards=list.querySelectorAll('.lc-link-card[data-id]');
+    for(const card of cards){
       const count=token?adminViewCounts.get(card.dataset.id):undefined;
       let node=card.querySelector('.admin-view-count');
       if(!Number.isFinite(count)){node?.remove();continue;}
@@ -558,6 +559,7 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
     }
+    if(token&&state.view!=='recent'&&cards.length>1)reorderLinkCards(list,visibleLinks(),'id');
   }
   function fetchAdminViewCounts(force=false){
     const token=syncAdminViewCountSession();
@@ -568,6 +570,7 @@ function watchSessionExpiry(deadline, onExpired) {
       if(token!==adminSession.getItem(ADMIN_TOKEN_KEY)||token!==adminViewCountsToken)return [];
       if(!Array.isArray(result?.links))throw new Error('閲覧数の応答形式が不正です。');
       adminViewItems=result.links;
+      adminLinkSortMode=['popular','least','newest','oldest','title'].includes(result.sortMode)?result.sortMode:'popular';
       adminViewCounts.clear();
       for(const item of adminViewItems)if(Number.isFinite(item.count))adminViewCounts.set(String(item.id),item.count);
       adminViewCountsAt=Date.now();paintAdminCardViewCounts();
@@ -871,12 +874,50 @@ document.getElementById('authSubmit').disabled = false;
       name, key: prefix + name, count: counts.get(name)
     }));
   }
+  function sortLinksByPopularity(items, counts, mode='popular') {
+   const rank = value => Number.isFinite(value) ? Math.max(0,value) : null;
+   const stamp = link => String(link.createdAt||'');
+   return items.slice().sort((a,b) => {
+    const newest = stamp(b).localeCompare(stamp(a));
+    let primary=0;
+    if(mode==='newest')primary=newest;
+    else if(mode==='oldest')primary=Number(!stamp(a))-Number(!stamp(b))||stamp(a).localeCompare(stamp(b));
+    else if(mode==='title')primary=String(a.title||'').localeCompare(String(b.title||''),'ja',{numeric:true});
+    else {
+     const av=rank(counts.get(String(a.id))),bv=rank(counts.get(String(b.id)));
+     // Unknown and hidden counts stay last in both count orders.
+     primary=Number(av===null)-Number(bv===null)||(mode==='least'?(av??0)-(bv??0):(bv??0)-(av??0));
+    }
+    return primary||newest||String(a.id).localeCompare(String(b.id));
+   });
+  }
+  function reorderLinkCards(list, orderedLinks, idKey) {
+   const cards = Array.from(list.children).filter(card =>
+    card.classList.contains('lc-link-card') && card.dataset[idKey] !== undefined);
+   if(cards.length < 2 || cards.length !== orderedLinks.length) return;
+   const byId = new Map(cards.map(card => [card.dataset[idKey],card]));
+   const desired = orderedLinks.map(link => byId.get(String(link.id)));
+   if(desired.some(card=>!card) || new Set(desired).size!==cards.length ||
+      desired.every((card,i)=>card===cards[i])) return;
+   // Reuse existing cards: no image reload, expanded-description loss or full redraw.
+   const focused = document.activeElement;
+   let next = cards[cards.length-1].nextSibling;
+   for(let i=desired.length-1;i>=0;i--){
+    const card = desired[i];
+    if(card.nextSibling!==next) list.insertBefore(card,next);
+    next=card;
+   }
+   if(focused && list.contains(focused) && document.activeElement!==focused)
+    focused.focus({preventScroll:true});
+  }
   function visibleLinks() {
     const q = state.query.trim().toLowerCase();
-    return state.links
+    const items = state.links
       .filter(link => state.category === '__uncategorized__' ? !folderPath(link.category) : (!state.category || folderPath(link.category) === state.category))
-      .filter(link => !q || [link.title, link.url, link.memo, link.category].some(text => String(text || '').toLowerCase().includes(q)))
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      .filter(link => !q || [link.title, link.url, link.memo, link.category].some(text => String(text || '').toLowerCase().includes(q)));
+    if(state.view==='recent')return items.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+    syncAdminViewCountSession();
+    return sortLinksByPopularity(items,adminViewCounts,adminLinkSortMode);
   }
 
   let renderedLinks, renderedCategories, renderedCategory;

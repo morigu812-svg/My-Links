@@ -279,17 +279,57 @@ function openedLinks(items){
    .sort((a,b)=>b.openedAt-a.openedAt)
    .map(item=>item.link);
 }
+function sortLinksByPopularity(items, counts, mode='popular') {
+ const rank = value => Number.isFinite(value) ? Math.max(0,value) : null;
+ const stamp = link => String(link.createdAt||'');
+ return items.slice().sort((a,b) => {
+  const newest = stamp(b).localeCompare(stamp(a));
+  let primary=0;
+  if(mode==='newest')primary=newest;
+  else if(mode==='oldest')primary=Number(!stamp(a))-Number(!stamp(b))||stamp(a).localeCompare(stamp(b));
+  else if(mode==='title')primary=String(a.title||'').localeCompare(String(b.title||''),'ja',{numeric:true});
+  else {
+   const av=rank(counts.get(String(a.id))),bv=rank(counts.get(String(b.id)));
+   // Unknown and hidden counts stay last in both count orders.
+   primary=Number(av===null)-Number(bv===null)||(mode==='least'?(av??0)-(bv??0):(bv??0)-(av??0));
+  }
+  return primary||newest||String(a.id).localeCompare(String(b.id));
+ });
+}
+function reorderLinkCards(list, orderedLinks, idKey) {
+ const cards = Array.from(list.children).filter(card =>
+  card.classList.contains('lc-link-card') && card.dataset[idKey] !== undefined);
+ if(cards.length < 2 || cards.length !== orderedLinks.length) return;
+ const byId = new Map(cards.map(card => [card.dataset[idKey],card]));
+ const desired = orderedLinks.map(link => byId.get(String(link.id)));
+ if(desired.some(card=>!card) || new Set(desired).size!==cards.length ||
+    desired.every((card,i)=>card===cards[i])) return;
+ // Reuse existing cards: no image reload, expanded-description loss or full redraw.
+ const focused = document.activeElement;
+ let next = cards[cards.length-1].nextSibling;
+ for(let i=desired.length-1;i>=0;i--){
+  const card = desired[i];
+  if(card.nextSibling!==next) list.insertBefore(card,next);
+  next=card;
+ }
+ if(focused && list.contains(focused) && document.activeElement!==focused)
+  focused.focus({preventScroll:true});
+}
+function orderVisitorLinks(items){
+ if(view==='history')return items;
+ if(view==='recent')return items.slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+ return sortLinksByPopularity(items,visitorViewCounts,visitorLinkSortMode);
+}
 function visibleLinks(){
  const q=$('search').value.trim().toLowerCase();
  let source=links.filter(x=>view==='blocked'?browserBlockedLinks.has(x.id):!browserBlockedLinks.has(x.id));
  if(view==='history')source=openedLinks(source);
- if(q)return source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q)));
+ if(q)return orderVisitorLinks(source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q))));
  let items=source;
  if(selectedCategory==='__uncategorized__')items=items.filter(x=>!folderPath(x.category));
  else if(selectedCategory)items=items.filter(x=>folderPath(x.category)===selectedCategory);
  else if(view==='favorites')items=items.filter(x=>isVisitorFavorite(x.id));
- else if(view==='recent')items=items.slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
- return items;
+ return orderVisitorLinks(items);
 }
 let renderedCategories, renderedCategory, renderedNewLinkCount, renderedSidebarLinks;
 const browserBlockedLinks=window.createBrowserBlockedLinks(()=>{renderedSidebarLinks=null;if(visitorToken)render({preservePanels:true});});
@@ -690,14 +730,16 @@ function schoolProfileValue(){
 
 const visitorViewCounts=new Map();
 function paintVisitorViewCounts(){
- document.querySelectorAll('#list [data-link-id]').forEach(card=>{
+ const cards=document.querySelectorAll('#list [data-link-id]');
+ cards.forEach(card=>{
   let node=card.querySelector('.visitor-view-count');const count=visitorViewCounts.get(card.dataset.linkId);
   if(!Number.isFinite(count)){node?.remove();return;}
   if(!node){node=document.createElement('div');node.className='visitor-view-count';card.querySelector('.lc-card-media')?.append(node);}
   node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
  });
+ if(visitorToken&&view!=='history'&&view!=='recent'&&cards.length>1)reorderLinkCards($('list'),visibleLinks(),'linkId');
 }
-let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0;
+let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0,visitorLinkSortMode='popular';
 async function refreshLinkViewCounts(force=false){
  const token=visitorToken;if(!token||viewCountsBusyToken===token||visitorDowntimeDialog.open)return;
  if(!force&&viewCountsFetchedToken===token&&Date.now()-viewCountsFetchedAt<30000)return;
@@ -705,6 +747,7 @@ async function refreshLinkViewCounts(force=false){
  try{
   const result=await call('getLinkViewCounts',token);
   if(token!==visitorToken||request!==viewCountsRequest)return;
+  visitorLinkSortMode=['popular','least','newest','oldest','title'].includes(result?.sortMode)?result.sortMode:'popular';
   visitorViewCounts.clear();
   for(const item of result.links||[])if(Number.isFinite(item.count))visitorViewCounts.set(String(item.id),item.count);
   viewCountsFetchedToken=token;viewCountsFetchedAt=Date.now();paintVisitorViewCounts();
@@ -1187,7 +1230,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
       if(initialData.termsRequired)throw new Error('規約への同意を確認できません。');
     }
     if(initialData.profileRequired)throw new Error('利用者情報の保存を確認できません。もう一度ログインしてください。');
-    visitorViewCounts.clear();
+    visitorViewCounts.clear();visitorLinkSortMode='popular';
     applyVisitorLinks(initialData);
     writeNoticeStorage('linkBaseRegisteredBrowserV1',JSON.stringify({browserId:getNoticeBrowserId(),registered:true}));
     view='all';

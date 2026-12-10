@@ -17,8 +17,10 @@ See legacy-bridge-contract.json and ../legacy-bridge-contract.test.mjs. Source-l
 | Core links, official links, Trash, memos | Private snapshot/SQLite storage + signed server-only core implementation already exists; production activation disabled |
 | Favorites and view counts | Private engagement migration and signed operations already exist; no production activation |
 | Login, identities, terms, admin and audit | Original GAS session/authorization path; must be preserved, not replaced by demo passwords |
-| Link sort settings | Original GAS script properties and audit-only authorization retained; two missing methods added to migration source |
+| Link sort settings | Original GAS script properties and audit-only authorization retained; both method handlers and the actual visitor, admin and audit sorting UI aligned with the pinned main source |
 | Chat and files, notices, surveys | Existing GAS/Supabase services and trial implementations are distinct; actual production integration unverified |
 | Music, games, rankings, saves, logs, preferences | Separate original application dependencies; source contract does not verify these |
 
 The active GAS web loader still serves the isolated main-derived preview and the real HTTPS trial diagnostics. It does not serve the actual production dataset. No production Sheets records, credentials, tokens, or Supabase data were retrieved, exported, or modified. No new communication relay, public endpoint, or network permission is introduced. Production rollout must use the existing authorized application access path, separately validate end-user permissions, and satisfy the cutover and recovery gates in ../legacy/README.md. Do not activate a parallel writer or switch data stores until the operator has a verified backup, a consistent frozen snapshot and authorization for the deployment.
+
+The source alignment includes the original five ordering modes, hidden-count privacy, stable DOM reordering, cache-version updates, and the upstream sort settings and popularity regression tests. These updates apply to the original application source package, not the isolated GAS web preview. Existing application communication endpoints and access-control settings are unchanged.
