@@ -2,60 +2,499 @@
 <!-- LINK BASE Cloud test UI -->
 <html lang="ja">
 <head>
-  <meta charset="utf-8">
-  <meta name="oracle-api-origin" content="https://linkbase.freemyip.com">
-  <style>
-    :root{color-scheme:light dark;font-family:system-ui,sans-serif}
-    body{margin:0;background:Canvas;color:CanvasText}
-    main{max-width:720px;margin:auto;padding:24px}
-    h1{font-size:24px;margin-bottom:8px}
-    .sub{opacity:.75;font-size:14px}
-    section{border:1px solid GrayText;border-radius:12px;padding:16px;margin-top:20px}
-    button{font:inherit;min-height:44px;padding:8px 16px;border-radius:8px;cursor:pointer}
-    #items{padding:0;list-style:none}
-    #items li{border-top:1px solid GrayText;padding:12px 0;display:flex;gap:12px;justify-content:space-between}
-    [hidden]{display:none!important}
-    form{display:grid;gap:10px;max-width:340px}
-    input,select{font:inherit;padding:10px;min-height:44px;box-sizing:border-box}
-    #origin,#endpoint{overflow-wrap:anywhere;font-family:monospace;font-size:12px}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://linkbase.freemyip.com; form-action 'none'; base-uri 'none'">
+<meta name="oracle-api-origin" content="https://linkbase.freemyip.com">
+<title>LINK BASE Cloud - Oracle実通信</title>
+<style>
+:root{font:15px -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;color:#edf4ff;color-scheme:dark;background:#10243e;line-height:1.5}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#10243e;padding:clamp(12px,3vw,36px)}
+main{max-width:1000px;margin:auto;border:1px solid #6380a56b;border-radius:22px;overflow:hidden;background:#213d60;box-shadow:0 12px 48px #07182d60}
+header{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid #6380a56b;background:#324e70}
+header strong{flex:1;text-align:center}header small{color:#d6e3f3}
+.traffic{display:flex;gap:7px}.traffic i{display:block;width:12px;height:12px;border-radius:50%;background:#ff605c}.traffic i:nth-child(2){background:#ffbd44}.traffic i:nth-child(3){background:#00ca4e}
+section{margin:18px;padding:18px;border:1px solid #7897bf55;border-radius:16px;background:#173453}
+h1,h2,p{margin:0 0 10px}h1{font-size:22px}h2{font-size:17px}.muted{color:#b8cee6;font-size:13px}
+button,input,select{font:inherit;border:1px solid #8ba5c366;border-radius:10px;padding:10px 12px;min-height:44px;background:#102b48;color:inherit;max-width:100%}button{cursor:pointer;background:#31577c}button.primary{background:#2464a7}button:disabled,input:disabled,select:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #90c6ff;outline-offset:3px}
+form{display:grid;gap:10px;max-width:420px}.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.tools input{flex:1;min-width:130px}
+#origin,#endpoint{overflow-wrap:anywhere;font-family:monospace;font-size:12px}
+#items{padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+#items li{display:flex;gap:10px;flex-direction:column;min-width:0;border:1px solid #7796ba55;border-radius:13px;padding:14px;background:#274666;overflow-wrap:anywhere}
+.card-title{font-weight:650}.category{font-size:13px;color:#c5d7ea}.card-actions{display:flex;gap:8px;flex-wrap:wrap}.card-actions button{font-size:13px}
+#status,#authStatus,#listStatus{min-height:1.5em;color:#cce0f8}#editor{margin:14px 0;padding:14px;border:1px solid #7796ba55;border-radius:12px}
+[hidden]{display:none!important}
+@media(max-width:480px){body{padding:8px}main{border-radius:15px}header{padding:12px}section{margin:10px;padding:12px}}
+</style>
 </head>
 <body>
 <main>
-  <h1>LINK BASE Cloud</h1>
-  <p class="sub">GAS配信・Oracle API通信の独立した検証画面です。本番データは扱いません。</p>
-  <section>
-    <h2>接続状態</h2>
-    <p id="status" role="status" aria-live="polite">直接通信停止中</p>
-    <p>画面のOrigin: <span id="origin"></span></p>
-    <p>APIのOrigin: <span id="endpoint"></span></p>
-    <button type="button" id="connect" disabled>停止中</button>
-  </section>
-  <section>
-    <h2>APIから取得したサンプル</h2>
-    <ul id="items"></ul>
-  </section>
-  <section>
-    <h2>テスト用ログイン</h2>
-    <p class="sub">管理者が別途設定した検証専用パスワードのみ使用してください。既存LINK BASEのパスワードは入力しないでください。</p>
-    <form target="_self" id="login">
-      <label for="role">権限</label>
-      <select id="role" disabled><option value="visitor">利用者（テスト）</option><option value="admin">管理者（テスト）</option></select>
-      <label for="password">検証用パスワード</label>
-      <input id="password" type="password" disabled maxlength="128" autocomplete="new-password" required>
-      <button type="submit" disabled>ログイン停止中</button>
-    </form>
-    <p id="authStatus" role="status" aria-live="polite">API接続設定が整うまでログインできません</p>
-    <button type="button" id="logout" hidden>ログアウト</button>
-    <ul id="privateItems"></ul>
-  </section>
+<header><span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span><strong>LINK BASE Cloud</strong><small>Oracle</small></header>
+<section aria-labelledby="connectionHeading">
+<h1 id="connectionHeading">Oracle 実通信テスト</h1>
+<p class="muted">許可された端末・ネットワークでのみ使用してください。接続先は固定のOracle試験用APIです。本番データは移行していません。</p>
+<p id="status" role="status" aria-live="polite">未接続</p>
+<p class="muted">画面のOrigin: <span id="origin"></span><br>APIのOrigin: <span id="endpoint"></span></p>
+<button id="connect" class="primary" type="button">接続を確認</button>
+</section>
+<section id="loginPanel">
+<h2>ログイン</h2>
+<p class="muted">Oracle試験用の新しいパスワードだけを使用してください。本番LINK BASEやPortainerのパスワードは入力しないでください。</p>
+<form id="login" autocomplete="off">
+<label for="role">権限</label><select id="role" disabled><option value="visitor">利用者</option><option value="admin">管理者</option></select>
+<label for="password">試験用パスワード</label><input id="password" type="password" maxlength="128" autocomplete="off" required disabled>
+<button id="loginButton" class="primary" type="submit" disabled>ログイン</button>
+</form>
+<p id="authStatus" role="status" aria-live="polite">先に接続を確認してください。</p>
+</section>
+<section id="workspace" hidden>
+<div class="tools"><h2 id="sessionRole">リンク一覧</h2><button id="logout" type="button">ログアウト</button></div>
+<p class="muted">Oracleの試験用データベースから取得した項目です。実際のURL・本番データはまだ未対応です。</p>
+<div class="tools"><input id="search" type="search" placeholder="タイトル・分類を検索" aria-label="検索" autocomplete="off"><button id="favorites" type="button" aria-pressed="false">お気に入り</button><button id="refresh" type="button">更新</button><button id="addItem" type="button" hidden>項目を追加</button></div>
+<p id="listStatus" role="status" aria-live="polite"></p>
+<div id="editor" hidden>
+<h2 id="editorHeading"></h2>
+<form id="editForm" autocomplete="off">
+<div id="editFields"><label for="itemTitle">タイトル</label><input id="itemTitle" maxlength="160" autocomplete="off"><label for="itemCategory">分類</label><input id="itemCategory" maxlength="64" autocomplete="off"></div>
+<p class="muted">試験用項目だけを編集してください。個人情報や秘密情報は入力しないでください。</p>
+<button id="saveItem" type="submit" class="primary">保存</button><button id="cancelEdit" type="button">キャンセル</button>
+</form></div>
+<ul id="items"></ul>
+</section>
 </main>
 <script>
+'use strict';
+const FinderCore = (() => {
+  const routes = Object.freeze({
+    login: ['/auth/login', 'POST'], session: ['/session', 'GET'],
+    items: ['/items', 'GET'], summary: ['/admin/summary', 'GET'],
+    logout: ['/auth/logout', 'POST'], mutate: ['/admin/items', 'POST'],
+    notices: ['/notices','GET'], postNotice: ['/notices','POST'],
+    chat: ['/chat','GET'], postChat: ['/chat','POST'],
+    direct: ['/direct','GET'], postDirect: ['/direct','POST'],
+    surveys: ['/surveys','GET'], postSurvey: ['/surveys','POST'],
+    entertainment: ['/entertainment','GET'],
+    rehearsal: ['/admin/rehearsal','GET'],
+  });
+  class ApiError extends Error {
+    constructor(status, message) { super(message); this.status = status; }
+  }
+  function normalizeItems(data) {
+    if (!data || data.demo !== true || !Array.isArray(data.items) || data.items.length > 20) throw Error('データ形式が不正です');
+    const ids = new Set();
+    return data.items.map(item => {
+      if (!item || typeof item.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(item.id) ||
+          ids.has(item.id) || typeof item.title !== 'string' || !item.title.trim() ||
+          item.title.length > 160 || typeof item.category !== 'string' ||
+          !item.category.trim() || item.category.length > 64) throw Error('データ形式が不正です');
+      ids.add(item.id);
+      return {id: item.id, title: item.title, category: item.category};
+    });
+  }
+  const categories = items => [...new Set(items.map(item => item.category))].sort((a,b) => a.localeCompare(b,'ja'));
+  function filterItems(items, {category = '', favoritesOnly = false, favorites = new Set(), query = ''} = {}) {
+    const q = String(query).normalize('NFKC').toLocaleLowerCase('ja').trim();
+    return items.filter(item => (!category || item.category === category) &&
+      (!favoritesOnly || favorites.has(item.id)) &&
+      (!q || (item.title + ' ' + item.category).normalize('NFKC').toLocaleLowerCase('ja').includes(q)));
+  }
+  function normalizeCommunication(kind, data) {
+    const notices = kind === 'notices';
+    if (!notices && !['chat','direct'].includes(kind)) throw Error('未対応の通信機能');
+    const list = notices ? data.notices : data.messages;
+    if (!Array.isArray(list) || list.length > (notices ? 20 : 100)) throw Error('通信データ形式が不正です');
+    const ids = new Set();
+    return list.map(item => {
+      if (!item || typeof item.id !== 'string' || !/^[a-f0-9]{32}$/.test(item.id) || ids.has(item.id) ||
+          typeof item.text !== 'string' || !item.text.trim() || item.text.length > 400 ||
+          typeof item.createdAt !== 'string' || !Number.isFinite(Date.parse(item.createdAt)) ||
+          (notices ? typeof item.title !== 'string' || !item.title.trim() || item.title.length > 80 : !['visitor','admin'].includes(item.role))) throw Error('通信データ形式が不正です');
+      ids.add(item.id);
+      const result={id:item.id,text:item.text,createdAt:item.createdAt,...(notices ? {title:item.title} : {role:item.role})};
+      if(kind==='direct'){
+        if(!/^[a-f0-9]{32}$/.test(item.from||'')||!/^[a-f0-9]{32}$/.test(item.to||'')||item.from===item.to)throw Error('送受信者情報が不正です');
+        result.from=item.from;result.to=item.to;
+      }
+      if(!notices&&item.replyTo!==undefined){
+        if(!/^[a-f0-9]{32}$/.test(item.replyTo)||item.replyTo===item.id)throw Error('返信情報が不正です');
+        result.replyTo=item.replyTo;
+      }
+      if(!notices&&item.reactions!==undefined){
+        const emojis=['👍','❤️','😂','🎉','😮'];
+        if(!Array.isArray(item.reactions)||item.reactions.length>5||!item.reactions.every(r=>r&&emojis.includes(r.emoji)&&Number.isInteger(r.count)&&r.count>=1&&r.count<=256)||
+           new Set(item.reactions.map(r=>r.emoji)).size!==item.reactions.length||
+           typeof item.myReaction!=='string'||(item.myReaction!==''&&!item.reactions.some(r=>r.emoji===item.myReaction)))throw Error('リアクション情報が不正です');
+        result.reactions=item.reactions.map(r=>({emoji:r.emoji,count:r.count}));result.myReaction=item.myReaction;
+      }
+      return result;
+    });
+  }
+  function normalizeDirect(data){
+    const self=data.self;
+    if(self!==null&&(typeof self!=='string'||!/^[a-f0-9]{32}$/.test(self)))throw Error('参加情報が不正です');
+    if(!Array.isArray(data.peers)||data.peers.length>63)throw Error('参加者情報が不正です');
+    const seen=new Set();
+    const peers=data.peers.map(p=>{
+      if(!p||typeof p.id!=='string'||!/^[a-f0-9]{32}$/.test(p.id)||p.id===self||seen.has(p.id)||!['admin','visitor'].includes(p.role))throw Error('参加者情報が不正です');
+      seen.add(p.id);return {id:p.id,role:p.role};
+    });
+    const messages=normalizeCommunication('direct',data);
+    if((!self&&(peers.length||messages.length))||messages.some(m=>!((m.from===self&&seen.has(m.to))||(m.to===self&&seen.has(m.from)))))throw Error('個人チャットの範囲が不正です');
+    return {self,peers,messages};
+  }
+  function normalizeSurveys(data,admin){
+    if(!Array.isArray(data.surveys)||data.surveys.length>20)throw Error('アンケート形式が不正です');
+    const ids=new Set();
+    return data.surveys.map(s=>{
+      if(!s||typeof s.id!=='string'||!/^[a-f0-9]{32}$/.test(s.id)||ids.has(s.id)||
+         !['draft','open','closed'].includes(s.status)||(!admin&&s.status==='draft')||
+         typeof s.title!=='string'||!s.title.trim()||s.title.length>80||
+         typeof s.createdAt!=='string'||!Number.isFinite(Date.parse(s.createdAt))||
+         typeof s.answered!=='boolean'||!Array.isArray(s.questions)||s.questions.length<1||s.questions.length>5)throw Error('アンケート形式が不正です');
+      ids.add(s.id);
+      const questions=s.questions.map(q=>{
+        if(!q||!['single','multiple','text'].includes(q.type)||typeof q.required!=='boolean'||
+           typeof q.title!=='string'||!q.title.trim()||q.title.length>100||!Array.isArray(q.options)||
+           (q.type==='text'?q.options.length!==0:q.options.length<2||q.options.length>5)||
+           q.options.some(o=>typeof o!=='string'||!o.trim()||o.length>60)||new Set(q.options).size!==q.options.length)throw Error('質問形式が不正です');
+        return {type:q.type,title:q.title,required:q.required,options:q.options.slice()};
+      });
+      const result={id:s.id,title:s.title,status:s.status,createdAt:s.createdAt,answered:s.answered,questions};
+      if(admin){
+        if(!Number.isInteger(s.responseCount)||s.responseCount<0||s.responseCount>100||
+           !Array.isArray(s.results)||s.results.length!==questions.length)throw Error('集計形式が不正です');
+        result.responseCount=s.responseCount;
+        result.results=s.results.map((r,i)=>{
+          const q=questions[i];
+          if(!r||!Number.isInteger(r.answered)||r.answered<0||r.answered>s.responseCount)throw Error('集計形式が不正です');
+          if(q.type==='text'){
+            if(!Array.isArray(r.texts)||r.texts.length!==r.answered||r.texts.some(v=>typeof v!=='string'||!v.trim()||v.length>160))throw Error('集計形式が不正です');
+            return {answered:r.answered,texts:r.texts.slice()};
+          }
+          if(!Array.isArray(r.counts)||r.counts.length!==q.options.length||r.counts.some(n=>!Number.isInteger(n)||n<0||n>r.answered))throw Error('集計形式が不正です');
+          return {answered:r.answered,counts:r.counts.slice()};
+        });
+      }else if(Object.hasOwn(s,'results')||Object.hasOwn(s,'responseCount'))throw Error('許可されていない集計情報です');
+      return result;
+    });
+  }
+  function transportMessage(error){
+    if(error?.name==='AbortError')return '通信がタイムアウトしました';
+    if(error instanceof TypeError)return typeof navigator!=='undefined'&&navigator.onLine===false
+      ?'端末がオフラインです':'HTTPS接続に失敗しました（DNS・TLS・CORS・サーバー稼働状態を確認）';
+    return error?.message||'通信エラー';
+  }
+  async function testPublicConnection(origin,{fetchImpl=fetch}={}){
+    if(!/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin))throw Error('API接続先が未設定です');
+    async function read(path,service){
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+      const start=Date.now();
+      try{
+        const r=await fetchImpl(origin+path,{method:'GET',mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal});
+        if(!r.ok)throw new ApiError(r.status,'HTTP '+r.status);
+        if(!/^application\/json\b/i.test(r.headers.get('content-type')||''))throw Error('JSONではない応答');
+        const data=await r.json();
+        if(!data||data.ok!==true||data.service!==service)throw Error('Oracle APIの応答形式が不正です');
+        return {data,ms:Date.now()-start,path};
+      }catch(error){
+        if(error instanceof ApiError)throw error;
+        throw Error(transportMessage(error));
+      }finally{clearTimeout(timer);}
+    }
+    async function health(){
+      try{return await read('/api/v1/linkbase/health','linkbase');}
+      catch(error){if(error.status!==404)throw error;return read('/health','link-base-cloud');}
+    }
+    const [h,p]=await Promise.allSettled([health(),read('/api/v1/linkbase/preview','linkbase').then(r=>({...r,items:normalizeItems(r.data)}))]);
+    return {health:h.status==='fulfilled'?{ok:true,ms:h.value.ms,path:h.value.path}:{ok:false,error:h.reason.message},
+      preview:p.status==='fulfilled'?{ok:true,ms:p.value.ms,items:p.value.items}:{ok:false,error:p.reason.message}};
+  }
+  function createClient(origin, {fetchImpl = fetch, now = Date.now} = {}) {
+    let token = '', role = '', expiresAt = 0, generation = 0, communicationsEnabled = false, surveysEnabled = false, entertainmentEnabled = false, noticesPersistent = false, surveysPersistent = false, rehearsalEnabled = false;
+    function clear() { token = ''; role = ''; expiresAt = 0; communicationsEnabled = false; surveysEnabled = false; entertainmentEnabled = false; noticesPersistent = false; surveysPersistent = false; rehearsalEnabled = false; generation++; }
+    function session() {
+      if (token && expiresAt <= now()) clear();
+      return token ? {role, expiresAt, communicationsEnabled, surveysEnabled, entertainmentEnabled, noticesPersistent, surveysPersistent, rehearsalEnabled} : null;
+    }
+    async function request(name, {body, bearer = ''} = {}) {
+      if (!Object.prototype.hasOwnProperty.call(routes, name)) throw Error('未対応のAPI');
+      let base;
+      try { base = new URL(origin); } catch { throw Error('APIの接続先が未設定です'); }
+      if (base.protocol !== 'https:' || base.origin !== origin || base.username || base.password) throw Error('HTTPS接続先を確認してください');
+      const [path, method] = routes[name];
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      try {
+        const r = await fetchImpl(base.origin + '/api/v1/linkbase/demo' + path, {
+          method, mode:'cors', credentials:'omit', cache:'no-store', redirect:'error',
+          headers:{ ...(body === undefined ? {} : {'Content-Type':'application/json'}), ...(bearer ? {Authorization:'Bearer ' + bearer} : {}) },
+          ...(body === undefined ? {} : {body:JSON.stringify(body)}), signal:controller.signal,
+        });
+        if (!r.ok) throw new ApiError(r.status, ({401:'認証に失敗しました。再ログインしてください。',403:'アクセスが許可されていません。',404:'APIまたは項目が見つかりません。',409:'データが変更されたか、項目数の上限に達しました。',429:'操作回数の上限に達しました。少し時間をおいて再試行してください。',503:'データを取得できませんでした。'})[r.status] || 'APIエラー（HTTP ' + r.status + '）');
+        if (!(r.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw Error('API応答の形式が不正です');
+        const data = await r.json();
+        if (!data || data.ok !== true || data.demo !== true || data.service !== 'linkbase') throw Error('検証用APIの応答ではありません');
+        return data;
+      } catch (error) {
+        if (error.name === 'AbortError' || error instanceof TypeError) throw Error(transportMessage(error));
+        throw error;
+      } finally { clearTimeout(timer); }
+    }
+    async function login(wantedRole, password) {
+      if (!['visitor','admin'].includes(wantedRole)) throw Error('権限を選択してください');
+      if (session()) throw Error('ログアウトしてから再ログインしてください');
+      clear();
+      const stamp = generation;
+      const data = await request('login', {body:{role:wantedRole,password}});
+      if (generation !== stamp) throw Error('ログイン処理が終了しました');
+      if (data.role !== wantedRole || !/^[a-f0-9]{64}$/.test(data.token || '') ||
+          !Number.isFinite(data.expiresAt) || data.expiresAt <= now()) throw Error('セッション情報が不正です');
+      token = data.token; role = data.role; expiresAt = data.expiresAt; communicationsEnabled = data.communicationsEnabled === true; surveysEnabled = data.surveysEnabled === true; entertainmentEnabled = data.entertainmentEnabled === true; noticesPersistent = data.noticesPersistent === true; surveysPersistent = data.surveysPersistent === true; rehearsalEnabled = role==='admin'&&data.rehearsalEnabled===true;
+      return session();
+    }
+    async function load() {
+      const current = session();
+      if (!current) throw new ApiError(401,'再ログインしてください');
+      const stamp = generation, bearer = token;
+      try {
+        const [data, summary] = await Promise.all([
+          request('items', {bearer}),
+          current.role === 'admin' ? request('summary', {bearer}) : Promise.resolve(null),
+        ]);
+        if (generation !== stamp || !session()) throw new ApiError(401,'セッションが終了しました');
+        if (summary && (!Number.isInteger(summary.sampleCount) || summary.sampleCount < 0 || summary.sampleCount > 20)) throw Error('集計の形式が不正です');
+        const items = normalizeItems(data);
+        const canEdit = current.role === 'admin' && data.canEdit === true;
+        if (canEdit && (!Number.isSafeInteger(data.revision) || data.revision < 0)) throw Error('データの更新番号が不正です');
+        return {items, sampleCount:summary ? (canEdit ? items.length : summary.sampleCount) : null,
+          canEdit, persistent:canEdit&&data.persistent===true, revision:canEdit ? data.revision : null};
+      } catch (error) {
+        if (error.status === 401 && generation === stamp) clear();
+        throw error;
+      }
+    }
+    async function mutate(operation, {revision, id, title, category} = {}) {
+      const current = session();
+      if (!current) throw new ApiError(401,'再ログインしてください');
+      if (current.role !== 'admin') throw new ApiError(403,'管理者権限が必要です');
+      if (!['create','update','delete'].includes(operation) || !Number.isSafeInteger(revision) || revision < 0) throw Error('更新内容が不正です');
+      const stamp = generation, bearer = token;
+      const body = {operation,revision,...(operation === 'create' ? {} : {id}),
+        ...(operation === 'delete' ? {} : {title,category})};
+      try {
+        const data = await request('mutate',{body,bearer});
+        if (generation !== stamp || !session()) throw new ApiError(401,'セッションが終了しました');
+        if (data.canEdit !== true || !Number.isSafeInteger(data.revision) || data.revision !== revision + 1) throw Error('更新結果が不正です');
+        const items = normalizeItems(data);
+        return {items,sampleCount:items.length,canEdit:true,persistent:data.persistent===true,revision:data.revision};
+      } catch (error) {
+        if (error.status === 401 && generation === stamp) clear();
+        throw error;
+      }
+    }
+    async function communicate(kind, body) {
+      const current = session();
+      if (!current) throw new ApiError(401,'再ログインしてください');
+      if (!current.communicationsEnabled || !['notices','chat','direct'].includes(kind)) throw new ApiError(403,'検証用通信機能は無効です');
+      if (body && ((kind === 'notices' || (kind==='chat'&&body.operation === 'delete')) && current.role !== 'admin')) throw new ApiError(403,'管理者権限が必要です');
+      const stamp = generation, bearer = token;
+      const route = body ? (kind === 'notices' ? 'postNotice' : kind==='direct'?'postDirect':'postChat') : kind;
+      try {
+        const data = await request(route,{body,bearer});
+        if (generation !== stamp || !session()) throw new ApiError(401,'セッションが終了しました');
+        return kind==='direct'?normalizeDirect(data):normalizeCommunication(kind,data);
+      } catch (error) {
+        if (error.status === 401 && generation === stamp) clear();
+        throw error;
+      }
+    }
+    async function survey(body){
+      const current=session();
+      if(!current)throw new ApiError(401,'再ログインしてください');
+      if(!current.surveysEnabled)throw new ApiError(403,'検証用アンケートは無効です');
+      if(body&&((body.operation==='answer')!==(current.role==='visitor')))throw new ApiError(403,'操作権限がありません');
+      const stamp=generation,bearer=token;
+      try{
+        const data=await request(body?'postSurvey':'surveys',{body,bearer});
+        if(generation!==stamp||!session())throw new ApiError(401,'セッションが終了しました');
+        return normalizeSurveys(data,current.role==='admin');
+      }catch(error){
+        if(error.status===401&&generation===stamp)clear();
+        throw error;
+      }
+    }
+    async function rehearsal(){
+      const current=session();
+      if(!current)throw new ApiError(401,'再ログインしてください');
+      if(current.role!=='admin'||!current.rehearsalEnabled)throw new ApiError(403,'管理者専用の検証機能です');
+      const stamp=generation;
+      try{
+        const data=await request('rehearsal',{bearer:token});
+        if(generation!==stamp||!session())throw new ApiError(401,'セッションが終了しました');
+        const r=data.report,keys=['links','official','trash','memos','favorites','viewCounts','commonScores','worldPlayers','worldScores','miniSaveFields','miniTransferCodes','worldSaves'];
+        const date=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
+        if(!r||r.format!=='link-base-offline-rehearsal'||r.version!==1||r.databases!==9||
+           !date(r.createdAt)||!date(r.checkedAt)||!r.counts||Array.isArray(r.counts)||
+           Object.keys(r.counts).length!==keys.length||!keys.every(k=>Object.hasOwn(r.counts,k)&&Number.isSafeInteger(r.counts[k])&&r.counts[k]>=0&&r.counts[k]<=10000))throw Error('検証結果の形式が不正です');
+        return {createdAt:r.createdAt,checkedAt:r.checkedAt,databases:9,counts:Object.fromEntries(keys.map(k=>[k,r.counts[k]]))};
+      }catch(error){
+        if(error.status===401&&generation===stamp)clear();
+        throw error;
+      }
+    }
+    async function entertainment(){
+      const current=session();
+      if(!current)throw new ApiError(401,'再ログインしてください');
+      if(!current.entertainmentEnabled)throw new ApiError(403,'検証用ゲーム・音楽は無効です');
+      const stamp=generation;
+      try{
+        const data=await request('entertainment',{bearer:token});
+        if(generation!==stamp||!session())throw new ApiError(401,'セッションが終了しました');
+        const safeUrl=(value,path)=>{
+          if(value===null)return null;
+          if(typeof value!=='string')throw Error('配信先が不正です');
+          const u=new URL(value);
+          if(u.protocol!=='https:'||u.username||u.password||u.hash||u.pathname+u.search!==path)throw Error('配信先が不正です');
+          return u.href;
+        };
+        if(!Array.isArray(data.games)||data.games.length!==13||!Array.isArray(data.tracks)||data.tracks.length!==10)throw Error('一覧の形式が不正です');
+        const ids=['shogi','othello','chess','suika','garden-gnome','pacman','floppy2048','floppy-bird','tetris','block-blast','2048','factory','race'];
+        const games=data.games.map((g,i)=>{
+          if(!g||g.id!==ids[i]||typeof g.name!=='string'||typeof g.description!=='string'||g.local!==(g.id==='2048'))throw Error('ゲーム情報が不正です');
+          const path=['shogi','othello','chess'].includes(g.id)?'/virtual/arcade/games/board-games/index.html?game='+g.id:
+            ['factory','race'].includes(g.id)?'/virtual/'+g.id+'/':'/virtual/arcade/games/'+g.id+'/index.html';
+          return {id:g.id,name:g.name,description:g.description,local:g.local,launch:safeUrl(g.launch,path)};
+        });
+        const tracks=data.tracks.map((t,i)=>{
+          if(!t||t.id!=='track-'+(i+1)||typeof t.title!=='string'||t.title.length>160)throw Error('曲情報が不正です');
+          return {id:t.id,title:t.title,src:safeUrl(t.src,'/audio/bgm/track-'+(i+1)+'.mp3')};
+        });
+        return {games,tracks};
+      }catch(error){if(error.status===401&&generation===stamp)clear();throw error;}
+    }
+    async function logout() {
+      const bearer = token;
+      clear();
+      if (bearer) await request('logout', {bearer});
+    }
+    return Object.freeze({login,load,mutate,communicate,survey,entertainment,rehearsal,logout,session,clear});
+  }
+  return Object.freeze({createClient,normalizeItems,categories,filterItems,ApiError,testPublicConnection});
+})();
+</script>
+
+<script>
 (function(){
-  'use strict';
-  document.getElementById('origin').textContent=location.origin;
-  document.getElementById('endpoint').textContent=document.querySelector('meta[name="oracle-api-origin"]').content;
-  document.getElementById('login').addEventListener('submit',event=>event.preventDefault());
+'use strict';
+const $=id=>document.getElementById(id);
+const origin=document.querySelector('meta[name="oracle-api-origin"]').content;
+$('origin').textContent=location.origin;$('endpoint').textContent=origin;
+const client=FinderCore.createClient(origin);
+let connected=false,busy=false,snapshot=null,favorites=new Set(),favoritesOnly=false,edit=null,expiryTimer;
+const message=e=>e?.name==='AbortError'?'接続確認がタイムアウトしました。':e instanceof TypeError?'HTTPS接続に失敗しました。許可されたネットワーク・CORS・TLS・APIの稼働状況を確認してください。':e?.message||'通信に失敗しました。';
+function element(tag,txt,cls){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;}
+function btn(txt,fn,cls){const b=element('button',txt,cls);b.type='button';b.disabled=busy;b.addEventListener('click',fn);return b;}
+function controls(){
+  const session=client.session(),authenticated=!!session;
+  $('loginPanel').hidden=authenticated;$('workspace').hidden=!authenticated;
+  $('connect').disabled=busy||authenticated;
+  for(const id of ['role','password','loginButton'])$(id).disabled=busy||!connected||authenticated;
+  for(const id of ['logout','refresh','search','favorites','saveItem','cancelEdit','itemTitle','itemCategory'])$(id).disabled=busy;
+  $('addItem').hidden=!(session?.role==='admin'&&snapshot?.canEdit);
+  $('addItem').disabled=busy||!snapshot?.canEdit;
+  $('sessionRole').textContent=session?.role==='admin'?'管理者・リンク一覧':'利用者・リンク一覧';
+}
+function render(){
+  const session=client.session(),items=snapshot?.items||[];
+  const rows=FinderCore.filterItems(items,{favoritesOnly,favorites,query:$('search').value});
+  $('items').replaceChildren();
+  for(const item of rows){
+    const li=element('li'),actions=element('div',undefined,'card-actions');
+    li.append(element('span',item.title,'card-title'),element('span',item.category,'category'));
+    const star=btn(favorites.has(item.id)?'★ お気に入り':'☆ お気に入り',()=>{if(favorites.has(item.id))favorites.delete(item.id);else favorites.add(item.id);render();},'favorite');
+    star.setAttribute('aria-pressed',String(favorites.has(item.id)));actions.append(star);
+    if(session?.role==='admin'&&snapshot?.canEdit)actions.append(btn('編集',()=>openEditor('update',item)),btn('削除',()=>openEditor('delete',item)));
+    li.append(actions);$('items').append(li);
+  }
+  if(snapshot&&!rows.length)$('items').append(element('li','該当する項目はありません。'));
+  $('favorites').setAttribute('aria-pressed',String(favoritesOnly));
+}
+function closeEditor(){edit=null;$('editor').hidden=true;$('itemTitle').value='';$('itemCategory').value='';}
+function reset(reason){
+  clearTimeout(expiryTimer);client.clear();snapshot=null;favorites.clear();favoritesOnly=false;closeEditor();
+  $('password').value='';$('search').value='';$('listStatus').textContent='';$('items').replaceChildren();$('authStatus').textContent=reason;controls();
+}
+function openEditor(operation,item){
+  if(busy||client.session()?.role!=='admin'||!snapshot?.canEdit)return;
+  edit={operation,id:item?.id,revision:snapshot.revision};
+  $('editor').hidden=false;$('editFields').hidden=operation==='delete';
+  $('editorHeading').textContent=operation==='delete'?'削除確認：'+item.title:operation==='update'?'項目を編集':'項目を追加';
+  $('itemTitle').value=item?.title||'';$('itemCategory').value=item?.category||'';
+  $('saveItem').textContent=operation==='delete'?'削除する':'保存';
+  $('editor').scrollIntoView({block:'nearest'});
+}
+async function exclusive(fn,target){
+  if(busy)return;busy=true;controls();render();
+  try{await fn();}catch(error){
+    if(error?.status===401&&!client.session())reset('認証に失敗しました。パスワードを確認するか、再ログインしてください。');
+    else $(target).textContent=message(error);
+  }finally{busy=false;controls();render();}
+}
+async function load(){
+  snapshot=await client.load();favorites=new Set([...favorites].filter(id=>snapshot.items.some(i=>i.id===id)));
+  $('listStatus').textContent='取得完了・'+snapshot.items.length+'件'+(snapshot.persistent?'・永続保存有効':'');
+}
+$('connect').addEventListener('click',()=>exclusive(async()=>{
+  connected=false;$('status').textContent='Oracleへ接続中…';controls();
+  if(location.protocol!=='https:'||location.origin==='null')throw Error('HTTPSで配信された許可済みのGAS画面が必要です。');
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+  try{
+    const r=await fetch(origin+'/api/v1/linkbase/health',{method:'GET',mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal});
+    if(!r.ok)throw Error('接続失敗：HTTP '+r.status);
+    if(!/^application\/json\b/i.test(r.headers.get('content-type')||''))throw Error('APIの応答形式が不正です。');
+    const data=await r.json();
+    if(data?.ok!==true||data.service!=='linkbase')throw Error('Oracle APIの応答が不正です。');
+    connected=true;$('status').textContent='接続成功（Oracle API）';$('authStatus').textContent='ログインできます。';
+  }finally{clearTimeout(timer);}
+},'status'));
+$('login').addEventListener('submit',event=>{
+  event.preventDefault();
+  if(busy||!connected||client.session())return;
+  const role=$('role').value,password=$('password').value;
+  $('password').value='';
+  if(!password)return;
+  exclusive(async()=>{
+    $('authStatus').textContent='認証中…';
+    const session=await client.login(role,password);
+    clearTimeout(expiryTimer);expiryTimer=setTimeout(()=>reset('セッションの有効期限が切れました。再ログインしてください。'),Math.max(0,session.expiresAt-Date.now()));
+    controls();$('listStatus').textContent='Oracleから取得中…';
+    try{await load();}catch(error){if(error.status===401)throw error;$('listStatus').textContent=message(error);}
+  },'authStatus');
+});
+$('refresh').addEventListener('click',()=>exclusive(async()=>{closeEditor();await load();},'listStatus'));
+$('search').addEventListener('input',render);
+$('favorites').addEventListener('click',()=>{if(!busy){favoritesOnly=!favoritesOnly;render();}});
+$('logout').addEventListener('click',()=>exclusive(async()=>{
+  try{await client.logout();reset('ログアウトしました。');}
+  catch{reset('端末側ではログアウトしました。サーバー側の終了確認はできませんでした。');}
+},'authStatus'));
+$('addItem').addEventListener('click',()=>openEditor('create'));
+$('cancelEdit').addEventListener('click',closeEditor);
+$('editForm').addEventListener('submit',event=>{
+  event.preventDefault();if(busy||!edit||client.session()?.role!=='admin'||!snapshot?.canEdit)return;
+  const op=edit.operation,fields={...edit,title:$('itemTitle').value.trim(),category:$('itemCategory').value.trim()};
+  if(op!=='delete'&&(!fields.title||!fields.category)){$('listStatus').textContent='タイトルと分類を入力してください。';return;}
+  exclusive(async()=>{
+    try{
+      snapshot=await client.mutate(op,fields);closeEditor();$('search').value='';favoritesOnly=false;
+      $('listStatus').textContent='更新しました・'+snapshot.items.length+'件';
+    }catch(error){
+      if(error.status===409){closeEditor();await load();$('listStatus').textContent='他の更新と競合したか項目数の上限です。最新データを確認してください。';return;}
+      throw error;
+    }
+  },'listStatus');
+});
+controls();
 })();
 </script>
 </body>

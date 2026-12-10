@@ -77,8 +77,22 @@ try{
     return doGet({parameter:{view:query}}).html;
   }
   const frontend=httpsServer(tls,(req,res)=>{
-    if(!['/','/diagnostics'].includes(req.url)){res.writeHead(404);res.end();return;}
+    if(!['/','/diagnostics','/web-diagnostics'].includes(req.url)){res.writeHead(404);res.end();return;}
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+    if(req.url==='/web-diagnostics'){
+      const doGet=runInNewContext(read('web/Code.gs')+'\ndoGet;',{
+        UrlFetchApp:{fetch(url,options){
+          assert.equal(url,'https://raw.githubusercontent.com/morigu812-svg/My-Links/'+encodeURIComponent('オラクル')+'/oracle/gas/web/Diagnostics.html');
+          assert.equal(options.followRedirects,false);
+          return {getResponseCode:()=>200,getContentText:()=>read('web/Diagnostics.html')};
+        }},
+        HtmlService:{createHtmlOutput(html){return {html,setTitle(){return this;},addMetaTag(){return this;}};}},
+        console:{error(){throw Error('Mock GAS diagnostics failed');}},
+      });
+      // Only in this isolated test, substitute the disposable HTTPS API origin.
+      res.end(doGet({parameter:{view:'diagnostics'}}).html.replaceAll('https://linkbase.freemyip.com',apiOrigin));
+      return;
+    }
     res.end(render(req.url==='/diagnostics'?'diagnostics':''));
   });
   frameOrigin=await listen(frontend);
@@ -93,9 +107,9 @@ try{
   const api=httpsServer(tls,real.listeners('request')[0]);
   apiOrigin=await listen(api);
   const wrapper=await listen(httpsServer(tls,(req,res)=>{
-    if(req.url!=='/'){res.writeHead(404);res.end();return;}
+    if(!['/','/web-diagnostics'].includes(req.url)){res.writeHead(404);res.end();return;}
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
-    res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100vw;height:100vh;border:0;display:block}</style><iframe id="app" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" src="'+frameOrigin+'/"></iframe>');
+    res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100vw;height:100vh;border:0;display:block}</style><iframe id="app" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" src="'+frameOrigin+(req.url==='/web-diagnostics'?'/web-diagnostics':'/')+'"></iframe>');
   }));
   browser=await (engine==='webkit'?webkit:chromium).launch();
   async function makePage(viewport){
@@ -331,6 +345,65 @@ try{
       console.log('PASS: '+engine+' current luxury preview, '+viewport.width+'x'+viewport.height+', zero network requests');
     }finally{await ctx.close();}
   }
+  // Actual active web diagnostics: browser CORS, login, real API-backed writes,
+  // visitor refresh, search and logout, using the isolated local API only.
+  const diagnosticsContext=await browser.newContext({viewport:{width:820,height:1180},ignoreHTTPSErrors:true});
+  try{
+    const errors=[],external=[],requests=[];
+    await diagnosticsContext.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(![apiOrigin,frameOrigin,wrapper].includes(url.origin)){external.push(url.origin);return route.abort();}
+      if(url.origin===apiOrigin)requests.push([route.request().method(),url.pathname]);
+      return route.continue();
+    });
+    async function diag(role,password){
+      const page=await diagnosticsContext.newPage();
+      page.on('pageerror',error=>errors.push(error.message));
+      await page.goto(wrapper+'/web-diagnostics');
+      const frame=page.frameLocator('#app');
+      await expect(frame.locator('#loginButton')).toBeDisabled();
+      await expect(frame.locator('#workspace')).toBeHidden();
+      await frame.locator('#connect').click();
+      await text(frame,'#status','接続成功');
+      await expect(frame.locator('#loginButton')).toBeEnabled();
+      await frame.locator('#role').selectOption(role);
+      await frame.locator('#password').fill(password);
+      await frame.locator('#loginButton').click();
+      await expect(frame.locator('#workspace')).toBeVisible();
+      await text(frame,'#listStatus','取得完了');
+      await expect(frame.locator('#password')).toHaveValue('');
+      return frame;
+    }
+    const webAdmin=await diag('admin',adminPassword),webVisitor=await diag('visitor',visitorPassword);
+    await expect(webVisitor.locator('#addItem')).toBeHidden();
+    await expect(webAdmin.locator('#addItem')).toBeVisible();
+    await webAdmin.locator('#addItem').click();
+    await webAdmin.locator('#itemTitle').fill('Real web diagnostics item');
+    await webAdmin.locator('#itemCategory').fill('Integration test');
+    await webAdmin.locator('#saveItem').click();
+    await text(webAdmin,'#listStatus','更新しました');
+    await webVisitor.locator('#refresh').click();
+    await text(webVisitor,'#listStatus','取得完了');
+    await webVisitor.locator('#search').fill('Real web diagnostics item');
+    await expect(webVisitor.locator('#items li')).toHaveCount(1);
+    await text(webVisitor,'#items','Real web diagnostics item');
+    await expect(webVisitor.locator('#items').getByRole('button',{name:'編集',exact:true})).toHaveCount(0);
+    await webAdmin.locator('#items li').filter({hasText:'Real web diagnostics item'}).getByRole('button',{name:'削除',exact:true}).click();
+    await webAdmin.locator('#saveItem').click();
+    await text(webAdmin,'#listStatus','更新しました');
+    await webVisitor.locator('#refresh').click();
+    await text(webVisitor,'#items','該当する項目はありません');
+    for(const frame of [webAdmin,webVisitor]){
+      await frame.locator('#logout').click();
+      await expect(frame.locator('#workspace')).toBeHidden();
+      await text(frame,'#authStatus','ログアウトしました');
+    }
+    assert.ok(requests.some(([method,path])=>method==='GET'&&path==='/api/v1/linkbase/health'));
+    assert.ok(requests.some(([method,path])=>method==='POST'&&path===prefix+'/auth/login'));
+    assert.ok(requests.some(([method,path])=>method==='POST'&&path===prefix+'/admin/items'));
+    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+    console.log('PASS: '+engine+' active GAS diagnostics with direct authenticated HTTPS API');
+  }finally{await diagnosticsContext.close();}
   console.log('BROWSER_SMOKE_OK '+engine);
 }finally{
   if(browser)await browser.close();
