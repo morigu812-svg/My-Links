@@ -29,7 +29,8 @@ services:
       NODE_ENV: production
       HOST: "0.0.0.0"
       PORT: "8080"
-      ALLOWED_ORIGINS: ""
+      # Explicit operator-approved exact HTTPS origins only; empty denies browser CORS.
+      ALLOWED_ORIGINS: "${LINKBASE_APPROVED_ORIGINS:-}"
       ORACLE_CORE_ENABLED: "0"
       ORACLE_MIGRATION_CHECK_ENABLED: "0"
       # Remain health-only until the operator explicitly configures the demo.
