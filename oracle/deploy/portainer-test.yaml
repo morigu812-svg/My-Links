@@ -1,0 +1,27 @@
+# Portainer GitOps trial only: separate from the existing 18080/18081 services.
+# No public listener, production credentials, volumes, or migration activation.
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    pull_policy: build
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18082:8080"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 1.0
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      ALLOWED_ORIGINS: ""
+      ORACLE_CORE_ENABLED: "0"
+      ORACLE_MIGRATION_CHECK_ENABLED: "0"
+      DEMO_MUTATIONS: "0"
