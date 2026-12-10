@@ -35,6 +35,7 @@ function fixtureSource(){
     isSessionValid_:(role,t)=>role==='VISITOR'&&t==='fixture-visitor',
     Utilities:{DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(_,v)=>Array.from(createHash('sha256').update(v).digest())},
     twoColumnRecordsSheet_:(name,headers,create)=>{assert.equal(name,'VisitorFavorites');assert.equal(create,false);calls.push('favorite-read');return sheet(favoriteRows);},
+    PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},
     CacheService:{getScriptCache:()=>({})},readChunkedJsonCache_:()=>null,
     LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},linkViewsSheet_:()=>sheet(viewRows),
     writeChunkedJsonCache_:()=>{},
@@ -44,7 +45,7 @@ function fixtureSource(){
   const core=runInNewContext(
     extract('function visitorFavoritesProfile_(secret, token)','function setVisitorFavorite(linkId, favorite, secret, token)')+
     extract('function linkViewsSnapshot_()','function invalidateLinkViews_()')+
-    extract('function getLinkViewCounts(viewerToken)','function setLinkViewVisibility(linkId,visible,adminToken)')+
+    extract('const LINK_SORT_MODES_ = ','function setLinkViewVisibility(linkId,visible,adminToken)')+
     '\n({visitorFavoritesProfile_,getVisitorFavorites,linkViewsSnapshot_,getLinkViewCounts});',context);
   const snapshot={linkIds:[...linkIds],favorites:favoriteRows.map(([p,id])=>({profile:p,linkId:id})),views:plain(core.linkViewsSnapshot_().entries)};
   return {core,snapshot,calls};
@@ -75,7 +76,9 @@ test('on-disk fixture preserves favorite ownership, view privacy, counts and sou
     assert.deepEqual(fixtureFavorites(db,A,approved),['fixture-a','fixture-b']);
     assert.deepEqual(fixtureFavorites(db,B,approved),['fixture-c']);
     assert.deepEqual(fixtureFavorites(db,profile('c'.repeat(64)),approved),[]);
-    const original=plain(f.core.getLinkViewCounts('fixture-visitor').links);
+    const result=plain(f.core.getLinkViewCounts('fixture-visitor'));
+    assert.equal(result.sortMode,'popular');
+    const original=result.links;
     assert.deepEqual(original,[
       {id:'fixture-c',count:5},{id:'fixture-a',count:5},{id:'fixture-b'},{id:'fixture-d',count:0},
     ]);
