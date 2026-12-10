@@ -15,7 +15,6 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.parse
 
 DOMAIN = "linkbase.freemyip.com"
 SITE = Path("/etc/nginx/sites-enabled/link-base-hostname-" + DOMAIN)
@@ -25,6 +24,7 @@ ROUTES = r'''
     location = /portainer { return 308 /portainer/; }
     location ^~ /portainer/ {
         proxy_pass https://127.0.0.1:9443/;
+        proxy_ssl_protocols TLSv1.2 TLSv1.3;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -106,20 +106,50 @@ def request(path, local_portainer=False):
     return int(status), body
 
 
-def verify_public():
+def verify_public_once():
     status, body = request("/api/v1/linkbase/health")
     if status != 200 or json.loads(body).get("ok") is not True:
-        raise RuntimeError("LINK BASE health verification failed")
+        raise RuntimeError("LINK BASE health verification failed (HTTP " + str(status) + ")")
     status, body = request("/portainer/api/status")
     if status != 200 or not isinstance(json.loads(body), dict):
-        raise RuntimeError("Portainer public status verification failed")
+        raise RuntimeError("Portainer /portainer/api/status failed (HTTP " + str(status) + ")")
     status, body = request("/portainer/")
     if status != 200 or "portainer" not in body.lower():
-        raise RuntimeError("Portainer HTML verification failed")
+        raise RuntimeError("Portainer HTML verification failed (HTTP " + str(status) + ")")
     # An unauthenticated request must not gain access to the Docker environments.
     status, _ = request("/portainer/api/endpoints")
     if status not in (401, 403):
-        raise RuntimeError("Portainer authentication verification failed")
+        raise RuntimeError("Portainer authentication verification failed (HTTP " + str(status) + ")")
+
+
+def verify_public(attempts=1):
+    # Nginx reload returns before its replacement workers have taken over.
+    # Retry the whole check without accepting a failed or unauthenticated route.
+    last_error = None
+    for attempt in range(attempts):
+        try:
+            verify_public_once()
+            return
+        except (RuntimeError, ValueError) as error:
+            last_error = error
+            if attempt + 1 < attempts:
+                time.sleep(1)
+    raise RuntimeError(str(last_error))
+
+
+def connection_diagnostics():
+    # Only statuses for fixed public URLs; no logs, tokens or response bodies.
+    for label, path, local in [
+        ("backend-status", "/api/status", True),
+        ("backend-admin-check", "/api/users/admin/check", True),
+        ("proxy-status", "/portainer/api/status", False),
+        ("proxy-html", "/portainer/", False),
+    ]:
+        try:
+            status, _ = request(path, local_portainer=local)
+            print("DIAGNOSTIC " + label + " HTTP " + str(status), file=sys.stderr)
+        except Exception:
+            print("DIAGNOSTIC " + label + " connection failed", file=sys.stderr)
 
 
 def main():
@@ -172,11 +202,12 @@ def main():
     status, body = request("/api/v1/linkbase/health")
     if status != 200 or json.loads(body).get("ok") is not True:
         raise RuntimeError("Existing public HTTPS/API must be healthy before setup")
-    print("".join(difflib.unified_diff(source.splitlines(True), updated.splitlines(True),
-                                    fromfile="existing-nginx", tofile="ipad-nginx")))
     if not args.apply:
+        print("".join(difflib.unified_diff(source.splitlines(True), updated.splitlines(True),
+                                        fromfile="existing-nginx", tofile="ipad-nginx")))
         print("CHECK ONLY: add --apply to configure the existing host")
         return
+    print("Preflight passed. Configuring Portainer HTTPS access...", flush=True)
     backup_dir = Path("/root/linkbase-portainer-ipad-" + time.strftime("%Y%m%d-%H%M%S"))
     backup_dir.mkdir(mode=0o700)
     backup = backup_dir / "nginx.before"
@@ -216,8 +247,10 @@ def main():
         site.write_text(updated)
         run("nginx", "-t")
         run("systemctl", "reload", "nginx")
-        verify_public()
+        verify_public(attempts=15)
     except BaseException:
+        if config_changed:
+            connection_diagnostics()
         failures = []
         if config_changed:
             try:
