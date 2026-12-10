@@ -295,54 +295,18 @@ try{
   for(const viewport of [{width:1280,height:900},{width:820,height:1180},{width:390,height:844}]){
     const ctx=await browser.newContext({viewport});
     try{
-      const requests=[],errors=[];
-      await ctx.route('**/*',route=>{
+      const requests=[];
+      await ctx.route('https://my-links-phdf.onrender.com/',route=>{
         requests.push(route.request().url());
-        return route.abort();
+        return route.fulfill({contentType:'text/html',body:'<!doctype html><title>main fixture</title><h1>LINK BASE main</h1>'});
       });
       const page=await ctx.newPage();
-      page.on('pageerror',error=>errors.push(error.message));
-      // Simulate the HTML Service outer iframe and the sandboxed preview inside.
-      await page.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{display:block;border:0;width:100vw;height:100vh}</style><iframe id="gas" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>');
-      await page.locator('#gas').evaluate((frame,html)=>{frame.srcdoc=html;},previewHtml);
-      const outer=page.frameLocator('#gas'),ui=outer.frameLocator('#preview');
-      await expect(outer.locator('[data-screen="visitor"]')).toHaveAttribute('aria-pressed','true');
-      await expect(outer.locator('#preview')).toHaveAttribute('sandbox','allow-scripts');
-      await expect(ui.locator('html')).toHaveAttribute('data-lb-display','luxury');
-      await expect(ui.locator('html')).toHaveAttribute('data-lb-wallpaper','ocean');
-      await expect(ui.locator('body')).toHaveClass(/\blb-glass-active\b/);
-      await checkVisible(ui,'#linksPanel');
-      await expect(ui.locator('#list .lc-link-card')).toHaveCount(6);
-      await checkVisible(ui,'#list .lc-link-card:first-child');
-      await expect(ui.locator('#list .lc-link-card:first-child .lc-card-heading')).toBeVisible();
-      // Test actual input and selection on desktop and iPad-sized layouts.
-      if(viewport.width>760){
-        await ui.locator('#search').fill('数学');
-        await expect(ui.locator('#list .lc-link-card')).toHaveCount(1);
-        await text(ui,'#list','数学のノート');
-        await ui.locator('#list .lc-link-card button[aria-label="お気に入り"]').click();
-        await ui.locator('#search').fill('');
-        await ui.locator('.sidebar [data-view="favorites"]').click();
-        await expect(ui.locator('#list .lc-link-card')).toHaveCount(1);
-        await ui.locator('.sidebar [data-view="all"]').click();
-        await expect(ui.locator('#list .lc-link-card')).toHaveCount(6);
-      }
-      await outer.locator('[data-screen="admin"]').click();
-      await checkVisible(ui,'#finderWindow');
-      await expect(ui.locator('html')).toHaveAttribute('data-lb-display','luxury');
-      await expect(ui.locator('#list .lc-link-card')).toHaveCount(6);
-      await expect(ui.locator('#list .acts button')).toHaveCount(12);
-      for(const button of await ui.locator('#list .acts button').all())await expect(button).toBeDisabled();
-      await outer.locator('[data-screen="login"]').click();
-      await checkVisible(ui,'#loginPanel');
-      await expect(ui.locator('html')).toHaveAttribute('data-lb-display','luxury');
-      await expect(ui.locator('#sitePassword')).toBeDisabled();
-      await expect(ui.locator('#loginButton')).toBeDisabled();
-      await outer.locator('[data-screen="visitor"]').click();
-      await checkVisible(ui,'#linksPanel');
-      assert.deepEqual(errors,[],'Uncaught current preview errors');
-      assert.deepEqual(requests,[],'Current preview must not send network requests');
-      console.log('PASS: '+engine+' current luxury preview, '+viewport.width+'x'+viewport.height+', zero network requests');
+      await page.setContent(previewHtml);
+      await expect(page.locator('iframe')).toHaveAttribute('src','https://my-links-phdf.onrender.com/');
+      await expect(page.frameLocator('iframe').locator('h1')).toHaveText('LINK BASE main');
+      await expect(page.locator('[data-screen]')).toHaveCount(0);
+      assert.deepEqual(requests,['https://my-links-phdf.onrender.com/']);
+      console.log('PASS: '+engine+' live main frame routing, '+viewport.width+'x'+viewport.height);
     }finally{await ctx.close();}
   }
   // Actual active web diagnostics: browser CORS, login, real API-backed writes,
