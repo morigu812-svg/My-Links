@@ -138,3 +138,26 @@ Use the current combined version-2 export from a fresh, authorized frozen spread
 `node oracle/core-backup.mjs backup PRIVATE_DB NEW_PRIVATE_DIR` creates a transactionally consistent SQLite snapshot using VACUUM INTO and validates it, including the durable click-event ledger. This can delay active writers: run during a quiet period. The restore command writes to a new private path only. `node oracle/core-recovery.mjs VERIFIED_BACKUP NEW_PRIVATE_JSON` exports the six normalized legacy collections for manual reconciliation; it does not automatically replace a spreadsheet and does not preserve post-cutover event receipts in the JSON. Retain the SQLite backup for exact restoration. Backups are not encrypted or automatically transferred off-site. A backup schedule has not been installed on the host.
 
 The release workflow now runs the original regression suite, Oracle API tests, Node/Docker smoke tests, synthetic Finder browser smoke tests, release verification and fictional combined cutover preparation. CI never uses actual application data. This is a compatibility-first hybrid deployment preparation, not a complete backend conversion: the original GAS authentication, remaining Sheets data, existing chat/notice/survey services and file storage, and existing game ranking/save systems remain authoritative for their current functions. Full live migration of those dependencies, production authorization and actual browser operation remain unverified. Do not enable the generated flags, replace existing deployments, stop legacy services or switch authoritative data until the relevant live checks and reconciliation have been performed.
+
+
+## Data-only rehearsal on the existing Docker host
+
+The real six-collection migration now also has a data-only preparation command. Unlike the combined release preparer it requires neither Git nor npm inside the execution container. It accepts only an authorized private version-2 export from the frozen migration backup. It produces a separate validated stage, primary database, backup, restored database and count-only report. Every migrated record, favorite and view-count visibility flag is checked against the verified stage, not just the total row counts. The generated database is NOT a live backend.
+
+With a clean checkout of the Oracle branch, a private operator-owned input directory containing the exported JSON (mode 0600), and a separate private output directory (both mode 0700), the local Docker host can run the checked-out source using its existing Node 22 API image. Mount only those dedicated directories and the Oracle code; no Docker socket, live volumes, credentials or network are needed. For example, from the checkout root on the authorized server:
+
+
+```sh
+image=$(sudo docker inspect --format '{{.Image}}' linkbase-api-git-api-1)
+sudo docker run --rm --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --pids-limit 64 --memory 384m --cpus 0.75 \
+  --user "$(id -u):$(id -g)" \
+  --mount "type=bind,src=$(pwd)/oracle,dst=/app,readonly" \
+  --mount "type=bind,src=$HOME/linkbase-private-input,dst=/input,readonly" \
+  --mount "type=bind,src=$HOME/linkbase-private-output,dst=/output" \
+  --entrypoint node "$image" \
+  /app/deploy/core-data-rehearsal.mjs prepare /input/export.json /output/prepared
+
+```
+
+Do not reuse the live application data directory or mount any secret files. The two host directories must already exist, be privately owned by the invoking user, and prepared must not exist. The input export is not to be committed, uploaded to a public repository, or sent in chat. The report flags missing collections, invalid exclusion records and missing engagement sources. A successful rehearsal does not mean the export is current or that the deployment is authorized. No network permissions, running Portainer stack, GAS configuration or production database is changed. Keep the frozen export, check missing-source flags, and perform the existing cutover gates separately.
