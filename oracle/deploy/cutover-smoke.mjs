@@ -52,6 +52,23 @@ try{
   assert.equal(report.ok,true);
   assert.equal(report.activated,false);
   assert.ok(!JSON.stringify(report).includes(gas.ORACLE_CORE_SHARED_KEY));
+  // The same object keys in another insertion order are still identical data.
+  const summaryPath=join(dest,'summary.json'),originalSummary=readFileSync(summaryPath,'utf8');
+  const stored=JSON.parse(originalSummary);
+  const reordered={...stored,counts:Object.fromEntries(Object.entries(stored.counts).reverse())};
+  writeFileSync(summaryPath,JSON.stringify(reordered));
+  assert.equal(verifyPreparedCutover(dest).ok,true);
+  // Actual differences must still be rejected, including types and engagement counts.
+  for(const invalid of [
+    {...stored,counts:{...stored.counts,Links:stored.counts.Links+1}},
+    {...stored,counts:{...stored.counts,Links:String(stored.counts.Links)}},
+    {...stored,counts:{...stored.counts,Unexpected:0}},
+    {...stored,engagement:{...stored.engagement,favoriteCount:stored.engagement.favoriteCount+1}},
+  ]){
+    writeFileSync(summaryPath,JSON.stringify(invalid));
+    assert.throws(()=>verifyPreparedCutover(dest),/Cutover data report mismatch/);
+  }
+  writeFileSync(summaryPath,originalSummary);
   const gasPath=join(dest,'gas-properties.json');
   writeFileSync(gasPath,JSON.stringify({...gas,ORACLE_CORE_ENABLED:'1'}));
   assert.throws(()=>verifyPreparedCutover(dest),/GAS configuration mismatch/);
