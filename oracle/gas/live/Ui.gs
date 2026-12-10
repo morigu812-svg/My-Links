@@ -2,13 +2,14 @@
 // and oracleCoreRpc_; no external application frame or browser signing secret.
 const ORACLE_MAIN_UI_COMMIT_ = 'cc65cb07e5c8ddf27a3a6ae7ccf14e0bd99fab37';
 const ORACLE_UI_ASSETS_ = 'https://my-links-phdf.onrender.com/';
+var oracleUiRequestCache_ = {};
 
 function oracleMainDoGet_(e) {
   const pages = {index:'index.html',admin:'admin.html',audit:'admin-audit.html',memos:'memos.html'};
   const page = String(e && e.parameter && e.parameter.page || 'index');
   if (!Object.prototype.hasOwnProperty.call(pages,page)) throw Error('Unknown page');
   // Never quietly present Sheets/demo storage as an active Oracle deployment.
-  if (!oracleCoreEnabled_()) {
+  if (!oracleCoreEnabled_() || PropertiesService.getScriptProperties().getProperty('ORACLE_SETUP_IN_PROGRESS')==='1') {
     return HtmlService.createHtmlOutput('<h1>LINK BASE</h1><p>GASとOracle APIの接続設定が未完了です。</p>')
       .setTitle('LINK BASE').addMetaTag('viewport','width=device-width, initial-scale=1');
   }
@@ -19,10 +20,11 @@ function oracleMainDoGet_(e) {
 
 function oracleUiFetch_(path) {
   if (!/^[a-zA-Z0-9_.-]+\.(html|css|js)$/.test(path)) throw Error('Invalid UI asset');
+  if (Object.prototype.hasOwnProperty.call(oracleUiRequestCache_,path)) return oracleUiRequestCache_[path];
   const url = 'https://raw.githubusercontent.com/morigu812-svg/My-Links/' + ORACLE_MAIN_UI_COMMIT_ + '/' + path;
   const response = UrlFetchApp.fetch(url,{followRedirects:false,validateHttpsCertificates:true,muteHttpExceptions:true});
   if (response.getResponseCode() !== 200) throw Error('UI asset unavailable: '+path);
-  return response.getContentText('UTF-8');
+  return oracleUiRequestCache_[path] = response.getContentText('UTF-8');
 }
 
 function oracleNativeTransport_(source, filename) {
@@ -52,6 +54,19 @@ function oracleBuildMainHtml_(filename,serviceUrl) {
   if (!/^https:\/\/script\.google\.com\//.test(serviceUrl)) throw Error('Deploy as a GAS web application');
   let html = oracleUiFetch_(filename);
   if (!/<\/html>/i.test(html)) throw Error('Invalid main UI');
+  // Fetch the fixed, main-commit JS/CSS assets in one bounded batch, not one
+  // sequential UrlFetch per file. No caller-provided URL is accepted.
+  const paths = Array.from(new Set(Array.from(html.matchAll(/(?:src|href)=["']\.\/([a-zA-Z0-9_.-]+\.(?:js|css))(?:\?[^"']*)?["']/g),m=>m[1])))
+    .filter(path=>!Object.prototype.hasOwnProperty.call(oracleUiRequestCache_,path));
+  if (paths.length>150) throw Error('Unexpected UI asset count');
+  if (paths.length) {
+    const responses = UrlFetchApp.fetchAll(paths.map(path=>({url:'https://raw.githubusercontent.com/morigu812-svg/My-Links/'+ORACLE_MAIN_UI_COMMIT_+'/'+path,
+      followRedirects:false,validateHttpsCertificates:true,muteHttpExceptions:true})));
+    responses.forEach((response,i)=>{
+      if (response.getResponseCode()!==200) throw Error('UI asset unavailable: '+paths[i]);
+      oracleUiRequestCache_[paths[i]]=response.getContentText('UTF-8');
+    });
+  }
   html = html.replace(/<head([^>]*)>/i,'<head$1><base href="'+ORACLE_UI_ASSETS_+'" target="_top">');
   html = html.replace(/<script\b([^>]*?)\bsrc=["']\.\/([^"'?]+\.js)(?:\?[^"']*)?["']([^>]*)>\s*<\/script>/gi,
     function(_,before,path,after) {
