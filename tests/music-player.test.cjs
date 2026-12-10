@@ -91,3 +91,23 @@ test('personal order survives reload, appends new releases, and drives a fresh p
  next.orderEditor().onSave(next.orderEditor().getDefaults());
  assert.equal(Object.keys(s.memory).some(key=>key.startsWith('linkBaseMusicOrderV1:')),false);
 });
+
+test('selecting another queue occurrence of the same song starts at its beginning',async()=>{
+ const s=await setup();
+ s.button('キューに追加').onclick();
+ s.button('キューに追加').onclick();
+ s.button('キュー').onclick();
+ const rows=s.panel.querySelectorAll('[data-track]');
+ rows[0].querySelector('button').onclick();await flush();
+ s.audio.currentTime=35;
+ rows[1].querySelector('button').onclick();await flush();
+ assert.equal(s.audio.currentTime,0);
+});
+test('native pause updates administrator playback controls',async()=>{
+ const s=await setup({},true);
+ s.button('再生').onclick();await flush();
+ assert.ok(s.buttons().some(b=>b.textContent==='停止'));
+ s.audio.events.pause();
+ assert.ok(s.buttons().some(b=>b.textContent==='再生'));
+ assert.ok(!s.buttons().some(b=>b.textContent==='停止'));
+});
