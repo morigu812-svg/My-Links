@@ -7,12 +7,10 @@ const read=name=>readFileSync(new URL('./gas/web/'+name,import.meta.url),'utf8')
 const index=read('Index.html'),diagnostics=read('Diagnostics.html'),loader=read('Code.gs');
 const marker='<!-- LINK BASE Cloud test UI -->';
 
-test('GAS serves the live main application without preview role selection',()=>{
+test('GAS does not embed or redirect to the existing main deployment',()=>{
   assert.ok(index.includes(marker));
-  assert.match(index,/<iframe src="https:\/\/my-links-phdf\.onrender\.com\/"/);
-  assert.match(index,/title="LINK BASE"/);
-  assert.match(index,/target="_blank" rel="noopener"/);
-  assert.doesNotMatch(index,/const docs=|data-screen=|srcdoc=|通信停止中|架空データ/);
+  assert.doesNotMatch(index,/<iframe|onrender\.com|srcdoc=|location\.(?:href|replace|assign)/i);
+  assert.match(index,/GASとOracle API/);
 });
 
 function runLoader(event,{status=200,invalid=false}={}){
