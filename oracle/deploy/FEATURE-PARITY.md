@@ -1,0 +1,24 @@
+# Current LINK BASE migration contract
+
+Baseline: main cc65cb07e5c8ddf27a3a6ae7ccf14e0bd99fab37 (actual original application source). This is a source-compatibility audit, not a live deployment or completed feature migration.
+
+- Main bridge allowlisted methods: 113.
+- Before this change: 111 on the Oracle branch.
+- Missing current methods: getLinkSortSettings, saveLinkSortSettings.
+- Those two settings handlers are now copied from the pinned main source, and the view-count response includes the same sortMode field while preserving the Oracle branch's existing viewer/admin checks.
+- The bridge allowlist now matches all 113 names in the pinned source. No allowed origins were added or changed.
+
+See legacy-bridge-contract.json and ../legacy-bridge-contract.test.mjs. Source-level coverage does not prove runtime compatibility, browser UI parity, actual credentials, or production data availability. The independent chat/Supabase, notices, surveys, game/ranking/media and other transports require separate end-to-end acceptance tests. Main and the trial API continue to have separate data and authentication.
+
+## Integration status
+
+| Area | Existing implementation / remaining work |
+| --- | --- |
+| Core links, official links, Trash, memos | Private snapshot/SQLite storage + signed server-only core implementation already exists; production activation disabled |
+| Favorites and view counts | Private engagement migration and signed operations already exist; no production activation |
+| Login, identities, terms, admin and audit | Original GAS session/authorization path; must be preserved, not replaced by demo passwords |
+| Link sort settings | Original GAS script properties and audit-only authorization retained; two missing methods added to migration source |
+| Chat and files, notices, surveys | Existing GAS/Supabase services and trial implementations are distinct; actual production integration unverified |
+| Music, games, rankings, saves, logs, preferences | Separate original application dependencies; source contract does not verify these |
+
+The active GAS web loader still serves the isolated main-derived preview and the real HTTPS trial diagnostics. It does not serve the actual production dataset. No production Sheets records, credentials, tokens, or Supabase data were retrieved, exported, or modified. No new communication relay, public endpoint, or network permission is introduced. Production rollout must use the existing authorized application access path, separately validate end-user permissions, and satisfy the cutover and recovery gates in ../legacy/README.md. Do not activate a parallel writer or switch data stores until the operator has a verified backup, a consistent frozen snapshot and authorization for the deployment.
