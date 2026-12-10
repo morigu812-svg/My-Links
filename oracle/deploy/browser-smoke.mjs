@@ -266,6 +266,71 @@ try{
   assert.equal(adminPage.url(),wrapper+'/');assert.equal(visitorPage.url(),wrapper+'/');
   assert.deepEqual(pageErrors,[]);
   console.log('PASS: '+engine+' game, disabled unconfigured audio, logout and no uncaught page errors');
+  // Independently exercise the active web/ loader and the current main-derived
+  // UI, not just the older authenticated Finder demo. No live services are used.
+  const previewLoader=runInNewContext(read('web/Code.gs')+'\ndoGet;',{
+    UrlFetchApp:{fetch(url,options){
+      assert.equal(url,'https://raw.githubusercontent.com/morigu812-svg/My-Links/'+encodeURIComponent('オラクル')+'/oracle/gas/web/Index.html');
+      assert.equal(options.followRedirects,false);
+      return {getResponseCode:()=>200,getContentText:()=>read('web/Index.html')};
+    }},
+    HtmlService:{createHtmlOutput(html){return {html,setTitle(){return this;},addMetaTag(){return this;}};}},
+    console:{error(){throw Error('Mock GAS page failed');}},
+  });
+  const previewHtml=previewLoader({parameter:{}}).html;
+  for(const viewport of [{width:1280,height:900},{width:820,height:1180},{width:390,height:844}]){
+    const ctx=await browser.newContext({viewport});
+    try{
+      const requests=[],errors=[];
+      await ctx.route('**/*',route=>{
+        requests.push(route.request().url());
+        return route.abort();
+      });
+      const page=await ctx.newPage();
+      page.on('pageerror',error=>errors.push(error.message));
+      // Simulate the HTML Service outer iframe and the sandboxed preview inside.
+      await page.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{display:block;border:0;width:100vw;height:100vh}</style><iframe id="gas" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>');
+      await page.locator('#gas').evaluate((frame,html)=>{frame.srcdoc=html;},previewHtml);
+      const outer=page.frameLocator('#gas'),ui=outer.frameLocator('#preview');
+      await expect(outer.locator('[data-screen="visitor"]')).toHaveAttribute('aria-pressed','true');
+      await expect(outer.locator('#preview')).toHaveAttribute('sandbox','allow-scripts');
+      await expect(ui.locator('html')).toHaveAttribute('data-lb-display','luxury');
+      await expect(ui.locator('html')).toHaveAttribute('data-lb-wallpaper','ocean');
+      await expect(ui.locator('body')).toHaveClass(/\blb-glass-active\b/);
+      await checkVisible(ui,'#linksPanel');
+      await expect(ui.locator('#list .lc-link-card')).toHaveCount(6);
+      await checkVisible(ui,'#list .lc-link-card:first-child');
+      await expect(ui.locator('#list .lc-link-card:first-child .lc-card-heading')).toBeVisible();
+      // Test actual input and selection on desktop and iPad-sized layouts.
+      if(viewport.width>760){
+        await ui.locator('#search').fill('数学');
+        await expect(ui.locator('#list .lc-link-card')).toHaveCount(1);
+        await text(ui,'#list','数学のノート');
+        await ui.locator('#list .lc-link-card button[aria-label="お気に入り"]').click();
+        await ui.locator('#search').fill('');
+        await ui.locator('.sidebar [data-view="favorites"]').click();
+        await expect(ui.locator('#list .lc-link-card')).toHaveCount(1);
+        await ui.locator('.sidebar [data-view="all"]').click();
+        await expect(ui.locator('#list .lc-link-card')).toHaveCount(6);
+      }
+      await outer.locator('[data-screen="admin"]').click();
+      await checkVisible(ui,'#finderWindow');
+      await expect(ui.locator('html')).toHaveAttribute('data-lb-display','luxury');
+      await expect(ui.locator('#list .lc-link-card')).toHaveCount(6);
+      await expect(ui.locator('#list .acts button')).toHaveCount(12);
+      for(const button of await ui.locator('#list .acts button').all())await expect(button).toBeDisabled();
+      await outer.locator('[data-screen="login"]').click();
+      await checkVisible(ui,'#loginPanel');
+      await expect(ui.locator('html')).toHaveAttribute('data-lb-display','luxury');
+      await expect(ui.locator('#sitePassword')).toBeDisabled();
+      await expect(ui.locator('#loginButton')).toBeDisabled();
+      await outer.locator('[data-screen="visitor"]').click();
+      await checkVisible(ui,'#linksPanel');
+      assert.deepEqual(errors,[],'Uncaught current preview errors');
+      assert.deepEqual(requests,[],'Current preview must not send network requests');
+      console.log('PASS: '+engine+' current luxury preview, '+viewport.width+'x'+viewport.height+', zero network requests');
+    }finally{await ctx.close();}
+  }
   console.log('BROWSER_SMOKE_OK '+engine);
 }finally{
   if(browser)await browser.close();
