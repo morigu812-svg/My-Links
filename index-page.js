@@ -279,17 +279,47 @@ function openedLinks(items){
    .sort((a,b)=>b.openedAt-a.openedAt)
    .map(item=>item.link);
 }
+function sortLinksByPopularity(items, counts) {
+ const rank = value => Number.isFinite(value) ? Math.max(0,value) : -1;
+ return items.slice().sort((a,b) =>
+  rank(counts.get(String(b.id))) - rank(counts.get(String(a.id))) ||
+  String(b.createdAt||'').localeCompare(String(a.createdAt||'')) ||
+  String(a.id).localeCompare(String(b.id)));
+}
+function reorderLinkCards(list, orderedLinks, idKey) {
+ const cards = Array.from(list.children).filter(card =>
+  card.classList.contains('lc-link-card') && card.dataset[idKey] !== undefined);
+ if(cards.length < 2 || cards.length !== orderedLinks.length) return;
+ const byId = new Map(cards.map(card => [card.dataset[idKey],card]));
+ const desired = orderedLinks.map(link => byId.get(String(link.id)));
+ if(desired.some(card=>!card) || new Set(desired).size!==cards.length ||
+    desired.every((card,i)=>card===cards[i])) return;
+ // Reuse existing cards: no image reload, expanded-description loss or full redraw.
+ const focused = document.activeElement;
+ let next = cards[cards.length-1].nextSibling;
+ for(let i=desired.length-1;i>=0;i--){
+  const card = desired[i];
+  if(card.nextSibling!==next) list.insertBefore(card,next);
+  next=card;
+ }
+ if(focused && list.contains(focused) && document.activeElement!==focused)
+  focused.focus({preventScroll:true});
+}
+function orderVisitorLinks(items){
+ if(view==='history')return items;
+ if(view==='recent')return items.slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+ return sortLinksByPopularity(items,visitorViewCounts);
+}
 function visibleLinks(){
  const q=$('search').value.trim().toLowerCase();
  let source=links.filter(x=>view==='blocked'?browserBlockedLinks.has(x.id):!browserBlockedLinks.has(x.id));
  if(view==='history')source=openedLinks(source);
- if(q)return source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q)));
+ if(q)return orderVisitorLinks(source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q))));
  let items=source;
  if(selectedCategory==='__uncategorized__')items=items.filter(x=>!folderPath(x.category));
  else if(selectedCategory)items=items.filter(x=>folderPath(x.category)===selectedCategory);
  else if(view==='favorites')items=items.filter(x=>isVisitorFavorite(x.id));
- else if(view==='recent')items=items.slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
- return items;
+ return orderVisitorLinks(items);
 }
 let renderedCategories, renderedCategory, renderedNewLinkCount, renderedSidebarLinks;
 const browserBlockedLinks=window.createBrowserBlockedLinks(()=>{renderedSidebarLinks=null;if(visitorToken)render({preservePanels:true});});
@@ -691,12 +721,14 @@ function schoolProfileValue(){
 
 const visitorViewCounts=new Map();
 function paintVisitorViewCounts(){
- document.querySelectorAll('#list [data-link-id]').forEach(card=>{
+ const cards=document.querySelectorAll('#list [data-link-id]');
+ cards.forEach(card=>{
   let node=card.querySelector('.visitor-view-count');const count=visitorViewCounts.get(card.dataset.linkId);
   if(!Number.isFinite(count)){node?.remove();return;}
   if(!node){node=document.createElement('div');node.className='visitor-view-count';card.querySelector('.lc-card-media')?.append(node);}
   node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
  });
+ if(visitorToken&&view!=='history'&&view!=='recent'&&cards.length>1)reorderLinkCards($('list'),visibleLinks(),'linkId');
 }
 let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0;
 async function refreshLinkViewCounts(force=false){

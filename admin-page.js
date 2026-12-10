@@ -550,7 +550,8 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   function paintAdminCardViewCounts(){
     const token=syncAdminViewCountSession();
-    for(const card of $('list').querySelectorAll('.lc-link-card[data-id]')){
+    const list=$('list'),cards=list.querySelectorAll('.lc-link-card[data-id]');
+    for(const card of cards){
       const count=token?adminViewCounts.get(card.dataset.id):undefined;
       let node=card.querySelector('.admin-view-count');
       if(!Number.isFinite(count)){node?.remove();continue;}
@@ -560,6 +561,7 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
     }
+    if(token&&state.view!=='recent'&&cards.length>1)reorderLinkCards(list,visibleLinks(),'id');
   }
   function fetchAdminViewCounts(force=false){
     const token=syncAdminViewCountSession();
@@ -870,12 +872,40 @@ document.getElementById('authSubmit').disabled = false;
       name, key: prefix + name, count: counts.get(name)
     }));
   }
+  function sortLinksByPopularity(items, counts) {
+   const rank = value => Number.isFinite(value) ? Math.max(0,value) : -1;
+   return items.slice().sort((a,b) =>
+    rank(counts.get(String(b.id))) - rank(counts.get(String(a.id))) ||
+    String(b.createdAt||'').localeCompare(String(a.createdAt||'')) ||
+    String(a.id).localeCompare(String(b.id)));
+  }
+  function reorderLinkCards(list, orderedLinks, idKey) {
+   const cards = Array.from(list.children).filter(card =>
+    card.classList.contains('lc-link-card') && card.dataset[idKey] !== undefined);
+   if(cards.length < 2 || cards.length !== orderedLinks.length) return;
+   const byId = new Map(cards.map(card => [card.dataset[idKey],card]));
+   const desired = orderedLinks.map(link => byId.get(String(link.id)));
+   if(desired.some(card=>!card) || new Set(desired).size!==cards.length ||
+      desired.every((card,i)=>card===cards[i])) return;
+   // Reuse existing cards: no image reload, expanded-description loss or full redraw.
+   const focused = document.activeElement;
+   let next = cards[cards.length-1].nextSibling;
+   for(let i=desired.length-1;i>=0;i--){
+    const card = desired[i];
+    if(card.nextSibling!==next) list.insertBefore(card,next);
+    next=card;
+   }
+   if(focused && list.contains(focused) && document.activeElement!==focused)
+    focused.focus({preventScroll:true});
+  }
   function visibleLinks() {
     const q = state.query.trim().toLowerCase();
-    return state.links
+    const items = state.links
       .filter(link => state.category === '__uncategorized__' ? !folderPath(link.category) : (!state.category || folderPath(link.category) === state.category))
-      .filter(link => !q || [link.title, link.url, link.memo, link.category].some(text => String(text || '').toLowerCase().includes(q)))
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      .filter(link => !q || [link.title, link.url, link.memo, link.category].some(text => String(text || '').toLowerCase().includes(q)));
+    if(state.view==='recent')return items.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+    syncAdminViewCountSession();
+    return sortLinksByPopularity(items,adminViewCounts);
   }
 
   let renderedLinks, renderedCategories, renderedCategory;
