@@ -7,26 +7,12 @@ const read=name=>readFileSync(new URL('./gas/web/'+name,import.meta.url),'utf8')
 const index=read('Index.html'),diagnostics=read('Diagnostics.html'),loader=read('Code.gs');
 const marker='<!-- LINK BASE Cloud test UI -->';
 
-test('GAS preview retains the three isolated luxury-mode screens',()=>{
-  const prefix='const docs=',suffix=";const frame=document.getElementById('preview')";
-  const start=index.indexOf(prefix),end=index.indexOf(suffix,start);
-  assert.ok(start>=0&&end>start);
-  const docs=JSON.parse(index.slice(start+prefix.length,end));
-  assert.deepEqual(Object.keys(docs).sort(),['admin','login','visitor']);
-  for(const [name,html] of Object.entries(docs)){
-    assert.match(html,/data-lb-display="luxury"/);
-    assert.match(html,/data-lb-wallpaper="ocean"/);
-    assert.match(html,/body class="lb-glass-active"/);
-    assert.match(html,/data:image\/svg\+xml,/);
-    assert.match(html,/connect-src 'none'/);
-    assert.match(html,/form-action 'none'/);
-    assert.doesNotMatch(html,/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(/);
-    assert.doesNotMatch(html,/<(?:a|form)\b[^>]*(?:href|action)\s*=/i);
-    for(const [,script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new Script(script,{filename:name+'.js'});
-  }
-  assert.match(index,/sandbox="allow-scripts"/);
+test('GAS serves the live main application without preview role selection',()=>{
   assert.ok(index.includes(marker));
-  for(const [,script] of index.matchAll(/<script>([\s\S]*?)<\/script>/g))new Script(script);
+  assert.match(index,/<iframe src="https:\/\/my-links-phdf\.onrender\.com\/"/);
+  assert.match(index,/title="LINK BASE"/);
+  assert.match(index,/target="_blank" rel="noopener"/);
+  assert.doesNotMatch(index,/const docs=|data-screen=|srcdoc=|通信停止中|架空データ/);
 });
 
 function runLoader(event,{status=200,invalid=false}={}){
