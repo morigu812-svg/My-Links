@@ -53,17 +53,20 @@ assert.match(css,/\.finder-layout>\.finder-content\{[^}]*overflow-y:auto!importa
 assert.match(css,/\.finder-layout>#lbRightSitePanel\{[^}]*height:100%;max-height:100%/);
 assert.match(css,/body>#lbRightSitePanel\{[^}]*height:100dvh;max-height:100dvh/);
 assert.match(css,/\.lb-sidebar-edge\{[^}]*background:var\(--lb-side-bg\)/);
-assert.match(css,/--lb-right-track:calc\(var\(--lb-left-width\) \* 4 \/ 3\)/);
+assert.match(css,/--lb-right-preferred:calc\(var\(--lb-left-default\) \* 4 \/ 3\)/);
+assert.match(css,/--lb-right-track:min\(var\(--lb-right-preferred\)/);
 assert.match(css,/lb-left-sidebar-hidden\{--lb-left-track:0px\}/);
 for(const p of ['index.html','admin.html']){
  const html=read(p);assert.match(html,/id="lbLeftSidebarToggle"/);
  const layout=html.indexOf('<div class="finder-layout" id="lbFinderLayout">');assert.ok(layout>=0);
  for(const id of ['lbLeftSidebarToggle','lbRightSiteToggle'])assert.ok(html.indexOf('id="'+id+'"')>layout,'edge controls are not in the toolbar');
  assert.ok(html.includes('ui-mobile-sidebar.js?v=3'));
- assert.ok(html.includes('right-site-panel.css?v=5'));
+ assert.ok(html.includes('right-site-panel.css?v=6'));
 }
-for(const name of ['ui-mobile-sidebar.js','right-site-panel.js'])assert.ok(read('sw.js').includes(name+'?v=3'));
-assert.ok(read('sw.js').includes('right-site-panel.css?v=5'));
+assert.ok(read('sw.js').includes('ui-mobile-sidebar.js?v=3'));
+assert.ok(read('sw.js').includes('right-site-panel.js?v=4'));
+assert.ok(read('sw.js').includes('sidebar-resize.js?v=1'));
+assert.ok(read('sw.js').includes('right-site-panel.css?v=6'));
 assert.ok(read('sw.js').includes('site-thumbnails.css?v=6'));
 assert.ok(!/\.finder-layout\s*\{[^}]*grid-template-columns/.test(read('site-thumbnails.css')),'thumbnail styles cannot override the shared pane grid');
 assert.match(css,/>#lbFinderLayout\.finder-layout\{[^}]*grid-template-columns:var\(--lb-left-track\)/);

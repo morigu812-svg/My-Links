@@ -30,6 +30,7 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
     },rootId);
     await page.addScriptTag({content:read('ui-mobile-sidebar.js')});
     await page.addScriptTag({content:read('right-site-panel.js')});
+    await page.addScriptTag({content:read('sidebar-resize.js')});
     const size=()=>page.evaluate(()=>{
      const layout=document.getElementById('lbFinderLayout'),side=layout.querySelector('.sidebar'),main=layout.querySelector('.finder-content'),right=document.getElementById('lbRightSitePanel');
      const rect=e=>e.getBoundingClientRect();
@@ -52,6 +53,17 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
      const clear=await size();near(clear.main-closed.main,closed.right,'main takes released right width');
      await page.locator('#lbLeftSidebarToggle').click({force:true});
      near((await size()).main,before.main,'left reopen restores original main width');
+     await page.locator('#lbRightSiteToggle').click({force:true});
+     const start=await size();
+     const drag=async(id,delta)=>{const rect=await page.locator(id).boundingBox();const x=rect.x+rect.width/2,y=rect.y+Math.min(45,rect.height/4);await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+delta,y,{steps:6});await page.mouse.up();};
+     await drag('#lbLeftSidebarResize',-30);
+     const smaller=await size();near(smaller.left,start.left-30,'left drag changes width');near(smaller.main,start.main+30,'main gains left width');near(smaller.right,start.right,'right width unchanged');
+     await page.evaluate(()=>{window.__originalFrame=document.querySelector('#lbRightSiteFrameHost iframe')});
+     await drag('#lbRightSidebarResize',30);
+     const changed=await size();near(changed.right,smaller.right-30,'right drag changes width');near(changed.main,smaller.main+30,'main gains right width');near(changed.left,smaller.left,'left width unchanged');
+     assert.equal(await page.evaluate(()=>window.__originalFrame===document.querySelector('#lbRightSiteFrameHost iframe')),true,'drag keeps iframe alive');
+     assert.equal(await page.locator('#lbRightSitePanel .lb-right-site-header').count(),0,'right site has no extra toolbar');
+     const top=await page.evaluate(()=>{const p=document.getElementById('lbRightSitePanel'),f=p.querySelector('iframe');return f.getBoundingClientRect().top-p.getBoundingClientRect().top;});assert.ok(top<=2,'iframe starts at the top of the pane');
     }else{
      const initial=await size();near(initial.main,initial.layout,'phone has no phantom left grid track');
      await page.locator('.mobile-menu-toggle').click({force:true});
