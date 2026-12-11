@@ -172,10 +172,34 @@ export function createScene(canvas) {
   }
   const enemies=new Map(), gates=new Map();
   const bolts=[];
-  const boltMaterial=new T.MeshBasicMaterial({color:'#c4faff',depthTest:false,depthWrite:false});
-  for(let i=0;i<200;i++){
-    const bolt=new T.Mesh(box,boltMaterial);bolt.scale.set(.075,.075,.75);
-    bolt.renderOrder=10;scene.add(bolt);bolts.push(bolt);
+  const coreMaterial=new T.MeshBasicMaterial({color:'#fff8da',toneMapped:false});
+  const trailMaterial=new T.MeshBasicMaterial({
+    color:'#ffd18a',transparent:true,opacity:.42,depthWrite:false,
+    blending:T.AdditiveBlending,toneMapped:false
+  });
+  const flashCanvas=document.createElement('canvas');
+  flashCanvas.width=flashCanvas.height=64;
+  const flashContext=flashCanvas.getContext('2d');
+  const glow=flashContext.createRadialGradient(32,32,0,32,32,32);
+  glow.addColorStop(0,'#ffffff');glow.addColorStop(.2,'#fff3bd');
+  glow.addColorStop(.5,'#ffb84d99');glow.addColorStop(1,'#ff8b0000');
+  flashContext.fillStyle=glow;flashContext.fillRect(0,0,64,64);
+  const flashMaterial=new T.SpriteMaterial({
+    map:new T.CanvasTexture(flashCanvas),transparent:true,
+    depthWrite:false,blending:T.AdditiveBlending,toneMapped:false
+  });
+  const flashes=[];
+  for(let i=0;i<40;i++){
+    const flash=new T.Sprite(flashMaterial);
+    flash.scale.set(.38,.38,1);scene.add(flash);flashes.push(flash);
+  }
+  // Twelve volleys cover the entire 2.4-second lifetime at maximum fire rate.
+  for(let i=0;i<480;i++){
+    const bolt=new T.Group();
+    const core=new T.Mesh(sphere,coreMaterial);core.scale.set(.035,.035,.19);bolt.add(core);
+    const trail=new T.Mesh(sphere,trailMaterial);trail.scale.set(.075,.075,.48);
+    trail.position.z=.26;bolt.add(trail);
+    scene.add(bolt);bolts.push(bolt);
   }
   function clearObjects(map,current){
     for(const [object,group] of map)if(!current.includes(object)){
@@ -253,13 +277,30 @@ export function createScene(canvas) {
           supply.userData.gun.rotation.y=run.distance*.8;
         });
       }
+      const volleys=run.volleys||[];
+      const latest=volleys[volleys.length-1];
+      flashes.forEach((flash,i)=>{
+        const soldier=troops[i].root;
+        const age=latest?run.distance-latest.time:Infinity;
+        flash.visible=i<count&&age>=0&&age<.075;
+        flash.position.set(soldier.position.x+.2,.82,soldier.position.z-.65);
+        const recoil=age<.12?Math.sin(age/.12*Math.PI)*.06:0;
+        soldier.userData.body.position.z=recoil;
+      });
       bolts.forEach((bolt,i)=>{
-        const soldier=troops[i%40].root;
-        const fired=run.shotTimes?.[run.shotTimes.length-1-Math.floor(i/40)];
-        const age=run.distance-fired;
-        bolt.visible=i%40<count&&!run.intermission&&Number.isFinite(age)&&age>=0&&age<2.2;
-        bolt.position.set(soldier.position.x+.20,.82,soldier.position.z-.55-age*10);
-
+        const shot=volleys[Math.floor(i/40)];
+        const index=i%40;
+        const age=shot?run.distance-shot.time:Infinity;
+        const shotCount=shot?Math.min(40,shot.team):0;
+        bolt.visible=index<shotCount&&age>=0&&age<2.4;
+        if(!bolt.visible)return;
+        const shotColumns=Math.min(6,Math.ceil(Math.sqrt(shotCount)));
+        const row=Math.floor(index/shotColumns);
+        const rowCount=Math.min(shotColumns,shotCount-row*shotColumns);
+        // Keep the muzzle position at firing time so airborne rounds never
+        // follow subsequent player movement or disappear when troops are lost.
+        const x=shot.x*2.6+(index%shotColumns-(rowCount-1)/2)*.56;
+        bolt.position.set(x+.20,.82,2+row*.56-.65-age*10);
       });
       renderer.render(scene,camera);
     }
