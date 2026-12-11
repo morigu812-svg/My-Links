@@ -27,7 +27,15 @@ function addEnemy(run) {
   const index = run.enemiesMade++;
   const lane = (index + Math.floor(index / 3) + run.wave) % 2;
   const hp = [24, 125, 230][run.wave - 1] + Math.floor(index / 2) * [4, 10, 18][run.wave - 1];
-  run.enemies.push({ x: LANES[lane], z: 0, hp, maxHp: hp, boss: false, hit: 0 });
+  for (let member = 0; member < 7; member++) {
+    const offset = (member % 3 - 1) * 0.13;
+    const individualHp = Math.max(4, Math.ceil(hp / 7));
+    run.enemies.push({
+      x: clamp(LANES[lane] + offset, -EDGE, EDGE),
+      z: -Math.floor(member / 3) * 0.018,
+      offset, hp: individualHp, maxHp: individualHp, boss: false, hit: 0
+    });
+  }
 }
 
 function addBoss(run) {
@@ -78,11 +86,8 @@ function fire(run) {
   target.hp -= (1 + Math.floor(run.team * 0.18)) * (1 + (run.weapon - 1) * 0.65);
   if (target.hp > 0) return;
   run.enemies.splice(run.enemies.indexOf(target), 1);
-  run.score += target.boss ? run.wave * 600 : 50 + 15 * run.wave;
+  run.score += target.boss ? run.wave * 600 : Math.ceil((50 + 15 * run.wave) / 7);
   if (target.boss) {
-    run.intermission = 1.5;
-    run.enemies.length = 0;
-    run.gates.length = 0;
     run.cue = { text: 'ボス撃破！', life: 1.5, danger: false };
   }
 }
@@ -131,7 +136,7 @@ export function step(run, dt, steer, target) {
 
   for (const enemy of run.enemies) {
     enemy.hit = Math.max(0, enemy.hit - dt);
-    const gap = run.x - enemy.x;
+    const gap = clamp(run.x + (enemy.offset || 0), -EDGE, EDGE) - enemy.x;
     enemy.x += clamp(gap, -dt * 0.22, dt * 0.22);
     enemy.z = Math.min(APPROACH, enemy.z + dt * (enemy.boss ? 0.032 : 0.04 + run.wave * 0.003));
     const inReach = enemy.z >= APPROACH - 0.025 && Math.abs(gap) < 0.28;
@@ -143,7 +148,7 @@ export function step(run, dt, steer, target) {
     enemy.attack = before + dt;
     // The damage lands once when the wind-up reaches the forward swing.
     if (before < 0.65 && enemy.attack >= 0.65) {
-      run.hp = Math.max(0, run.hp - (enemy.boss ? 24 : 8 + run.wave * 2));
+      run.hp = Math.max(0, run.hp - (enemy.boss ? 24 : Math.ceil((8 + run.wave * 2) / 7)));
       run.cue = { text: '殴られた！ HP ' + run.hp, life: 0.8, danger: true };
       if (run.hp === 0) {
         run.team = 0;
@@ -152,5 +157,9 @@ export function step(run, dt, steer, target) {
       }
     }
     if (enemy.attack >= 1.5) enemy.attack -= 1.5;
+  }
+  if (run.bossSpawned && run.enemies.length === 0) {
+    run.intermission = 1.5;
+    run.gates.length = 0;
   }
 }
