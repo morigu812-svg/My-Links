@@ -81,3 +81,14 @@ footer strong { color: #f1f5ed; }
   .bar h1 { width: 100%; order: -1; }
   .arena { grid-area: 1 / 2 / span 3 / 3; height: max(270px, calc(100dvh - 24px)); }
 }
+
+/* A tall, unobstructed battlefield. */
+:root { background:#202b31; }
+body { background:#202b31; padding:0; }
+#console { max-width:500px; gap:0; }
+.bar { padding:4px 10px; background:#26363d; }
+.hud { border:0; border-radius:0; background:#30444e; padding:5px 8px; }
+.arena { border:0; border-radius:0; height:calc(100dvh - 127px); min-height:320px; }
+footer { padding:7px 10px; background:#26363d; }
+.panel { background:#263b46f2; border-color:#829da6; }
+#action { background:#a7dcf0; border-color:#a7dcf0; color:#203d4c; }
