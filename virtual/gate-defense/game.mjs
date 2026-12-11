@@ -1,10 +1,10 @@
 import { enterGameFullscreen, leaveGameFullscreen } from '../arcade/fullscreen.mjs';
-import { newRun, step, WAVE_COUNT } from './engine.mjs?v=4';
-import { HEIGHT, render, steeringAt, WIDTH } from './view.mjs?v=4';
+import { newRun, step, WAVE_COUNT } from './engine.mjs?v=5';
+import { createScene } from './scene.mjs?v=5';
 
 const $ = id => document.getElementById(id);
 const field = $('field');
-const ctx = field.getContext('2d', { alpha: false });
+const battlefield = createScene(field);
 const overlay = $('overlay');
 const action = $('action');
 const restart = $('restart');
@@ -30,14 +30,7 @@ let previous = 0;
 let shown = {};
 
 function paint() {
-  const ratio = Math.min(devicePixelRatio || 1, 2);
-  const width = Math.round(field.clientWidth * ratio);
-  const height = Math.round(field.clientHeight * ratio);
-  if (!width || !height || !ctx) return;
-  if (field.width !== width) field.width = width;
-  if (field.height !== height) field.height = height;
-  ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
-  render(ctx, run);
+  battlefield.draw(run);
 }
 
 function updateHud() {
@@ -118,7 +111,7 @@ function pauseRun() {
 
 function pointerTarget(event) {
   const rect = field.getBoundingClientRect();
-  target = steeringAt((event.clientX - rect.left) / rect.width);
+  target = battlefield.steering((event.clientX - rect.left) / rect.width);
 }
 
 field.addEventListener('pointerdown', event => {
