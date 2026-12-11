@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-staff-optimistic18-main';
+var CACHE_VERSION = 'link-base-partner-games19-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -84,7 +84,9 @@ var STATIC_ASSETS = [
   './virtual/arcade/catalog.mjs',
   './virtual/entry-guard.js?v=combined-v89',
   './virtual/visitor-downtime.js?v=3',
-  './virtual/arcade/app.mjs?v=entrances1',
+  './virtual/arcade/app.mjs?v=partner19',
+  './virtual/arcade/partner-catalog.mjs?v=1',
+  './virtual/arcade/assets/partner-game.svg',
   './virtual/arcade/entrance-scenes-a.mjs?v=1',
   './virtual/arcade/entrance-scenes-b.mjs?v=1',
   './virtual/arcade/original-routes.mjs?v=1',

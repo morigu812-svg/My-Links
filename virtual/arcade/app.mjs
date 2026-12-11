@@ -1,5 +1,7 @@
 import {games} from './catalog.mjs';
 import {originalGameURL} from './original-routes.mjs?v=1';
+import {partnerGames,partnerGameURL} from './partner-catalog.mjs?v=1';
+const lobbyGameURL=(id,admin,base)=>originalGameURL(id,admin,base)||partnerGameURL(id);
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),admin=params.get('back')==='admin';
 $('hubBack').href=admin?'../index.html':'../visitor.html';
 const rankingLink=$('commonRanks');
@@ -77,19 +79,25 @@ addEventListener('pageshow',()=>clearEntrance());
 addEventListener('keydown',event=>{if(event.key==='Escape'&&pending)clearEntrance();});
 motion.addEventListener?.('change',()=>{if(motion.matches&&pending)finishEntrance(pending);});
 
-const target=originalGameURL(params.get('game')||location.hash.slice(1),admin,import.meta.url);
+const target=lobbyGameURL(params.get('game')||location.hash.slice(1),admin,import.meta.url);
 if(target){
  // Preserve bookmarked ?game=.../#game routes, while running the actual
  // game in a top-level document. No embedded document or frame.
  location.replace(target.href);
 }else{
  if(!motion.matches)painters=loadPainters();
- for(const game of games){
-  const a=document.createElement('a');a.className='card';a.href=originalGameURL(game.id,admin,import.meta.url).href;
-  a.addEventListener('click',event=>playEntrance(event,game.id,a));
-  const img=document.createElement('img');img.src=game.thumbnail;img.alt='';img.width=640;img.height=360;img.loading='lazy';
+ for(const game of [...games,...partnerGames]){
+  const a=document.createElement('a');a.className='card';a.href=lobbyGameURL(game.id,admin,import.meta.url).href;
+  if(game.partner){a.rel='noreferrer';a.dataset.source='hibiki2026';}
+  else a.addEventListener('click',event=>playEntrance(event,game.id,a));
+  const img=document.createElement('img');img.alt='';img.width=640;img.height=360;img.loading='lazy';img.decoding='async';
+  if(game.partner){
+   img.referrerPolicy='no-referrer';
+   img.addEventListener('error',()=>{img.src='assets/partner-game.svg';},{once:true});
+  }
+  img.src=game.thumbnail;
   const info=document.createElement('div'),title=document.createElement('h2'),desc=document.createElement('p'),play=document.createElement('span');
-  title.textContent=game.name;desc.textContent=game.description;play.textContent='プレイ・ランキング';info.append(title,desc,play);a.append(img,info);$('games').append(a);
+  title.textContent=game.name;desc.textContent=game.description;play.textContent=game.partner?'プレイ（Hibiki2026） ↗':'プレイ・ランキング';info.append(title,desc,play);a.append(img,info);$('games').append(a);
  }
 }
-addEventListener('hashchange',()=>{const target=originalGameURL(location.hash.slice(1),admin,import.meta.url);if(target)location.replace(target.href);});
+addEventListener('hashchange',()=>{const target=lobbyGameURL(location.hash.slice(1),admin,import.meta.url);if(target)location.replace(target.href);});
