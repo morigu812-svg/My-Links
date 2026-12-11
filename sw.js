@@ -9,14 +9,14 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-sidebar-background9-main';
+var CACHE_VERSION = 'link-base-full-workspace10-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
  './startup-features.js?v=startup-fix1',
- './right-site-panel.css?v=9',
+ './right-site-panel.css?v=10',
  './right-site-panel.js?v=6',
  './right-sidebar-usage.js?v=1',
  './sidebar-resize.js?v=1',
@@ -25,12 +25,12 @@ var STATIC_ASSETS = [
  './thumbnail-editor.css?v=1',
  './ui-admin-auth.css?v=audit-normal1',
  './ui-admin-directory-history.css?v=1',
- './ui-admin-finder-chat.css?v=2',
+ './ui-admin-finder-chat.css?v=3',
  './ui-admin-guide-share.css?v=2',
  './ui-admin-history-card.css?v=1',
  './ui-admin-mobile.css?v=1',
  './ui-admin-navigation-final.css?v=scroll1',
- './ui-admin-settings.css?v=2',
+ './ui-admin-settings.css?v=3',
  './ui-admin-terms.css?v=1',
  './ui-mobile-sidebar.js?v=3',
  './ui-page-guide.js?v=2',
@@ -68,7 +68,7 @@ var STATIC_ASSETS = [
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
  './index-page.js?v=sidebar-usage1',
- './memos-page.css?v=2',
+ './memos-page.css?v=3',
  './memos-page.js?v=bridge-current1',
  './chat-html.js?v=1',
  './chat-html.css?v=1',

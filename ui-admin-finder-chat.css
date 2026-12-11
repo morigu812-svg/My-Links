@@ -259,8 +259,11 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
 }
 #staffChatOverlay:has(#staffTalkRoom:not([hidden])) > :is(.section-heading, #staffChatStatus, #staffTalkRoom),
 #chatOverlay > :is(.section-heading, #visitorChatRoom) {
-  max-width: 640px;
-  margin-inline: auto;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin-inline: 0;
 }
 #finderWindow :is(#staffChatOverlay, #chatOverlay) .staff-message-scroll {
   border: 1px solid #21354c;

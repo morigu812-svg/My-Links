@@ -7,7 +7,7 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
  const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||undefined,args:['--no-sandbox']});
  try{
   for(const [file,rootId] of [['index.html','linksPanel'],['admin.html','finderWindow']]){
-   for(const width of [1366,1024,820,390]){
+   for(const width of [1600,1366,1024,820,390]){
     const page=await browser.newPage({viewport:{width,height:800},hasTouch:width<=1024});
     const html=read(file).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
     await page.route('**/*',route=>{
@@ -31,6 +31,7 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
     await page.addScriptTag({content:read('ui-mobile-sidebar.js')});
     await page.addScriptTag({content:read('right-site-panel.js')});
     await page.addScriptTag({content:read('sidebar-resize.js')});
+    if(width===1024)await page.evaluate(()=>{document.documentElement.dataset.lbDisplay='luxury';document.body.classList.add('lb-glass-active');});
     const size=()=>page.evaluate(()=>{
      const layout=document.getElementById('lbFinderLayout'),side=layout.querySelector('.sidebar'),main=layout.querySelector('.finder-content'),right=document.getElementById('lbRightSitePanel');
      const rect=e=>e.getBoundingClientRect();
@@ -88,6 +89,43 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
      assert.equal(await page.evaluate(()=>window.__originalFrame===document.querySelector('#lbRightSiteFrameHost iframe')),true,'phone close retains frame');
      await page.locator('#lbRightSiteToggle').click({force:true});
      assert.equal(await page.evaluate(()=>window.__originalFrame===document.querySelector('#lbRightSiteFrameHost iframe')),true,'phone reopen retains frame');
+    }
+    // Exercise actual chat markup with both sidebars and a narrow center pane.
+    await page.evaluate(id=>{
+     const main=document.querySelector('#lbFinderLayout>.finder-content');
+     main.querySelector('.workspace').hidden=true;
+     const chat=document.getElementById('chatOverlay');
+     if(chat.parentElement!==main)main.append(chat);
+     chat.classList.add('open');
+     chat.hidden=false;
+     if(id==='finderWindow')document.getElementById('officialPanel').classList.remove('active');
+    },rootId);
+    const verifyWidth=async(selector,parent,description)=>{
+     const d=await page.evaluate(([selector,parent])=>{
+      const target=document.querySelector(selector),p=document.querySelector(parent);
+      const t=target.getBoundingClientRect(),r=p.getBoundingClientRect(),s=getComputedStyle(p);
+      return {width:t.width,inner:p.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),left:t.left-r.left,right:r.right-t.right};
+     },[selector,parent]);
+     assert.ok(d.width>0&&Math.abs(d.width-d.inner)<=3,description+': '+JSON.stringify(d));
+    };
+    await verifyWidth('#chatOverlay','#lbFinderLayout>.finder-content','chat uses full center content width');
+    if(rootId==='finderWindow'){
+     await verifyWidth('#visitorChatRoom','#chatOverlay','visitor chat room no longer capped');
+     await page.evaluate(()=>{
+      const chat=document.getElementById('chatOverlay');chat.classList.remove('open');
+      const staff=document.getElementById('staffChatOverlay');staff.classList.add('open');
+      document.getElementById('staffTalkList').hidden=true;
+      document.getElementById('staffTalkRoom').hidden=false;
+     });
+     await verifyWidth('#staffTalkRoom','#staffChatOverlay','staff talk room no longer capped');
+     await page.evaluate(()=>{
+      document.getElementById('staffChatOverlay').classList.remove('open');
+      const panel=document.createElement('section');panel.className='admin-settings-page';panel.id='widthTestSettings';
+      panel.innerHTML='<form><input aria-label="Test input"></form>';
+      document.querySelector('#lbFinderLayout>.finder-content').append(panel);
+     });
+     await verifyWidth('#widthTestSettings','#lbFinderLayout>.finder-content','settings panel uses available width');
+     await verifyWidth('#widthTestSettings form','#widthTestSettings','settings form uses available width');
     }
     await page.close();
    }
