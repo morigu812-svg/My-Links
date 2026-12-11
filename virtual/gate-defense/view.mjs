@@ -1,4 +1,4 @@
-import { APPROACH, LANES } from './engine.mjs?v=2';
+import { APPROACH, LANES } from './engine.mjs?v=4';
 
 export const WIDTH = 400;
 export const HEIGHT = 560;
@@ -90,6 +90,25 @@ function drawGate(ctx, gate) {
     ctx.font = `800 ${33 * scale}px system-ui`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    if (gate.weapon) {
+      ctx.save();
+      ctx.translate(x, y-h-13*scale);
+      ctx.rotate(-.18);
+      ctx.fillStyle='#395c4c';
+      ctx.fillRect(-27*scale,-5*scale,48*scale,8*scale);
+      ctx.fillStyle='#252f32';
+      ctx.fillRect(17*scale,-3*scale,20*scale,3*scale);
+      ctx.fillRect(-4*scale,2*scale,6*scale,13*scale);
+      ctx.fillStyle='#719ead';
+      polygon(ctx,[[-27*scale,-4*scale],[-38*scale,-9*scale],[-38*scale,10*scale],[-27*scale,3*scale]],'#719ead');
+      ctx.restore();
+    } else if (good) {
+      character(ctx,x,y-h-3*scale,15*scale,blue);
+    }
+    ctx.lineWidth=4*scale;
+    ctx.strokeStyle='#3d322c';
+    const label=gate.weapon?'武器 ↑':option.multiply?'×'+option.multiply:(option.add>0?'+':'−')+Math.abs(option.add);
+    ctx.strokeText(label,x,y-h*.51);
     ctx.fillText(gate.weapon ? '武器 ↑' : option.multiply ? '×' + option.multiply : (option.add > 0 ? '+' : '−') + Math.abs(option.add), x, y - h * 0.51);
   }
 }
@@ -140,14 +159,14 @@ const blue = ['#71ddf6', '#b3f0ff', '#245777'];
 const red = ['#758653', '#b1b882', '#3e4936'];
 const bossRed = ['#d64540', '#ffd08c', '#4c242b'];
 
-function drawEnemy(ctx, enemy) {
+function drawEnemy(ctx, enemy, time) {
   const [x, y] = point(enemy.x, enemy.z);
   const size = (enemy.boss ? 25 : 11) * (0.34 + enemy.z);
   if (enemy.boss) {
     character(ctx, x, y, size, bossRed, enemy.hit > 0);
   } else {
-    for (const offset of [-0.86, 0.86, 0]) {
-      character(ctx, x + offset * size, y + (offset === 0 ? size * 0.23 : 0), size, red, enemy.hit > 0);
+    for (const offset of [-1.3, -0.65, 0, 0.65, 1.3]) {
+      character(ctx, x + offset * size, y + Math.sin(time*8+offset*3)*size*.13 + Math.abs(offset)*size*.3, size, red, enemy.hit > 0);
     }
   }
   const width = size * (enemy.boss ? 2.9 : 2.45);
@@ -166,7 +185,13 @@ function drawTeam(ctx, run) {
     const row = Math.floor(index / columns);
     const rowSize = Math.min(columns, count - row * columns);
     const column = index % columns - (rowSize - 1) / 2;
-    character(ctx, x + column * 15, y - row * 15 + Math.abs(column) * 3, 13, blue);
+    const soldierX=x+column*15;
+    const soldierY=y-row*15+Math.abs(column)*3;
+    character(ctx,soldierX,soldierY,13,blue);
+    ctx.fillStyle='#36533b';
+    ctx.fillRect(soldierX-10,soldierY-29,20,4);
+    ctx.fillStyle=run.hp>30?'#a5e85b':'#f27c58';
+    ctx.fillRect(soldierX-9,soldierY-28,18*run.hp/100,2);
   }
 }
 
@@ -175,7 +200,7 @@ export function render(ctx, run) {
   const objects = [...run.gates, ...run.enemies].sort((a, b) => a.z - b.z);
   for (const object of objects) {
     if (object.options) drawGate(ctx, object);
-    else drawEnemy(ctx, object);
+    else drawEnemy(ctx, object, run.distance);
   }
   const [healthX, healthY] = point(run.x, APPROACH);
   ctx.fillStyle = '#172b22';
@@ -186,17 +211,26 @@ export function render(ctx, run) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#effbd8';
   ctx.fillText('武器 Lv.' + run.weapon, healthX, healthY + 28);
-  if (run.flash > 0) {
-    const progress = 1 - run.flash / 0.09;
-    const leading = 0.70 - progress * 0.5;
-    const [x, y] = point(run.x, leading);
-    const [tailX, tailY] = point(run.x, leading + 0.13);
-    ctx.strokeStyle = '#a5efff';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(tailX, tailY);
-    ctx.stroke();
+  // Each visible soldier contributes a stream, with continuous forward travel.
+  const streams=Math.min(run.team,18);
+  const columns=Math.min(5,Math.ceil(Math.sqrt(streams)));
+  ctx.lineCap='round';
+  for(let stream=0;stream<streams;stream++){
+    const column=stream%columns-(Math.min(columns,streams-Math.floor(stream/columns)*columns)-1)/2;
+    const bulletX=run.x+column*.075;
+    const rounds=3+Math.min(2,run.weapon);
+    for(let round=0;round<rounds;round++){
+      const progress=(run.distance*(1.8+run.weapon*.12)+round/rounds+Math.floor(stream/columns)*.09)%1;
+      const z=.80-progress*.71;
+      const [x,y]=point(bulletX,z);
+      const [,tail]=point(bulletX,z+.025);
+      ctx.strokeStyle='#60cfff88';
+      ctx.lineWidth=5;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,tail);ctx.stroke();
+      ctx.strokeStyle='#d5faff';
+      ctx.lineWidth=1.6;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,tail);ctx.stroke();
+    }
   }
   drawTeam(ctx, run);
   if (run.cue) {
