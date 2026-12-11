@@ -1,6 +1,6 @@
 export const LANES = [-0.57, 0.57];
 export const WAVE_COUNT = 3;
-export const SHOT_INTERVAL = 0.22;
+export const SHOT_INTERVAL = 0.5;
 const MAX_TEAM = 99;
 const EDGE = 0.85;
 export const APPROACH = 0.855;
@@ -10,7 +10,7 @@ export function newRun() {
   return {
     x: 0, team: 1, hp: 100, weapon: 1, score: 0, wave: 1, time: 0, distance: 0,
     nextGate: 1, nextEnemy: 3.35, gatesMade: 0, enemiesMade: 0,
-    shotClock: 0, flash: 0, cue: null, gates: [], enemies: [],
+    shotClock: 0, shots: 0, flash: 0, cue: null, gates: [], enemies: [],
     bossSpawned: false, intermission: 0, result: null
   };
 }
@@ -55,6 +55,7 @@ function takeGate(run, gate) {
 
 function fire(run) {
   run.flash = 0.09;
+  run.shots += 1;
   let target;
   for (const enemy of run.enemies) {
     const aligned = Math.abs(enemy.x - run.x) < (enemy.boss ? 0.52 : 0.40);
@@ -108,7 +109,7 @@ export function step(run, dt, steer, target) {
   }
   if (run.time >= run.nextEnemy && run.time < 14.8) {
     addEnemy(run);
-    run.nextEnemy += 1.25 - run.wave * 0.13;
+    run.nextEnemy += 3.4 - run.wave * 0.25;
   }
   if (run.time >= 15.4 && !run.bossSpawned) addBoss(run);
 
@@ -125,19 +126,27 @@ export function step(run, dt, steer, target) {
   }
 
   for (const enemy of run.enemies) {
-    enemy.z += dt * (enemy.boss ? 0.145 : 0.27 + run.wave * 0.02);
-    enemy.hit -= dt;
-    if (enemy.z < APPROACH) continue;
-    const directHit = Math.abs(enemy.x - run.x) < 0.39;
-    const breachDamage = directHit ? 22 : 9;
-    run.hp = Math.max(0, run.hp - (enemy.boss ? 100 : breachDamage));
-    run.team = Math.max(1, run.team - Math.ceil(run.team * (directHit ? 0.12 : 0.05)));
-    if (run.hp === 0) run.team = 0;
-    if (!run.team) {
-      run.result = 'loss';
-      return;
+    enemy.hit = Math.max(0, enemy.hit - dt);
+    const gap = run.x - enemy.x;
+    enemy.x += clamp(gap, -dt * 0.22, dt * 0.22);
+    enemy.z = Math.min(APPROACH, enemy.z + dt * (enemy.boss ? 0.032 : 0.04 + run.wave * 0.003));
+    const inReach = enemy.z >= APPROACH - 0.025 && Math.abs(gap) < 0.28;
+    if (!inReach) {
+      enemy.attack = 0;
+      continue;
     }
-    run.cue = { text: '被弾！ HP ' + run.hp, life: 0.85, danger: true };
+    const before = enemy.attack || 0;
+    enemy.attack = before + dt;
+    // The damage lands once when the wind-up reaches the forward swing.
+    if (before < 0.65 && enemy.attack >= 0.65) {
+      run.hp = Math.max(0, run.hp - (enemy.boss ? 24 : 8 + run.wave * 2));
+      run.cue = { text: '殴られた！ HP ' + run.hp, life: 0.8, danger: true };
+      if (run.hp === 0) {
+        run.team = 0;
+        run.result = 'loss';
+        return;
+      }
+    }
+    if (enemy.attack >= 1.5) enemy.attack -= 1.5;
   }
-  run.enemies = run.enemies.filter(enemy => enemy.z < APPROACH);
 }
