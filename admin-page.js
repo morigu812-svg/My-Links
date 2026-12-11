@@ -692,6 +692,7 @@ function watchSessionExpiry(deadline, onExpired) {
     visitorChatRenderKey = '';
     adminVisitorPreviews.clear();
     staffImagePreviews.clear();
+    staffOutgoing.clear();
     staffBubbleCache.clear();
     staffMessageCache = [];
     staffRenderKey = '';
@@ -2842,6 +2843,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   let staffNextCursor = null;
   let staffBubbleCache = new Map();
   let staffOpenGeneration = 0;
+  const staffOutgoing = new Map();
 
   function mergeStaffMessagePages(older, newer) {
     const combined = new Map();
@@ -2997,7 +2999,65 @@ $('closeChat').addEventListener('click', closeMainChat);
     else scroll.scrollTop = oldTop;
   }
 
+  // A local outgoing message is visible immediately, but it is not a
+  // server record. Reconcile by the same UUID used by the existing send RPC.
+  function staffMessagesWithOutgoing(messages, token, room) {
+    const ids = new Set(messages.map(item => item.id));
+    const local = [];
+    for (const [id, entry] of staffOutgoing) {
+      if (entry.token !== token || entry.room !== room) continue;
+      if (ids.has(id)) staffOutgoing.delete(id);
+      else local.push(entry.item);
+    }
+    return local.length ? messages.concat(local) : messages;
+  }
+
+  function beginStaffOutgoing(id, token, room, body, target) {
+    const item = {
+      id, message:body, own:true, author:staffNickname || '管理者',
+      createdAt:new Date().toISOString(), unread:false, _localState:'local',
+      ...(target ? {reply:{author:target.author || 'メッセージ',message:(target.message || target.attachment?.name || 'メッセージ').slice(0,120)}} : {})
+    };
+    staffOutgoing.set(id, {token, room, item, target, accepted:false});
+    if (room === staffActiveRoom && staffChat.classList.contains('open')) {
+      closeStaffMessageActions();
+      renderStaffMessages(staffMessageCache, token);
+      const scroll = staffMessages.closest('.chat-table-wrap');
+      if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    }
+  }
+
+  function settleStaffOutgoing(id, token, failed) {
+    const entry = staffOutgoing.get(id);
+    // An authoritative realtime echo may have arrived before the RPC returns.
+    if (!entry || entry.token !== token || entry.accepted) return false;
+    if (!failed) {entry.accepted = true;return true;}
+    entry.item = {...entry.item, _localState:'failed'};
+    if (entry.room === staffActiveRoom && staffChat.classList.contains('open')) {
+      renderStaffMessages(staffMessageCache, token);
+    }
+    return true;
+  }
+
+  function restoreStaffOutgoing(id, token) {
+    const entry = staffOutgoing.get(id);
+    if (!entry || entry.token !== token || entry.room !== staffActiveRoom ||
+        token !== adminSession.getItem(ADMIN_TOKEN_KEY) || entry.item._localState !== 'failed') return;
+    if (staffInput.value || staffAttachmentInput.files.length || staffReply?.target) {
+      updateChatSendStatus('staffChatSendStatus','入力中の内容を保存してから、もう一度押してください。',true);
+      return;
+    }
+    staffInput.value = entry.item.message;
+    if (entry.target) staffReply?.select(entry.target);
+    staffOutgoing.delete(id);
+    closeStaffMessageActions();
+    renderStaffMessages(staffMessageCache, token);
+    updateChatSendStatus('staffChatSendStatus','送信履歴を確認してから再送してください。',true);
+    staffInput.focus({preventScroll:true});
+  }
+
   function renderStaffMessages(messages, token) {
+      messages = staffMessagesWithOutgoing(messages, token, staffActiveRoom);
       const key = JSON.stringify(messages);
       if (key !== staffRenderKey) {
         const generation = staffOpenGeneration;
@@ -3009,6 +3069,25 @@ $('closeChat').addEventListener('click', closeMainChat);
         staffImagePreviews.keep(messages.filter(item => item.attachment).map(item => item.id));
         const nextCache = new Map();
         const cards = buildChatBubbles(messages, (item, card, bubble, line) => {
+          if (item._localState) {
+            // No sending indicator. Local messages must not expose server-only
+            // operations such as delete, read receipts or replies to an unsaved ID.
+            if (staffReply) window.bindChatReply(bubble, item, staffReply, false, card);
+            if (item._localState === 'failed') {
+              const meta = card.querySelector('.staff-message-meta');
+              const status = document.createElement('span');
+              status.className = 'staff-outgoing-error';
+              status.setAttribute('role','status');
+              status.textContent = '送信を確認できませんでした';
+              const restore = document.createElement('button');
+              restore.type = 'button';
+              restore.className = 'staff-outgoing-restore btn';
+              restore.textContent = '入力欄に戻す';
+              restore.addEventListener('click',()=>restoreStaffOutgoing(item.id,token));
+              meta?.append(status,restore);
+            }
+            return;
+          }
           const receiptState = staffReadReceipt(item, staffActiveRoom);
           if (receiptState) {
             const meta = card.querySelector('.staff-message-meta');
@@ -3691,9 +3770,16 @@ $('closeChat').addEventListener('click', closeMainChat);
     staffScreenshotChoose.disabled = true;
     $('staffBackToTalks').disabled = true;
     $('closeStaffChat').disabled = true;
-    updateChatSendStatus('staffChatSendStatus', target ? '返信を送信中…' : '送信中…');
+    updateChatSendStatus('staffChatSendStatus', '');
+    let optimisticId = null;
     try {
       let result;
+      if (!file && !screenshot) {
+        optimisticId = crypto.randomUUID();
+        beginStaffOutgoing(optimisticId, token, recipientId, body, target);
+        staffInput.value = '';
+        if (staffReply?.target === target) staffReply?.clear();
+      }
       if (screenshot) {
         const image = await encodeChatScreenshot(screenshot);
         if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
@@ -3731,7 +3817,6 @@ $('closeChat').addEventListener('click', closeMainChat);
                   break;
                 } catch (error) {
                   if (attempt === 2) throw error;
-                  updateChatSendStatus('staffChatSendStatus', '通信を再試行中…（' + (attempt + 1) + '/2）');
                   await new Promise(resolve => setTimeout(resolve, 900 * (attempt + 1)));
                 }
               }
@@ -3740,8 +3825,6 @@ $('closeChat').addEventListener('click', closeMainChat);
                 throw new Error('動画のアップロード進捗を確認できませんでした。');
               }
               offset = part.offset;
-              updateChatSendStatus('staffChatSendStatus',
-                'アップロード中… ' + Math.floor(offset / file.size * 100) + '%');
             }
             result = await serverCall('finishStaffChatLargeUpload', requestId, staffBrowserId);
           }
@@ -3754,22 +3837,26 @@ $('closeChat').addEventListener('click', closeMainChat);
       } else {
         const connection = staffAuthPilot ? staffAuthRealtime : adminChatRealtime;
         if (!connection) throw new Error('Supabaseのチャット接続を準備できませんでした。');
-        result = await connection.send('staff', body, recipientId, undefined, target?.id);
+        result = await connection.send('staff', body, recipientId, undefined, target?.id, optimisticId);
       }
       if (!result || !result.ok) throw new Error('送信の完了を確認できませんでした。');
       if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
+      if (optimisticId) settleStaffOutgoing(optimisticId, token, false);
       if (!screenshot) {
-        if (staffReply?.target === target) staffReply?.clear();
-        if (staffInput.value === body) staffInput.value = '';
+        if (!optimisticId && staffReply?.target === target) staffReply?.clear();
+        if (!optimisticId && staffInput.value === body) staffInput.value = '';
         if (staffAttachmentInput.files[0] === file) staffAttachmentInput.value = '';
         staffPendingAttachmentRequestId = '';
         refreshStaffFileSelection();
       }
-      updateChatSendStatus('staffChatSendStatus', recipientId ? '個人宛てに送信しました。' : '送信しました。');
+      updateChatSendStatus('staffChatSendStatus', '');
       await refreshStaffChat();
     } catch (error) {
       if (token === adminSession.getItem(ADMIN_TOKEN_KEY)) {
-        updateChatSendStatus('staffChatSendStatus', '送信できませんでした：' + (error.message || '通信エラー'), true);
+        if (!optimisticId || settleStaffOutgoing(optimisticId, token, true)) {
+          updateChatSendStatus('staffChatSendStatus', '送信を確認できませんでした：' + (error.message || '通信エラー') + '。履歴を確認してから再送してください。', true);
+          if (optimisticId) void refreshStaffChat();
+        }
       }
     } finally {
       button.disabled = false;

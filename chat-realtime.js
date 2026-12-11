@@ -195,9 +195,9 @@
         if (current !== generation) throw new Error('チャット接続が終了しました。');
         return data;
       },
-      send(chatType, message, recipient, fallback, replyId) {
+      send(chatType, message, recipient, fallback, replyId, messageId = crypto.randomUUID()) {
         return chatRequest('send', {
-          chat_type: chatType, message, destination: recipient, message_id: crypto.randomUUID(),
+          chat_type: chatType, message, destination: recipient, message_id: messageId,
           ...(replyId ? {target_id: replyId} : {})
         }, fallback);
       }
