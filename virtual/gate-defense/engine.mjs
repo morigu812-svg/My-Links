@@ -10,7 +10,7 @@ export function newRun() {
   return {
     x: 0, team: 1, hp: 100, weapon: 1, score: 0, wave: 1, time: 0, distance: 0,
     nextGate: 1, nextEnemy: 3.35, gatesMade: 0, enemiesMade: 0,
-    shotClock: 0, shots: 0, shotTimes: [], flash: 0, cue: null, gates: [], enemies: [],
+    shotClock: 0, shots: 0, shotTimes: [], volleys: [], flash: 0, cue: null, gates: [], enemies: [],
     bossSpawned: false, intermission: 0, result: null
   };
 }
@@ -56,6 +56,8 @@ function takeGate(run, gate) {
 function fire(run) {
   run.flash = 0.09;
   run.shots += 1;
+  run.volleys.push({time:run.distance,x:run.x,team:run.team});
+  run.volleys=run.volleys.filter(shot=>run.distance-shot.time<2.4);
   run.shotTimes.push(run.distance);
   run.shotTimes = run.shotTimes.filter(time => run.distance - time < 2.4);
   let target;
