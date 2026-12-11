@@ -7,7 +7,7 @@
   <title>ゲート防衛隊 | LINK BASE GAMES</title>
   <script src="../entry-guard.js?v=combined-v89"></script>
   <link rel="icon" href="../../favicon.png">
-  <link rel="stylesheet" href="game.css?v=3">
+  <link rel="stylesheet" href="game.css?v=feedback11">
 </head>
 <body>
   <main id="console">
@@ -25,6 +25,7 @@
     </section>
 
     <div class="arena">
+      <div id="combatStats" class="combat-stats"><strong id="combo">0 COMBO</strong><span id="kills">撃破 0</span><span id="damage">総ダメージ 0</span></div>
       <canvas id="field" width="400" height="560" tabindex="0" aria-label="戦場。左右の矢印キーで移動"></canvas>
       <div id="overlay" class="overlay">
         <section class="panel" aria-labelledby="message">
@@ -42,6 +43,6 @@
       <span>自己ベスト <strong id="best">0</strong></span>
     </footer>
   </main>
-  <script type="module" src="game.mjs?v=individual10"></script>
+  <script type="module" src="game.mjs?v=feedback11"></script>
 </body>
 </html>
