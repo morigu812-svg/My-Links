@@ -1,5 +1,5 @@
 import { enterGameFullscreen, leaveGameFullscreen } from '../arcade/fullscreen.mjs';
-import { newRun, step, WAVE_COUNT } from './engine.mjs?v=5';
+import { newRun, step, WAVE_COUNT } from './engine.mjs?v=balance6';
 import { createScene } from './scene.mjs?v=5';
 
 const $ = id => document.getElementById(id);
