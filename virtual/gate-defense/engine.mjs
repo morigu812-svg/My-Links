@@ -119,7 +119,7 @@ export function step(run, dt, steer, target) {
 
   run.shotClock -= dt;
   if (run.shotClock <= 0) {
-    run.shotClock += SHOT_INTERVAL;
+    run.shotClock += SHOT_INTERVAL / (1 + (run.weapon - 1) * 0.18);
     fire(run);
   }
 
@@ -134,7 +134,7 @@ export function step(run, dt, steer, target) {
       run.result = 'loss';
       return;
     }
-    run.cue = { text: '隊員が減少', life: 0.85, danger: true };
+    run.cue = { text: '被弾！ HP ' + run.hp, life: 0.85, danger: true };
   }
   run.enemies = run.enemies.filter(enemy => enemy.z < APPROACH);
 }
