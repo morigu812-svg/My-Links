@@ -26,18 +26,19 @@ function addGate(run) {
 function addEnemy(run) {
   const index = run.enemiesMade++;
   const lane = (index + Math.floor(index / 3) + run.wave) % 2;
-  const hp = 2 + run.wave * 2 + Math.floor(index / 2) * (run.wave + 1);
+  const hp = 14 + run.wave * 12 + Math.floor(index / 2) * (run.wave + 4);
   run.enemies.push({ x: LANES[lane], z: 0, hp, maxHp: hp, boss: false, hit: 0 });
 }
 
 function addBoss(run) {
-  const hp = [50, 110, 200][run.wave - 1];
+  const hp = [320, 1100, 2600][run.wave - 1];
   run.enemies.push({ x: 0, z: 0, hp, maxHp: hp, boss: true, hit: 0 });
   run.bossSpawned = true;
   run.cue = { text: 'ボス接近', life: 1.6, danger: true };
 }
 
 function takeGate(run, gate) {
+  if (Math.abs(run.x) < 0.16) return;
   const option = gate.options[Number(run.x >= 0)];
   if (gate.weapon) {
     run.weapon = Math.min(6, run.weapon + 1);
@@ -60,7 +61,7 @@ function fire(run) {
     if (aligned && enemy.z > 0.09 && (!target || enemy.z > target.z)) target = enemy;
   }
   const gate = run.gates.filter(g => g.z > 0.09 && (!target || g.z > target.z)).sort((a,b) => b.z-a.z)[0];
-  if (gate) {
+  if (gate && Math.abs(run.x) > 0.16) {
     if (!gate.weapon) {
       const option = gate.options[Number(run.x >= 0)];
       if (!option.multiply) option.add += 1 + Math.floor(run.weapon / 2);
@@ -69,7 +70,7 @@ function fire(run) {
   }
   if (!target) return;
   target.hit = 0.11;
-  target.hp -= (1 + Math.floor(run.team * 0.42)) * run.weapon;
+  target.hp -= (1 + Math.floor(run.team * 0.18)) * (1 + (run.weapon - 1) * 0.65);
   if (target.hp > 0) return;
   run.enemies.splice(run.enemies.indexOf(target), 1);
   run.score += target.boss ? run.wave * 600 : 50 + 15 * run.wave;
@@ -107,7 +108,7 @@ export function step(run, dt, steer, target) {
   }
   if (run.time >= run.nextEnemy && run.time < 14.8) {
     addEnemy(run);
-    run.nextEnemy += 1.56 - run.wave * 0.12;
+    run.nextEnemy += 1.25 - run.wave * 0.13;
   }
   if (run.time >= 15.4 && !run.bossSpawned) addBoss(run);
 
@@ -124,7 +125,7 @@ export function step(run, dt, steer, target) {
   }
 
   for (const enemy of run.enemies) {
-    enemy.z += dt * (enemy.boss ? 0.145 : 0.245 + run.wave * 0.015);
+    enemy.z += dt * (enemy.boss ? 0.145 : 0.27 + run.wave * 0.02);
     enemy.hit -= dt;
     if (enemy.z < APPROACH) continue;
     if (!enemy.boss && Math.abs(enemy.x - run.x) >= 0.39) continue;
