@@ -8,7 +8,7 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export function newRun() {
   return {
-    x: 0, team: 1, hp: 100, weapon: 1, score: 0, wave: 1, time: 0, distance: 0,
+    x: 0, team: 1, hp: 100, weapon: 1, combo: 0, kills: 0, damage: 0, feedback: [], score: 0, wave: 1, time: 0, distance: 0,
     nextGate: 1, nextEnemy: 3.35, gatesMade: 0, enemiesMade: 0,
     shotClock: 0, shots: 0, shotTimes: [], volleys: [], flash: 0, cue: null, gates: [], enemies: [],
     bossSpawned: false, intermission: 0, result: null
@@ -45,19 +45,28 @@ function addBoss(run) {
   run.cue = { text: 'ボス接近', life: 1.6, danger: true };
 }
 
+function feedback(run, text, x, z, kind) {
+  run.feedback.push({text, x, z, kind, time:run.distance});
+  if (run.feedback.length > 24) run.feedback.shift();
+}
+
 function takeGate(run, gate) {
   if (Math.abs(run.x) < 0.16) return;
   const option = gate.options[Number(run.x >= 0)];
   if (gate.weapon) {
     run.weapon = Math.min(6, run.weapon + 1);
     run.hp = Math.min(100, run.hp + 20);
+    feedback(run, 'Lv.' + run.weapon + ' ↑', run.x, APPROACH, 'upgrade');
     run.cue = { text: '武器レベル ' + run.weapon, life: 1.2, danger: false };
     return;
   }
   const before = run.team;
   run.team = clamp(option.multiply ? before * option.multiply : before + option.add, 1, MAX_TEAM);
   const difference = run.team - before;
-  if (difference > 0) run.score += difference * 10;
+  if (difference > 0) {
+    run.score += difference * 10;
+    feedback(run, '＋' + difference + '人', run.x, APPROACH, 'upgrade');
+  }
   run.cue = { text: `${difference >= 0 ? '+' : '−'}${Math.abs(difference)} 人`, life: 0.9, danger: difference < 0 };
 }
 
@@ -83,10 +92,17 @@ function fire(run) {
   }
   if (!target) return;
   target.hit = 0.11;
-  target.hp -= (1 + Math.floor(run.team * 0.18)) * (1 + (run.weapon - 1) * 0.65);
+  const damage = Math.min(target.hp, (1 + Math.floor(run.team * 0.18)) * (1 + (run.weapon - 1) * 0.65));
+  target.hp -= damage;
+  run.damage += damage;
+  feedback(run, '−' + Math.ceil(damage), target.x, target.z, 'damage');
   if (target.hp > 0) return;
   run.enemies.splice(run.enemies.indexOf(target), 1);
-  run.score += target.boss ? run.wave * 600 : Math.ceil((50 + 15 * run.wave) / 7);
+  run.kills += 1;
+  run.combo += 1;
+  const points = target.boss ? run.wave * 600 : Math.ceil((50 + 15 * run.wave) / 7);
+  run.score += points;
+  feedback(run, '+' + points, target.x, target.z, 'score');
   if (target.boss) {
     run.cue = { text: 'ボス撃破！', life: 1.5, danger: false };
   }
@@ -97,6 +113,7 @@ export function step(run, dt, steer, target) {
   const shift = target === null ? steer * dt * 2.6 : clamp((target - run.x) * 15 * dt, -0.18, 0.18);
   run.x = clamp(run.x + shift, -EDGE, EDGE);
   run.distance += dt;
+  run.feedback = run.feedback.filter(event => run.distance - event.time < 1.1);
   run.flash = Math.max(0, run.flash - dt);
   if (run.cue) {
     run.cue.life -= dt;
@@ -148,6 +165,7 @@ export function step(run, dt, steer, target) {
     enemy.attack = before + dt;
     // The damage lands once when the wind-up reaches the forward swing.
     if (before < 0.65 && enemy.attack >= 0.65) {
+      run.combo = 0;
       run.hp = Math.max(0, run.hp - (enemy.boss ? 24 : Math.ceil((8 + run.wave * 2) / 7)));
       run.cue = { text: '殴られた！ HP ' + run.hp, life: 0.8, danger: true };
       if (run.hp === 0) {
