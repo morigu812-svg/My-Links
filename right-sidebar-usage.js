@@ -34,7 +34,7 @@
    if(!s||!s.token)return Promise.resolve();
    prune(s);
    if(s.busy){s.again=true;return s.busy;}
-   const batch=dirty(s).map(r=>({id:r.id,date:r.date,ms:Math.floor(r.ms)})).slice(0,3);
+   const batch=dirty(s).map(r=>({id:r.id,date:r.date,ms:Math.floor(r.ms),perVisitor:true})).slice(0,3);
    if(!batch.length)return Promise.resolve();
    if(s===state)stopRetry();
    const active=s;

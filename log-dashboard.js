@@ -57,6 +57,46 @@
       table.append(body);const scroll=make('div',undefined,'log-dashboard-table');scroll.append(table);disclosure.append(scroll);side.append(disclosure);
     }
     root.append(side);
+    const personal=make('section',undefined,'log-dashboard-chart log-sidebar-personal');
+    personal.append(make('h3','右サイドバーの表示時間・利用者別'));
+    if(!Array.isArray(data.rightSidebarByVisitor)){
+      personal.append(make('p','利用者別の集計を表示するにはGASの新バージョンへの更新が必要です。'));
+    }else{
+      const entries=data.rightSidebarByVisitor;
+      personal.append(make('p','直近30日・日本時間。ブラウザID単位で集計しています。'));
+      const anonymous=Number(data.rightSidebarAnonymousVisitorMs)||0;
+      if(anonymous>0)personal.append(make('p','利用者を特定できない旧記録：'+formatTime(anonymous)+'（個人別の集計から除外）','log-dashboard-note'));
+      const tools=make('div',undefined,'log-sidebar-personal-tools');
+      const search=make('input');search.type='search';search.placeholder='名前・ブラウザIDで検索';search.setAttribute('aria-label','利用者を検索');
+      const sort=make('select');sort.setAttribute('aria-label','表示時間の並び順');
+      for(const [key,label] of [['totalMs','30日間の合計順'],['todayMs','今日の合計順']]){
+        const option=make('option',label);option.value=key;sort.append(option);
+      }
+      const summary=make('p');summary.setAttribute('role','status');
+      tools.append(search,sort);personal.append(tools,summary);
+      const table=make('table'),head=make('thead'),tr=make('tr');
+      for(const label of ['順位','利用者','今日','直近30日','利用日数']){
+        const th=make('th',label);th.scope='col';tr.append(th);
+      }
+      head.append(tr);table.append(head);const body=make('tbody');table.append(body);
+      const scroll=make('div',undefined,'log-dashboard-table log-sidebar-personal-table');scroll.append(table);personal.append(scroll);
+      function render(){
+        const query=search.value.trim().toLocaleLowerCase('ja-JP'),key=sort.value==='todayMs'?'todayMs':'totalMs';
+        const ranked=entries.slice().sort((a,b)=>b[key]-a[key]||b.totalMs-a.totalMs||a.browserId.localeCompare(b.browserId));
+        const matches=ranked.map((item,index)=>({item,index})).filter(({item})=>[item.name,item.browserId].some(v=>String(v||'').toLocaleLowerCase('ja-JP').includes(query)));
+        summary.textContent=matches.length+' / '+entries.length+' 利用者';
+        body.replaceChildren();
+        if(!matches.length){const row=make('tr'),cell=make('td','該当する利用者の表示記録がありません。');cell.colSpan=5;row.append(cell);body.append(row);}
+        for(const {item,index} of matches){
+          const row=make('tr'),user=make('td');
+          user.append(make('strong',item.name||'名前未設定'),make('small',item.browserId,'log-sidebar-browser-id'));
+          row.append(make('td',String(index+1)),user,make('td',formatTime(item.todayMs)),make('td',formatTime(item.totalMs)),make('td',String(item.activeDays)+'日'));
+          body.append(row);
+        }
+      }
+      search.addEventListener('input',render);sort.addEventListener('change',render);render();
+    }
+    root.append(personal);
     const grid=make('div',undefined,'log-dashboard-grid');
     fields.forEach(([key,label,unit])=>{
       const section=make('section',undefined,'log-dashboard-chart');

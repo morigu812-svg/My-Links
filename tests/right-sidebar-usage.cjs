@@ -10,7 +10,7 @@ async function run(){
  const advance=ms=>{wall+=ms;mono+=ms;};
  tracker.setOpen(true);assert.equal(intervals.size,1);advance(20000);
  doc.hidden=true;docEvents.visibilitychange();await tracker.flush();
- assert.equal(intervals.size,0);assert.equal(calls.length,1);assert.deepEqual(calls[0].records.map(r=>[r.date,r.ms]),[['2026-12-11',10000],['2026-12-12',10000]]);
+ assert.equal(intervals.size,0);assert.equal(calls.length,1);assert.ok(calls[0].records.every(r=>r.perVisitor===true));assert.deepEqual(calls[0].records.map(r=>[r.date,r.ms]),[['2026-12-11',10000],['2026-12-12',10000]]);
  advance(30000);doc.hidden=false;docEvents.visibilitychange();advance(5000);tracker.setOpen(false);await tracker.flush();
  assert.equal(calls[calls.length-1].records[0].ms,15000);
  assert.equal(calls[calls.length-1].records[0].id,calls[0].records[1].id);

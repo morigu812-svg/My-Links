@@ -25,3 +25,12 @@
 .log-dashboard .log-dashboard-rank-more[hidden]{display:none!important}
 .log-dashboard .log-dashboard-rank-scroll::-webkit-scrollbar{width:7px}
 .log-dashboard .log-dashboard-rank-scroll::-webkit-scrollbar-thumb{background:#527c98;border-radius:8px}
+
+.log-sidebar-personal{margin:14px 0;min-width:0}
+.log-sidebar-personal-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.log-sidebar-personal-tools input,.log-sidebar-personal-tools select{box-sizing:border-box;min-width:0;max-width:100%;padding:9px 11px;border:1px solid #32728b;border-radius:8px;background:#102b40;color:inherit;font:inherit}
+.log-sidebar-personal-tools input{flex:1 1 180px}
+.log-sidebar-personal-table{max-height: min(60vh,560px);overflow:auto;overscroll-behavior:contain}
+.log-sidebar-personal-table table{min-width:460px}
+.log-sidebar-personal-table th{position:sticky;top:0;background:#102b40;z-index:1}
+.log-sidebar-browser-id{display:block;overflow-wrap:anywhere;margin-top:3px}

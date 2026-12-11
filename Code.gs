@@ -4564,7 +4564,7 @@ function visitorChatProfilesByBrowser_(spreadsheet) {
   if (last < 2) return profiles;
   sheet.getRange(2, 1, last - 1, 8).getDisplayValues().forEach(row => {
     const id = String(row[0] || '');
-    if (/^[A-Za-z0-9_-]{8,100}$/.test(id)) profiles.set(id, {school:String(row[1] || ''), filter:String(row[2] || ''), updatedAt:String(row[3] || ''), schoolCorrectionRequired:!!row[4], filterCorrectionRequired:!!row[5], deviceInfo:parseVisitorDeviceInfo_(row[7])});
+    if (/^[A-Za-z0-9_-]{8,100}$/.test(id)) profiles.set(id, {school:String(row[1] || ''), filter:String(row[2] || ''), updatedAt:String(row[3] || ''), schoolCorrectionRequired:!!row[4], filterCorrectionRequired:!!row[5], nickname:String(row[6]||''), deviceInfo:parseVisitorDeviceInfo_(row[7])});
   });
   return profiles;
 }
@@ -5006,11 +5006,13 @@ function recordRightSidebarUsage(records,token){
     const start=Date.parse(item.date+'T00:00:00+09:00');
     if(!Number.isFinite(start)||rightSidebarUsageDay_(start)!==item.date||item.ms>Math.min(86400000,now-start+120000))throw new Error('表示時間が日付と一致しません。');
     seen.add(item.date);
-    return {key:rightSidebarUsageDigest_('right-sidebar:'+token+':'+item.date+':'+item.id),date:item.date,ms:item.ms};
+    return {key:rightSidebarUsageDigest_('right-sidebar:'+token+':'+item.date+':'+item.id),date:item.date,ms:item.ms,perVisitor:item.perVisitor===true};
   });
   const lock=LockService.getScriptLock();lock.waitLock(5000);
   try{
     if(rightSidebarUsageRole_(token)!==role)throw new Error('ログイン情報が変わりました。');
+    // Use only the authenticated server-side identity, never a client-supplied ID.
+    const browser=role==='VISITOR'&&items.some(item=>item.perVisitor)?visitorProfileBrowser_('',token):'';
     const cache=CacheService.getScriptCache(),rateKey='LB_RIGHT_SIDEBAR_RATE_'+rightSidebarUsageDigest_(token+':'+Math.floor(now/60000));
     const count=Number(cache.get(rateKey)||0);
     if(count>=12)throw new Error('表示時間の送信間隔が短すぎます。');
@@ -5018,7 +5020,9 @@ function recordRightSidebarUsage(records,token){
     const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
     let sheet=ss.getSheetByName(RIGHT_SIDEBAR_USAGE_SHEET_);
     if(!sheet)sheet=ss.insertSheet(RIGHT_SIDEBAR_USAGE_SHEET_);
-    if(!sheet.getLastRow())sheet.getRange(1,1,1,4).setValues([['集計ID','日付（日本時間）','区分','表示時間ミリ秒']]);
+    if(sheet.getMaxColumns()<5)sheet.insertColumnsAfter(sheet.getMaxColumns(),5-sheet.getMaxColumns());
+    if(!sheet.getLastRow())sheet.getRange(1,1,1,5).setValues([['集計ID','日付（日本時間）','区分','表示時間ミリ秒','利用者ブラウザID']]);
+    else if(!sheet.getRange(1,5).getValue())sheet.getRange(1,5).setValue('利用者ブラウザID');
     for(const item of items){
       const last=sheet.getLastRow();
       const found=last>1?sheet.getRange(2,1,last-1,1).createTextFinder(item.key).matchEntireCell(true).matchCase(true).findNext():null;
@@ -5027,17 +5031,17 @@ function recordRightSidebarUsage(records,token){
         const previous=Number(cell.getValue())||0;
         if(item.ms>previous)cell.setValue(item.ms);
       }else if(item.ms>0){
-        sheet.getRange(last+1,1,1,4).setValues([[item.key,item.date,role,item.ms]]);
+        sheet.getRange(last+1,1,1,5).setValues([[item.key,item.date,role,item.ms,item.perVisitor?safeCell_(browser):'']]);
       }
     }
     return {ok:true};
   }finally{lock.releaseLock();}
 }
 
-/** Aggregates only anonymous totals. Reads at most the last 50,000 rows per source. */
+/** Admin-only totals and authenticated browser-level usage. Old anonymous rows stay anonymous. Reads at most the last 50,000 rows per source. */
 function getLogDashboard(adminToken) {
   requireAdmin_(adminToken);
-  const cacheKey = 'LINK_BASE_LOG_DASHBOARD_V5_' + (PropertiesService.getScriptProperties().getProperty('LINK_BASE_PAGE_GROUP_VERSION')||'0');
+  const cacheKey = 'LINK_BASE_LOG_DASHBOARD_V6_' + (PropertiesService.getScriptProperties().getProperty('LINK_BASE_PAGE_GROUP_VERSION')||'0');
   const cached = readChunkedJsonCache_(cacheKey);
   if (cached) return cached;
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
@@ -5089,12 +5093,28 @@ function getLogDashboard(adminToken) {
     if (!row[1] || visitKeys.has(unique))return;
     visitKeys.add(unique);day.visitors++;
   });
-  rows(RIGHT_SIDEBAR_USAGE_SHEET_,4,row=>{
+  const sidebarVisitors=new Map();
+  let rightSidebarAnonymousVisitorMs=0;
+  rows(RIGHT_SIDEBAR_USAGE_SHEET_,5,row=>{
     const day=byDay[dateKey(row[1])],ms=Number(row[3]);
     if(!day||!Number.isFinite(ms)||ms<0||ms>86400000)return;
-    if(row[2]==='VISITOR')day.rightSidebarVisitorMs+=ms;
-    else if(row[2]==='ADMIN')day.rightSidebarAdminMs+=ms;
+    if(row[2]==='VISITOR'){
+      day.rightSidebarVisitorMs+=ms;
+      const browser=String(row[4]||'');
+      if(!/^[A-Za-z0-9_-]{8,100}$/.test(browser)){rightSidebarAnonymousVisitorMs+=ms;return;}
+      if(!ms)return;
+      const entry=sidebarVisitors.get(browser)||{browserId:browser,totalMs:0,todayMs:0,activeDates:new Set()};
+      entry.totalMs+=ms;
+      if(day.date===today)entry.todayMs+=ms;
+      entry.activeDates.add(day.date);
+      sidebarVisitors.set(browser,entry);
+    }else if(row[2]==='ADMIN')day.rightSidebarAdminMs+=ms;
   });
+  const sidebarNames=getClickBrowserNames_(ss);
+  const rightSidebarByVisitor=Array.from(sidebarVisitors.values(),item=>({
+    browserId:item.browserId,name:sidebarNames.get(item.browserId)||profiles.get(item.browserId)?.nickname||'',
+    totalMs:item.totalMs,todayMs:item.todayMs,activeDays:item.activeDates.size
+  })).sort((a,b)=>b.totalMs-a.totalMs||a.browserId.localeCompare(b.browserId));
   rows('SecurityEvents',7,row=>{
     const day=byDay[dateKey(row[0])];if(!day)return;
     day.security++;add(severities,row[1]);
@@ -5106,7 +5126,7 @@ function getLogDashboard(adminToken) {
   rows('BAN異議申し立て',3,row=>{const day=byDay[dateKey(row[0])];if(day)day.appeals++;});
   const ranks=map=>Array.from(map,([label,count])=>({label:label,count:count})).sort((a,b)=>b.count-a.count);
   const totals=days.reduce((sum,day)=>{['logins','clicks','visitors','security','operations','reports','appeals','rightSidebarVisitorMs','rightSidebarAdminMs'].forEach(key=>sum[key]+=day[key]);return sum;},{logins:0,clicks:0,visitors:0,security:0,operations:0,reports:0,appeals:0,rightSidebarVisitorMs:0,rightSidebarAdminMs:0});
-  const result={days:days,totals:totals,pageCount:links.size,pageGrouping:true,
+  const result={days:days,totals:totals,rightSidebarByVisitor,rightSidebarAnonymousVisitorMs,pageCount:links.size,pageGrouping:true,
     topLinks:Array.from(links.values()).sort((a,b)=>b.count-a.count),
     securityTypes:Array.from(events,([label,count])=>({label:label,count:count})).sort((a,b)=>b.count-a.count),
     schoolActivity:ranks(schools),filterActivity:ranks(filters),hourlyActivity:hours,operationTypes:ranks(operations),securityLevels:ranks(severities),

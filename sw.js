@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-full-workspace10-main';
+var CACHE_VERSION = 'link-base-sidebar-personal-usage11-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -18,7 +18,7 @@ var STATIC_ASSETS = [
  './startup-features.js?v=startup-fix1',
  './right-site-panel.css?v=10',
  './right-site-panel.js?v=6',
- './right-sidebar-usage.js?v=1',
+ './right-sidebar-usage.js?v=2',
  './sidebar-resize.js?v=1',
  './site-refresh.js?v=1',
  './thumbnail-editor.js?v=720',
@@ -135,8 +135,8 @@ var STATIC_ASSETS = [
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=thumb720',
   './site-thumbnails.css?v=6',
-  './log-dashboard.js?v=sidebar-usage1',
-  './log-dashboard.css?v=recovery-v1',
+  './log-dashboard.js?v=sidebar-usage2',
+  './log-dashboard.css?v=sidebar-usage2',
   './mobile-layout.css?v=2',
   './mobile-layout.js?v=1',
   './filter-access.js?v=10',
