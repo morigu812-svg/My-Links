@@ -92,3 +92,6 @@ body { background:#202b31; padding:0; }
 footer { padding:7px 10px; background:#26363d; }
 .panel { background:#263b46f2; border-color:#829da6; }
 #action { background:#a7dcf0; border-color:#a7dcf0; color:#203d4c; }
+
+.combat-stats { position:absolute; z-index:2; top:12px; left:12px; display:grid; gap:3px; pointer-events:none; color:white; font-weight:800; text-shadow:0 2px 3px #172b35; font-size:13px; }
+.combat-stats strong { font-size:24px; color:#ffdf76; font-style:italic; }
