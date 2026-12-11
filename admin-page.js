@@ -558,7 +558,8 @@ function watchSessionExpiry(deadline, onExpired) {
         const media=card.querySelector('.lc-card-media');if(!media)continue;
         node=document.createElement('div');node.className='admin-view-count';media.append(node);
       }
-      node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
+      const label='閲覧数 '+count.toLocaleString('ja-JP')+'回';
+      if(node.textContent!==label)node.textContent=label;
     }
     if(token&&state.view!=='recent'&&cards.length>1)reorderLinkCards(list,visibleLinks(),'id');
   }
@@ -1230,6 +1231,7 @@ document.getElementById('authSubmit').disabled = false;
         if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
         if (!result?.ok) throw new Error('削除完了を確認できませんでした。');
         visitorChatRevision++;
+        lastVisitorChatMessages = lastVisitorChatMessages.filter(message=>message.id!==item.id);
         visitorChatRenderKey = '';
         card.remove();
         if (!chatMessages.querySelector('.staff-message')) renderChatMessages([]);
@@ -1344,7 +1346,8 @@ document.getElementById('authSubmit').disabled = false;
       if (token !== adminSession.getItem(ADMIN_TOKEN_KEY) || revision !== visitorChatRevision) return;
       const messages = Array.isArray(result.messages) ? result.messages.filter(item => !item.private) : [];
       lastVisitorChatMessages = messages;
-      renderChatMessages(messages);
+      // Keep unread state current without building hidden message elements.
+      if (!document.hidden && chatOverlay.classList.contains('open')) renderChatMessages(messages);
       updateVisitorChatUnread(messages);
       $('visitorChatStatus').textContent = '';
     } catch (error) {
@@ -1379,7 +1382,7 @@ document.getElementById('authSubmit').disabled = false;
     hideMainChats();
     document.querySelector('[data-view="all"]').click();
   }
-  function openAdminChat(){if(!adminSession.getItem(ADMIN_TOKEN_KEY)){alert('先に管理者ログインをしてください。');return;}visitorChatScrollOnOpen=true;openMainChat(chatOverlay, '利用者チャット');scrollVisitorChatToLatest();requestAnimationFrame(scrollVisitorChatToLatest);void loadVisitorChatRead().then(()=>{updateVisitorChatUnread(lastVisitorChatMessages);void refreshAdminChat()}).catch(error=>{$('visitorChatStatus').textContent='既読の取得に失敗しました：'+error.message});}
+  function openAdminChat(){if(!adminSession.getItem(ADMIN_TOKEN_KEY)){alert('先に管理者ログインをしてください。');return;}visitorChatScrollOnOpen=true;openMainChat(chatOverlay, '利用者チャット');renderChatMessages(lastVisitorChatMessages);scrollVisitorChatToLatest();requestAnimationFrame(scrollVisitorChatToLatest);void loadVisitorChatRead().then(()=>{updateVisitorChatUnread(lastVisitorChatMessages);void refreshAdminChat()}).catch(error=>{$('visitorChatStatus').textContent='既読の取得に失敗しました：'+error.message});}
   $('sideChat').addEventListener('click',openAdminChat);
   $('visitorChatNotice').addEventListener('click', openAdminChat);
   const clickLogPanel=$('clickLogPanel');
@@ -2522,7 +2525,7 @@ document.getElementById('authSubmit').disabled = false;
 
 $('closeChat').addEventListener('click', closeMainChat);
   setInterval(()=>{if(document.visibilityState==='visible'&&adminSession.getItem(ADMIN_TOKEN_KEY))refreshAdminChat();},30000);
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&adminSession.getItem(ADMIN_TOKEN_KEY))refreshAdminChat();});
+  
   const screenshotButton = $('chatScreenshot');
   const screenshotInput = $('chatScreenshotFile');
   const screenshotStatus = $('chatScreenshotStatus');
@@ -3531,6 +3534,7 @@ $('closeChat').addEventListener('click', closeMainChat);
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
+      if (adminSession.getItem(ADMIN_TOKEN_KEY) && chatOverlay.classList.contains('open')) renderChatMessages(lastVisitorChatMessages);
       void refreshAdminChat();
       void refreshStaffChat();
       void refreshStaffPresence();

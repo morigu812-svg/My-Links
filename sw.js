@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-sidebar-personal-usage11-main';
+var CACHE_VERSION = 'link-base-workspace-idle12-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -63,11 +63,11 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=sidebar-usage1',
+ './admin-page.js?v=workspace-idle12',
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=sidebar-usage1',
+ './index-page.js?v=workspace-idle12',
  './memos-page.css?v=3',
  './memos-page.js?v=bridge-current1',
  './chat-html.js?v=1',

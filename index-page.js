@@ -138,7 +138,7 @@ let favoriteIds=new Set(), favoritesReady=false;
 let pendingFavorites=new Set();
 const isVisitorFavorite=id=>favoriteIds.has(String(id));
 function paintVisitorFavorites(){
- document.querySelectorAll('#list [data-link-id]').forEach(card=>{const button=card.querySelector('[data-visitor-favorite]');if(!button)return;const id=String(card.dataset.linkId),favorite=isVisitorFavorite(id);button.textContent=favorite?'★':'☆';button.setAttribute('aria-pressed',String(favorite));button.setAttribute('aria-label',favorite?'お気に入りから外す':'お気に入りに追加');button.disabled=!favoritesReady||pendingFavorites.has(id);});
+ document.querySelectorAll('#list [data-link-id]').forEach(card=>{const button=card.querySelector('[data-visitor-favorite]');if(!button)return;const id=String(card.dataset.linkId),favorite=isVisitorFavorite(id);const label=favorite?'★':'☆',pressed=String(favorite),description=favorite?'お気に入りから外す':'お気に入りに追加',disabled=!favoritesReady||pendingFavorites.has(id);if(button.textContent!==label)button.textContent=label;if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);if(button.getAttribute('aria-label')!==description)button.setAttribute('aria-label',description);if(button.disabled!==disabled)button.disabled=disabled;});
 }
 
 
@@ -741,7 +741,8 @@ function paintVisitorViewCounts(){
   let node=card.querySelector('.visitor-view-count');const count=visitorViewCounts.get(card.dataset.linkId);
   if(!Number.isFinite(count)){node?.remove();return;}
   if(!node){node=document.createElement('div');node.className='visitor-view-count';card.querySelector('.lc-card-media')?.append(node);}
-  node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
+  const label='閲覧数 '+count.toLocaleString('ja-JP')+'回';
+  if(node.textContent!==label)node.textContent=label;
  });
  if(visitorToken&&view!=='history'&&view!=='recent'&&cards.length>1)reorderLinkCards($('list'),visibleLinks(),'linkId');
 }
@@ -771,7 +772,18 @@ nicknameDialog.querySelector('form').onsubmit=async event=>{
  catch(error){$('visitorNicknameStatus').textContent=error.message||'保存できませんでした。';}
  finally{button.disabled=false;}
 };
-new MutationObserver(paintVisitorViewCounts).observe($('list'),{childList:true});
+// Card order changes move existing DOM nodes. Do not rescan the list for
+// those moves; new cards still need their cached counts painted immediately.
+function onVisitorCardChanges(records){
+ const removed=new Set();
+ for(const record of records)for(const node of record.removedNodes)removed.add(node);
+ for(const record of records)for(const node of record.addedNodes){
+  if(node.nodeType===1&&node.matches('.lc-link-card[data-link-id]')&&!removed.has(node)){
+   paintVisitorViewCounts();return;
+  }
+ }
+}
+new MutationObserver(onVisitorCardChanges).observe($('list'),{childList:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&visitorToken)void refreshLinkViewCounts();});
 
 let visitorProfileRequest=null;
