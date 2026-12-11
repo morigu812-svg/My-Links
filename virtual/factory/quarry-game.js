@@ -2,12 +2,13 @@ import * as T from '../vendor/three.module.min.js';
 import {readSave,writeSave} from '../save.js?v=3';
 import {awardCredits} from '../wallet.js';
 import {createProgressRanking} from '../arcade/world-ranking.mjs?v=1';
-import {createState,carryCapacity,truckCapacity,mineDuration,minerRate,refineryRate,loaderRate,cost,unlocked,upgrade,deposit,take,ship,manual,advance,bottleneck} from './quarry-state.js?v=2';
+import {createState,carryCapacity,truckCapacity,mineDuration,minerRate,refineryRate,loaderRate,cost,unlocked,upgrade,deposit,take,ship,manual,advance,bottleneck,isQuarryWalkable,safeQuarryPosition,resetQuarryState} from './quarry-state.js?v=3';
 const $=id=>document.getElementById(id),canvas=$('world'),coarse=matchMedia('(pointer:coarse)').matches,old=readSave('quarry'),s=createState(old,crypto.randomUUID());
 const rankProgress=createProgressRanking(()=>s.sold);
+let restartCommitted=false;
 let mode='welcome',sound=false,audio=null,toastTime=0,held=null,workPointer=null,saveTime=0,clock=0,uiTime=0,navTarget=null,angle=.62,targetAngle=.62;
 const keys=new Set(),pos=new T.Vector3(-9,0,-1.8),stick={x:0,z:0,pointer:null,x0:0,y0:0};const destinations={mine:{x:-9,z:-1.8,name:'採掘場'},refine:{x:0,z:1.6,name:'精製所'},load:{x:8,z:2.7,name:'トラック'}};
-if(old?.position&&Number.isFinite(old.position.x)&&Number.isFinite(old.position.z)&&Math.abs(old.position.x)<=17&&Math.abs(old.position.z)<=11)pos.set(old.position.x,0,old.position.z);
+const initialPosition=safeQuarryPosition(s,old?.position);pos.set(initialPosition.x,0,initialPosition.z);
 $('startNote').textContent=old?'保存した採掘ラインから再開します。':'手作業から始まる新しい採掘ラインです。以前の工場セーブは別に保持しています。';
 let renderer;try{renderer=new T.WebGLRenderer({canvas,antialias:!coarse,powerPreference:'default'});}catch(e){$('error').textContent='3D表示を開始できません。WebGLを有効にしてください。';throw e;}
 renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,coarse?1:1.4));renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
@@ -41,12 +42,47 @@ const ray=new T.Raycaster(),pointer=new T.Vector2(),groundPlane=new T.Plane(new 
 function near(){let best=null,dist=Infinity;for(const [key,d]of Object.entries(destinations)){const n=Math.hypot(pos.x-d.x,pos.z-d.z);if(n<3&&n<dist){best=key;dist=n;}}return best;}
 function stopWork(){held=null;workPointer=null;$('workButton').classList.remove('working');manual(s,null,0);}
 function toast(text){$('toast').textContent=text;toastTime=3;}
-function save(){rankProgress.tick();const ok=writeSave('quarry',{...s,mineProgress:0,refineProgress:0,loadProgress:0,position:{x:pos.x,z:pos.z}});$('saveState').textContent=ok?'ブラウザに保存済み':'保存できません';return ok;}
+function save(){if(restartCommitted)return true;rankProgress.tick();const ok=writeSave('quarry',{...s,mineProgress:0,refineProgress:0,loadProgress:0,position:{x:pos.x,z:pos.z}});$('saveState').textContent=ok?'ブラウザに保存済み':'保存できません';return ok;}
 function ping(freq=350){if(!sound||mode!=='playing')return;try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});const osc=audio.createOscillator(),gain=audio.createGain();osc.frequency.value=freq;gain.gain.setValueAtTime(.025,audio.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.09);osc.connect(gain);gain.connect(audio.destination);osc.start();osc.stop(audio.currentTime+.1);}catch{}}
 function burst(x,z,color=0x9ff4d7){for(let i=0;i<8&&particles.length<100;i++){const mesh=new T.Mesh(new T.OctahedronGeometry(.11),mat(color,true));mesh.position.set(x,1.1,z);scene.add(mesh);particles.push({mesh,v:new T.Vector3((Math.random()-.5)*4,2+Math.random()*2,(Math.random()-.5)*4),life:1});}}
 function start(enabled){sound=enabled;mode='playing';rankProgress.start();document.body.classList.add('in-game');$('startPanel').hidden=true;$('hud').hidden=false;$('sound').textContent=sound?'音 ON':'音 OFF';save();}
 function pause(){if(mode!=='playing')return;mode='paused';rankProgress.stop();document.body.classList.remove('in-game');keys.clear();stopWork();resetStick();drag.clear();navTarget=null;$('pausePanel').hidden=false;save();audio?.suspend().catch(()=>{});}
-$('startSound').onclick=()=>start(true);$('startSilent').onclick=()=>start(false);$('pause').onclick=pause;document.addEventListener('lb-ranking-open',pause);$('resume').onclick=()=>{mode='playing';rankProgress.start();document.body.classList.add('in-game');$('pausePanel').hidden=true;if(sound)audio?.resume().catch(()=>{});};$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'音 ON':'音 OFF';};
+$('startSound').onclick=()=>start(true);$('startSilent').onclick=()=>start(false);$('pause').onclick=pause;document.addEventListener('lb-ranking-open',pause);$('resume').onclick=resume;$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'音 ON':'音 OFF';};
+function resume(){if(mode!=='paused'||restartCommitted)return;mode='playing';rankProgress.start();document.body.classList.add('in-game');$('pausePanel').hidden=true;if(sound)audio?.resume().catch(()=>{});}
+function movePlayerTo(next){
+ keys.clear();stopWork();resetStick();drag.clear();navTarget=null;
+ pos.set(next.x,0,next.z);player.position.copy(pos);
+}
+function recoverPlayer(){
+ if(isQuarryWalkable(s,pos.x,pos.z))return false;
+ movePlayerTo(safeQuarryPosition(s,pos));
+ toast('安全な作業場所へ移動しました。荷物・売上はそのままです。');save();return true;
+}
+function returnToMine(){
+ if(mode!=='paused'||restartCommitted)return;
+ movePlayerTo(destinations.mine);save();resume();toast('採掘場に戻りました。進行状況はそのままです。');
+}
+function requestRestart(){
+ if(restartCommitted||!['welcome','paused'].includes(mode))return;
+ $('restartStatus').textContent='';
+ if(!$('restartDialog').open)$('restartDialog').showModal();
+}
+function confirmRestart(){
+ if(restartCommitted||!$('restartDialog').open||!['welcome','paused'].includes(mode))return;
+ const fresh=resetQuarryState(s);
+ if(!writeSave('quarry',fresh)){
+  $('restartStatus').textContent='保存できませんでした。現在の進行状況は残っています。保存設定を確認して、もう一度お試しください。';return;
+ }
+ // pagehide normally saves the current run. Never overwrite the new save
+ // with the old run while navigating back to the welcome screen.
+ restartCommitted=true;mode='restarting';$('restartConfirm').disabled=true;
+ try{rankProgress.stop();}finally{location.reload();}
+}
+$('returnToMine').onclick=returnToMine;
+$('restartFromStart').onclick=requestRestart;
+$('restartFromPause').onclick=requestRestart;
+$('restartCancel').onclick=()=>$('restartDialog').close();
+$('restartConfirm').onclick=confirmRestart;
 function beginWork(){if(mode!=='playing')return;const n=near();if(!n)return toast('作業場所へ移動してください');held=n;navTarget=null;$('workButton').classList.add('working');}
 $('workButton').addEventListener('pointerdown',e=>{if(mode!=='playing'||e.button!==0||workPointer!==null)return;e.preventDefault();beginWork();if(!held)return;workPointer=e.pointerId;try{$('workButton').setPointerCapture(e.pointerId);}catch{}});for(const type of ['pointerup','pointercancel','lostpointercapture'])$('workButton').addEventListener(type,e=>{if(workPointer===e.pointerId)stopWork();});
 $('deposit').onclick=()=>{if(mode!=='playing'||near()!=='refine')return;const n=deposit(s);toast(n?'鉱石 '+n+' 個を精製ラインへ投入':'持っている鉱石がありません');save();};$('take').onclick=()=>{if(mode!=='playing'||near()!=='refine')return;const n=take(s);toast(n?'精製品 '+n+' 個を受け取りました':'精製品がないか、バックパックが満杯です');save();};$('ship').onclick=()=>{if(mode!=='playing'||near()!=='load')return;if(ship(s)){toast('卸売会社へ出発！');save();}};
@@ -58,11 +94,11 @@ function pointerMove(e){if(stick.pointer===e.pointerId){const dx=e.clientX-stick
 addEventListener('pointermove',pointerMove);for(const type of ['pointerup','pointercancel'])addEventListener(type,e=>{if(stick.pointer===e.pointerId)resetStick();});
 canvas.addEventListener('pointerdown',e=>{if(mode!=='playing'||e.button!==0)return;if(e.pointerType!=='mouse'&&e.clientX<innerWidth*.45){if(stickStart(e))try{canvas.setPointerCapture(e.pointerId);}catch{}return;}if(drag.size)return;drag.set(e.pointerId,{x:e.clientX,y:e.clientY,last:e.clientX,moved:false});try{canvas.setPointerCapture(e.pointerId);}catch{}});canvas.addEventListener('pointermove',e=>{const d=drag.get(e.pointerId);if(!d)return;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>9)d.moved=true;if(d.moved)targetAngle-=(e.clientX-d.last)*.006;d.last=e.clientX;});canvas.addEventListener('pointerup',e=>{const d=drag.get(e.pointerId);drag.delete(e.pointerId);if(!d||d.moved||mode!=='playing')return;pointer.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(pointer,camera);if(ray.ray.intersectPlane(groundPlane,point)){navTarget={x:T.MathUtils.clamp(point.x,-17,17),z:T.MathUtils.clamp(point.z,-10,11)};stopWork();}});for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{drag.delete(e.pointerId);if(stick.pointer===e.pointerId)resetStick();});
 addEventListener('keydown',e=>{if(mode!=='playing'||globalThis.ArcadeInput?.ignoreKey(e)||e.target?.closest?.('[data-lb-ranking]'))return;if(e.code==='Escape'){if(!e.repeat)pause();return;}if(!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','Space'].includes(e.code))return;e.preventDefault();keys.add(e.code);if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code))navTarget=null;if(e.code==='Space'&&!e.repeat)beginWork();});addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Space')stopWork();});addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});addEventListener('pagehide',save);
-function canMove(x,z){if(Math.abs(x)>17||z< -10||z>11)return false;if(s.refiners>=3&&Math.abs(x)<4&&z< -5.5)return false;if(x> -3.6&&x<3.6&&z> -4.8&&z<1.1)return false;if(x>10.6&&x<15.2&&z> -3.2&&z<3.6&&s.trip===0)return false;if(x> -15.6&&x< -4.2&&z< -2.1)return false;return true;}
+function canMove(x,z){return isQuarryWalkable(s,x,z);}
 function handleEvents(events){for(const e of events){if(e==='mine'){burst(-9,-2,0x9ff5d7);ping(340);}if(e==='refine'){burst(0,1,0xffd17f);ping(500);}if(e==='load')ping(430);if(e==='depart')toast('荷台が満杯。卸売会社へ出発！');if(e==='sale'){toast('卸売会社に納品！ +¥'+(s.manifest*10).toLocaleString('ja-JP'));ping(850);save();}}}
 function update(dt){if(mode!=='playing')return;let dx=stick.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),dz=stick.z+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);if(navTarget){const x=navTarget.x-pos.x,z=navTarget.z-pos.z,n=Math.hypot(x,z);if(n<.15)navTarget=null;else{dx=x/n;dz=z/n;}}if(!navTarget){const x=dx,z=dz;dx=Math.cos(angle)*x+Math.sin(angle)*z;dz=-Math.sin(angle)*x+Math.cos(angle)*z;}const n=Math.max(1,Math.hypot(dx,dz)),speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?7:5.5;dx=dx/n*speed*dt;dz=dz/n*speed*dt;const oldX=pos.x,oldZ=pos.z;if(canMove(pos.x+dx,pos.z))pos.x+=dx;if(canMove(pos.x,pos.z+dz))pos.z+=dz;const moving=Math.hypot(pos.x-oldX,pos.z-oldZ)>.001;if(navTarget&&!moving)navTarget=null;player.position.copy(pos);if(moving)player.rotation.y=Math.atan2(dx,dz);if(held&&held!==near())stopWork();if(held){const d=destinations[held];player.rotation.y=held==='mine'?Math.PI:held==='refine'?Math.PI:Math.PI/2;}
 const wave=Math.sin(clock*(held==='mine'?Math.PI*2/mineDuration(s):8));legs.forEach((leg,i)=>leg.rotation.x=moving?Math.sin(clock*11)*(i?1:-1)*.5:0);arms.forEach((arm,i)=>arm.rotation.x=moving?Math.sin(clock*11)*(i?-1:1)*.4:0);if(held){arms[1].rotation.x=held==='mine'?-.7+wave*1.15:-.8+wave*.25;arms[0].rotation.x=held==='mine'?0:-.7;}pickaxe.visible=held==='mine'||near()==='mine';backpack.scale.y=.6+Math.min(1,s.raw/carryCapacity(s))*.5;carried.visible=s.goods>0;
-handleEvents(manual(s,held,dt));handleEvents(advance(s,dt));const rewardTier=Math.floor(s.sold/16);if(rewardTier>s.claimed){const a=awardCredits('quarry:'+s.id+':'+(s.claimed+1),30);if(a.saved){s.claimed++;save();}}
+handleEvents(manual(s,held,dt));handleEvents(advance(s,dt));recoverPlayer();const rewardTier=Math.floor(s.sold/16);if(rewardTier>s.claimed){const a=awardCredits('quarry:'+s.id+':'+(s.claimed+1),30);if(a.saved){s.claimed++;save();}}
 saveTime+=dt;if(saveTime>3){saveTime=0;save();}}
 function ui(){const n=near();$('cash').textContent='¥'+Math.floor(s.cash).toLocaleString('ja-JP');$('carry').textContent='鉱石 '+s.raw+' / 精製品 '+s.goods;$('capacity').textContent=(s.raw+s.goods)+' / '+carryCapacity(s);$('buffers').textContent='鉱石 '+s.oreBuffer+' → 製品 '+s.output;$('truckState').textContent=s.trip>0?(s.paid?'トラック帰還中 ':'卸売会社へ配送中 ')+s.trip.toFixed(1)+'秒':'荷台 '+s.cargo+' / '+truckCapacity(s)+(s.loaders>0&&s.cargo>0?' / 出発 '+Math.max(0,4-s.dispatch).toFixed(1)+'秒':'');$('guide').textContent=bottleneck(s);$('station').textContent=n?destinations[n].name:'行き先へ移動してください';$('workButton').textContent=n==='mine'?'長押し：ピッケルで掘る':n==='refine'?'長押し：手作業で精製':n==='load'?'長押し：トラックに積む':'作業場所へ移動';$('workButton').disabled=!n||(n==='mine'&&s.raw+s.goods>=carryCapacity(s))||(n==='refine'&&s.raw+s.oreBuffer===0)||(n==='load'&&(s.goods===0||s.trip>0));$('workHint').textContent=n==='mine'?'1振り '+mineDuration(s).toFixed(2)+'秒 / 専用機 '+minerRate(s).toFixed(1)+'個/秒':n==='refine'?'手作業は1個1.5秒 / 自動 '+refineryRate(s).toFixed(1)+'個/秒':n==='load'?'積載機は精製所の完成品を自動で積みます':'上の①②③で場所を選ぶと自動で歩きます';$('deposit').hidden=n!=='refine'||s.refiners===0;$('take').hidden=n!=='refine'||s.refiners===0;$('ship').hidden=n!=='load';$('ship').disabled=s.trip>0||s.cargo<1;const progress=held==='mine'?s.mineProgress/mineDuration(s):held==='refine'?s.refineProgress/1.5:held==='load'?s.loadProgress/.25:0;$('workProgress').style.width=Math.min(100,progress*100)+'%';for(const type of ['pick','refiners','loaders','miners','truck']){const b=document.querySelector('[data-upgrade='+type+']');b.disabled=s.cash<cost(s,type)||!unlocked(s,type)||s[type]>=100;$(type+'Cost').textContent=s[type]>=100?'MAX':'¥'+cost(s,type).toLocaleString('ja-JP');$(type+'Info').textContent=type==='pick'?'Lv.'+s.pick+' / 採掘を高速化':type==='truck'?truckCapacity(s)+'個積み':type==='miners'&&!unlocked(s,type)?'精製・積載導入＋16個販売':s[type]+'台 / 増設で速度アップ';}}
 let last=performance.now(),graphicsLost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();graphicsLost=true;pause();$('error').textContent='3D描画が中断しました。';});canvas.addEventListener('webglcontextrestored',()=>{graphicsLost=false;last=performance.now();$('error').textContent='3D描画が復旧しました。再開できます。';});function render(now){requestAnimationFrame(render);const fps=mode==='playing'?(coarse?30:60):24;if(now-last<1000/fps-1)return;const dt=Math.max(0,Math.min(.12,(now-last)/1000));last=now;if(graphicsLost||document.hidden)return;clock+=mode==='playing'?dt:0;for(let remaining=dt;remaining>1e-6;){const step=Math.min(.03,remaining);update(step);remaining-=step;}advancedPlant.visible=s.refiners>=3;advancedPlant.scale.y=1+Math.min(1.5,s.refiners*.025);truck.position.z=s.trip>4.5?(6-s.trip)*25:s.trip>1.5?38:s.trip>0?s.trip*25:0;truck.visible=s.trip===0||s.trip>4.5||s.trip<1.5;cargoMeshes.forEach((m,i)=>m.visible=i<Math.min(24,s.trip?s.manifest:s.cargo));cratesRaw.forEach((m,i)=>m.visible=i<Math.min(20,s.oreBuffer));cratesGoods.forEach((m,i)=>m.visible=i<Math.min(20,s.output));for(const m of machines){if(mode==='playing'&&m.userData.type==='loaders'&&s.output>0)m.children[1].rotation.z=Math.sin(clock*(3+s.loaders))*.18;if(m.userData.drill){m.userData.drill.rotation.y=clock*(5+s.miners);m.userData.drill.position.y=2.1+Math.sin(clock*12)*.18;}}for(const f of flows){const running=mode==='playing'&&(f.x<0?s.miners>0:s.loaders>0&&s.output>0);f.mesh.visible=running;if(running)f.mesh.position.set(f.x+(((clock*(.2+Math.min(2,s.miners*.08))+f.phase)%1)-.5)*f.w,.8,f.z);}

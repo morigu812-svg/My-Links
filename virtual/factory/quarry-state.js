@@ -27,3 +27,27 @@ export function advance(s,dt){dt=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0
  return events;
 }
 export function bottleneck(s){if(s.refiners===0)return '次は精製機：手作業の1.5秒を自動化';if(s.loaders===0)return '次は積載機：精製品をトラックへ自動搬送';if(s.miners===0)return s.sold<16?'16個販売すると専用採掘機が解放':'次は専用採掘機：採掘から搬送まで自動化';const r=[['採掘機',minerRate(s)],['精製機',refineryRate(s)],['積載機',loaderRate(s)],['トラック',truckCapacity(s)/(6+truckCapacity(s)/Math.max(1,loaderRate(s)))]];r.sort((a,b)=>a[1]-b[1]);return '生産ラインで遅い工程：'+r[0][0];}
+
+/** The parked truck and installed machines can make a previously valid position blocked. */
+function inTruckBay(x,z){return x>10.6&&x<15.2&&z>-3.2&&z<3.6;}
+export function isQuarryWalkable(s,x,z){
+ if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>17||z< -10||z>11)return false;
+ if(s.refiners>=3&&Math.abs(x)<4&&z< -5.5)return false;
+ if(x> -3.6&&x<3.6&&z> -4.8&&z<1.1)return false;
+ if(s.trip===0&&inTruckBay(x,z))return false;
+ if(x> -15.6&&x< -4.2&&z< -2.1)return false;
+ return true;
+}
+export function safeQuarryPosition(s,position){
+ if(isQuarryWalkable(s,position?.x,position?.z))return {x:position.x,z:position.z};
+ // A returning truck must not trap a worker inside its collision box.
+ if(s.trip===0&&inTruckBay(position?.x,position?.z))return {x:8,z:2.7};
+ return {x:-9,z:-1.8};
+}
+export function resetQuarryState(previous){
+ const fresh=createState(null,previous.id);
+ // Keep the reward claim high-water mark and identity so restarting cannot
+ // repeatedly award shared-wallet credits for the same milestones.
+ fresh.claimed=previous.claimed;
+ return {...fresh,position:{x:-9,z:-1.8}};
+}

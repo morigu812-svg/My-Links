@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-embed-reload14-main';
+var CACHE_VERSION = 'link-base-quarry-recovery15-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -97,10 +97,11 @@ var STATIC_ASSETS = [
   './virtual/race/game.js?v=16',
   './virtual/factory/index.html',
   './virtual/factory/quarry.html',
-  './virtual/factory/quarry-game.js?v=4',
+  './virtual/factory/quarry-game.js?v=5',
+  './virtual/factory/quarry.css?v=3',
   './virtual/factory/flow-foundry.html',
   './virtual/factory/game.js?v=3',
-  './virtual/factory/quarry-state.js?v=2',
+  './virtual/factory/quarry-state.js?v=3',
   './virtual/factory/state.js?v=2',
   './virtual/arcade/original-progress.js?v=2',
   './virtual/arcade/games/board-games/board-3d.css?v=2',
