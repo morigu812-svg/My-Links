@@ -240,14 +240,14 @@ export function createScene(canvas) {
         let group=enemies.get(enemy);
         if(!group){
           group=new T.Group();
-          for(let i=0;i<(enemy.boss?1:7);i++){
+          for(let i=0;i<1;i++){
             const zombie=person(true);
             const scale=enemy.boss?2.3:1;
             zombie.scale.setScalar(scale);
-            zombie.position.set((i%3-1)*.56,0,Math.floor(i/3)*.45);
+            zombie.position.set(0,0,0);
             group.add(zombie);
           }
-          group.userData.bar=health(group,enemy.boss?1.6:1);
+          group.userData.bar=health(group,enemy.boss?1.6:.55);
           group.userData.bar.position.y=enemy.boss?4.2:2;
           scene.add(group);enemies.set(enemy,group);
         }
