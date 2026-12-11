@@ -60,7 +60,8 @@ for(const p of ['index.html','admin.html']){
  const layout=html.indexOf('<div class="finder-layout">');
  for(const id of ['lbLeftSidebarToggle','lbRightSiteToggle'])assert.ok(html.indexOf('id="'+id+'"')>layout,'edge controls are not in the toolbar');
  assert.ok(html.includes('ui-mobile-sidebar.js?v=3'));
- assert.ok(html.includes('right-site-panel.css?v=3'));
+ assert.ok(html.includes('right-site-panel.css?v=4'));
 }
-for(const name of ['ui-mobile-sidebar.js','right-site-panel.css','right-site-panel.js'])assert.ok(read('sw.js').includes(name+'?v=3'));
+for(const name of ['ui-mobile-sidebar.js','right-site-panel.js'])assert.ok(read('sw.js').includes(name+'?v=3'));
+assert.ok(read('sw.js').includes('right-site-panel.css?v=4'));
 console.log('PASS: desktop hide/show, responsive drawer, inert and auth guard, shared 4/3 grid and cache versions');

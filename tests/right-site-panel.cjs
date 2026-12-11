@@ -52,6 +52,6 @@ function run(admin,desktop){
 }
 run(false,true);run(true,false);
 for(const file of ['index.html','admin.html']){
- const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=3'));assert.ok(html.includes('./right-site-panel.css?v=3'));assert.ok(!html.includes('<iframe src="'+url+'"'));
+ const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=3'));assert.ok(html.includes('./right-site-panel.css?v=4'));assert.ok(!html.includes('id="lbRightSiteTitle"'));assert.ok(!html.includes('class="lb-right-site-note"'));assert.ok(html.includes('id="lbRightSiteReload"'));assert.ok(html.includes('id="lbRightSiteExternal"'));assert.ok(!html.includes('<iframe src="'+url+'"'));
 }
 console.log('PASS: direct lazy iframe, authenticated workspace, desktop/mobile, reload, close, logout, pagehide and cache references');
