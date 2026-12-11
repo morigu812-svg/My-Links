@@ -1,4 +1,4 @@
-import { APPROACH, LANES } from './engine.mjs';
+import { APPROACH, LANES } from './engine.mjs?v=2';
 
 export const WIDTH = 400;
 export const HEIGHT = 560;
@@ -60,7 +60,7 @@ function drawGate(ctx, gate) {
     ctx.font = `800 ${33 * scale}px system-ui`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(option.multiply ? '×' + option.multiply : (option.add > 0 ? '+' : '−') + Math.abs(option.add), x, y - h * 0.51);
+    ctx.fillText(gate.weapon ? '武器 ↑' : option.multiply ? '×' + option.multiply : (option.add > 0 ? '+' : '−') + Math.abs(option.add), x, y - h * 0.51);
   }
 }
 
@@ -83,7 +83,7 @@ function character(ctx, x, y, size, colors, flash = false) {
 }
 
 const blue = ['#71ddf6', '#b3f0ff', '#245777'];
-const red = ['#f16c57', '#ff9c75', '#6a3033'];
+const red = ['#758653', '#b1b882', '#3e4936'];
 const bossRed = ['#d64540', '#ffd08c', '#4c242b'];
 
 function drawEnemy(ctx, enemy) {
@@ -123,6 +123,15 @@ export function render(ctx, run) {
     if (object.options) drawGate(ctx, object);
     else drawEnemy(ctx, object);
   }
+  const [healthX, healthY] = point(run.x, APPROACH);
+  ctx.fillStyle = '#172b22';
+  ctx.fillRect(healthX - 37, healthY - 67, 74, 8);
+  ctx.fillStyle = run.hp > 30 ? '#b8ef68' : '#ff806b';
+  ctx.fillRect(healthX - 36, healthY - 66, 72 * run.hp / 100, 6);
+  ctx.font = '700 12px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#effbd8';
+  ctx.fillText('武器 Lv.' + run.weapon, healthX, healthY + 28);
   if (run.flash > 0) {
     const progress = 1 - run.flash / 0.09;
     const leading = 0.70 - progress * 0.5;
