@@ -55,10 +55,13 @@ root.addEventListener('click',event=>{
  button.textContent=expanded?'閉じる':'もっと見る';
  scheduleMeasure(section);
 });
-let lastWidth=root.clientWidth;
+let lastWidth=root.clientWidth,widthTimer=0;
 function measureOnWidthChange(){
  const width=root.clientWidth;
- if(width!==lastWidth){lastWidth=width;scheduleMeasure();}
+ if(width===lastWidth)return;
+ lastWidth=width;
+ clearTimeout(widthTimer);
+ widthTimer=setTimeout(()=>{widthTimer=0;scheduleMeasure();},120);
 }
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(measureOnWidthChange).observe(root);
 else addEventListener('resize',measureOnWidthChange,{passive:true});
@@ -69,7 +72,12 @@ function scan(node){
 }
 root.querySelectorAll('.lc-link-card').forEach(decorate);
 new MutationObserver(records=>{
- for(const record of records)for(const node of record.addedNodes)scan(node);
+ const removed=new Set();
+ for(const record of records)for(const node of record.removedNodes||[])removed.add(node);
+ const added=new Set();
+ for(const record of records)for(const node of record.addedNodes){
+  if(!removed.has(node)&&!added.has(node)){added.add(node);scan(node);}
+ }
 }).observe(root,{childList:true,subtree:true});
 })();
 

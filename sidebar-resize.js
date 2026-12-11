@@ -18,7 +18,7 @@
  const available=()=>!root.hidden&&!root.inert&&!root.classList.contains('hidden')&&!body.classList.contains('auth-locked');
  const width=side=>panes[side].getBoundingClientRect().width;
  const minimum=side=>side==='left'?140:180;
- let drag=null;
+ let drag=null,dragFrame=0;
 
  function bounds(side){
   const min=minimum(side);
@@ -32,12 +32,12 @@
  }
  function updateGrip(side){
   const grip=grips[side],visible=wide.matches&&available()&&expanded(side);
-  grip.hidden=!visible;
+  if(grip.hidden===visible)grip.hidden=!visible;
   if(!visible)return;
   const [min,max]=bounds(side);
-  grip.setAttribute('aria-valuemin',String(Math.floor(min)));
-  grip.setAttribute('aria-valuemax',String(Math.floor(max)));
-  grip.setAttribute('aria-valuenow',String(Math.round(width(side))));
+  for(const [key,value] of [['aria-valuemin',Math.floor(min)],['aria-valuemax',Math.floor(max)],['aria-valuenow',Math.round(width(side))]]){
+   if(grip.getAttribute(key)!==String(value))grip.setAttribute(key,String(value));
+  }
  }
  function sync(){updateGrip('left');updateGrip('right');}
  function apply(side,value,limits=bounds(side)){
@@ -46,8 +46,19 @@
   else body.style.setProperty('--lb-'+side+'-drawer-preferred',px+'px');
   return px;
  }
+ function flushDrag(){
+  dragFrame=0;
+  if(!drag||drag.pending===undefined||!available()||drag.wide!==wide.matches||!expanded(drag.side))return;
+  const value=drag.pending;drag.pending=undefined;
+  const px=Math.round(Math.max(drag.limits[0],Math.min(drag.limits[1],value)));
+  if(px===drag.applied)return;
+  drag.applied=apply(drag.side,px,drag.limits);
+  grips[drag.side].setAttribute('aria-valuenow',String(px));
+ }
  function finish(){
   if(!drag)return;
+  if(dragFrame){window.cancelAnimationFrame(dragFrame);dragFrame=0;}
+  flushDrag();
   const old=drag;drag=null;
   body.classList.remove('lb-sidebar-resizing');
   if(old.moved){old.suppress();sync();}
@@ -73,8 +84,8 @@
    if(!drag.moved&&Math.abs(delta)<5)return;
    if(!drag.moved){drag.moved=true;body.classList.add('lb-sidebar-resizing');}
    if(event.cancelable)event.preventDefault();
-   const px=apply(side,drag.startWidth+(side==='left'?delta:-delta),drag.limits);
-   grips[side].setAttribute('aria-valuenow',String(px));
+   drag.pending=drag.startWidth+(side==='left'?delta:-delta);
+   if(!dragFrame)dragFrame=window.requestAnimationFrame(flushDrag);
   });
   for(const type of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(type,event=>{
    if(drag&&drag.node===node&&drag.id===event.pointerId)finish();
@@ -93,7 +104,7 @@
  }
  bind(leftGrip,'left');bind(rightGrip,'right');
  bind(leftToggle,'left',true);bind(rightToggle,'right',true);bind(mobileToggle,'left',true);
- const observer=new MutationObserver(()=>{if(drag&&(!available()||!expanded(drag.side)))finish();sync();});
+ const observer=new MutationObserver(()=>{if(drag){if(!available()||!expanded(drag.side))finish();else return;}sync();});
  observer.observe(root,{attributes:true,attributeFilter:['class','hidden','inert']});
  observer.observe(body,{attributes:true,attributeFilter:['class']});
  observer.observe(layout,{attributes:true,attributeFilter:['class']});
