@@ -26,12 +26,12 @@ function addGate(run) {
 function addEnemy(run) {
   const index = run.enemiesMade++;
   const lane = (index + Math.floor(index / 3) + run.wave) % 2;
-  const hp = 14 + run.wave * 12 + Math.floor(index / 2) * (run.wave + 4);
+  const hp = [24, 125, 230][run.wave - 1] + Math.floor(index / 2) * [4, 10, 18][run.wave - 1];
   run.enemies.push({ x: LANES[lane], z: 0, hp, maxHp: hp, boss: false, hit: 0 });
 }
 
 function addBoss(run) {
-  const hp = [320, 1100, 2600][run.wave - 1];
+  const hp = [420, 1500, 2600][run.wave - 1];
   run.enemies.push({ x: 0, z: 0, hp, maxHp: hp, boss: true, hit: 0 });
   run.bossSpawned = true;
   run.cue = { text: 'ボス接近', life: 1.6, danger: true };
@@ -128,8 +128,10 @@ export function step(run, dt, steer, target) {
     enemy.z += dt * (enemy.boss ? 0.145 : 0.27 + run.wave * 0.02);
     enemy.hit -= dt;
     if (enemy.z < APPROACH) continue;
-    if (!enemy.boss && Math.abs(enemy.x - run.x) >= 0.39) continue;
-    run.hp = Math.max(0, run.hp - (enemy.boss ? 100 : 15 + Math.ceil(enemy.hp * 0.8)));
+    const directHit = Math.abs(enemy.x - run.x) < 0.39;
+    const breachDamage = directHit ? 22 : 9;
+    run.hp = Math.max(0, run.hp - (enemy.boss ? 100 : breachDamage));
+    run.team = Math.max(1, run.team - Math.ceil(run.team * (directHit ? 0.12 : 0.05)));
     if (run.hp === 0) run.team = 0;
     if (!run.team) {
       run.result = 'loss';
