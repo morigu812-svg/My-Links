@@ -692,6 +692,12 @@ function watchSessionExpiry(deadline, onExpired) {
     visitorChatRenderKey = '';
     adminVisitorPreviews.clear();
     staffImagePreviews.clear();
+    staffBubbleCache.clear();
+    staffMessageCache = [];
+    staffRenderKey = '';
+    staffOpenGeneration++;
+    staffVisibleLimit = STAFF_RECENT_BATCH;
+    staffNextCursor = null;
     $('staffChatMessages').replaceChildren();
     $('staffChatInput').value = '';
     adminVisitorReply?.clear();
@@ -1150,7 +1156,7 @@ document.getElementById('authSubmit').disabled = false;
     return visitorChatReadLoading;
   }
   let lastVisitorChatMessages = [];
-  function buildChatBubbles(messages, decorate, {groupIncoming = false, showRead = false} = {}) {
+  function buildChatBubbles(messages, decorate, {groupIncoming = false, showRead = false, cache = null, nextCache = null} = {}) {
     let previousDay = '';
     let previousMessage;
     return messages.flatMap(item => {
@@ -1162,6 +1168,13 @@ document.getElementById('authSubmit').disabled = false;
         groupIncoming && !item.own && !previousMessage.own && item.author === previousMessage.author);
       previousDay = day;
       previousMessage = item;
+      // Reuse unchanged message nodes and their event handlers and previews.
+      const signature = cache && JSON.stringify([item, newDay, continuation]);
+      const previous = cache?.get(item.id);
+      if (previous && previous.signature === signature) {
+        nextCache.set(item.id, previous);
+        return previous.nodes;
+      }
       const separator = newDay && day ? document.createElement('div') : null;
       if (separator) {
         separator.className = 'staff-message-day';
@@ -1205,7 +1218,9 @@ document.getElementById('authSubmit').disabled = false;
       if (showRead) meta.append(read);
       card.append(meta);
       decorate(item, card, bubble, line);
-      return separator ? [separator, card] : [card];
+      const nodes = separator ? [separator, card] : [card];
+      if (nextCache) nextCache.set(item.id, {signature, nodes});
+      return nodes;
     });
   }
 
@@ -2629,8 +2644,11 @@ $('closeChat').addEventListener('click', closeMainChat);
       choices.push(new Option((member.name || '管理者') + ' (' + member.mailboxId.slice(4, 10) + ')', member.mailboxId));
     });
     choices.push(new Option('宛先コードを入力…', 'manual'));
-    staffRecipientSelect.replaceChildren(...choices);
-    if (choices.some(option => option.value === selected)) staffRecipientSelect.value = selected;
+    const current = Array.from(staffRecipientSelect.options);
+    if (current.length !== choices.length || current.some((option, i) => option.value !== choices[i].value || option.textContent !== choices[i].textContent)) {
+      staffRecipientSelect.replaceChildren(...choices);
+      if (choices.some(option => option.value === selected)) staffRecipientSelect.value = selected;
+    }
     $('staffRecipientCodeWrap').hidden = staffRecipientSelect.value !== 'manual';
     $('staffMailboxCopy').disabled = !staffOwnMailbox;
     $('staffStartTalk').disabled = !staffOwnMailbox;
@@ -2736,8 +2754,9 @@ $('closeChat').addEventListener('click', closeMainChat);
   function updateStaffNickname(name) {
     staffNickname = name || '';
     const badge = $('staffNicknameBadge');
-    badge.textContent = staffNickname ? staffNickname + 'としてログイン中' : 'ニックネーム未設定';
-    badge.title = badge.textContent;
+    const label = staffNickname ? staffNickname + 'としてログイン中' : 'ニックネーム未設定';
+    if (badge.textContent !== label) badge.textContent = label;
+    if (badge.title !== label) badge.title = label;
   }
   $('staffNicknameBadge').addEventListener('click', () => {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
@@ -2815,12 +2834,13 @@ $('closeChat').addEventListener('click', closeMainChat);
   }
 
 
-  const STAFF_RECENT_BATCH = 20;
+  const STAFF_RECENT_BATCH = 50;
   const STAFF_HISTORY_BATCH = 200;
   let staffRefreshRequestedWhileLoading = false;
-  let staffFullRefreshRequestedWhileLoading = false;
   let staffMessageCache = [];
-  let staffHistoryLoaded = false;
+  let staffVisibleLimit = STAFF_RECENT_BATCH;
+  let staffNextCursor = null;
+  let staffBubbleCache = new Map();
   let staffOpenGeneration = 0;
 
   function mergeStaffMessagePages(older, newer) {
@@ -2946,8 +2966,39 @@ $('closeChat').addEventListener('click', closeMainChat);
       title:'このメッセージを読んだ管理者の人数'};
   }
 
+  function reconcileStaffMessageNodes(container, cards) {
+    const scroll = container.closest('.chat-table-wrap');
+    const oldTop = scroll?.scrollTop || 0;
+    const nearBottom = !scroll || scroll.scrollHeight - oldTop - scroll.clientHeight < 100;
+    let anchor = null, offset = 0;
+    const keep = new Set(cards);
+    if (scroll && !nearBottom) {
+      const top = scroll.getBoundingClientRect().top;
+      const old = container.children;
+      let lo = 0, hi = old.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (old[mid].getBoundingClientRect().bottom <= top) lo = mid + 1;
+        else hi = mid;
+      }
+      if (old[lo] && keep.has(old[lo])) {
+        anchor = old[lo]; offset = anchor.getBoundingClientRect().top - top;
+      }
+    }
+    for (const node of Array.from(container.children)) if (!keep.has(node)) node.remove();
+    let cursor = container.firstChild;
+    for (const node of cards) {
+      if (node === cursor) cursor = cursor.nextSibling;
+      else container.insertBefore(node, cursor);
+    }
+    if (!scroll) return;
+    if (nearBottom) scroll.scrollTop = scroll.scrollHeight;
+    else if (anchor) scroll.scrollTop += anchor.getBoundingClientRect().top - scroll.getBoundingClientRect().top - offset;
+    else scroll.scrollTop = oldTop;
+  }
+
   function renderStaffMessages(messages, token) {
-      const key = JSON.stringify(messages.map(item => [item.id, item.readCount, item.read_count, item.peerRead, item.unread, item.own, item.author, item.reply, item.attachment?.name]));
+      const key = JSON.stringify(messages);
       if (key !== staffRenderKey) {
         const generation = staffOpenGeneration;
         if (holdChatRenderWhileMenuOpen(staffMessages, () => {
@@ -2956,6 +3007,7 @@ $('closeChat').addEventListener('click', closeMainChat);
         })) return;
         closeStaffMessageActions();
         staffImagePreviews.keep(messages.filter(item => item.attachment).map(item => item.id));
+        const nextCache = new Map();
         const cards = buildChatBubbles(messages, (item, card, bubble, line) => {
           const receiptState = staffReadReceipt(item, staffActiveRoom);
           if (receiptState) {
@@ -3083,7 +3135,7 @@ $('closeChat').addEventListener('click', closeMainChat);
                 card.remove();
                 staffMessageCache = staffMessageCache.filter(message => message.id !== item.id);
                 staffRenderKey = '';
-                await refreshStaffChat(true);
+                await refreshStaffChat();
               } catch (error) {
                 if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
                 staffStatus.textContent = '削除に失敗しました。' + error.message;
@@ -3118,20 +3170,14 @@ $('closeChat').addEventListener('click', closeMainChat);
           }
           addChatReplyAction(action, staffReply, item);
           if (action.childElementCount) attachChatMessageActions(line, action);
-        }, {groupIncoming: Boolean(staffActiveRoom), showRead: false});
-        const scrollArea = staffMessages.closest('.chat-table-wrap');
-        const beforeHeight = scrollArea?.scrollHeight || 0;
-        const wasNearBottom = !scrollArea ||
-          scrollArea.scrollHeight - scrollArea.scrollTop - scrollArea.clientHeight < 100;
-        if (cards.length) staffMessages.replaceChildren(...cards);
+        }, {groupIncoming: Boolean(staffActiveRoom), showRead: false, cache: staffBubbleCache, nextCache});
+        if (cards.length) reconcileStaffMessageNodes(staffMessages, cards);
         else showStaffMessageNotice('まだメッセージはありません。');
-        if (scrollArea) {
-          if (wasNearBottom) scrollArea.scrollTop = scrollArea.scrollHeight;
-          else scrollArea.scrollTop += scrollArea.scrollHeight - beforeHeight;
-        }
+        staffBubbleCache = nextCache;
         staffRenderKey = key;
       }
-      staffStatus.textContent = messages.length ? '' : 'まだメッセージはありません。';
+      const label = messages.length ? '' : 'まだメッセージはありません。';
+      if (staffStatus.textContent !== label) staffStatus.textContent = label;
   }
 
   const staffRealtimeNames = new Map();
@@ -3216,7 +3262,22 @@ $('closeChat').addEventListener('click', closeMainChat);
     return result;
   }
 
-  async function refreshStaffChat(forceFullHistory = false) {
+  function updateStaffOlderButton() {
+    const button = $('staffLoadOlder');
+    const visible = staffActiveRoom !== null && Number.isInteger(staffNextCursor);
+    if (button.hidden === visible) button.hidden = !visible;
+    if (button.disabled !== staffChatLoading) button.disabled = staffChatLoading;
+    const label = staffChatLoading ? '読み込み中…' : '過去のメッセージをさらに50件読み込む';
+    if (button.textContent !== label) button.textContent = label;
+  }
+  $('staffLoadOlder').addEventListener('click', () => {
+    if (staffChatLoading || staffActiveRoom === null || !staffChat.classList.contains('open') ||
+        !adminSession.getItem(ADMIN_TOKEN_KEY) || !Number.isInteger(staffNextCursor)) return;
+    staffVisibleLimit += STAFF_RECENT_BATCH;
+    void refreshStaffChat();
+  });
+
+  async function refreshStaffChat() {
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     if (!token || document.hidden) return;
     const startedOpen = staffChat.classList.contains('open');
@@ -3225,16 +3286,17 @@ $('closeChat').addEventListener('click', closeMainChat);
     if (staffChatLoading) {
       if (startedOpen) {
         staffRefreshRequestedWhileLoading = true;
-        staffFullRefreshRequestedWhileLoading ||= forceFullHistory;
       }
       return;
     }
     staffChatLoading = true;
+    const visibleLimit = staffVisibleLimit;
+    updateStaffOlderButton();
     try {
       // 閉じている間は本文を一切転送せず、未読件数だけ取得する。
       const result = await readStaffRoom(token,
         !startedOpen ? {mode: 'summary'} : room === null ? {mode: 'conversations'} :
-          {room, limit: STAFF_RECENT_BATCH});
+          {room, limit: Math.min(visibleLimit, STAFF_HISTORY_BATCH)});
       if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
       updateStaffChatHeader(result);
       const open = staffChat.classList.contains('open');
@@ -3265,66 +3327,33 @@ $('closeChat').addEventListener('click', closeMainChat);
         return;
       }
       staffTalkApiReady = true;
-      const newest = result.messages;
-      const firstLoad = !staffHistoryLoaded;
-      const needOlder = firstLoad || forceFullHistory;
-      if (firstLoad || (needOlder && !Number.isInteger(result.nextCursor))) {
-        staffMessageCache = newest.slice();
-        renderStaffMessages(staffMessageCache, token);
-      } else if (!needOlder) {
-        staffMessageCache = mergeStaffMessagePages(staffMessageCache, newest);
-        renderStaffMessages(staffMessageCache, token);
+      if (!Array.isArray(result.messages)) throw new Error('履歴の形式が不正です。');
+      // Refresh only the requested visible window, never the entire history.
+      let messages = result.messages.slice(), cursor = result.nextCursor;
+      const pages = [result.messages], seenCursors = new Set();
+      const current = () => token === adminSession.getItem(ADMIN_TOKEN_KEY) &&
+        openGeneration === staffOpenGeneration && !document.hidden && staffChat.classList.contains('open');
+      while (messages.length < visibleLimit && Number.isInteger(cursor)) {
+        if (seenCursors.has(cursor)) throw new Error('古い履歴の取得位置が重複しました。');
+        seenCursors.add(cursor);
+        const previous = await readStaffRoom(token, {room, beforeRow:cursor,
+          limit:Math.min(STAFF_HISTORY_BATCH,visibleLimit-messages.length)});
+        if (!current()) return;
+        if (previous?.room !== room || !Array.isArray(previous.messages)) throw new Error('古い履歴の形式が不正です。');
+        pages.push(previous.messages);
+        messages = mergeStaffMessagePages(previous.messages, messages);
+        cursor = previous.nextCursor;
       }
-      // 最新20件が表示された時点で既読処理を開始する。旧履歴の取得とは並行。
-      const newestRead = markDisplayedStaffUnread(newest, token);
-      if (needOlder && Number.isInteger(result.nextCursor)) {
-        if (firstLoad) staffStatus.textContent = '最新' + newest.length + '件を表示中。古いメッセージを追加で読み込んでいます…';
-        let older = [];
-        try {
-          let cursor = result.nextCursor;
-          const seenCursors = new Set();
-          while (Number.isInteger(cursor)) {
-            if (seenCursors.has(cursor)) throw new Error('古い履歴の取得位置が重複しました。');
-            seenCursors.add(cursor);
-            const previous = await readStaffRoom(token,
-              {room, beforeRow: cursor, limit: STAFF_HISTORY_BATCH});
-            if (previous?.room !== room || !Array.isArray(previous.messages)) {
-              throw new Error('古い履歴の形式が不正です。');
-            }
-            if (token !== adminSession.getItem(ADMIN_TOKEN_KEY) ||
-                openGeneration !== staffOpenGeneration || document.hidden ||
-                !staffChat.classList.contains('open')) {
-              await newestRead;
-              return;
-            }
-            older = mergeStaffMessagePages(previous.messages, older);
-            staffMessageCache = mergeStaffMessagePages(older, newest);
-            renderStaffMessages(staffMessageCache, token);
-            // Each read-receipt request remains within the server's 200-ID limit.
-            await markDisplayedStaffUnread(previous.messages, token);
-            cursor = previous.nextCursor;
-          }
-          await newestRead;
-          if (openGeneration !== staffOpenGeneration || !staffChat.classList.contains('open') ||
-              token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
-          staffHistoryLoaded = true;
-          renderStaffMessages(staffMessageCache, token);
-        } catch (error) {
-          await newestRead;
-          if (token === adminSession.getItem(ADMIN_TOKEN_KEY) &&
-              openGeneration === staffOpenGeneration && staffChat.classList.contains('open')) {
-            staffStatus.textContent = '最新20件は表示しています。古い履歴の読み込みに失敗：' +
-              (error?.message || '通信エラー');
-          }
-        }
-      } else {
-        staffHistoryLoaded = true;
-        await newestRead;
-        if (token === adminSession.getItem(ADMIN_TOKEN_KEY) &&
-            openGeneration === staffOpenGeneration && staffChat.classList.contains('open')) {
-          renderStaffMessages(staffMessageCache, token);
-        }
+      if (!current()) return;
+      staffNextCursor = Number.isInteger(cursor) ? cursor : null;
+      staffMessageCache = messages;
+      renderStaffMessages(staffMessageCache, token);
+      let changed = false;
+      for (const page of pages) {
+        if (!current()) return;
+        changed = await markDisplayedStaffUnread(page, token) || changed;
       }
+      if (changed && current()) renderStaffMessages(staffMessageCache, token);
     } catch (error) {
       if (token === adminSession.getItem(ADMIN_TOKEN_KEY) && openGeneration === staffOpenGeneration) {
         $('staffOnlineCount').textContent = 'オンライン人数を取得できません';
@@ -3333,11 +3362,10 @@ $('closeChat').addEventListener('click', closeMainChat);
     } finally {
       staffChatLoading = false;
       const requested = staffRefreshRequestedWhileLoading;
-      const fullRefreshRequested = staffFullRefreshRequestedWhileLoading;
       staffRefreshRequestedWhileLoading = false;
-      staffFullRefreshRequestedWhileLoading = false;
+      updateStaffOlderButton();
       if (requested && !document.hidden && staffChat.classList.contains('open')) {
-        void refreshStaffChat(fullRefreshRequested);
+        void refreshStaffChat();
       }
     }
   }
@@ -3402,9 +3430,12 @@ $('closeChat').addEventListener('click', closeMainChat);
     if (room) void refreshStaffPresence();
     staffTalkApiReady = false;
     staffOpenGeneration++;
-    staffHistoryLoaded = false;
+    staffVisibleLimit = STAFF_RECENT_BATCH;
+    staffNextCursor = null;
     staffMessageCache = [];
+    staffBubbleCache.clear();
     staffRenderKey = '';
+    updateStaffOlderButton();
     $('staffTalkTitle').textContent = room === null ? 'トーク一覧' : room ? (name || '管理者') + 'とのトーク' : '全体トーク';
     $('staffTalkList').hidden = room !== null;
     $('staffTalkRoom').hidden = room === null;
@@ -3418,7 +3449,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       updateStaffRecipientControls([], '');
     }
     if (room !== null) showStaffMessageNotice('メッセージを読み込んでいます…');
-    void refreshStaffChat(true);
+    void refreshStaffChat();
   }
 
   $('sideStaffChat').addEventListener('click', () => {
@@ -3445,7 +3476,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     },
     topics => {
       if (document.hidden) return;
-      if (topics.some(topic => topic.startsWith('lc-chat-staff-'))) void refreshStaffChat(staffChat.classList.contains('open'));
+      if (topics.some(topic => topic.startsWith('lc-chat-staff-'))) void refreshStaffChat();
       if (topics.includes('lc-chat-direct-admin')) void adminVisitorDirectChat.refresh();
       if (topics.some(topic => !topic.startsWith('lc-chat-staff-'))) void refreshAdminChat();
     }
