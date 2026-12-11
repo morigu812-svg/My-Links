@@ -37,6 +37,14 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
      return {layout:layout.clientWidth,left:rect(side).width,main:rect(main).width,right:rect(right).width,mainX:rect(main).left,frame:!!right.querySelector('iframe'),tracks:getComputedStyle(layout).gridTemplateColumns,top:rect(right).top,height:rect(right).height};
     });
     if(width>760){
+     const fill=await page.evaluate(id=>{
+      const finder=document.getElementById(id),footer=document.querySelector(id==='linksPanel'?'.visitor-site-footer':'.site-footer');
+      const r=finder.getBoundingClientRect(),f=footer.getBoundingClientRect();
+      return {gap:f.top-r.bottom,bottom:innerHeight-f.bottom,height:r.height,footerHeight:f.height};
+     },rootId);
+     assert.ok(Math.abs(fill.gap)<=3,'no reserved gap between finder and footer: '+JSON.stringify(fill));
+     assert.ok(Math.abs(fill.bottom)<=3,'footer reaches viewport bottom: '+JSON.stringify(fill));
+     assert.ok(fill.height>0,'finder remains visible');
      const before=await size();
      await page.locator('#lbRightSiteToggle').click({force:true});
      const both=await size();

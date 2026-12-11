@@ -48,7 +48,11 @@ for(const locked of [false,true]){
  assert.equal(h.desktopToggle.attrs['aria-expanded'],'true');
 }
 assert.match(css,/grid-template-columns:var\(--lb-left-track\) var\(--lb-edge-width\) minmax\(0,1fr\) var\(--lb-edge-width\) var\(--lb-right-track\)/);
-assert.match(css,/height:calc\(100dvh - 105px\)!important/);
+assert.match(css,/height:100vh!important;height:100dvh!important;min-height:0!important/);
+assert.match(css,/flex:1 1 0!important;height:auto!important;min-height:0!important;max-height:none!important/);
+assert.match(css,/\.visitor-site-footer,\s*html body:not\(\.auth-locked\)>#lbAdminViewport>\.site-footer\{[^}]*flex:0 0 auto!important[^}]*margin:0!important/);
+assert.match(css,/#lbRightSiteMusicNotice\{position:fixed;inset:auto max\(12px,env\(safe-area-inset-right\)\) max\(16px,env\(safe-area-inset-bottom\)\) auto/);
+assert.ok(!css.includes('height:calc(100dvh - 105px)!important'));
 assert.match(css,/\.finder-layout>\.finder-content\{[^}]*overflow-y:auto!important[^}]*overscroll-behavior-y:contain/);
 assert.match(css,/\.finder-layout>#lbRightSitePanel\{[^}]*height:100%;max-height:100%/);
 assert.match(css,/body>#lbRightSitePanel\{[^}]*height:100dvh;max-height:100dvh/);
@@ -61,12 +65,12 @@ for(const p of ['index.html','admin.html']){
  const layout=html.indexOf('<div class="finder-layout" id="lbFinderLayout">');assert.ok(layout>=0);
  for(const id of ['lbLeftSidebarToggle','lbRightSiteToggle'])assert.ok(html.indexOf('id="'+id+'"')>layout,'edge controls are not in the toolbar');
  assert.ok(html.includes('ui-mobile-sidebar.js?v=3'));
- assert.ok(html.includes('right-site-panel.css?v=7'));
+ assert.ok(html.includes('right-site-panel.css?v=8'));
 }
 assert.ok(read('sw.js').includes('ui-mobile-sidebar.js?v=3'));
 assert.ok(read('sw.js').includes('right-site-panel.js?v=5'));
 assert.ok(read('sw.js').includes('sidebar-resize.js?v=1'));
-assert.ok(read('sw.js').includes('right-site-panel.css?v=7'));
+assert.ok(read('sw.js').includes('right-site-panel.css?v=8'));
 assert.ok(read('sw.js').includes('site-thumbnails.css?v=6'));
 assert.ok(!/\.finder-layout\s*\{[^}]*grid-template-columns/.test(read('site-thumbnails.css')),'thumbnail styles cannot override the shared pane grid');
 assert.match(css,/>#lbFinderLayout\.finder-layout\{[^}]*grid-template-columns:var\(--lb-left-track\)/);
