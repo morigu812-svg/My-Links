@@ -31,11 +31,10 @@ html body #list .lc-link-card:not(.has-site-thumbnail) .lc-card-media{aspect-rat
  html body:has(#list){padding-left:0!important;padding-right:0!important}
  html body main:has(#list){width:100%;max-width:none!important;margin-left:0!important;margin-right:0!important;padding-left:0!important;padding-right:0!important;box-sizing:border-box}
  html body .finder-window:has(#list){width:100%!important;max-width:none!important;margin-left:0!important;margin-right:0!important}
- html body .finder-window:has(#list) .finder-layout{grid-template-columns:220px minmax(0,1fr)!important}
  html body .finder-window:has(#list) .finder-content{padding-left:27px!important;padding-right:27px!important}
  html body.night-mode .finder-window:has(#list) .finder-content{padding-left:23px!important;padding-right:23px!important}
  html body .finder-window:has(#list) .workspace:has(#list){padding-left:0!important;padding-right:0!important}
- html body #list:has(.lc-link-card){grid-template-columns:repeat(auto-fill,minmax(245px,1fr))!important;gap:15px!important}
+ html body #list:has(.lc-link-card){grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr))!important;gap:15px!important}
 }
 @media(max-width:960px){
  html body #list:has(.lc-link-card){grid-template-columns:minmax(0,1fr)!important;gap:12px!important}

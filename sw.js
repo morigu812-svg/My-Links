@@ -9,14 +9,14 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-sidebars4-main';
+var CACHE_VERSION = 'link-base-sidebar-width5-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
  './startup-features.js?v=startup-fix1',
- './right-site-panel.css?v=4',
+ './right-site-panel.css?v=5',
  './right-site-panel.js?v=3',
  './site-refresh.js?v=1',
  './thumbnail-editor.js?v=720',
@@ -134,7 +134,7 @@ var STATIC_ASSETS = [
   './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=thumb720',
-  './site-thumbnails.css?v=5',
+  './site-thumbnails.css?v=6',
   './log-dashboard.js?v=recovery-v1',
   './log-dashboard.css?v=recovery-v1',
   './mobile-layout.css?v=2',

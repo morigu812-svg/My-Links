@@ -1,0 +1,67 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'../..');
+const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||undefined,args:['--no-sandbox']});
+ try{
+  for(const [file,rootId] of [['index.html','linksPanel'],['admin.html','finderWindow']]){
+   for(const width of [1366,1024,820,390]){
+    const page=await browser.newPage({viewport:{width,height:800},hasTouch:width<=1024});
+    const html=read(file).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+    await page.route('**/*',route=>{
+     const u=new URL(route.request().url());
+     if(u.hostname==='script.google.com')return route.fulfill({contentType:'text/html',body:'<!doctype html><p>Embedded test page</p>'});
+     if(u.hostname!=='sidebar-width.test')return route.abort();
+     const name=u.pathname.slice(1),target=path.resolve(root,name);
+     if(!target.startsWith(root+path.sep))return route.abort();
+     if(name===file)return route.fulfill({contentType:'text/html',body:html});
+     try{return route.fulfill({body:fs.readFileSync(target),contentType:({'css':'text/css','svg':'image/svg+xml'})[path.extname(target).slice(1)]||'application/octet-stream'});}
+     catch{return route.fulfill({status:404,body:''});}
+    });
+    await page.goto('https://sidebar-width.test/'+file,{waitUntil:'load'});
+    await page.evaluate(id=>{
+     const root=document.getElementById(id);
+     root.hidden=false;root.inert=false;root.classList.remove('hidden');document.body.classList.remove('auth-locked');
+     const gate=document.getElementById('authGate');if(gate){gate.classList.add('is-hidden');gate.hidden=true;}
+     const login=document.getElementById('loginPanel');if(login){login.hidden=true;login.classList.add('hidden');}
+     const list=document.getElementById('list');list.classList.remove('loading-skeleton');list.innerHTML=Array.from({length:30},(_,i)=>'<article class="lc-link-card item">Link '+i+'</article>').join('');
+    },rootId);
+    await page.addScriptTag({content:read('ui-mobile-sidebar.js')});
+    await page.addScriptTag({content:read('right-site-panel.js')});
+    const size=()=>page.evaluate(()=>{
+     const layout=document.getElementById('lbFinderLayout'),side=layout.querySelector('.sidebar'),main=layout.querySelector('.finder-content'),right=document.getElementById('lbRightSitePanel');
+     const rect=e=>e.getBoundingClientRect();
+     return {layout:layout.clientWidth,left:rect(side).width,main:rect(main).width,right:rect(right).width,mainX:rect(main).left,frame:!!right.querySelector('iframe'),tracks:getComputedStyle(layout).gridTemplateColumns,top:rect(right).top,height:rect(right).height};
+    });
+    if(width>760){
+     const before=await size();
+     await page.locator('#lbRightSiteToggle').click({force:true});
+     const both=await size();
+     near(both.right,both.left*4/3,'right/left ratio');
+     near(before.main-both.main,both.right,'right opening reduces only central width');
+     await page.evaluate(()=>{window.__originalFrame=document.querySelector('#lbRightSiteFrameHost iframe')});
+     await page.locator('#lbLeftSidebarToggle').click({force:true});
+     const closed=await size();
+     near(closed.left,0,'left hidden');near(closed.main-both.main,both.left,'main takes released left width');near(closed.right,both.right,'right width stays unchanged');
+     assert.equal(await page.evaluate(()=>window.__originalFrame===document.querySelector('#lbRightSiteFrameHost iframe')),true,'iframe not recreated');
+     await page.evaluate(()=>{document.querySelector('#lbFinderLayout>.finder-content').scrollTop=1000});
+     const scrolled=await size();near(scrolled.top,closed.top,'right scroll position independent');near(scrolled.height,closed.height,'right height independent');
+     await page.locator('#lbRightSiteToggle').click({force:true});
+     const clear=await size();near(clear.main-closed.main,closed.right,'main takes released right width');
+     await page.locator('#lbLeftSidebarToggle').click({force:true});
+     near((await size()).main,before.main,'left reopen restores original main width');
+    }else{
+     const initial=await size();near(initial.main,initial.layout,'phone has no phantom left grid track');
+     await page.locator('.mobile-menu-toggle').click({force:true});
+     near((await size()).main,initial.main,'phone drawer overlays main without reserving space');
+     await page.locator('.mobile-menu-close').click({force:true});
+     near((await size()).main,initial.main,'phone close retains full width');
+    }
+    await page.close();
+   }
+  }
+  console.log('PASS: real browser desktop and tablet sidebar widths, independent frame, and full-width phone layout');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

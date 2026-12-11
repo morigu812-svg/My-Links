@@ -7,7 +7,7 @@ html[data-lb-display="luxury"] body.lb-glass-active:not(.night-mode){--lb-side-b
 @media(prefers-reduced-transparency:reduce){html[data-lb-display="luxury"] body.lb-glass-active:not(.night-mode){--lb-side-bg:#173b70}}
 html body #lbRightSitePanel[hidden],html body .lb-sidebar-edge[hidden]{display:none!important}
 html body #lbRightSitePanel{box-sizing:border-box;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--lb-side-bg)!important;color:var(--lb-side-text);border:1px solid var(--lb-side-border);overflow:hidden;overscroll-behavior:contain;isolation:isolate}
-html body :is(#linksPanel,#finderWindow)>.finder-layout>.sidebar{background:var(--lb-side-bg)!important;border-color:var(--lb-side-border)!important;box-sizing:border-box}
+html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout>.sidebar{background:var(--lb-side-bg)!important;border-color:var(--lb-side-border)!important;box-sizing:border-box}
 html[data-lb-display="luxury"] body.lb-glass-active :is(#linksPanel,#finderWindow):is(#linksPanel,#finderWindow)>.finder-layout>.sidebar,
 html[data-lb-display="luxury"] body.lb-glass-active #lbRightSitePanel{background:var(--lb-side-bg)!important;border:1px solid var(--lb-side-border)!important;border-radius:21px!important;margin:0!important}
 html body .lb-sidebar-edge{box-sizing:border-box;display:grid;place-items:center;align-self:center;justify-self:stretch;height:56px;min-width:0;min-height:0;padding:0;color:var(--lb-side-text);background:var(--lb-side-bg);border:1px solid var(--lb-side-border);border-radius:7px;box-shadow:none;cursor:pointer;touch-action:manipulation;z-index:2}
@@ -31,7 +31,7 @@ html body .lb-sidebar-edge svg{flex:none;pointer-events:none}
  }
  html body :is(#linksPanel,#finderWindow).finder-window:not([hidden]):not(.hidden){min-height:0!important;max-height:100dvh!important;overflow:hidden!important}
  html body :is(#linksPanel,#finderWindow)>.finder-toolbar{flex:0 0 auto}
- html body :is(#linksPanel,#finderWindow)>.finder-layout{
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout{
   --lb-left-width:clamp(176px,23vw,220px);
   --lb-left-track:var(--lb-left-width);
   --lb-right-track:0px;
@@ -39,19 +39,22 @@ html body .lb-sidebar-edge svg{flex:none;pointer-events:none}
   display:grid!important;flex:1 1 0!important;
   grid-template-columns:var(--lb-left-track) var(--lb-edge-width) minmax(0,1fr) var(--lb-edge-width) var(--lb-right-track)!important;
   grid-template-rows:minmax(0,1fr)!important;
-  align-items:stretch;gap:0!important;min-width:0!important;min-height:0!important;overflow:hidden!important;
+  align-items:stretch;gap:0!important;width:100%!important;min-width:0!important;min-height:0!important;overflow:hidden!important;
  }
- html body :is(#linksPanel,#finderWindow)>.finder-layout.lb-left-sidebar-hidden{--lb-left-track:0px}
- html body :is(#linksPanel,#finderWindow)>.finder-layout.lb-right-site-open{--lb-right-track:calc(var(--lb-left-width) * 4 / 3)}
- html body :is(#linksPanel,#finderWindow)>.finder-layout>.sidebar{grid-column:1;grid-row:1;min-width:0!important;width:auto!important;min-height:0!important;max-height:100%;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain;margin:0!important}
- html body :is(#linksPanel,#finderWindow)>.finder-layout.lb-left-sidebar-hidden>.sidebar{display:none!important}
- html body :is(#linksPanel,#finderWindow)>.finder-layout>.finder-content{grid-column:3;grid-row:1;min-width:0!important;width:auto!important;max-width:none!important;min-height:0!important;max-height:100%;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain;scrollbar-gutter:stable;margin:0!important}
- html body :is(#linksPanel,#finderWindow)>.finder-layout>#lbRightSitePanel{position:relative;grid-column:5;grid-row:1;align-self:stretch;min-height:0!important;height:100%;max-height:100%;z-index:1;overflow:hidden!important}
- html body :is(#linksPanel,#finderWindow)>.finder-layout>#lbLeftSidebarToggle{grid-column:2;grid-row:1}
- html body :is(#linksPanel,#finderWindow)>.finder-layout>#lbRightSiteToggle{grid-column:4;grid-row:1}
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout.lb-left-sidebar-hidden{--lb-left-track:0px}
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout.lb-right-site-open{--lb-right-track:calc(var(--lb-left-width) * 4 / 3)}
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout>.sidebar{grid-column:1;grid-row:1;min-width:0!important;width:auto!important;min-height:0!important;max-height:100%;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain;margin:0!important}
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout.lb-left-sidebar-hidden>.sidebar{display:none!important}
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout>.finder-content{grid-column:3;grid-row:1;min-width:0!important;width:auto!important;max-width:none!important;min-height:0!important;max-height:100%;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain;scrollbar-gutter:stable;margin:0!important}
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout>#lbRightSitePanel{position:relative;grid-column:5;grid-row:1;align-self:stretch;min-height:0!important;height:100%;max-height:100%;z-index:1;overflow:hidden!important}
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout>#lbLeftSidebarToggle{grid-column:2;grid-row:1}
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout>#lbRightSiteToggle{grid-column:4;grid-row:1}
  #lbRightSiteClose{display:none!important}
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout .finder-content #list:has(.lc-link-card){grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr))!important}
 }
 @media(max-width:760px){
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout{display:block!important;width:100%!important;min-width:0!important;grid-template-columns:none!important}
+ html body :is(#linksPanel,#finderWindow)>#lbFinderLayout.finder-layout>.finder-content{box-sizing:border-box;width:100%!important;max-width:none!important;min-width:0!important;grid-column:auto!important}
  html body #lbLeftSidebarToggle{display:none!important}
  html body.mobile-menu-available{padding-top:0!important}
  html body .mobile-menu-toggle.lb-sidebar-edge{position:fixed;inset:50% auto auto 0;transform:translateY(-50%);width:28px;height:64px;z-index:10060;border-radius:0 7px 7px 0}

@@ -57,11 +57,15 @@ assert.match(css,/--lb-right-track:calc\(var\(--lb-left-width\) \* 4 \/ 3\)/);
 assert.match(css,/lb-left-sidebar-hidden\{--lb-left-track:0px\}/);
 for(const p of ['index.html','admin.html']){
  const html=read(p);assert.match(html,/id="lbLeftSidebarToggle"/);
- const layout=html.indexOf('<div class="finder-layout">');
+ const layout=html.indexOf('<div class="finder-layout" id="lbFinderLayout">');assert.ok(layout>=0);
  for(const id of ['lbLeftSidebarToggle','lbRightSiteToggle'])assert.ok(html.indexOf('id="'+id+'"')>layout,'edge controls are not in the toolbar');
  assert.ok(html.includes('ui-mobile-sidebar.js?v=3'));
- assert.ok(html.includes('right-site-panel.css?v=4'));
+ assert.ok(html.includes('right-site-panel.css?v=5'));
 }
 for(const name of ['ui-mobile-sidebar.js','right-site-panel.js'])assert.ok(read('sw.js').includes(name+'?v=3'));
-assert.ok(read('sw.js').includes('right-site-panel.css?v=4'));
+assert.ok(read('sw.js').includes('right-site-panel.css?v=5'));
+assert.ok(read('sw.js').includes('site-thumbnails.css?v=6'));
+assert.ok(!/\.finder-layout\s*\{[^}]*grid-template-columns/.test(read('site-thumbnails.css')),'thumbnail styles cannot override the shared pane grid');
+assert.match(css,/>#lbFinderLayout\.finder-layout\{[^}]*grid-template-columns:var\(--lb-left-track\)/);
+assert.match(css,/@media\(max-width:760px\)\{[^}]*display:block!important[^}]*width:100%!important/);
 console.log('PASS: desktop hide/show, responsive drawer, inert and auth guard, shared 4/3 grid and cache versions');
