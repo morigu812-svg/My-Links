@@ -8,7 +8,7 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export function newRun() {
   return {
-    x: 0, team: 1, score: 0, wave: 1, time: 0, distance: 0,
+    x: 0, team: 1, hp: 100, weapon: 1, score: 0, wave: 1, time: 0, distance: 0,
     nextGate: 1, nextEnemy: 3.35, gatesMade: 0, enemiesMade: 0,
     shotClock: 0, flash: 0, cue: null, gates: [], enemies: [],
     bossSpawned: false, intermission: 0, result: null
@@ -20,7 +20,7 @@ function addGate(run) {
   const positive = (index + run.wave - 1) % 2;
   const bonus = index > 1 && index % 3 === 2 ? { multiply: 2 } : { add: 4 + run.wave + index };
   const penalty = index === 0 && run.wave === 1 ? { add: 2 } : { add: -(2 + run.wave + index) };
-  run.gates.push({ z: 0, options: positive ? [penalty, bonus] : [bonus, penalty] });
+  run.gates.push({ weapon: index === 2 || index === 4, z: 0, options: positive ? [penalty, bonus] : [bonus, penalty] });
 }
 
 function addEnemy(run) {
@@ -39,6 +39,12 @@ function addBoss(run) {
 
 function takeGate(run, gate) {
   const option = gate.options[Number(run.x >= 0)];
+  if (gate.weapon) {
+    run.weapon = Math.min(6, run.weapon + 1);
+    run.hp = Math.min(100, run.hp + 20);
+    run.cue = { text: '武器レベル ' + run.weapon, life: 1.2, danger: false };
+    return;
+  }
   const before = run.team;
   run.team = clamp(option.multiply ? before * option.multiply : before + option.add, 1, MAX_TEAM);
   const difference = run.team - before;
@@ -53,9 +59,17 @@ function fire(run) {
     const aligned = Math.abs(enemy.x - run.x) < (enemy.boss ? 0.52 : 0.40);
     if (aligned && enemy.z > 0.09 && (!target || enemy.z > target.z)) target = enemy;
   }
+  const gate = run.gates.filter(g => g.z > 0.09 && (!target || g.z > target.z)).sort((a,b) => b.z-a.z)[0];
+  if (gate) {
+    if (!gate.weapon) {
+      const option = gate.options[Number(run.x >= 0)];
+      if (!option.multiply) option.add += 1 + Math.floor(run.weapon / 2);
+    }
+    return;
+  }
   if (!target) return;
   target.hit = 0.11;
-  target.hp -= 1 + Math.floor(run.team * 0.42);
+  target.hp -= (1 + Math.floor(run.team * 0.42)) * run.weapon;
   if (target.hp > 0) return;
   run.enemies.splice(run.enemies.indexOf(target), 1);
   run.score += target.boss ? run.wave * 600 : 50 + 15 * run.wave;
@@ -114,7 +128,8 @@ export function step(run, dt, steer, target) {
     enemy.hit -= dt;
     if (enemy.z < APPROACH) continue;
     if (!enemy.boss && Math.abs(enemy.x - run.x) >= 0.39) continue;
-    run.team = Math.max(0, run.team - (enemy.boss ? run.team : Math.max(1, Math.ceil(enemy.hp * 0.59))));
+    run.hp = Math.max(0, run.hp - (enemy.boss ? 100 : 15 + Math.ceil(enemy.hp * 0.8)));
+    if (run.hp === 0) run.team = 0;
     if (!run.team) {
       run.result = 'loss';
       return;
