@@ -6,8 +6,8 @@
   sidebar.id ||= 'mobileSidebar';
   const toggle = document.createElement('button');
   toggle.type = 'button';
-  toggle.className = 'mobile-menu-toggle';
-  toggle.textContent = '☰';
+  toggle.className = 'mobile-menu-toggle lb-sidebar-edge lb-sidebar-edge-left';
+  toggle.innerHTML = "<svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m15 6-6 6 6 6\"/></svg>";
   toggle.setAttribute('aria-label', 'メニューを開く');
   toggle.setAttribute('aria-controls', sidebar.id);
   toggle.setAttribute('aria-expanded', 'false');
@@ -53,8 +53,9 @@
     open = value;
     if (document.body.classList.contains('mobile-menu-open') !== value) document.body.classList.toggle('mobile-menu-open', value);
     toggle.setAttribute('aria-expanded', String(value));
+    toggle.setAttribute('aria-label', value ? '左サイドバーを閉じる' : '左サイドバーを開く');
     if (mobile.matches) sidebar.inert = !value;
-    if (value) close.focus();
+    if (value) close.focus({preventScroll:true});
     else if (restoreFocus) toggle.focus();
   }
   function sync() {

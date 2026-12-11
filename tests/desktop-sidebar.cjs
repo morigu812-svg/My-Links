@@ -47,13 +47,20 @@ for(const locked of [false,true]){
  assert.equal(h.layout.classList.contains('lb-left-sidebar-hidden'),false);
  assert.equal(h.desktopToggle.attrs['aria-expanded'],'true');
 }
-assert.match(css,/grid-template-columns:var\(--lb-left-track\) minmax\(0,1fr\) var\(--lb-right-track\)/);
+assert.match(css,/grid-template-columns:var\(--lb-left-track\) var\(--lb-edge-width\) minmax\(0,1fr\) var\(--lb-edge-width\) var\(--lb-right-track\)/);
+assert.match(css,/height:calc\(100dvh - 105px\)!important/);
+assert.match(css,/\.finder-layout>\.finder-content\{[^}]*overflow-y:auto!important[^}]*overscroll-behavior-y:contain/);
+assert.match(css,/\.finder-layout>#lbRightSitePanel\{[^}]*height:100%;max-height:100%/);
+assert.match(css,/body>#lbRightSitePanel\{[^}]*height:100dvh;max-height:100dvh/);
+assert.match(css,/\.lb-sidebar-edge\{[^}]*background:var\(--lb-side-bg\)/);
 assert.match(css,/--lb-right-track:calc\(var\(--lb-left-width\) \* 4 \/ 3\)/);
 assert.match(css,/lb-left-sidebar-hidden\{--lb-left-track:0px\}/);
 for(const p of ['index.html','admin.html']){
  const html=read(p);assert.match(html,/id="lbLeftSidebarToggle"/);
- assert.ok(html.includes('ui-mobile-sidebar.js?v=2'));
- assert.ok(html.includes('right-site-panel.css?v=2'));
+ const layout=html.indexOf('<div class="finder-layout">');
+ for(const id of ['lbLeftSidebarToggle','lbRightSiteToggle'])assert.ok(html.indexOf('id="'+id+'"')>layout,'edge controls are not in the toolbar');
+ assert.ok(html.includes('ui-mobile-sidebar.js?v=3'));
+ assert.ok(html.includes('right-site-panel.css?v=3'));
 }
-for(const name of ['ui-mobile-sidebar.js','right-site-panel.css','right-site-panel.js'])assert.ok(read('sw.js').includes(name+'?v=2'));
+for(const name of ['ui-mobile-sidebar.js','right-site-panel.css','right-site-panel.js'])assert.ok(read('sw.js').includes(name+'?v=3'));
 console.log('PASS: desktop hide/show, responsive drawer, inert and auth guard, shared 4/3 grid and cache versions');

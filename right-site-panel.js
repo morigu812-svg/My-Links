@@ -22,6 +22,7 @@
  function place(){
   const parent=wide.matches?layout:document.body;
   if(panel.parentElement!==parent)parent.append(panel);
+  if(toggle.parentElement!==parent)parent.append(toggle);
   layout.classList.toggle('lb-right-site-open',opened&&wide.matches);
  }
  function removeFrame(){
@@ -46,11 +47,12 @@
   toggle.setAttribute('aria-label',value?'右サイドバーを閉じる':'右サイドバーを開く');
   toggle.title=value?'右サイドバーを閉じる':'右サイドバーを開く';
   place();
-  if(value){loadFrame();if(focus)closeButton.focus({preventScroll:true});}
+  if(value){loadFrame();if(focus)reloadButton.focus({preventScroll:true});}
   else{removeFrame();if(focus&&available())toggle.focus({preventScroll:true});}
  }
  function syncAuth(){
   if(opened&&!available())setOpen(false,false);
+  toggle.hidden=!available();
  }
  toggle.addEventListener('click',()=>setOpen(!opened));
  closeButton.addEventListener('click',()=>setOpen(false));
@@ -72,5 +74,5 @@
  observer.observe(document.body,{attributes:true,attributeFilter:['class']});
  if(authGate)observer.observe(authGate,{attributes:true,attributeFilter:['class','hidden']});
  window.addEventListener('pagehide',()=>setOpen(false,false));
- place();
+ place();syncAuth();
 })();

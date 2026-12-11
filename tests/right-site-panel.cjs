@@ -29,11 +29,12 @@ function run(admin,desktop){
  const win={matchMedia:query=>{assert.equal(query,'(min-width:761px)');return media},addEventListener:(k,fn)=>globalEvents[k]=fn};
  class Observer{constructor(fn){observers.push(fn)}observe(){}}
  new Function('document','window','MutationObserver',src)(doc,win,Observer);
- assert.equal(created.length,0);assert.equal(panel.hidden,true);
+ assert.equal(created.length,0);assert.equal(panel.hidden,true);assert.equal(toggle.hidden,true);
  toggle.events.click();assert.equal(created.length,0,'login guard');
  root.classList.remove('hidden');body.classList.remove('auth-locked');gate?.classList.add('is-hidden');
  observers.forEach(f=>f());toggle.events.click();
  assert.equal(panel.hidden,false);assert.equal(host.children.length,1);assert.equal(created[0].src,url);assert.equal(created[0].referrerPolicy,'no-referrer');
+ assert.equal(toggle.hidden,false);assert.equal(toggle.parentElement,desktop?layout:body);
  assert.equal(panel.parentElement,desktop?layout:body);assert.equal(layout.classList.contains('lb-right-site-open'),desktop);
  assert.equal(toggle.attrs['aria-expanded'],'true');
  const firstFrame=host.children[0];
@@ -51,6 +52,6 @@ function run(admin,desktop){
 }
 run(false,true);run(true,false);
 for(const file of ['index.html','admin.html']){
- const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=2'));assert.ok(html.includes('./right-site-panel.css?v=2'));assert.ok(!html.includes('<iframe src="'+url+'"'));
+ const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=3'));assert.ok(html.includes('./right-site-panel.css?v=3'));assert.ok(!html.includes('<iframe src="'+url+'"'));
 }
 console.log('PASS: direct lazy iframe, authenticated workspace, desktop/mobile, reload, close, logout, pagehide and cache references');
