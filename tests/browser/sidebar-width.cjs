@@ -32,6 +32,8 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
     await page.addScriptTag({content:read('right-site-panel.js')});
     await page.addScriptTag({content:read('sidebar-resize.js')});
     if(width===1024)await page.evaluate(()=>{document.documentElement.dataset.lbDisplay='luxury';document.body.classList.add('lb-glass-active');});
+    const toolbar=await page.evaluate(id=>{const root=document.getElementById(id),s=root.querySelector('.toolbar-search').getBoundingClientRect(),b=root.querySelector('#lbRightSiteReload').getBoundingClientRect(),t=root.querySelector('.finder-toolbar').getBoundingClientRect();return {sRight:s.right,bLeft:b.left,bRight:b.right,sTop:s.top,bTop:b.top,sBottom:s.bottom,bBottom:b.bottom,tRight:t.right,width:s.width};},rootId);
+    assert.ok(toolbar.width>0&&toolbar.bLeft>=toolbar.sRight-1&&toolbar.bLeft-toolbar.sRight<=12&&toolbar.bRight<=toolbar.tRight+1&&toolbar.bTop<toolbar.sBottom&&toolbar.bBottom>toolbar.sTop,'reload sits immediately right of search: '+JSON.stringify(toolbar));
     const size=()=>page.evaluate(()=>{
      const layout=document.getElementById('lbFinderLayout'),side=layout.querySelector('.sidebar'),main=layout.querySelector('.finder-content'),right=document.getElementById('lbRightSitePanel');
      const rect=e=>e.getBoundingClientRect();

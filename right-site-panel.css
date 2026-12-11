@@ -155,3 +155,29 @@ html body :is(#finderWindow,#linksPanel)>#lbFinderLayout .finder-content #list>:
 html body :is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>:is(.finder-content,.sidebar){
  scroll-behavior:auto!important;
 }
+
+/* Keep refresh next to search, in a shared toolbar track. It must never
+   overlap the input or the existing share/night-mode controls. */
+html body :is(#finderWindow,#linksPanel)>.finder-toolbar>.lb-toolbar-search-group{
+ display:flex;align-items:center;justify-self:stretch;gap:6px;
+ width:100%;min-width:0;max-width:100%;box-sizing:border-box;
+}
+html body #finderWindow>.finder-toolbar>.lb-toolbar-search-group{grid-area:1/4}
+html body #linksPanel>.finder-toolbar>.lb-toolbar-search-group{grid-area:1/3}
+html body :is(#finderWindow,#linksPanel)>.finder-toolbar>.lb-toolbar-search-group>.toolbar-search{
+ flex:1 1 0%;width:auto!important;min-width:0!important;max-width:none!important;
+ margin:0!important;box-sizing:border-box;
+}
+html body :is(#finderWindow,#linksPanel)>.finder-toolbar .lb-right-site-reload{
+ flex:0 0 44px;display:inline-flex!important;align-items:center;justify-content:center;
+ width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;
+ padding:0!important;margin:0!important;box-sizing:border-box;
+ background:var(--lb-side-bg)!important;color:var(--lb-side-text)!important;
+ border:1px solid var(--lb-side-border)!important;border-radius:10px!important;
+ box-shadow:none!important;touch-action:manipulation;cursor:pointer;
+}
+html body :is(#finderWindow,#linksPanel) .lb-right-site-reload:disabled{opacity:.55;cursor:default}
+html body :is(#finderWindow,#linksPanel) .lb-right-site-reload:focus-visible{outline:2px solid #9bc4f4;outline-offset:-3px}
+@media(max-width:760px){
+ html body :is(#finderWindow,#linksPanel)>.finder-toolbar>.lb-toolbar-search-group{grid-area:2/1/auto/-1}
+}

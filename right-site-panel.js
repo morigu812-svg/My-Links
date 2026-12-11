@@ -4,6 +4,7 @@
  const panel=document.getElementById('lbRightSitePanel');
  const toggle=document.getElementById('lbRightSiteToggle');
  const host=document.getElementById('lbRightSiteFrameHost');
+ const reload=document.getElementById('lbRightSiteReload');
  if(!root||!panel||!toggle||!host)return;
  const layout=root.querySelector('.finder-layout');
  if(!layout)return;
@@ -57,9 +58,18 @@
    setOpen(false,false);
    removeFrame();
   }
-  toggle.hidden=!available();
+  const ready=available();
+  if(toggle.hidden===ready)toggle.hidden=!ready;
+  if(reload&&reload.disabled===ready)reload.disabled=!ready;
  }
  toggle.addEventListener('click',()=>setOpen(!opened));
+ // Explicitly restart only the cross-origin embed. Its internal navigation is
+ // inaccessible, so navigate to its configured entry URL instead of the host page.
+ reload?.addEventListener('click',()=>{
+  if(!available())return;
+  if(!frame){setOpen(true,false);return;}
+  frame.src=url;
+ });
  music?.addEventListener('click',()=>{
   if(!available())return;
   setOpen(true);
@@ -72,6 +82,7 @@
  });
  // Crossing the desktop/mobile breakpoint reparents the panel, which reloads iframes.
  // Only this layout change, logout or leaving the page tears down the retained frame.
+ // The toolbar refresh intentionally navigates it without changing the pane state.
  function responsive(){
   removeFrame();
   if(opened)setOpen(false,false);
