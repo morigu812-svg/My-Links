@@ -201,6 +201,14 @@ export function createScene(canvas) {
     trail.position.z=.26;bolt.add(trail);
     scene.add(bolt);bolts.push(bolt);
   }
+  const feedbackSprites=Array.from({length:24},()=>{
+    const sprite=label('');
+    sprite.renderOrder=30;
+    sprite.material.depthWrite=false;
+    scene.add(sprite);
+    return sprite;
+  });
+  const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
   function clearObjects(map,current){
     for(const [object,group] of map)if(!current.includes(object)){
       scene.remove(group);
@@ -301,6 +309,20 @@ export function createScene(canvas) {
         // follow subsequent player movement or disappear when troops are lost.
         const x=shot.x*2.6+(index%shotColumns-(rowCount-1)/2)*.56;
         bolt.position.set(x+.20,.82,2+row*.56-.65-age*10);
+      });
+      feedbackSprites.forEach((sprite,index)=>{
+        const event=run.feedback?.[index];
+        sprite.visible=!!event;
+        if(!event)return;
+        const age=run.distance-event.time;
+        sprite.userData.update(event.text);
+        const scale=event.kind==='upgrade'?2.6:event.kind==='score'?1.4:1.8;
+        sprite.scale.set(scale,scale*.5,1);
+        sprite.material.color.set(event.kind==='upgrade'?'#baff72':event.kind==='score'?'#ffda75':'#ffffff');
+        sprite.material.opacity=Math.min(1,(1.1-age)*3);
+        sprite.position.set(event.x*2.6+(event.kind==='score'?.35:-.2),
+          2.15+(reduceMotion.matches?0:age*1.4)+(event.kind==='score'?.5:0),
+          2-(.855-event.z)*32);
       });
       renderer.render(scene,camera);
     }
