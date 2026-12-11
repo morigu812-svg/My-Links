@@ -1,6 +1,6 @@
 import { enterGameFullscreen, leaveGameFullscreen } from '../arcade/fullscreen.mjs';
-import { newRun, step, WAVE_COUNT } from './engine.mjs?v=melee7';
-import { createScene } from './scene.mjs?v=melee7';
+import { newRun, step, WAVE_COUNT } from './engine.mjs?v=visibility8';
+import { createScene } from './scene.mjs?v=visibility8';
 
 const $ = id => document.getElementById(id);
 const field = $('field');
