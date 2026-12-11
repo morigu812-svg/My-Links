@@ -74,3 +74,6 @@ html body .lb-sidebar-edge[aria-expanded="true"]{touch-action:none;cursor:col-re
 html body.lb-sidebar-resizing,html body.lb-sidebar-resizing *{cursor:col-resize!important;user-select:none!important;-webkit-user-select:none!important}
 html body.lb-sidebar-resizing #lbRightSiteFrameHost iframe{pointer-events:none!important}
 @media(max-width:760px){html body .lb-sidebar-resizer{display:none!important}}
+
+#lbRightSiteMusicNotice[hidden]{display:none!important}
+#lbRightSiteMusicNotice{position:absolute;inset:10px 10px auto;z-index:3;margin:0;padding:10px 12px;border:1px solid var(--lb-side-border);border-radius:11px;background:var(--lb-side-bg);color:var(--lb-side-text);font:inherit;font-size:13px;line-height:1.5;text-align:center;pointer-events:none;box-shadow:0 4px 14px #0003}

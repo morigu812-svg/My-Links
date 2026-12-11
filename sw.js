@@ -9,15 +9,16 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-sidebar-resize6-main';
+var CACHE_VERSION = 'link-base-sidebar-usage7-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
  './startup-features.js?v=startup-fix1',
- './right-site-panel.css?v=6',
- './right-site-panel.js?v=4',
+ './right-site-panel.css?v=7',
+ './right-site-panel.js?v=5',
+ './right-sidebar-usage.js?v=1',
  './sidebar-resize.js?v=1',
  './site-refresh.js?v=1',
  './thumbnail-editor.js?v=720',
@@ -62,18 +63,16 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=link-sort1',
+ './admin-page.js?v=sidebar-usage1',
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=link-sort1',
+ './index-page.js?v=sidebar-usage1',
  './memos-page.css?v=2',
  './memos-page.js?v=bridge-current1',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=click-activity1',
-  './bgm.js?v=play-race1',
-  './bgm.css?v=3',
   './visitor-main-panels.js?v=1',
   './broadcasts.js?v=notice-policy2',
   './broadcasts.css?v=4',
@@ -136,7 +135,7 @@ var STATIC_ASSETS = [
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=thumb720',
   './site-thumbnails.css?v=6',
-  './log-dashboard.js?v=recovery-v1',
+  './log-dashboard.js?v=sidebar-usage1',
   './log-dashboard.css?v=recovery-v1',
   './mobile-layout.css?v=2',
   './mobile-layout.js?v=1',

@@ -3,7 +3,7 @@ const read=n=>fs.readFileSync(path.join(__dirname,'..',n),'utf8');
 const src=read('right-site-panel.js');
 const url="https://script.google.com/macros/s/AKfycbwtumg4suF9CifsEX_KpxaHX1CjPoAEBH8Rf7OZSDitE52NNZOGw6-MdiH-zKK3Kcsd/exec";
 function run(admin,desktop){
- const nodes=new Map(),observers=[],created=[],globalEvents={};
+ const nodes=new Map(),observers=[],created=[],globalEvents={},usage=[];
  const classes=()=>{const set=new Set();return {contains:k=>set.has(k),add:k=>set.add(k),remove:k=>set.delete(k),toggle(k,on){if(on)set.add(k);else set.delete(k)}}};
  function element(id){
   const el={id,hidden:false,inert:false,classList:classes(),attrs:{},children:[],parentElement:null,events:{},
@@ -21,12 +21,13 @@ function run(admin,desktop){
  if(admin){gate.classList.remove('is-hidden');body.classList.add('auth-locked');}
  else root.classList.add('hidden');
  nodes.set(admin?'finderWindow':'linksPanel',root);if(gate)nodes.set('authGate',gate);
- for(const id of ['lbRightSitePanel','lbRightSiteToggle','lbRightSiteFrameHost'])nodes.set(id,element(id));
+ for(const id of ['lbRightSitePanel','lbRightSiteToggle','lbRightSiteFrameHost','lbRightSiteMusicNotice',admin?'sidebarMusicFolder':'visitorMusicTab'])nodes.set(id,element(id));
+ nodes.get('lbRightSiteMusicNotice').hidden=true;
  const panel=nodes.get('lbRightSitePanel'),host=nodes.get('lbRightSiteFrameHost'),toggle=nodes.get('lbRightSiteToggle');
  panel.hidden=true;panel.append(host);body.append(panel);panel.dataset={siteUrl:url};
  const doc={body,activeElement:null,getElementById:id=>nodes.get(id)||null,createElement:id=>{const el=element(id);created.push(el);return el},addEventListener(){}};
  const media={matches:desktop,addEventListener(type,fn){this.change=fn}};
- const win={matchMedia:query=>{assert.equal(query,'(min-width:761px)');return media},addEventListener:(k,fn)=>globalEvents[k]=fn};
+ const win={LinkBaseRightSidebarUsage:{setOpen:value=>usage.push(value)},setTimeout:()=>1,clearTimeout(){},matchMedia:query=>{assert.equal(query,'(min-width:761px)');return media},addEventListener:(k,fn)=>globalEvents[k]=fn};
  class Observer{constructor(fn){observers.push(fn)}observe(){}}
  new Function('document','window','MutationObserver',src)(doc,win,Observer);
  assert.equal(created.length,0);assert.equal(panel.hidden,true);assert.equal(toggle.hidden,true);
@@ -38,10 +39,12 @@ function run(admin,desktop){
  assert.equal(panel.parentElement,desktop?layout:body);assert.equal(layout.classList.contains('lb-right-site-open'),desktop);
  assert.equal(toggle.attrs['aria-expanded'],'true');
  const firstFrame=host.children[0];
+ const music=nodes.get(admin?'sidebarMusicFolder':'visitorMusicTab');music.events.click();
+ assert.equal(host.children[0],firstFrame,'music must not reload an open frame');assert.equal(nodes.get('lbRightSiteMusicNotice').hidden,false);assert.equal(usage[0],true);
  layout.classList.toggle('lb-left-sidebar-hidden',true);observers.forEach(f=>f());
  assert.equal(host.children[0],firstFrame,'left panel must not recreate the GAS frame');
- toggle.events.click();assert.equal(host.children.length,0);assert.equal(panel.hidden,true);
- toggle.events.click();assert.equal(host.children.length,1);
+ toggle.events.click();assert.equal(host.children.length,0);assert.equal(panel.hidden,true);assert.equal(usage[usage.length-1],false);
+ music.events.click();assert.equal(host.children.length,1);assert.equal(nodes.get('lbRightSiteMusicNotice').hidden,false);
  if(admin)body.classList.add('auth-locked');else root.classList.add('hidden');
  observers.forEach(f=>f());assert.equal(host.children.length,0);assert.equal(panel.hidden,true);
  root.classList.remove('hidden');body.classList.remove('auth-locked');gate?.classList.add('is-hidden');
@@ -51,6 +54,6 @@ function run(admin,desktop){
 }
 run(false,true);run(true,false);
 for(const file of ['index.html','admin.html']){
- const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=4'));assert.ok(html.includes('./right-site-panel.css?v=6'));assert.ok(!html.includes('id="lbRightSiteTitle"'));assert.ok(!html.includes('class="lb-right-site-note"'));assert.ok(!html.includes('id="lbRightSiteReload"'));assert.ok(!html.includes('id="lbRightSiteExternal"'));assert.ok(!html.includes('class="lb-right-site-header"'));assert.ok(html.includes('sidebar-resize.js?v=1'));assert.ok(!html.includes('<iframe src="'+url+'"'));
+ const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=5'));assert.ok(html.includes('./right-site-panel.css?v=7'));assert.ok(!html.includes('id="lbRightSiteTitle"'));assert.ok(!html.includes('class="lb-right-site-note"'));assert.ok(!html.includes('id="lbRightSiteReload"'));assert.ok(!html.includes('id="lbRightSiteExternal"'));assert.ok(!html.includes('class="lb-right-site-header"'));assert.ok(html.includes('sidebar-resize.js?v=1'));assert.ok(html.includes('曲の機能はここに統合されました。'));assert.ok(!html.includes('./bgm.js?'));assert.ok(html.includes('right-sidebar-usage.js?v=1'));assert.ok(!html.includes('<iframe src="'+url+'"'));
 }
 console.log('PASS: direct lazy iframe, authenticated workspace, desktop/mobile, reload, close, logout, pagehide and cache references');

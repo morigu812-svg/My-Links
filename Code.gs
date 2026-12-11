@@ -4981,10 +4981,63 @@ function getSecurityEvents(adminToken) {
   }))};
 }
 
+const RIGHT_SIDEBAR_USAGE_SHEET_='RightSidebarUsage';
+function rightSidebarUsageRole_(token){
+  if(isSessionValid_('ADMIN',token))return 'ADMIN';
+  if(isSessionValid_('VISITOR',token))return 'VISITOR';
+  throw new Error('閲覧にはサイトのパスワード認証が必要です。');
+}
+function rightSidebarUsageDigest_(value){
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,value,Utilities.Charset.UTF_8)
+    .map(v=>(v&255).toString(16).padStart(2,'0')).join('');
+}
+function rightSidebarUsageDay_(ms){
+  return new Date(ms+32400000).toISOString().slice(0,10);
+}
+function recordRightSidebarUsage(records,token){
+  const role=rightSidebarUsageRole_(token);
+  if(!Array.isArray(records)||!records.length||records.length>3)throw new Error('表示時間の件数が不正です。');
+  const now=Date.now(),today=rightSidebarUsageDay_(now),oldest=rightSidebarUsageDay_(now-2*86400000);
+  const seen=new Set();
+  const items=records.map(item=>{
+    if(!item||typeof item.id!=='string'||!(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i).test(item.id)||
+       typeof item.date!=='string'||!(/^\d{4}-\d{2}-\d{2}$/).test(item.date)||item.date<oldest||item.date>today||
+       !Number.isSafeInteger(item.ms)||item.ms<0||item.ms>86400000||seen.has(item.date))throw new Error('表示時間の形式が不正です。');
+    const start=Date.parse(item.date+'T00:00:00+09:00');
+    if(!Number.isFinite(start)||rightSidebarUsageDay_(start)!==item.date||item.ms>Math.min(86400000,now-start+120000))throw new Error('表示時間が日付と一致しません。');
+    seen.add(item.date);
+    return {key:rightSidebarUsageDigest_('right-sidebar:'+token+':'+item.date+':'+item.id),date:item.date,ms:item.ms};
+  });
+  const lock=LockService.getScriptLock();lock.waitLock(5000);
+  try{
+    if(rightSidebarUsageRole_(token)!==role)throw new Error('ログイン情報が変わりました。');
+    const cache=CacheService.getScriptCache(),rateKey='LB_RIGHT_SIDEBAR_RATE_'+rightSidebarUsageDigest_(token+':'+Math.floor(now/60000));
+    const count=Number(cache.get(rateKey)||0);
+    if(count>=12)throw new Error('表示時間の送信間隔が短すぎます。');
+    cache.put(rateKey,String(count+1),60);
+    const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
+    let sheet=ss.getSheetByName(RIGHT_SIDEBAR_USAGE_SHEET_);
+    if(!sheet)sheet=ss.insertSheet(RIGHT_SIDEBAR_USAGE_SHEET_);
+    if(!sheet.getLastRow())sheet.getRange(1,1,1,4).setValues([['集計ID','日付（日本時間）','区分','表示時間ミリ秒']]);
+    for(const item of items){
+      const last=sheet.getLastRow();
+      const found=last>1?sheet.getRange(2,1,last-1,1).createTextFinder(item.key).matchEntireCell(true).matchCase(true).findNext():null;
+      if(found){
+        const cell=sheet.getRange(found.getRow(),4);
+        const previous=Number(cell.getValue())||0;
+        if(item.ms>previous)cell.setValue(item.ms);
+      }else if(item.ms>0){
+        sheet.getRange(last+1,1,1,4).setValues([[item.key,item.date,role,item.ms]]);
+      }
+    }
+    return {ok:true};
+  }finally{lock.releaseLock();}
+}
+
 /** Aggregates only anonymous totals. Reads at most the last 50,000 rows per source. */
 function getLogDashboard(adminToken) {
   requireAdmin_(adminToken);
-  const cacheKey = 'LINK_BASE_LOG_DASHBOARD_V4_' + (PropertiesService.getScriptProperties().getProperty('LINK_BASE_PAGE_GROUP_VERSION')||'0');
+  const cacheKey = 'LINK_BASE_LOG_DASHBOARD_V5_' + (PropertiesService.getScriptProperties().getProperty('LINK_BASE_PAGE_GROUP_VERSION')||'0');
   const cached = readChunkedJsonCache_(cacheKey);
   if (cached) return cached;
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
@@ -4993,7 +5046,7 @@ function getLogDashboard(adminToken) {
   const days = [], byDay = Object.create(null);
   for (let i=29;i>=0;i--) {
     const date = new Date(anchor-i*86400000+9*3600000).toISOString().slice(0,10);
-    const item = {date:date,logins:0,clicks:0,visitors:0,security:0,operations:0,reports:0,appeals:0};
+    const item = {date:date,logins:0,clicks:0,visitors:0,security:0,operations:0,reports:0,appeals:0,rightSidebarVisitorMs:0,rightSidebarAdminMs:0};
     days.push(item);byDay[date]=item;
   }
   const truncated = [], missing = [], links = new Map(), events = new Map(), visitKeys = new Set();
@@ -5036,6 +5089,12 @@ function getLogDashboard(adminToken) {
     if (!row[1] || visitKeys.has(unique))return;
     visitKeys.add(unique);day.visitors++;
   });
+  rows(RIGHT_SIDEBAR_USAGE_SHEET_,4,row=>{
+    const day=byDay[dateKey(row[1])],ms=Number(row[3]);
+    if(!day||!Number.isFinite(ms)||ms<0||ms>86400000)return;
+    if(row[2]==='VISITOR')day.rightSidebarVisitorMs+=ms;
+    else if(row[2]==='ADMIN')day.rightSidebarAdminMs+=ms;
+  });
   rows('SecurityEvents',7,row=>{
     const day=byDay[dateKey(row[0])];if(!day)return;
     day.security++;add(severities,row[1]);
@@ -5046,7 +5105,7 @@ function getLogDashboard(adminToken) {
   rows('LinkReports',5,row=>{const day=byDay[dateKey(row[1])];if(day)day.reports++;});
   rows('BAN異議申し立て',3,row=>{const day=byDay[dateKey(row[0])];if(day)day.appeals++;});
   const ranks=map=>Array.from(map,([label,count])=>({label:label,count:count})).sort((a,b)=>b.count-a.count);
-  const totals=days.reduce((sum,day)=>{['logins','clicks','visitors','security','operations','reports','appeals'].forEach(key=>sum[key]+=day[key]);return sum;},{logins:0,clicks:0,visitors:0,security:0,operations:0,reports:0,appeals:0});
+  const totals=days.reduce((sum,day)=>{['logins','clicks','visitors','security','operations','reports','appeals','rightSidebarVisitorMs','rightSidebarAdminMs'].forEach(key=>sum[key]+=day[key]);return sum;},{logins:0,clicks:0,visitors:0,security:0,operations:0,reports:0,appeals:0,rightSidebarVisitorMs:0,rightSidebarAdminMs:0});
   const result={days:days,totals:totals,pageCount:links.size,pageGrouping:true,
     topLinks:Array.from(links.values()).sort((a,b)=>b.count-a.count),
     securityTypes:Array.from(events,([label,count])=>({label:label,count:count})).sort((a,b)=>b.count-a.count),

@@ -286,6 +286,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
   $('adminLogout').addEventListener('click', async event => {
     event.currentTarget.disabled = true;
+    window.LinkBaseRightSidebarUsage?.setOpen(false);
     document.body.classList.add('auth-locked');
     chatOverlay.classList.remove('open');
     $('staffChatOverlay').classList.remove('open');
@@ -350,8 +351,6 @@ function watchSessionExpiry(deadline, onExpired) {
   }
 
 
-  const musicPanel=document.createElement('section');musicPanel.id='adminMusicPanel';mountAdminSettingsPanel(musicPanel,'曲 / 管理','sideAdminMusic');$('sideAdminMusic').onclick=()=>musicPanel.showModal();
-  const listeningPanel=document.createElement('section');listeningPanel.id='adminListeningPanel';mountAdminSettingsPanel(listeningPanel,'曲 / 聴く','sideAdminListen');$('sideAdminListen').onclick=()=>listeningPanel.showModal();
 
   const pageGroupsPanel=document.createElement('section');pageGroupsPanel.id='pageGroupsPanel';
   pageGroupsPanel.innerHTML='<h2>同じページの集計設定</h2><p>URLが違っても同じページを開くリンクを選び、共通の集計ページ名を設定します。過去のログ分析にも適用します。</p><p>例：リンクAが3回、Bが5回なら、同じページとして8回に合算します。クリック履歴やリンク先URLは変更しません。</p><div class="page-group-toolbar"><label>リンクを検索<input id="pageGroupSearch" type="search" placeholder="タイトル・URL・集計ページ名"></label><button id="pageGroupsReload" type="button">再読み込み</button></div><div id="pageGroupFilters"><button type="button" data-group-filter="all" aria-pressed="true">すべて</button><button type="button" data-group-filter="ungrouped" aria-pressed="false">未設定</button><button type="button" data-group-filter="grouped" aria-pressed="false">設定済み</button><button type="button" data-group-filter="selected" aria-pressed="false">選択中だけ</button></div><div class="page-group-editor"><label>集計ページ名<input id="pageGroupName" maxlength="80" list="pageGroupNames" placeholder="例：いつものゲーム"><datalist id="pageGroupNames"></datalist></label><button id="pageGroupSave" type="button">選択したリンクをまとめる</button><button id="pageGroupRemove" type="button">選択したリンクの設定を解除</button><button id="pageGroupClear" type="button">選択をクリア</button></div><p id="pageGroupStatus" role="status"></p><p id="pageGroupSelected"></p><div class="page-group-table-wrap"><table><thead><tr><th><input id="pageGroupSelectVisible" type="checkbox" aria-label="検索結果のリンクを選択"></th><th>リンク</th><th>集計ページ名</th><th>個別の閲覧数</th></tr></thead><tbody id="pageGroupRows"></tbody></table></div><h3>ページごとの累計閲覧数</h3><p>下の件数は保存済みの閲覧数の合計です。ログ分析のランキングは直近30日のクリックで集計します。</p><div id="pageGroupTotals"></div>';
@@ -4052,7 +4051,7 @@ window.setupLinkBaseEmojiBroadcast?.({
  saveBroadcast:input=>serverCall('saveEmojiBroadcast',input)
 });
 {const start=()=>window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
-{const start=()=>window.setupLinkBaseMusic({getIdentity:()=>staffBrowserId,admin:true,uploadMp3:(base64,token)=>serverCall('uploadBgmMp3',base64,token),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('music',start,[{src:document.querySelector('script[src*="bgm.js"]')?.src||'./bgm.js',available:()=>typeof window.setupLinkBaseMusic==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] musicを初期化できませんでした。',error);}}}
+window.setupRightSidebarUsage?.({getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',send:(records,token)=>serverCall('recordRightSidebarUsage',records,token)});
 
 })();
 

@@ -486,6 +486,7 @@ $('visitorLogout').addEventListener('click', async event => {
   event.currentTarget.disabled = true;
   const token = visitorToken;
   try{sessionStorage.setItem('linkBaseSkipAdminSsoV1','1');}catch(_){}
+  window.LinkBaseRightSidebarUsage?.setOpen(false);
   showVisitorLogin('ログアウトしました。');
   try { if (token) await call('logoutCurrentSession', token); }
   catch (_) {}
@@ -1480,7 +1481,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 }, { once: true });
 {const start=()=>window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="visitor-main-panels.js"]')?.src||'./visitor-main-panels.js',available:()=>typeof window.mountLinkBaseVisitorPanel==='function'}, {src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
-{const start=()=>window.setupLinkBaseMusic({getIdentity:getNoticeBrowserId,getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('music',start,[{src:document.querySelector('script[src*="visitor-main-panels.js"]')?.src||'./visitor-main-panels.js',available:()=>typeof window.mountLinkBaseVisitorPanel==='function'}, {src:document.querySelector('script[src*="bgm.js"]')?.src||'./bgm.js',available:()=>typeof window.setupLinkBaseMusic==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] musicを初期化できませんでした。',error);}}}
+window.setupRightSidebarUsage?.({getToken:()=>visitorToken,send:(records,token)=>call('recordRightSidebarUsage',records,token)});
 window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
 })();
 

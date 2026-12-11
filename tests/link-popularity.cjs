@@ -61,7 +61,7 @@ for(const [mode,expected] of [
 assert.match(visitor,/if\(visitorToken&&view!=='history'&&view!=='recent'&&cards.length>1\)reorderLinkCards/);
 assert.match(admin,/if\(token&&state.view!=='recent'&&cards.length>1\)reorderLinkCards/);
 for(const [html,script] of [['index.html','index-page.js'],['admin.html','admin-page.js']]){
- assert.ok(read(html).includes(script+'?v=link-sort1'));
- assert.ok(read('sw.js').includes(script+'?v=link-sort1'));
+ assert.ok(read(html).includes(script+'?v=sidebar-usage1'));
+ assert.ok(read('sw.js').includes(script+'?v=sidebar-usage1'));
 }
 console.log('PASS: visitor/admin popularity order, search, favorites, blocked links, recent/history, count changes and stable DOM updates');

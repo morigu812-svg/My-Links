@@ -11,7 +11,9 @@
  const url=panel.dataset.siteUrl;
  if(url!=="https://script.google.com/macros/s/AKfycbwtumg4suF9CifsEX_KpxaHX1CjPoAEBH8Rf7OZSDitE52NNZOGw6-MdiH-zKK3Kcsd/exec")return;
  const authGate=document.getElementById('authGate');
- let frame=null,opened=false;
+ const music=document.getElementById('visitorMusicTab')||document.getElementById('sidebarMusicFolder');
+ const notice=document.getElementById('lbRightSiteMusicNotice');
+ let frame=null,opened=false,noticeTimer=0;
  function available(){
   if(root.hidden||root.inert||root.classList.contains('hidden')||document.body.classList.contains('auth-locked'))return false;
   return !authGate||authGate.classList.contains('is-hidden');
@@ -44,14 +46,20 @@
   toggle.setAttribute('aria-label',value?'右サイドバーを閉じる':'右サイドバーを開く');
   toggle.title=value?'右サイドバーを閉じる':'右サイドバーを開く';
   place();
+  window.LinkBaseRightSidebarUsage?.setOpen(value);
   if(value){loadFrame();if(focus)toggle.focus({preventScroll:true});}
-  else{removeFrame();if(focus&&available())toggle.focus({preventScroll:true});}
+  else{if(notice){notice.hidden=true;window.clearTimeout(noticeTimer);}removeFrame();if(focus&&available())toggle.focus({preventScroll:true});}
  }
  function syncAuth(){
   if(opened&&!available())setOpen(false,false);
   toggle.hidden=!available();
  }
  toggle.addEventListener('click',()=>setOpen(!opened));
+ music?.addEventListener('click',()=>{
+  if(!available())return;
+  setOpen(true);
+  if(notice){window.clearTimeout(noticeTimer);notice.hidden=false;noticeTimer=window.setTimeout(()=>{notice.hidden=true;},4500);}
+ });
  document.addEventListener('keydown',event=>{
   if(opened&&event.key==='Escape'&&!event.defaultPrevented&&(panel.contains(document.activeElement)||document.activeElement===toggle)){
    event.preventDefault();setOpen(false);
