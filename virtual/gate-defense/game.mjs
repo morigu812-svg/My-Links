@@ -1,6 +1,6 @@
 import { enterGameFullscreen, leaveGameFullscreen } from '../arcade/fullscreen.mjs';
-import { newRun, step, WAVE_COUNT } from './engine.mjs?v=individual10';
-import { createScene } from './scene.mjs?v=individual10';
+import { newRun, step, WAVE_COUNT } from './engine.mjs?v=feedback11';
+import { createScene } from './scene.mjs?v=feedback11';
 
 const $ = id => document.getElementById(id);
 const field = $('field');
@@ -34,7 +34,7 @@ function paint() {
 }
 
 function updateHud() {
-  const values = { team: run.team, wave: run.wave + ' / ' + WAVE_COUNT, score: run.score };
+  const values = { team: run.team, wave: run.wave + ' / ' + WAVE_COUNT, score: run.score, combo: run.combo + ' COMBO', kills: '撃破 ' + run.kills, damage: '総ダメージ ' + Math.ceil(run.damage) };
   for (const [id, value] of Object.entries(values)) {
     if (shown[id] !== value) $(id).textContent = value;
   }
