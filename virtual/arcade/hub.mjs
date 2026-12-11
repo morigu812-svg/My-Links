@@ -1,4 +1,4 @@
-import {renderLastGame} from './last-game.mjs';
+import {renderLastGame} from './last-game.mjs?v=gate-defense';
 
 const lastGame = document.getElementById('last-game');
 if (lastGame) {
