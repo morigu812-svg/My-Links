@@ -85,12 +85,30 @@ function label(text,color='#ffffff'){
   return sprite;
 }
 function health(parent,width=0.64){
-  const group=new T.Group();
-  mesh(group,box,'#365231',[0,0,0],[width,.075,.035]);
-  const fill=mesh(group,box,'#a0ee52',[0,0,-.025],[width-.035,.045,.035]);
-  group.position.y=1.8;
-  parent.add(group);
-  return fill;
+  const canvas=document.createElement('canvas');
+  canvas.width=160;canvas.height=28;
+  const ctx=canvas.getContext('2d');
+  const texture=new T.CanvasTexture(canvas);
+  const bar=new T.Sprite(new T.SpriteMaterial({map:texture,depthTest:false,depthWrite:false}));
+  bar.scale.set(width*1.4,.16,1);
+  bar.position.y=1.86;
+  bar.renderOrder=20;
+  let previous=-1;
+  bar.userData.setHealth=value=>{
+    const percent=Math.round(Math.max(0,Math.min(1,value))*100);
+    if(previous===percent)return;
+    previous=percent;
+    ctx.clearRect(0,0,160,28);
+    ctx.fillStyle='#101d16';ctx.fillRect(0,0,160,28);
+    ctx.fillStyle='#ffffff';ctx.fillRect(2,2,156,24);
+    ctx.fillStyle='#26372b';ctx.fillRect(5,5,150,18);
+    ctx.fillStyle=percent>30?'#a5ff40':'#ff6046';
+    ctx.fillRect(5,5,150*percent/100,18);
+    texture.needsUpdate=true;
+  };
+  bar.userData.setHealth(1);
+  parent.add(bar);
+  return bar;
 }
 function barrel(){
   const root=new T.Group();
@@ -154,10 +172,10 @@ export function createScene(canvas) {
   }
   const enemies=new Map(), gates=new Map();
   const bolts=[];
-  const boltMaterial=new T.MeshBasicMaterial({color:'#8beaff'});
-  for(let i=0;i<160;i++){
-    const bolt=new T.Mesh(box,boltMaterial);bolt.scale.set(.035,.035,.48);
-    scene.add(bolt);bolts.push(bolt);
+  const boltMaterial=new T.MeshBasicMaterial({color:'#c4faff',depthTest:false,depthWrite:false});
+  for(let i=0;i<200;i++){
+    const bolt=new T.Mesh(box,boltMaterial);bolt.scale.set(.075,.075,.75);
+    bolt.renderOrder=10;scene.add(bolt);bolts.push(bolt);
   }
   function clearObjects(map,current){
     for(const [object,group] of map)if(!current.includes(object)){
@@ -180,18 +198,18 @@ export function createScene(canvas) {
       const w=canvas.clientWidth,h=canvas.clientHeight;
       if(!w||!h)return;
       if(w!==lastWidth||h!==lastHeight){
-        renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+        renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w/h<.65?46:38;camera.updateProjectionMatrix();
         lastWidth=w;lastHeight=h;
       }
-      stripes.forEach((stripe,i)=>stripe.position.z=((run.distance*4+i*3)%72)-51);
-      towers.forEach((tower,i)=>tower.position.z=((run.distance*2+i*20)%60)-42);
+      stripes.forEach((stripe,i)=>stripe.position.z=((run.distance*.8+i*3)%72)-51);
+      towers.forEach((tower,i)=>tower.position.z=((run.distance*.8+i*20)%60)-42);
       const count=Math.min(40,run.team),columns=Math.min(6,Math.ceil(Math.sqrt(count)));
       troops.forEach(({root,bar},i)=>{
         root.visible=i<count;if(!root.visible)return;
         const row=Math.floor(i/columns),cols=Math.min(columns,count-row*columns);
-        root.position.set(run.x*2.6+(i%columns-(cols-1)/2)*.43,0,2+row*.42);
+        root.position.set(run.x*2.6+(i%columns-(cols-1)/2)*.56,0,2+row*.56);
         root.userData.legs.forEach((leg,j)=>leg.rotation.x=Math.sin(run.distance*12+i+j*Math.PI)*.22);
-        bar.scale.x=Math.max(.001,run.hp/100);
+        bar.userData.setHealth(run.hp/100);
       });
       clearObjects(enemies,run.enemies);
       for(const enemy of run.enemies){
@@ -202,14 +220,15 @@ export function createScene(canvas) {
             const zombie=person(true);
             const scale=enemy.boss?2.3:1;
             zombie.scale.setScalar(scale);
-            zombie.position.set((i%3-1)*.43,0,Math.floor(i/3)*.45);
+            zombie.position.set((i%3-1)*.56,0,Math.floor(i/3)*.45);
             group.add(zombie);
           }
           group.userData.bar=health(group,enemy.boss?1.6:1);
+          group.userData.bar.position.y=enemy.boss?4.2:2;
           scene.add(group);enemies.set(enemy,group);
         }
         group.position.set(enemy.x*2.6,0,2-(.855-enemy.z)*32);
-        group.userData.bar.scale.x=Math.max(.001,enemy.hp/enemy.maxHp);
+        group.userData.bar.userData.setHealth(enemy.hp/enemy.maxHp);
         group.rotation.y=Math.PI + Math.atan2((enemy.x-run.x)*2.6,1.5);
         group.children.forEach((zombie,i)=>{
           if(!zombie.userData.body)return;
@@ -236,11 +255,11 @@ export function createScene(canvas) {
       }
       bolts.forEach((bolt,i)=>{
         const soldier=troops[i%40].root;
-        const interval=.5/(1+(run.weapon-1)*.18);
-        const age=interval-run.shotClock;
-        bolt.visible=i%40<count&&!run.intermission&&Math.floor(i/40)===0&&age>=0&&age<.35;
-        const progress=Math.min(1,Math.max(0,age)/.35);
-        bolt.position.set(soldier.position.x+.18,.70,soldier.position.z-.6-progress*22);
+        const fired=run.shotTimes?.[run.shotTimes.length-1-Math.floor(i/40)];
+        const age=run.distance-fired;
+        bolt.visible=i%40<count&&!run.intermission&&Number.isFinite(age)&&age>=0&&age<2.2;
+        bolt.position.set(soldier.position.x+.20,.82,soldier.position.z-.55-age*10);
+
       });
       renderer.render(scene,camera);
     }
