@@ -26,7 +26,7 @@ function run(admin,desktop){
  panel.hidden=true;panel.append(host);body.append(panel);nodes.get('lbRightSiteExternal').href=url;
  const doc={body,activeElement:null,getElementById:id=>nodes.get(id)||null,createElement:id=>{const el=element(id);created.push(el);return el},addEventListener(){}};
  const media={matches:desktop,addEventListener(type,fn){this.change=fn}};
- const win={matchMedia:()=>media,addEventListener:(k,fn)=>globalEvents[k]=fn};
+ const win={matchMedia:query=>{assert.equal(query,'(min-width:761px)');return media},addEventListener:(k,fn)=>globalEvents[k]=fn};
  class Observer{constructor(fn){observers.push(fn)}observe(){}}
  new Function('document','window','MutationObserver',src)(doc,win,Observer);
  assert.equal(created.length,0);assert.equal(panel.hidden,true);
@@ -36,6 +36,9 @@ function run(admin,desktop){
  assert.equal(panel.hidden,false);assert.equal(host.children.length,1);assert.equal(created[0].src,url);assert.equal(created[0].referrerPolicy,'no-referrer');
  assert.equal(panel.parentElement,desktop?layout:body);assert.equal(layout.classList.contains('lb-right-site-open'),desktop);
  assert.equal(toggle.attrs['aria-expanded'],'true');
+ const firstFrame=host.children[0];
+ layout.classList.toggle('lb-left-sidebar-hidden',true);observers.forEach(f=>f());
+ assert.equal(host.children[0],firstFrame,'left panel must not recreate the GAS frame');
  nodes.get('lbRightSiteReload').events.click();assert.equal(created.length,2);assert.equal(host.children.length,1);
  nodes.get('lbRightSiteClose').events.click();assert.equal(host.children.length,0);assert.equal(panel.hidden,true);
  toggle.events.click();assert.equal(host.children.length,1);
@@ -48,6 +51,6 @@ function run(admin,desktop){
 }
 run(false,true);run(true,false);
 for(const file of ['index.html','admin.html']){
- const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=1'));assert.ok(html.includes('./right-site-panel.css?v=1'));assert.ok(!html.includes('<iframe src="'+url+'"'));
+ const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=2'));assert.ok(html.includes('./right-site-panel.css?v=2'));assert.ok(!html.includes('<iframe src="'+url+'"'));
 }
 console.log('PASS: direct lazy iframe, authenticated workspace, desktop/mobile, reload, close, logout, pagehide and cache references');

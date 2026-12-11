@@ -10,7 +10,7 @@
  if(!root||!panel||!toggle||!host||!external||!closeButton||!reloadButton)return;
  const layout=root.querySelector('.finder-layout');
  if(!layout)return;
- const wide=window.matchMedia('(min-width:1100px)');
+ const wide=window.matchMedia('(min-width:761px)');
  const url=external.href;
  if(url!=="https://script.google.com/macros/s/AKfycbwtumg4suF9CifsEX_KpxaHX1CjPoAEBH8Rf7OZSDitE52NNZOGw6-MdiH-zKK3Kcsd/exec")return;
  const authGate=document.getElementById('authGate');
