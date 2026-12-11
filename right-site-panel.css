@@ -98,3 +98,12 @@ html body.lb-sidebar-resizing #lbRightSiteFrameHost iframe{pointer-events:none!i
 
 #lbRightSiteMusicNotice[hidden]{display:none!important}
 #lbRightSiteMusicNotice{position:fixed;inset:auto max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) auto;z-index:10070;max-width:calc(100vw - 24px);box-sizing:border-box;margin:0;padding:10px 12px;border:1px solid var(--lb-side-border);border-radius:11px;background:var(--lb-side-bg);color:var(--lb-side-text);font:inherit;font-size:13px;line-height:1.5;text-align:center;pointer-events:none;box-shadow:0 4px 14px #0003}
+
+/* A closed, loaded sidebar stays mounted and rendered without occupying a grid track
+   or receiving pointer/keyboard input. This preserves the embedded media session. */
+html body #lbRightSitePanel[hidden].lb-right-site-background{
+ display:flex!important;position:fixed!important;inset:0 0 auto auto!important;
+ width:var(--lb-right-preferred,var(--lb-right-drawer-width))!important;
+ height:100vh!important;height:100dvh!important;max-height:100dvh!important;
+ opacity:0!important;clip-path:inset(100%);pointer-events:none!important;
+}

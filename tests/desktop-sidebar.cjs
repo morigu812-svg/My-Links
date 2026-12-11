@@ -65,12 +65,12 @@ for(const p of ['index.html','admin.html']){
  const layout=html.indexOf('<div class="finder-layout" id="lbFinderLayout">');assert.ok(layout>=0);
  for(const id of ['lbLeftSidebarToggle','lbRightSiteToggle'])assert.ok(html.indexOf('id="'+id+'"')>layout,'edge controls are not in the toolbar');
  assert.ok(html.includes('ui-mobile-sidebar.js?v=3'));
- assert.ok(html.includes('right-site-panel.css?v=8'));
+ assert.ok(html.includes('right-site-panel.css?v=9'));
 }
 assert.ok(read('sw.js').includes('ui-mobile-sidebar.js?v=3'));
-assert.ok(read('sw.js').includes('right-site-panel.js?v=5'));
+assert.ok(read('sw.js').includes('right-site-panel.js?v=6'));
 assert.ok(read('sw.js').includes('sidebar-resize.js?v=1'));
-assert.ok(read('sw.js').includes('right-site-panel.css?v=8'));
+assert.ok(read('sw.js').includes('right-site-panel.css?v=9'));
 assert.ok(read('sw.js').includes('site-thumbnails.css?v=6'));
 assert.ok(!/\.finder-layout\s*\{[^}]*grid-template-columns/.test(read('site-thumbnails.css')),'thumbnail styles cannot override the shared pane grid');
 assert.match(css,/>#lbFinderLayout\.finder-layout\{[^}]*grid-template-columns:var\(--lb-left-track\)/);

@@ -26,10 +26,10 @@
  }
  function removeFrame(){
   if(frame){frame.remove();frame=null;}
+  panel.classList.remove('lb-right-site-background');
  }
  function loadFrame(){
-  if(!opened||!available())return;
-  removeFrame();
+  if(frame||!opened||!available())return;
   frame=document.createElement('iframe');
   frame.title='右サイドバーのサイト';
   frame.referrerPolicy='no-referrer';
@@ -42,16 +42,21 @@
   if(opened===value)return;
   opened=value;
   panel.hidden=!value;
+  panel.inert=!value;
+  panel.classList.toggle('lb-right-site-background',!value&&!!frame);
   toggle.setAttribute('aria-expanded',String(value));
   toggle.setAttribute('aria-label',value?'右サイドバーを閉じる':'右サイドバーを開く');
   toggle.title=value?'右サイドバーを閉じる':'右サイドバーを開く';
   place();
   window.LinkBaseRightSidebarUsage?.setOpen(value);
   if(value){loadFrame();if(focus)toggle.focus({preventScroll:true});}
-  else{if(notice){notice.hidden=true;window.clearTimeout(noticeTimer);}removeFrame();if(focus&&available())toggle.focus({preventScroll:true});}
+  else{if(notice){notice.hidden=true;window.clearTimeout(noticeTimer);}if(focus&&available())toggle.focus({preventScroll:true});}
  }
  function syncAuth(){
-  if(opened&&!available())setOpen(false,false);
+  if(!available()){
+   setOpen(false,false);
+   removeFrame();
+  }
   toggle.hidden=!available();
  }
  toggle.addEventListener('click',()=>setOpen(!opened));
@@ -65,9 +70,11 @@
    event.preventDefault();setOpen(false);
   }
  });
- // Keep the iframe in its original container while open: moving it can reload the page.
+ // Crossing the desktop/mobile breakpoint reparents the panel, which reloads iframes.
+ // Only this layout change, logout or leaving the page tears down the retained frame.
  function responsive(){
-  if(opened){setOpen(false,false);}
+  removeFrame();
+  if(opened)setOpen(false,false);
   place();
  }
  if(wide.addEventListener)wide.addEventListener('change',responsive);
@@ -76,6 +83,7 @@
  observer.observe(root,{attributes:true,attributeFilter:['class','hidden','inert']});
  observer.observe(document.body,{attributes:true,attributeFilter:['class']});
  if(authGate)observer.observe(authGate,{attributes:true,attributeFilter:['class','hidden']});
- window.addEventListener('pagehide',()=>setOpen(false,false));
+ window.addEventListener('pagehide',()=>{setOpen(false,false);removeFrame();});
+ panel.inert=true;
  place();syncAuth();
 })();

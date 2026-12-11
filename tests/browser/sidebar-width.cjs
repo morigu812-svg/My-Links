@@ -59,10 +59,13 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
      const scrolled=await size();near(scrolled.top,closed.top,'right scroll position independent');near(scrolled.height,closed.height,'right height independent');
      await page.locator('#lbRightSiteToggle').click({force:true});
      const clear=await size();near(clear.main-closed.main,closed.right,'main takes released right width');
+     assert.equal(await page.evaluate(()=>window.__originalFrame===document.querySelector('#lbRightSiteFrameHost iframe')),true,'close keeps iframe mounted');
+     assert.equal(await page.evaluate(()=>{const p=document.getElementById('lbRightSitePanel');return p.inert&&getComputedStyle(p).opacity==='0'&&getComputedStyle(p).display!=='none'}),true,'background iframe is rendered but cannot be interacted with');
      await page.locator('#lbLeftSidebarToggle').click({force:true});
      near((await size()).main,before.main,'left reopen restores original main width');
      await page.locator('#lbRightSiteToggle').click({force:true});
      const start=await size();
+     assert.equal(await page.evaluate(()=>window.__originalFrame===document.querySelector('#lbRightSiteFrameHost iframe')),true,'reopen keeps original iframe');
      const drag=async(id,delta)=>{const rect=await page.locator(id).boundingBox();const x=rect.x+rect.width/2,y=rect.y+Math.min(45,rect.height/4);await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+delta,y,{steps:6});await page.mouse.up();};
      await drag('#lbLeftSidebarResize',-30);
      const smaller=await size();near(smaller.left,start.left-30,'left drag changes width');near(smaller.main,start.main+30,'main gains left width');near(smaller.right,start.right,'right width unchanged');
@@ -78,6 +81,13 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
      near((await size()).main,initial.main,'phone drawer overlays main without reserving space');
      await page.locator('.mobile-menu-close').click({force:true});
      near((await size()).main,initial.main,'phone close retains full width');
+     await page.locator('#lbRightSiteToggle').click({force:true});
+     await page.evaluate(()=>{window.__originalFrame=document.querySelector('#lbRightSiteFrameHost iframe')});
+     await page.locator('#lbRightSiteToggle').click({force:true});
+     near((await size()).main,initial.main,'phone background frame does not reserve space');
+     assert.equal(await page.evaluate(()=>window.__originalFrame===document.querySelector('#lbRightSiteFrameHost iframe')),true,'phone close retains frame');
+     await page.locator('#lbRightSiteToggle').click({force:true});
+     assert.equal(await page.evaluate(()=>window.__originalFrame===document.querySelector('#lbRightSiteFrameHost iframe')),true,'phone reopen retains frame');
     }
     await page.close();
    }
