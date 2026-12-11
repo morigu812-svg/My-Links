@@ -1,0 +1,53 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=n=>fs.readFileSync(path.join(__dirname,'..',n),'utf8');
+const src=read('right-site-panel.js');
+const url="https://script.google.com/macros/s/AKfycbwtumg4suF9CifsEX_KpxaHX1CjPoAEBH8Rf7OZSDitE52NNZOGw6-MdiH-zKK3Kcsd/exec";
+function run(admin,desktop){
+ const nodes=new Map(),observers=[],created=[],globalEvents={};
+ const classes=()=>{const set=new Set();return {contains:k=>set.has(k),add:k=>set.add(k),remove:k=>set.delete(k),toggle(k,on){if(on)set.add(k);else set.delete(k)}}};
+ function element(id){
+  const el={id,hidden:false,inert:false,classList:classes(),attrs:{},children:[],parentElement:null,events:{},
+   setAttribute(k,v){this.attrs[k]=v},
+   append(child){child.remove();this.children.push(child);child.parentElement=this},
+   remove(){if(this.parentElement){const parent=this.parentElement;parent.children=parent.children.filter(x=>x!==this);this.parentElement=null;}},
+   addEventListener(k,fn){this.events[k]=fn},
+   focus(){doc.activeElement=this},
+   contains(x){return x===this||this.children.some(c=>c.contains(x))}
+  };
+  return el;
+ }
+ const body=element('body'),root=element('root'),layout=element('layout'),gate=admin?element('authGate'):null;
+ root.querySelector=()=>layout;
+ if(admin){gate.classList.remove('is-hidden');body.classList.add('auth-locked');}
+ else root.classList.add('hidden');
+ nodes.set(admin?'finderWindow':'linksPanel',root);if(gate)nodes.set('authGate',gate);
+ for(const id of ['lbRightSitePanel','lbRightSiteToggle','lbRightSiteFrameHost','lbRightSiteExternal','lbRightSiteClose','lbRightSiteReload'])nodes.set(id,element(id));
+ const panel=nodes.get('lbRightSitePanel'),host=nodes.get('lbRightSiteFrameHost'),toggle=nodes.get('lbRightSiteToggle');
+ panel.hidden=true;panel.append(host);body.append(panel);nodes.get('lbRightSiteExternal').href=url;
+ const doc={body,activeElement:null,getElementById:id=>nodes.get(id)||null,createElement:id=>{const el=element(id);created.push(el);return el},addEventListener(){}};
+ const media={matches:desktop,addEventListener(type,fn){this.change=fn}};
+ const win={matchMedia:()=>media,addEventListener:(k,fn)=>globalEvents[k]=fn};
+ class Observer{constructor(fn){observers.push(fn)}observe(){}}
+ new Function('document','window','MutationObserver',src)(doc,win,Observer);
+ assert.equal(created.length,0);assert.equal(panel.hidden,true);
+ toggle.events.click();assert.equal(created.length,0,'login guard');
+ root.classList.remove('hidden');body.classList.remove('auth-locked');gate?.classList.add('is-hidden');
+ observers.forEach(f=>f());toggle.events.click();
+ assert.equal(panel.hidden,false);assert.equal(host.children.length,1);assert.equal(created[0].src,url);assert.equal(created[0].referrerPolicy,'no-referrer');
+ assert.equal(panel.parentElement,desktop?layout:body);assert.equal(layout.classList.contains('lb-right-site-open'),desktop);
+ assert.equal(toggle.attrs['aria-expanded'],'true');
+ nodes.get('lbRightSiteReload').events.click();assert.equal(created.length,2);assert.equal(host.children.length,1);
+ nodes.get('lbRightSiteClose').events.click();assert.equal(host.children.length,0);assert.equal(panel.hidden,true);
+ toggle.events.click();assert.equal(host.children.length,1);
+ if(admin)body.classList.add('auth-locked');else root.classList.add('hidden');
+ observers.forEach(f=>f());assert.equal(host.children.length,0);assert.equal(panel.hidden,true);
+ root.classList.remove('hidden');body.classList.remove('auth-locked');gate?.classList.add('is-hidden');
+ toggle.events.click();media.matches=!desktop;media.change();
+ assert.equal(host.children.length,0);assert.equal(panel.parentElement,desktop?body:layout);
+ toggle.events.click();globalEvents.pagehide();assert.equal(host.children.length,0);
+}
+run(false,true);run(true,false);
+for(const file of ['index.html','admin.html']){
+ const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=1'));assert.ok(html.includes('./right-site-panel.css?v=1'));assert.ok(!html.includes('<iframe src="'+url+'"'));
+}
+console.log('PASS: direct lazy iframe, authenticated workspace, desktop/mobile, reload, close, logout, pagehide and cache references');

@@ -1,0 +1,76 @@
+(() => {
+ 'use strict';
+ const root=document.getElementById('linksPanel')||document.getElementById('finderWindow');
+ const panel=document.getElementById('lbRightSitePanel');
+ const toggle=document.getElementById('lbRightSiteToggle');
+ const host=document.getElementById('lbRightSiteFrameHost');
+ const external=document.getElementById('lbRightSiteExternal');
+ const closeButton=document.getElementById('lbRightSiteClose');
+ const reloadButton=document.getElementById('lbRightSiteReload');
+ if(!root||!panel||!toggle||!host||!external||!closeButton||!reloadButton)return;
+ const layout=root.querySelector('.finder-layout');
+ if(!layout)return;
+ const wide=window.matchMedia('(min-width:1100px)');
+ const url=external.href;
+ if(url!=="https://script.google.com/macros/s/AKfycbwtumg4suF9CifsEX_KpxaHX1CjPoAEBH8Rf7OZSDitE52NNZOGw6-MdiH-zKK3Kcsd/exec")return;
+ const authGate=document.getElementById('authGate');
+ let frame=null,opened=false;
+ function available(){
+  if(root.hidden||root.inert||root.classList.contains('hidden')||document.body.classList.contains('auth-locked'))return false;
+  return !authGate||authGate.classList.contains('is-hidden');
+ }
+ function place(){
+  const parent=wide.matches?layout:document.body;
+  if(panel.parentElement!==parent)parent.append(panel);
+  layout.classList.toggle('lb-right-site-open',opened&&wide.matches);
+ }
+ function removeFrame(){
+  if(frame){frame.remove();frame=null;}
+ }
+ function loadFrame(){
+  if(!opened||!available())return;
+  removeFrame();
+  frame=document.createElement('iframe');
+  frame.title='右サイドバーのサイト';
+  frame.referrerPolicy='no-referrer';
+  frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-downloads');
+  frame.src=url;
+  host.append(frame);
+ }
+ function setOpen(value,focus=true){
+  if(value&&!available())return;
+  if(opened===value)return;
+  opened=value;
+  panel.hidden=!value;
+  toggle.setAttribute('aria-expanded',String(value));
+  toggle.setAttribute('aria-label',value?'右サイドバーを閉じる':'右サイドバーを開く');
+  toggle.title=value?'右サイドバーを閉じる':'右サイドバーを開く';
+  place();
+  if(value){loadFrame();if(focus)closeButton.focus({preventScroll:true});}
+  else{removeFrame();if(focus&&available())toggle.focus({preventScroll:true});}
+ }
+ function syncAuth(){
+  if(opened&&!available())setOpen(false,false);
+ }
+ toggle.addEventListener('click',()=>setOpen(!opened));
+ closeButton.addEventListener('click',()=>setOpen(false));
+ reloadButton.addEventListener('click',loadFrame);
+ document.addEventListener('keydown',event=>{
+  if(opened&&event.key==='Escape'&&!event.defaultPrevented&&panel.contains(document.activeElement)){
+   event.preventDefault();setOpen(false);
+  }
+ });
+ // Keep the iframe in its original container while open: moving it can reload the page.
+ function responsive(){
+  if(opened){setOpen(false,false);}
+  place();
+ }
+ if(wide.addEventListener)wide.addEventListener('change',responsive);
+ else wide.addListener(responsive);
+ const observer=new MutationObserver(syncAuth);
+ observer.observe(root,{attributes:true,attributeFilter:['class','hidden','inert']});
+ observer.observe(document.body,{attributes:true,attributeFilter:['class']});
+ if(authGate)observer.observe(authGate,{attributes:true,attributeFilter:['class','hidden']});
+ window.addEventListener('pagehide',()=>setOpen(false,false));
+ place();
+})();
