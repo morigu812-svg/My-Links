@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-quarry-recovery15-main';
+var CACHE_VERSION = 'link-base-media-session16-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -17,7 +17,7 @@ var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 var STATIC_ASSETS = [
  './startup-features.js?v=startup-fix1',
  './right-site-panel.css?v=12',
- './right-site-panel.js?v=7',
+ './right-site-panel.js?v=8',
  './right-sidebar-usage.js?v=2',
  './sidebar-resize.js?v=2',
  './site-refresh.js?v=1',

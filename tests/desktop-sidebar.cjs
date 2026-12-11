@@ -68,7 +68,7 @@ for(const p of ['index.html','admin.html']){
  assert.ok(html.includes('right-site-panel.css?v=12'));
 }
 assert.ok(read('sw.js').includes('ui-mobile-sidebar.js?v=3'));
-assert.ok(read('sw.js').includes('right-site-panel.js?v=7'));
+assert.ok(read('sw.js').includes('right-site-panel.js?v=8'));
 assert.ok(read('sw.js').includes('sidebar-resize.js?v=2'));
 assert.ok(read('sw.js').includes('right-site-panel.css?v=12'));
 assert.ok(read('sw.js').includes('site-thumbnails.css?v=6'));

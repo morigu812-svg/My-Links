@@ -35,7 +35,7 @@ function run(admin,desktop){
  toggle.events.click();reload.events.click();assert.equal(created.length,0,'login guard');assert.equal(reload.disabled,true);
  root.classList.remove('hidden');body.classList.remove('auth-locked');gate?.classList.add('is-hidden');
  observers.forEach(f=>f());assert.equal(reload.disabled,false);reload.events.click();
- assert.equal(panel.hidden,false);assert.equal(host.children.length,1);assert.equal(created[0].src,url);assert.equal(created[0].referrerPolicy,'no-referrer');
+ assert.equal(panel.hidden,false);assert.equal(host.children.length,1);assert.equal(created[0].src,url);assert.equal(created[0].referrerPolicy,'no-referrer');assert.equal(created[0].attrs.allow,'autoplay; picture-in-picture');
  assert.equal(toggle.hidden,false);assert.equal(toggle.parentElement,desktop?layout:body);
  assert.equal(panel.parentElement,desktop?layout:body);assert.equal(layout.classList.contains('lb-right-site-open'),desktop);
  assert.equal(toggle.attrs['aria-expanded'],'true');
@@ -54,10 +54,10 @@ function run(admin,desktop){
  root.classList.remove('hidden');body.classList.remove('auth-locked');gate?.classList.add('is-hidden');
  toggle.events.click();media.matches=!desktop;media.change();
  assert.equal(host.children.length,0);assert.equal(panel.parentElement,desktop?body:layout);
- toggle.events.click();toggle.events.click();assert.equal(host.children.length,1,'closed frame persists');globalEvents.pagehide();assert.equal(host.children.length,0,'pagehide cleans up even when already closed');
+ toggle.events.click();toggle.events.click();assert.equal(host.children.length,1,'closed frame persists');const cached=host.children[0];globalEvents.pagehide({persisted:true});assert.equal(host.children[0],cached,'cached page retains player');globalEvents.pageshow({persisted:true});assert.equal(host.children[0],cached);globalEvents.pagehide({persisted:false});assert.equal(host.children.length,0,'real navigation cleans up even when already closed');
 }
 run(false,true);run(true,false);
 for(const file of ['index.html','admin.html']){
- const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=7'));assert.ok(html.includes('./right-site-panel.css?v=12'));assert.ok(!html.includes('id="lbRightSiteTitle"'));assert.ok(!html.includes('class="lb-right-site-note"'));assert.ok(html.includes('id="lbRightSiteReload"'));assert.match(html,/<div class="lb-toolbar-search-group">[\s\S]*?id="search"[\s\S]*?id="lbRightSiteReload"[\s\S]*?<\/button><\/div>/);assert.ok(html.indexOf('id="lbRightSiteReload"')<html.indexOf('id="lbFinderLayout"'));assert.ok(!html.includes('id="lbRightSiteExternal"'));assert.ok(!html.includes('class="lb-right-site-header"'));assert.ok(html.includes('sidebar-resize.js?v=2'));assert.ok(html.includes('BGMはここから再生できます'));assert.ok(!html.includes('./bgm.js?'));assert.ok(html.includes('right-sidebar-usage.js?v=2'));assert.ok(!html.includes('<iframe src="'+url+'"'));
+ const html=read(file);assert.ok(html.includes('id="lbRightSiteToggle"'));assert.ok(html.includes('id="lbRightSitePanel"'));assert.ok(html.includes(url));assert.ok(html.includes('./right-site-panel.js?v=8'));assert.ok(html.includes('./right-site-panel.css?v=12'));assert.ok(!html.includes('id="lbRightSiteTitle"'));assert.ok(!html.includes('class="lb-right-site-note"'));assert.ok(html.includes('id="lbRightSiteReload"'));assert.match(html,/<div class="lb-toolbar-search-group">[\s\S]*?id="search"[\s\S]*?id="lbRightSiteReload"[\s\S]*?<\/button><\/div>/);assert.ok(html.indexOf('id="lbRightSiteReload"')<html.indexOf('id="lbFinderLayout"'));assert.ok(!html.includes('id="lbRightSiteExternal"'));assert.ok(!html.includes('class="lb-right-site-header"'));assert.ok(html.includes('sidebar-resize.js?v=2'));assert.ok(html.includes('BGMはここから再生できます'));assert.ok(!html.includes('./bgm.js?'));assert.ok(html.includes('right-sidebar-usage.js?v=2'));assert.ok(!html.includes('<iframe src="'+url+'"'));
 }
-console.log('PASS: direct lazy iframe, authenticated workspace, desktop/mobile, persistent frame, explicit iframe-only reload (open/closed/first use), logout, pagehide and cache references');
+console.log('PASS: direct lazy iframe, authenticated workspace, desktop/mobile, persistent frame, explicit iframe-only reload (open/closed/first use), logout, cached-page preservation, real pagehide and cache references');

@@ -34,6 +34,8 @@
   frame=document.createElement('iframe');
   frame.title='右サイドバーのサイト';
   frame.referrerPolicy='no-referrer';
+  // Delegate standard media permissions; the embedded player still obeys browser policy.
+  frame.setAttribute('allow','autoplay; picture-in-picture');
   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-downloads');
   frame.src=url;
   host.append(frame);
@@ -94,7 +96,9 @@
  observer.observe(root,{attributes:true,attributeFilter:['class','hidden','inert']});
  observer.observe(document.body,{attributes:true,attributeFilter:['class']});
  if(authGate)observer.observe(authGate,{attributes:true,attributeFilter:['class','hidden']});
- window.addEventListener('pagehide',()=>{setOpen(false,false);removeFrame();});
+ // A cached page is not a logout: preserve the player for a later return.
+ window.addEventListener('pagehide',event=>{if(event?.persisted)return;setOpen(false,false);removeFrame();});
+ window.addEventListener('pageshow',syncAuth);
  panel.inert=true;
  place();syncAuth();
 })();
