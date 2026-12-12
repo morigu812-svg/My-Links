@@ -40,17 +40,17 @@ function sumMetric(raw,start,end,id){
  if(!series.length&&raw.length===1&&Array.isArray(raw[0].labels)&&!raw[0].labels.some(l=>['resource','service'].includes(l.field)))series=raw;
  if(series.length!==1)throw Error('Ambiguous bandwidth series');
  const s=series[0];if(!Array.isArray(s.values)||!s.values.length)throw Error('Missing bandwidth values');
- let total=0;const seen=new Set();
+ let total=0;const seen=new Set(),included=[];
  for(const p of s.values){
   const t=Date.parse(p.timestamp);
   if(!Number.isFinite(t)||seen.has(t))throw Error('Invalid/duplicate bandwidth hour');
   seen.add(t);
   // Timestamp is the end of the measurement window. Exclude the previous month's closing sample.
   if(t<=start||t>end)continue;
-  total+=bytes(p.value,p.unit||s.unit);
+  total+=bytes(p.value,p.unit||s.unit);included.push(t);
  }
- if(!seen.size||!Number.isFinite(total))throw Error('Invalid bandwidth total');
- const latest=Math.max(...seen);
+ if(!included.length||!Number.isFinite(total))throw Error('Invalid bandwidth total');
+ const latest=Math.max(...included);
  if(latest<end-4*HOUR||latest<=start)throw Error('Bandwidth data stale or missing this month');
  return {total,latest};
 }
@@ -82,12 +82,17 @@ async function mapLimit(items,n,fn){
  await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;out[k]=await fn(items[k])}}));
  return out;
 }
-async function health(o,receiver=false){
+async function health(o,receiver=false,routerOrigin=null){
  try{
   const url=o+(receiver?'/routing-receive.html':'/');
   const res=await fetch(url,{method:receiver?'GET':'HEAD',redirect:'error',signal:AbortSignal.timeout(6000),headers:{'Cache-Control':'no-cache'}});
   if(!res.ok)return false;
   if(!receiver)return true;
+  if(!routerOrigin)return false;
+  const config=await fetch(o+'/routing-config.js',{redirect:'error',signal:AbortSignal.timeout(6000),headers:{'Cache-Control':'no-cache'}});
+  if(!config.ok||Number(config.headers.get('content-length')||0)>4096)return false;
+  const configText=await config.text();
+  if(configText.length>4096||!configText.includes('window.LINK_BASE_ROUTER_ORIGIN='+JSON.stringify(routerOrigin)+';'))return false;
   const reader=res.body.getReader(),decoder=new TextDecoder();let chunk='',size=0;
   try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>32768)return false;chunk+=decoder.decode(value,{stream:true});if(chunk.includes(MARKER))return true}return false}
   finally{await reader.cancel().catch(()=>{})}
@@ -111,7 +116,7 @@ async function discover(cfg,now=Date.now()){
    const readings=await mapLimit(services,4,async s=>sumMetric(await api(key,'metrics/bandwidth',{resource:s.id,startTime:new Date(start).toISOString(),endTime:new Date(now).toISOString()}),start,now,s.id));
    const total=readings.reduce((a,x)=>a+x.total,0),latest=Math.min(...readings.map(x=>x.latest));
    const remaining=Math.max(0,cfg.budgets[owner]*GB-total);
-   return mapLimit(candidates,3,async s=>{const o=origin(s.serviceDetails.url);const ready=await health(o);return {origin:o,remaining,latest,ready,receiver:ready&&await health(o,true)}});
+   return mapLimit(candidates,3,async s=>{const o=origin(s.serviceDetails.url);const ready=await health(o);return {origin:o,remaining,latest,ready,receiver:ready&&await health(o,true,cfg.publicOrigin)}});
   }catch{return []}
  });
  return groups.flat();
