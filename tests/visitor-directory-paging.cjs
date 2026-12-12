@@ -45,7 +45,7 @@ async function run(){
  token='different';const n=created;api.moveVisitorDirectoryPage(1);assert.equal(created,n,'stale session cannot render previous data');
  api.resetVisitorDirectory();assert.equal($('visitorDirectoryPagerTop').hidden,true);
  assert.ok(source.includes('setVisitorDirectoryLogs(logs,token);'));assert.ok(!source.includes('data-visitor-search'));
- assert.ok(read('admin.html').includes('visitorDirectoryPagerTop'));assert.ok(read('sw.js').includes('admin-page.js?v=web-push22'));
+ assert.ok(read('admin.html').includes('visitorDirectoryPagerTop'));assert.ok(read('sw.js').includes('admin-page.js?v=zip25'));
  console.log('PASS: 3001-user directory, bounded rows, lazy details and correction, global search, page navigation, refresh clamping and auth isolation');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

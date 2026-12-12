@@ -195,7 +195,7 @@
     tools.className = 'visitor-dm-compose-tools';
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
-    fileInput.accept = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.mp4,.mov,.webm,.m4v,.html,.htm';
+    fileInput.accept = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.mp4,.mov,.webm,.m4v,.html,.htm,.zip,application/zip,application/x-zip-compressed';
     fileInput.hidden = true;
     const chooseFile = document.createElement('button');
     chooseFile.type = 'button'; chooseFile.className = 'btn'; chooseFile.textContent = '📎 ファイルを添付';

@@ -3822,7 +3822,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   const STAFF_MAX_FILE_BYTES = 40 * 1024 * 1024;
   const STAFF_INLINE_FILE_BYTES = 2 * 1024 * 1024;
   const STAFF_UPLOAD_CHUNK_BYTES = 1024 * 1024;
-  const staffAllowedExtensions = new Set(['png','jpg','jpeg','gif','webp','pdf','txt','csv','docx','xlsx','pptx','mp4','mov','webm','m4v','html','htm']);
+  const staffAllowedExtensions = new Set(['png','jpg','jpeg','gif','webp','pdf','txt','csv','docx','xlsx','pptx','mp4','mov','webm','m4v','html','htm','zip']);
   let staffPendingAttachmentRequestId = '';
   function refreshStaffFileSelection() {
     const file = staffAttachmentInput.files[0];

@@ -37,7 +37,7 @@ async function testPaging(){
  data=data.filter(row=>row.id!=='345');await run();assert.ok(!renders.at(-1).includes('345'));
  context.staffVisibleLimit=250;await run();assert.equal(requests.at(-2).limit,200);assert.equal(requests.at(-1).limit,50);assert.equal(renders.at(-1).length,250);assert.ok(reads.every(n=>n<=200));
  assert.ok(!source.includes('staffFullRefreshRequestedWhileLoading'));
- assert.ok(read('admin.html').includes('id="staffLoadOlder"'));assert.ok(read('sw.js').includes('admin-page.js?v=web-push22'));
+ assert.ok(read('admin.html').includes('id="staffLoadOlder"'));assert.ok(read('sw.js').includes('admin-page.js?v=zip25'));
  console.log('PASS: stable message nodes, updated receipts, deletions, bounded history reads and on-demand older messages');
 }
 testPaging().catch(e=>{console.error(e);process.exitCode=1});

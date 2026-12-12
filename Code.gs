@@ -3149,7 +3149,7 @@ const STAFF_ATTACHMENT_UPLOAD_TTL = 2 * 60 * 60;
 const STAFF_ATTACHMENT_FOLDER_PROPERTY = 'LINK_CORE_STAFF_ATTACHMENTS_FOLDER_ID';
 const STAFF_ATTACHMENT_MIME = Object.freeze({
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
-  html: 'text/html', htm: 'text/html', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv',
+  html: 'text/html', htm: 'text/html', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', zip: 'application/zip',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -3183,6 +3183,7 @@ function validateStaffAttachmentMeta_(payload) {
   if (!mime) throw new Error('このファイル形式は添付できません。');
   const incomingMime = String(payload.mime || '').toLowerCase();
   const fileMimeAlias = (['html','htm'].includes(ext) && ['text/plain','application/octet-stream'].includes(incomingMime)) || (ext === 'csv' && incomingMime === 'application/vnd.ms-excel') ||
+    (ext === 'zip' && ['application/x-zip-compressed','application/x-zip','application/octet-stream'].includes(incomingMime)) ||
     (ext === 'm4v' && incomingMime === 'video/mp4') ||
     (['mp4', 'mov', 'm4v', 'webm'].includes(ext) && incomingMime === 'application/octet-stream');
   if (incomingMime && incomingMime !== mime && !fileMimeAlias) {
@@ -4909,6 +4910,12 @@ function validateAttachmentSignature_(bytes, ext) {
   if ((ext === 'jpg' || ext === 'jpeg') && (bytes.length < 3 || b(0) !== 255 || b(1) !== 216 || b(2) !== 255)) throw new Error('JPEGの内容を確認してください。');
   if (ext === 'gif' && ascii(0, 4) !== 'GIF8') throw new Error('GIFの内容を確認してください。');
   if (ext === 'webp' && (ascii(0, 4) !== 'RIFF' || ascii(8, 4) !== 'WEBP')) throw new Error('WebPの内容を確認してください。');
+  // ZIPs are opaque downloads. Accept a normal local file header or an empty
+  // archive header, but do not extract or execute archive contents on the server.
+  if (ext === 'zip' && !((bytes.length >= 30 && ascii(0, 4) === 'PK\x03\x04') ||
+      (bytes.length >= 22 && ascii(0, 4) === 'PK\x05\x06'))) {
+    throw new Error('ZIPファイルの内容を確認してください。');
+  }
   if (['docx','xlsx','pptx'].includes(ext) && !(b(0) === 80 && b(1) === 75)) throw new Error('Officeファイルの内容を確認してください。');
   if (['mp4', 'mov', 'm4v'].includes(ext) &&
       !(ascii(4, 4) === 'ftyp' || (ext === 'mov' && ascii(4, 4) === 'moov'))) {
