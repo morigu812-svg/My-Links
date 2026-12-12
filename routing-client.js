@@ -78,6 +78,7 @@ async function entry(){
  const route=await call('/api/route');
  if(!targets.includes(route.destination)||route.destination===location.origin)throw Error('router_invalid_response');
  $('detail').textContent=route.destination.replace('https://','')+' ／ 計測 '+new Date(route.measuredAt).toLocaleString('ja-JP');
+ if(route.measurementDelayed)$('detail').textContent+=' ／ 計測遅延中（参考値）';
  let state;
  try{state=collect()}catch{
   message('このブラウザの識別情報を安全に移行できません。既存データは変更していません。');
