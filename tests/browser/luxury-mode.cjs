@@ -29,6 +29,13 @@ async function fingerprint(page){return page.evaluate(()=>[...document.querySele
  await page.locator('#displayModeDialog input[value="standard"]').evaluate(e=>{e.checked=true;e.dispatchEvent(new Event('change',{bubbles:true}));});assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('lb-glass-active')),false);checks++;
  await page.locator('#displayModeDialog input[value="luxury"]').evaluate(e=>{e.checked=true;e.dispatchEvent(new Event('change',{bubbles:true}));});assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('lb-glass-active')),true);checks++;
  }
+ if(await page.locator('#lbWallpaperChoices input[value="california"]').count()){
+ for(const id of ['california','nordic','miami','ocean']){
+  await page.locator('#lbWallpaperChoices input[value="'+id+'"]').evaluate(e=>{e.checked=true;e.dispatchEvent(new Event('change',{bubbles:true}));});
+  const palette=await page.evaluate(()=>({id:document.documentElement.dataset.lbWallpaper,tone:document.documentElement.dataset.lbWallpaperTone,text:getComputedStyle(document.body).getPropertyValue('--lg-text').trim(),cookie:document.cookie}));
+  assert.equal(palette.id,id);assert.equal(palette.tone,id==='ocean'?'dark':'light');assert.equal(palette.text,id==='ocean'?'#eff8ff':'#182b40');assert.ok(palette.cookie.includes('linkBaseWallpaperV1='+id));checks+=4;
+ }
+ }
  await page.evaluate(()=>{document.body.classList.add('auth-locked');document.querySelector('#finderWindow,#linksPanel')?.classList.add('hidden');});await page.waitForTimeout(20);assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('lb-glass-active')),true);checks++;
  await page.evaluate(()=>{document.body.classList.add('night-mode');});await page.waitForTimeout(20);assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('lb-glass-active')),false);checks++;
  assert.deepEqual(errors,[],file+' presentation errors');console.log('PASS',width,file);

@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-chat-zip25-main';
+var CACHE_VERSION = 'link-base-chat-zip25-main-bright1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -44,7 +44,7 @@ var STATIC_ASSETS = [
  './ui-visitor-mobile.css?v=1',
  './ui-visitor-share.css?v=1',
  './ui-visitor-terms.css?v=1',
- './display-mode.css?v=20',
+ './display-mode.css?v=21',
  './virtual/games-library.css?v=4',
  './ui-interaction.css?v=scroll2',
  './toolbar-search.js?v=power-idle1',
@@ -58,7 +58,7 @@ var STATIC_ASSETS = [
  './assets/wallpapers/midnight.svg?v=1',
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
- './display-mode.js?v=combined-v89',
+ './display-mode.js?v=bright1',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
