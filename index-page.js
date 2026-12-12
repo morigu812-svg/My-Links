@@ -1325,6 +1325,47 @@ function startParallelVisitorLogin(password,prepared){
     .then(data=>data?.loginAttempt===id?data:null,()=>null) : null;
   return {auth,links};
 }
+async function loginWithIdentityFallback(password,prepared){
+ const attempt=async identity=>{
+  const started=Date.now();
+  const pending=startParallelVisitorLogin(password,identity);
+  const auth=await pending.auth;
+  if(!auth?.token||auth.browserId&&auth.browserId!==identity.browserId)throw new Error('閲覧用トークンを確認できませんでした。');
+  return {auth,started,links:pending.links};
+ };
+ try{return await attempt(prepared)}catch(error){
+  if(!/ブラウザの識別情報が一致しません。管理者に復旧コードを伝えてください。復旧コード:\s*[0-9a-f]{32}(?![0-9a-f])/.test(String(error?.message||error))||isVisitorBanError(error))throw error;
+  const replace=async()=>{
+   const secretKey='linkCorePrivateChatSecretV1',registered='linkBaseRegisteredBrowserV1';
+   const unchanged=()=>readNoticeStorage(NOTICE_BROWSER_KEY)===prepared.browserId&&readNoticeStorage(secretKey)===prepared.secret;
+   if(!unchanged())throw new Error('別の画面で利用者情報が変わりました。再読み込みしてください。');
+   $('loginError').textContent='識別情報が一致しないため、新しい利用者としてログインしています。以前のチャットやお気に入りは引き継がれません。';
+   const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+   const next={browserId:random(),secret:random()};
+   const result=await attempt(next);
+   if(!unchanged())throw new Error('利用者情報が変わりました。再読み込みしてください。');
+   const oldRegistration=readNoticeStorage(registered);
+   try{
+    localStorage.setItem(secretKey,next.secret);
+    localStorage.setItem(NOTICE_BROWSER_KEY,next.browserId);
+    localStorage.removeItem(registered);
+    if(readNoticeStorage(secretKey)!==next.secret||readNoticeStorage(NOTICE_BROWSER_KEY)!==next.browserId)throw error;
+   }catch(_){
+    try{
+     localStorage.setItem(secretKey,prepared.secret);
+     localStorage.setItem(NOTICE_BROWSER_KEY,prepared.browserId);
+     if(oldRegistration!==null)localStorage.setItem(registered,oldRegistration);
+    }catch(_){}
+    throw error;
+   }
+   clearVisitorSession();
+   noticeBrowserId=next.browserId;
+   visitorLoginPreparation=Promise.resolve(next);
+   return result;
+  };
+  return globalThis.navigator?.locks?.request ? navigator.locks.request('link-base-visitor-replacement',replace) : replace();
+ }
+}
 $('loginForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const button=$('loginButton'), password=$('sitePassword');
@@ -1339,12 +1380,9 @@ $('loginForm').addEventListener('submit',async event=>{
  $('identityRecoveryCopy').classList.add('hidden');
  try{
   try{sessionStorage.removeItem('linkBaseSkipAdminSsoV1');}catch(_){}
-  const loginStartedAt = Date.now();
   const prepared=await prepareVisitorLogin();
-  const pendingLogin=startParallelVisitorLogin(password.value,prepared);
-  const auth=await pendingLogin.auth;
-  if(!auth||!auth.token)throw new Error('閲覧用トークンを取得できませんでした。');
-  await finishVisitorLogin(auth, loginSessionDeadline(auth,loginStartedAt), pendingLogin.links);
+  const {auth,started,links:initialLinks}=await loginWithIdentityFallback(password.value,prepared);
+  await finishVisitorLogin(auth,loginSessionDeadline(auth,started),initialLinks);
  }catch(error){
   if (isVisitorBanError(error)) { showVisitorBan(); return; }
   clearVisitorSession(); stopViewerExpiry();
@@ -1415,7 +1453,8 @@ async function restoreFromAdminSession(){
 }
 async function restoreVisitorSession() {
  const saved = readVisitorSession();
- if (!saved) {
+ if (saved && saved.browserId!==getNoticeBrowserId())clearVisitorSession();
+ if (!saved || saved.browserId!==getNoticeBrowserId()) {
   if(await restoreFromAdminSession())return;
   $('loginButton').disabled=false;
   $('loginError').textContent='';

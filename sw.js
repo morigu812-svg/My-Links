@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-ui1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-ui2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -69,7 +69,7 @@ var STATIC_ASSETS = [
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=web-push22',
+ './index-page.js?v=web-push23',
  './memos-page.css?v=3',
  './memos-page.js?v=bridge-current1',
  './chat-html.js?v=1',
