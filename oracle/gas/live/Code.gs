@@ -5967,8 +5967,8 @@ function oracleFinalizeHtml_(html,serviceUrl) {
   const publicUrl=JSON.stringify(serviceUrl+'?page=index');
   html=html.split("var url=location.href.split('#')[0].split('?')[0];").join('var url='+publicUrl+';')
     .split("function shareUrl(){return location.href.split('#')[0];}").join('function shareUrl(){return '+publicUrl+';}');
-  const qr=oracleUiFetch_('ui-qrcode.js').replace(/<\/script/gi,'<\\/script');
-  return html.replace(/<\/body>/i,function(){return '<script>'+qr+'</script></body>';});
+  // QR is loaded through the existing HTTPS asset loader.
+  return html;
 }
 
 // Owner-run final setup. The operator pastes server-generated configuration into
