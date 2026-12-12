@@ -5968,7 +5968,7 @@ function oracleFinalizeHtml_(html,serviceUrl) {
   html=html.split("var url=location.href.split('#')[0].split('?')[0];").join('var url='+publicUrl+';')
     .split("function shareUrl(){return location.href.split('#')[0];}").join('function shareUrl(){return '+publicUrl+';}');
   const qr=oracleUiFetch_('ui-qrcode.js').replace(/<\/script/gi,'<\\/script');
-  return html.replace(/<\/body>/i,'<script>'+qr+'</script></body>');
+  return html.replace(/<\/body>/i,function(){return '<script>'+qr+'</script></body>';});
 }
 
 // Owner-run final setup. The operator pastes server-generated configuration into
