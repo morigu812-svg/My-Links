@@ -5938,7 +5938,7 @@ function oracleBuildMainHtml_(filename,serviceUrl) {
   html = html.replace(/<head([^>]*)>/i,'<head$1><base href="'+ORACLE_UI_ASSETS_+'" target="_top">');
   html = html.replace(/<script\b([^>]*?)\bsrc=["']\.\/([^"'?]+\.js)(?:\?[^"']*)?["']([^>]*)>\s*<\/script>/gi,
     function(_,before,path,after) {
-      const js = oracleNativeTransport_(oracleUiFetch_(path),path).replace(/document\.currentScript\.src/g,'document.baseURI');
+      const js = oracleAppearanceScript_(oracleNativeTransport_(oracleUiFetch_(path),path).replace(/document\.currentScript\.src/g,'document.baseURI'),path);
       // Inlined deferred scripts still run after the DOM is available.
       return '<script'+before.replace(/\b(?:defer|async)\b/g,'')+after.replace(/\b(?:defer|async)\b/g,'')+'>' +
         (/\b(?:defer|async)\b/.test(before+after)?'document.addEventListener("DOMContentLoaded",function(){\n'+js+'\n});':js)
@@ -5954,7 +5954,21 @@ function oracleBuildMainHtml_(filename,serviceUrl) {
   // Only thumbnail, font, music and game assets keep their existing host.
   // The main application is HTML served by GAS, never an external app frame.
   html = html.replace(/<iframe\b[^>]*id=["']gasBridge["'][^>]*>\s*<\/iframe>/gi,'<span id="gasBridge" hidden></span>');
-  return html;
+  return oracleFinalizeHtml_(html,serviceUrl);
+}
+
+function oracleAppearanceScript_(source,filename) {
+  if(filename!=='display-mode.js')return source;
+  const shim='(()=>{const keys=["linkBaseDisplayModeV2","linkBaseWallpaperV1","linkBaseSeasonEffectsV1"];const prefix="linkBaseGasAppearance:";window.LinkBaseAppearanceStorage={get cookie(){let legacy="";try{legacy=document.cookie;}catch(_){}const saved=[];for(const key of keys){try{const value=localStorage.getItem(prefix+key);if(value!==null)saved.push(key+"="+value);}catch(_){}}return saved.concat(legacy).join(";");},set cookie(value){const pair=String(value).split(";")[0];const pos=pair.indexOf("=");const key=pair.slice(0,pos);const setting=pair.slice(pos+1);if(!keys.includes(key)||!/^[a-z]+$/.test(setting))return;try{localStorage.setItem(prefix+key,setting);}catch(_){}try{document.cookie=value;}catch(_){}}};})();\n';
+  return shim+source.replace(/\bdocument\.cookie\b/g,'window.LinkBaseAppearanceStorage.cookie');
+}
+
+function oracleFinalizeHtml_(html,serviceUrl) {
+  const publicUrl=JSON.stringify(serviceUrl+'?page=index');
+  html=html.split("var url=location.href.split('#')[0].split('?')[0];").join('var url='+publicUrl+';')
+    .split("function shareUrl(){return location.href.split('#')[0];}").join('function shareUrl(){return '+publicUrl+';}');
+  const qr=oracleUiFetch_('ui-qrcode.js').replace(/<\/script/gi,'<\\/script');
+  return html.replace(/<\/body>/i,'<script>'+qr+'</script></body>');
 }
 
 // Owner-run final setup. The operator pastes server-generated configuration into
