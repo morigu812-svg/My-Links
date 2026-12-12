@@ -1,6 +1,13 @@
 <!doctype html>
 <html lang="ja">
 <head>
+<script id="lb-routing-first">(function(){
+ // Only the test site's plain, top-level entry is routed. Leave deep links and offline use intact.
+ if(location.origin!=='https://my-links-test.onrender.com'||window.top!==window.self)return;
+ if(location.pathname!=='/'&&location.pathname!=='/index.html')return;
+ if(location.search||location.hash||navigator.onLine===false)return;
+ location.replace('/routing-live.html');
+})();</script>
 <script id="lc-input-mode">/* Keep touch taps on native click activation; only real mouse input enables hover effects. */
 (function(){
  const root=document.documentElement;
