@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-partner-games19-main';
+var CACHE_VERSION = 'link-base-directory-page20-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -24,7 +24,7 @@ var STATIC_ASSETS = [
  './thumbnail-editor.js?v=720',
  './thumbnail-editor.css?v=1',
  './ui-admin-auth.css?v=audit-normal1',
- './ui-admin-directory-history.css?v=1',
+ './ui-admin-directory-history.css?v=2',
  './ui-admin-finder-chat.css?v=5',
  './ui-admin-guide-share.css?v=2',
  './ui-admin-history-card.css?v=1',
@@ -63,7 +63,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=staff-optimistic18',
+ './admin-page.js?v=directory-page20',
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',

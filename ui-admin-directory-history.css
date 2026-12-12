@@ -129,3 +129,9 @@ html body .sidebar .side-danger:hover:where(html[data-lc-hover="true"] *){backgr
   .visitor-directory-view tr.directory-row-online{border-left:4px solid #3fe0a8}
   .visitor-directory-view tr.directory-row-banned{border-left:4px solid #ff6b86}
 }
+
+/* Directory: a fixed-size rendered page; controls wrap inside narrow panes. */
+#otherHistoryView .visitor-directory-pager{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px 0;min-width:0}
+#otherHistoryView .visitor-directory-pager[hidden]{display:none!important}
+#otherHistoryView .visitor-directory-pager .btn{min-height:40px;white-space:nowrap}
+#otherHistoryView .visitor-directory-pager span{font-size:13px;font-variant-numeric:tabular-nums;text-align:center;min-width:80px}

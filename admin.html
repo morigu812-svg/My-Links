@@ -322,10 +322,12 @@
       </div>
       <div id="visitorDirectoryTools" class="click-history-tools" hidden><label>利用者を検索<input type="search" id="visitorDirectorySearch" placeholder="名前・ID・学校名・フィルター・端末・ブラウザ"></label></div>
       <div id="otherHistoryStatus" role="status" aria-live="polite"></div>
+      <nav id="visitorDirectoryPagerTop" class="visitor-directory-pager" aria-label="利用者一覧のページ（上部）" hidden><button id="visitorDirectoryPrevTop" class="btn" type="button" disabled>前の30件</button><span id="visitorDirectoryPageTop" aria-live="polite"></span><button id="visitorDirectoryNextTop" class="btn" type="button" disabled>次の30件</button></nav>
       <div class="click-log-table-wrap"><table class="click-log-table">
         <thead><tr id="otherHistoryColumns"></tr></thead>
         <tbody id="otherHistoryRows"></tbody>
       </table></div>
+      <nav id="visitorDirectoryPagerBottom" class="visitor-directory-pager" aria-label="利用者一覧のページ（下部）" hidden><button id="visitorDirectoryPrevBottom" class="btn" type="button" disabled>前の30件</button><span id="visitorDirectoryPageBottom" aria-live="polite"></span><button id="visitorDirectoryNextBottom" class="btn" type="button" disabled>次の30件</button></nav>
     </div>
   </section>
   <section id="trashPanel" class="click-log-panel" hidden aria-label="ゴミ箱">
@@ -487,7 +489,7 @@
 </section>
 <link rel="stylesheet" href="./thumbnail-editor.css?v=1"><script src="./thumbnail-editor.js?v=720"></script>
 <script src="./emoji-broadcast.js?v=public-chat-off1"></script>
-<script src="./right-sidebar-usage.js?v=2"></script><script src="./admin-page.js?v=staff-optimistic18"></script>
+<script src="./right-sidebar-usage.js?v=2"></script><script src="./admin-page.js?v=directory-page20"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=2">
 <div id="lc-page-guide-overlay" aria-hidden="true">
@@ -623,7 +625,7 @@
 <link id="desktop-rendering" rel="stylesheet" href="./ui-admin-mobile.css?v=1">
 <script id="mobile-sidebar-controls" src="./ui-mobile-sidebar.js?v=3"></script>
 
-<link rel="stylesheet" href="./ui-admin-directory-history.css?v=1">
+<link rel="stylesheet" href="./ui-admin-directory-history.css?v=2">
 <link rel="stylesheet" href="./mobile-layout.css?v=2">
 <script src="./mobile-layout.js?v=1"></script>
 <link id="admin-navigation-refresh" rel="stylesheet" href="./ui-admin-navigation-final.css?v=scroll1">

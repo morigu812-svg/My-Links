@@ -670,6 +670,8 @@ function watchSessionExpiry(deadline, onExpired) {
     $('staffNickname').value = '';
     $('staffBrowserLink').value = '';
     stopAdminExpiry();
+    resetVisitorDirectory();
+    visitorDirectoryCorrections.clear();
     $('otherHistoryRows').replaceChildren();
     adminSession.removeItem(ADMIN_EXPIRY_KEY);
     const dialog = $('dlg');
@@ -1681,6 +1683,7 @@ document.getElementById('authSubmit').disabled = false;
     $('otherHistoryView').hidden = !other;
     $('visitorDirectoryTools').hidden = other?.key !== 'visitorDirectory';
     $('otherHistoryView').classList.toggle('visitor-directory-view', other?.key === 'visitorDirectory');
+    resetVisitorDirectory();
     $('visitorDirectorySearch').value = '';
     $('deleteVisitorLoginLogs').hidden = other?.key !== 'visitorLogins';
     clickLogPanel.setAttribute('aria-label', other ? other.title : 'クリック履歴');
@@ -1798,17 +1801,281 @@ document.getElementById('authSubmit').disabled = false;
     cell.append(button);
   }
 
-  function filterVisitorDirectory() {
-    const query = $('visitorDirectorySearch').value.trim().toLowerCase();
-    const rows = Array.from($('otherHistoryRows').querySelectorAll('[data-visitor-search]'));
-    let shown = 0;
-    rows.forEach(row => {
-      row.hidden = !row.dataset.visitorSearch.includes(query);
-      if (!row.hidden) shown++;
-    });
-    $('otherHistoryStatus').textContent = query ? shown + '件一致 ／ 全' + rows.length + '件' : rows.length + '件のブラウザ';
+  // Keep the full directory as plain data, not a DOM row for each visitor.
+  const VISITOR_DIRECTORY_PAGE_SIZE = 30;
+  let visitorDirectoryEntries = [], visitorDirectoryFiltered = [];
+  let visitorDirectoryPage = 0, visitorDirectorySearchTimer = 0, visitorDirectoryToken = '';
+  const visitorDirectoryCorrections = new Map();
+
+  function isVisitorDirectoryCurrent() {
+    const token = adminSession.getItem(ADMIN_TOKEN_KEY);
+    return !!token && token === visitorDirectoryToken && activeHistory?.key === 'visitorDirectory' &&
+      !$('otherHistoryView').hidden && !clickLogPanel.hidden;
   }
-  $('visitorDirectorySearch').addEventListener('input', filterVisitorDirectory);
+
+  function resetVisitorDirectory() {
+    clearTimeout(visitorDirectorySearchTimer);
+    visitorDirectorySearchTimer = 0;
+    visitorDirectoryEntries = [];
+    visitorDirectoryFiltered = [];
+    visitorDirectoryPage = 0;
+    visitorDirectoryToken = '';
+    for (const position of ['Top','Bottom']) {
+      $('visitorDirectoryPager'+position).hidden = true;
+      $('visitorDirectoryPage'+position).textContent = '';
+      $('visitorDirectoryPrev'+position).disabled = true;
+      $('visitorDirectoryNext'+position).disabled = true;
+    }
+  }
+
+  function visitorDirectoryPageData(entries, query, page) {
+    const normalized = String(query || '').trim().toLowerCase();
+    const filtered = normalized ? entries.filter(entry => entry.search.includes(normalized)) : entries;
+    const pages = Math.max(1, Math.ceil(filtered.length / VISITOR_DIRECTORY_PAGE_SIZE));
+    const index = Math.max(0, Math.min(page, pages - 1));
+    const start = index * VISITOR_DIRECTORY_PAGE_SIZE;
+    return {filtered, pages, index, start, items:filtered.slice(start,start+VISITOR_DIRECTORY_PAGE_SIZE)};
+  }
+
+  function showVisitorDirectoryPage() {
+    if (!isVisitorDirectoryCurrent()) return;
+    const result = visitorDirectoryPageData(visitorDirectoryFiltered, '', visitorDirectoryPage);
+    visitorDirectoryPage = result.index;
+    const status = $('otherHistoryStatus');
+    const rows = result.items.map(entry => buildVisitorDirectoryRow(entry.log,activeHistory,status));
+    if (!rows.length) {
+      const row = document.createElement('tr'), cell = row.insertCell();
+      cell.colSpan = activeHistory.columns.length;
+      cell.className = 'click-log-empty';
+      cell.textContent = visitorDirectoryEntries.length ? '条件に一致する利用者はいません。' : 'まだ利用者の記録はありません。';
+      rows.push(row);
+    }
+    $('otherHistoryRows').replaceChildren(...rows);
+    const total = visitorDirectoryEntries.length, matched = visitorDirectoryFiltered.length;
+    const range = matched ? (result.start+1)+'〜'+(result.start+result.items.length)+'件' : '0件';
+    const query = $('visitorDirectorySearch').value.trim();
+    status.textContent = query ? matched+'件一致 ／ 全'+total+'件（'+range+'を表示中）' : total+'件のブラウザ（'+range+'を表示中）';
+    for (const position of ['Top','Bottom']) {
+      $('visitorDirectoryPager'+position).hidden = result.pages <= 1;
+      $('visitorDirectoryPrev'+position).disabled = result.index === 0;
+      $('visitorDirectoryNext'+position).disabled = result.index >= result.pages-1;
+      $('visitorDirectoryPage'+position).textContent = (result.index+1)+' / '+result.pages+'ページ';
+    }
+  }
+
+  function filterVisitorDirectory(resetPage = true) {
+    if (!isVisitorDirectoryCurrent()) return;
+    clearTimeout(visitorDirectorySearchTimer);
+    visitorDirectorySearchTimer = 0;
+    const result = visitorDirectoryPageData(visitorDirectoryEntries,$('visitorDirectorySearch').value,resetPage?0:visitorDirectoryPage);
+    visitorDirectoryFiltered = result.filtered;
+    visitorDirectoryPage = result.index;
+    showVisitorDirectoryPage();
+  }
+
+  function setVisitorDirectoryLogs(logs, token) {
+    visitorDirectoryToken = token;
+    visitorDirectoryEntries = logs.map(log => {
+      if (log.browserId && typeof log.browserName === 'string') visitorBrowserNames.set(log.browserId,log.browserName);
+      return {log,search:[log.browserName,log.browserId,log.school,log.filter,log.deviceInfo?.device,log.deviceInfo?.browser].join(' ').toLowerCase()};
+    });
+    filterVisitorDirectory(false);
+  }
+
+  function moveVisitorDirectoryPage(delta) {
+    if (!isVisitorDirectoryCurrent()) return;
+    if (visitorDirectorySearchTimer) filterVisitorDirectory(true);
+    visitorDirectoryPage += delta;
+    showVisitorDirectoryPage();
+    const wrap = $('otherHistoryRows').closest('.click-log-table-wrap');
+    if (wrap) {wrap.scrollTop = 0;wrap.scrollIntoView({block:'start',behavior:'instant'});}
+  }
+  for (const position of ['Top','Bottom']) {
+    $('visitorDirectoryPrev'+position).addEventListener('click',()=>moveVisitorDirectoryPage(-1));
+    $('visitorDirectoryNext'+position).addEventListener('click',()=>moveVisitorDirectoryPage(1));
+  }
+  $('visitorDirectorySearch').addEventListener('input', () => {
+    if (!isVisitorDirectoryCurrent()) return;
+    clearTimeout(visitorDirectorySearchTimer);
+    visitorDirectorySearchTimer = setTimeout(()=>filterVisitorDirectory(true),100);
+  });
+
+  function buildVisitorDirectoryRow(log, history, status) {
+    const row = document.createElement('tr');
+    row.dataset.browserId = log.browserId;
+    row.classList.add('directory-row');
+    row.classList.toggle('directory-row-online', !!log.lastSeen);
+    row.classList.toggle('directory-row-banned', !!log.banned);
+    const identity = historyBrowserCell(log, '未記録', 'otherHistoryStatus', 'otherHistoryView', () => {if (isVisitorDirectoryCurrent()) return refreshOtherHistory(true);});
+    const browserId = identity.querySelector('div');
+    browserId.classList.add('directory-browser-id');
+    browserId.textContent = 'ID: ' + log.browserId;
+    row.append(identity);
+    const registration = document.createElement('div');
+    registration.className = 'directory-registration';
+    [['学校', log.school], ['フィルター', log.filter], ['端末',log.deviceInfo?.device || '未取得'], ['ブラウザ',log.deviceInfo?.browser || '未取得']].forEach(([label, value]) => {
+      const item = document.createElement('span');
+      item.className = value ? '' : 'is-empty';
+      const key = document.createElement('small');
+      key.textContent = label;
+      item.append(key, document.createTextNode(value || '未登録'));
+      registration.append(item);
+    });
+    identity.append(registration);
+
+    const overview = row.insertCell();
+    const badges = document.createElement('div');
+    badges.className = 'directory-badges';
+    const presence = document.createElement('span');
+    presence.className = log.lastSeen ? 'directory-online' : 'directory-offline';
+    presence.textContent = log.lastSeen ? 'オンライン' : 'オフライン';
+    badges.append(presence);
+    if (log.loginStreak >= 3) {
+      const regular = document.createElement('span');
+      regular.className = 'directory-regular';
+      regular.textContent = '常連';
+      regular.title = log.loginStreak + '日連続ログイン（日本時間）';
+      badges.append(regular);
+    }
+    if (log.banned) {
+      const banned = document.createElement('span');
+      banned.className = 'directory-banned';
+      banned.textContent = 'BAN中';
+      badges.append(banned);
+    }
+    const waiting = document.createElement('span');
+    waiting.className = 'directory-waiting';
+    waiting.textContent = '再入力待ち';
+    badges.append(waiting);
+    const lastLogin = document.createElement('p');
+    lastLogin.className = 'directory-secondary';
+    lastLogin.textContent = '最終ログイン ' + directoryDate(log.lastLogin);
+    const stats = document.createElement('div');
+    stats.className = 'directory-stats';
+    [['ログイン', (log.loginDays || 0) + '日'], ['連続', (log.loginStreak || 0) + '日'], ['クリック', (log.clickCount || 0) + '回']].forEach(([label, value]) => {
+      const item = document.createElement('span');
+      const key = document.createElement('small');
+      const num = document.createElement('b');
+      key.textContent = label;
+      num.textContent = value;
+      item.append(key, num);
+      stats.append(item);
+    });
+    overview.append(badges, lastLogin, stats);
+
+    const actions = row.insertCell();
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = '履歴・再入力の設定';
+    details.append(summary);
+    waiting.hidden = !log.schoolCorrectionRequired && !log.filterCorrectionRequired;
+    // A collapsed details element does not need dozens of nodes or listeners.
+    details.addEventListener('toggle', () => {
+      if (!details.open || details.dataset.loaded) return;
+      details.dataset.loaded = '1';
+      const historyList = document.createElement('dl');
+      const facts = [
+        ['登録情報の更新', log.profileUpdatedAt || '記録なし'],
+        ['初回ログイン', directoryDate(log.firstLogin)],
+        ['初回ログインから', log.loginDayNumber ? log.loginDayNumber + '日目' : '記録なし'],
+        ['ログイン日数・回数', log.loginDays + '日 ／ ' + log.loginCount + '回'],
+        ['連続ログイン', log.loginStreak + '日'],
+        ['クリック', log.clickCount + '回'],
+        ['最終クリック', [directoryDate(log.lastClick), log.lastClickTitle].filter(Boolean).join(' ／ ')],
+        ['最終接続', directoryDate(log.lastSeen)],
+        ['BAN状態', log.banned ? 'BAN中' : '未BAN'],
+        ['リンク報告', log.reports + '件'],
+        ['異議申し立て', log.appeals + '件'],
+        ['必須返信待ち', log.requiredReplies + '件']
+      ];
+      facts.forEach(([label, value]) => {
+        const term = document.createElement('dt');
+        const data = document.createElement('dd');
+        term.textContent = label;
+        data.textContent = value;
+        historyList.append(term, data);
+      });
+      details.append(historyList);
+      const profile = document.createElement('div');
+      profile.className = 'directory-corrections';
+      details.append(profile);
+      const pending = [!!log.schoolCorrectionRequired, !!log.filterCorrectionRequired];
+      const corrections = [
+        [log.school, [0], '学校名', 'requestVisitorSchoolCorrection'],
+        [log.filter, [1], 'フィルター', 'requestVisitorFilterCorrection'],
+        [log.school && log.filter, [0, 1], 'どちらも', 'requestVisitorSchoolAndFilterCorrection']
+      ];
+      const controls = [];
+      function updateCorrectionControls(busy) {
+        waiting.hidden = !pending.some(Boolean);
+        controls.forEach(({button, fields, label}) => {
+          const waiting = fields.every(field => pending[field]);
+          const subject = fields.length === 2 ? '学校名とフィルター' : label;
+          button.disabled = busy || waiting || visitorDirectoryCorrections.has(log.browserId);
+          button.textContent = waiting ? subject + 'の再入力待ち'
+            : label + (fields.length === 2 ? '' : 'の') + '再入力を求める';
+        });
+      }
+      for (const [value, fields, label, method] of corrections) {
+        if (!value) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn';
+        controls.push({button, fields, label});
+        button.addEventListener('click', async () => {
+          const token = adminSession.getItem(ADMIN_TOKEN_KEY);
+          if (!isVisitorDirectoryCurrent() || !token || visitorDirectoryCorrections.has(log.browserId)) return;
+          const subject = fields.length === 2 ? '学校名とフィルター' : label;
+          if (!confirm((log.browserName || log.browserId) + 'に、次回ログイン時の' + subject + 'の再入力を求めますか？')) return;
+          const operation = {};
+          visitorDirectoryCorrections.set(log.browserId, operation);
+          updateCorrectionControls(true);
+          try {
+            const result = await serverCall(method, log.browserId);
+            if (!result?.ok) throw new Error('設定を確認できませんでした。');
+            if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
+            const current = visitorDirectoryEntries.find(entry => entry.log.browserId === log.browserId)?.log;
+            fields.forEach(field => {
+              pending[field] = true;
+              const key = field === 0 ? 'schoolCorrectionRequired' : 'filterCorrectionRequired';
+              log[key] = true;
+              if (current) current[key] = true;
+            });
+          } catch (error) {
+            if (token === adminSession.getItem(ADMIN_TOKEN_KEY) && isVisitorDirectoryCurrent()) status.textContent = '設定に失敗しました：' + error.message;
+          } finally {
+            if (visitorDirectoryCorrections.get(log.browserId) === operation) visitorDirectoryCorrections.delete(log.browserId);
+            updateCorrectionControls(false);
+            // Paging/search may have replaced this row while the request was running.
+            if (token === adminSession.getItem(ADMIN_TOKEN_KEY) && isVisitorDirectoryCurrent() && !row.isConnected) {
+              const mounted = Array.from($('otherHistoryRows').children).find(item => item.dataset.browserId === log.browserId);
+              if (mounted) {
+                const wasOpen = !!mounted.querySelector('details')?.open;
+                const next = buildVisitorDirectoryRow(visitorDirectoryEntries.find(entry => entry.log.browserId === log.browserId).log,history,status);
+                mounted.replaceWith(next);
+                if (wasOpen) next.querySelector('details').open = true;
+              }
+            }
+          }
+        });
+        profile.append(button);
+      }
+      updateCorrectionControls(false);
+    });
+    const direct = document.createElement('button');
+    direct.type = 'button';
+    direct.className = 'btn';
+    direct.textContent = '個人トーク';
+    direct.addEventListener('click', () => adminVisitorDirectChat.open(log.browserId, log.browserName));
+    const shortcuts = document.createElement('div');
+    shortcuts.className = 'directory-corrections';
+    shortcuts.append(direct);
+
+    addHistoryBanButton(shortcuts, log, history);
+    shortcuts.append(visitorClickHistory(log));
+    actions.append(shortcuts, details);
+    return row;
+  }
 
   function visitorClickHistory(log) {
     const button = document.createElement('button');
@@ -1887,13 +2154,13 @@ document.getElementById('authSubmit').disabled = false;
   async function refreshOtherHistory(force = false) {
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     const history = activeHistory;
-    if (!token || !history) return;
+    if (!token || !history || $('otherHistoryView').hidden || clickLogPanel.hidden) return;
     const request = ++historyRequest;
     const button = $('refreshOtherHistory');
     const status = $('otherHistoryStatus');
     button.disabled = true;
     status.textContent = history.key === 'logDashboard' ? 'ログ分析を読み込んでいます…' : '履歴を読み込んでいます…';
-    $('otherHistoryRows').setAttribute('aria-busy', String(history.key === 'logDashboard'));
+    $('otherHistoryRows').setAttribute('aria-busy', String(history.key === 'logDashboard' || history.key === 'visitorDirectory'));
     if (history.key === 'logDashboard') {
       const row = document.createElement('tr');
       const cell = row.insertCell();
@@ -1904,7 +2171,7 @@ document.getElementById('authSubmit').disabled = false;
     try {
       const result = history.key === 'visitorDirectory' && force === true
         ? await serverCall(history.api, {refresh:true}) : await serverCall(history.api);
-      if (request !== historyRequest || token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
+      if (request !== historyRequest || token !== adminSession.getItem(ADMIN_TOKEN_KEY) || activeHistory !== history || $('otherHistoryView').hidden || clickLogPanel.hidden) return;
       if (history.key === 'logDashboard') {
         const row = document.createElement('tr');
         const cell = row.insertCell();
@@ -1916,155 +2183,13 @@ document.getElementById('authSubmit').disabled = false;
       }
       const isCounter = history.key === 'visitorCounter';
       const logs = isCounter ? (Array.isArray(result.days) ? result.days : []) : (history.key === 'linkReports' ? (result.reports || []) : (result.logs || []));
+      if (history.key === 'visitorDirectory') {
+        if (!Array.isArray(logs)) throw new Error('利用者一覧の応答が不正です。');
+        setVisitorDirectoryLogs(logs,token);
+        return;
+      }
       const rows = logs.map(log => {
         const row = document.createElement('tr');
-        if (history.key === 'visitorDirectory') {
-          row.dataset.visitorSearch = [log.browserName,log.browserId,log.school,log.filter,log.deviceInfo?.device,log.deviceInfo?.browser].join(' ').toLowerCase();
-          row.classList.add('directory-row');
-          row.classList.toggle('directory-row-online', !!log.lastSeen);
-          row.classList.toggle('directory-row-banned', !!log.banned);
-          const identity = historyBrowserCell(log, '未記録', 'otherHistoryStatus', 'otherHistoryView', () => refreshOtherHistory(true));
-          const browserId = identity.querySelector('div');
-          row.append(identity);
-          const registration = document.createElement('div');
-          registration.className = 'directory-registration';
-          [['学校', log.school], ['フィルター', log.filter], ['端末',log.deviceInfo?.device || '未取得'], ['ブラウザ',log.deviceInfo?.browser || '未取得']].forEach(([label, value]) => {
-            const item = document.createElement('span');
-            item.className = value ? '' : 'is-empty';
-            const key = document.createElement('small');
-            key.textContent = label;
-            item.append(key, document.createTextNode(value || '未登録'));
-            registration.append(item);
-          });
-          identity.append(registration);
-
-          const overview = row.insertCell();
-          const badges = document.createElement('div');
-          badges.className = 'directory-badges';
-          const presence = document.createElement('span');
-          presence.className = log.lastSeen ? 'directory-online' : 'directory-offline';
-          presence.textContent = log.lastSeen ? 'オンライン' : 'オフライン';
-          badges.append(presence);
-          if (log.loginStreak >= 3) {
-            const regular = document.createElement('span');
-            regular.className = 'directory-regular';
-            regular.textContent = '常連';
-            regular.title = log.loginStreak + '日連続ログイン（日本時間）';
-            badges.append(regular);
-          }
-          if (log.banned) {
-            const banned = document.createElement('span');
-            banned.className = 'directory-banned';
-            banned.textContent = 'BAN中';
-            badges.append(banned);
-          }
-          const waiting = document.createElement('span');
-          waiting.className = 'directory-waiting';
-          waiting.textContent = '再入力待ち';
-          badges.append(waiting);
-          const lastLogin = document.createElement('p');
-          lastLogin.className = 'directory-secondary';
-          lastLogin.textContent = '最終ログイン ' + directoryDate(log.lastLogin);
-          const stats = document.createElement('div');
-          stats.className = 'directory-stats';
-          [['ログイン', (log.loginDays || 0) + '日'], ['連続', (log.loginStreak || 0) + '日'], ['クリック', (log.clickCount || 0) + '回']].forEach(([label, value]) => {
-            const item = document.createElement('span');
-            const key = document.createElement('small');
-            const num = document.createElement('b');
-            key.textContent = label;
-            num.textContent = value;
-            item.append(key, num);
-            stats.append(item);
-          });
-          overview.append(badges, lastLogin, stats);
-
-          const actions = row.insertCell();
-          const details = document.createElement('details');
-          const summary = document.createElement('summary');
-          summary.textContent = '履歴・再入力の設定';
-          details.append(summary);
-          const historyList = document.createElement('dl');
-          const facts = [
-            ['登録情報の更新', log.profileUpdatedAt || '記録なし'],
-            ['初回ログイン', directoryDate(log.firstLogin)],
-            ['初回ログインから', log.loginDayNumber ? log.loginDayNumber + '日目' : '記録なし'],
-            ['ログイン日数・回数', log.loginDays + '日 ／ ' + log.loginCount + '回'],
-            ['連続ログイン', log.loginStreak + '日'],
-            ['クリック', log.clickCount + '回'],
-            ['最終クリック', [directoryDate(log.lastClick), log.lastClickTitle].filter(Boolean).join(' ／ ')],
-            ['最終接続', directoryDate(log.lastSeen)],
-            ['BAN状態', log.banned ? 'BAN中' : '未BAN'],
-            ['リンク報告', log.reports + '件'],
-            ['異議申し立て', log.appeals + '件'],
-            ['必須返信待ち', log.requiredReplies + '件']
-          ];
-          browserId.classList.add('directory-browser-id');
-          browserId.textContent = 'ID: ' + log.browserId;
-          facts.forEach(([label, value]) => {
-            const term = document.createElement('dt');
-            const data = document.createElement('dd');
-            term.textContent = label;
-            data.textContent = value;
-            historyList.append(term, data);
-          });
-          details.append(historyList);
-          const profile = document.createElement('div');
-          profile.className = 'directory-corrections';
-          details.append(profile);
-          const pending = [!!log.schoolCorrectionRequired, !!log.filterCorrectionRequired];
-          const corrections = [
-            [log.school, [0], '学校名', 'requestVisitorSchoolCorrection'],
-            [log.filter, [1], 'フィルター', 'requestVisitorFilterCorrection'],
-            [log.school && log.filter, [0, 1], 'どちらも', 'requestVisitorSchoolAndFilterCorrection']
-          ];
-          const controls = [];
-          function updateCorrectionControls(busy) {
-            waiting.hidden = !pending.some(Boolean);
-            controls.forEach(({button, fields, label}) => {
-              const waiting = fields.every(field => pending[field]);
-              const subject = fields.length === 2 ? '学校名とフィルター' : label;
-              button.disabled = busy || waiting;
-              button.textContent = waiting ? subject + 'の再入力待ち'
-                : label + (fields.length === 2 ? '' : 'の') + '再入力を求める';
-            });
-          }
-          for (const [value, fields, label, method] of corrections) {
-            if (!value) continue;
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'btn';
-            controls.push({button, fields, label});
-            button.addEventListener('click', async () => {
-              const subject = fields.length === 2 ? '学校名とフィルター' : label;
-              if (!confirm((log.browserName || log.browserId) + 'に、次回ログイン時の' + subject + 'の再入力を求めますか？')) return;
-              updateCorrectionControls(true);
-              try {
-                const result = await serverCall(method, log.browserId);
-                if (!result?.ok) throw new Error('設定を確認できませんでした。');
-                fields.forEach(field => { pending[field] = true; });
-              } catch (error) {
-                if (activeHistory === history && !clickLogPanel.hidden) status.textContent = '設定に失敗しました：' + error.message;
-              } finally {
-                updateCorrectionControls(false);
-              }
-            });
-            profile.append(button);
-          }
-          updateCorrectionControls(false);
-          const direct = document.createElement('button');
-          direct.type = 'button';
-          direct.className = 'btn';
-          direct.textContent = '個人トーク';
-          direct.addEventListener('click', () => adminVisitorDirectChat.open(log.browserId, log.browserName));
-          const shortcuts = document.createElement('div');
-          shortcuts.className = 'directory-corrections';
-          shortcuts.append(direct);
-
-          addHistoryBanButton(shortcuts, log, history);
-          shortcuts.append(visitorClickHistory(log));
-          actions.append(shortcuts, details);
-          return row;
-        }
         if (history.key === 'onlineVisitors') {
           row.append(historyBrowserCell(log, '未記録', 'otherHistoryStatus', 'otherHistoryView', refreshOtherHistory));
           row.insertCell().textContent = log.school || '未登録';
@@ -2133,7 +2258,6 @@ document.getElementById('authSubmit').disabled = false;
         rows.push(row);
       }
       $('otherHistoryRows').replaceChildren(...rows);
-      if (history.key === 'visitorDirectory') { filterVisitorDirectory(); return; }
       status.textContent = isCounter
         ? '今日 '+Number(result.today || 0).toLocaleString('ja-JP')+'人 ／ 総来客 '+Number(result.total || 0).toLocaleString('ja-JP')+'人 ／ 日付別 '+logs.length+'日を表示中'
         : history.key === 'onlineVisitors' ? logs.length + '人の利用者がオンライン' : history.key === 'banVisitors' ? logs.length + '件のブラウザを表示中' : '直近 ' + logs.length + ' 件を表示中';
@@ -2228,6 +2352,10 @@ document.getElementById('authSubmit').disabled = false;
   });
   function leaveClickLogs(){
     if(clickLogPanel.hidden)return;
+    if (activeHistory?.key === 'visitorDirectory') {
+      resetVisitorDirectory();
+      $('otherHistoryRows').replaceChildren();
+    }
     clickLogPanel.hidden=true;document.querySelector('.workspace').hidden=false;
     $('addBtn').style.display='';$('search').disabled=false;$('search').placeholder='検索';render();
   }
