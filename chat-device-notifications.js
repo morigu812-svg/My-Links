@@ -1,148 +1,210 @@
-/* Opt-in device notifications from authorized unread snapshots.
-   This does not subscribe to push or store authentication tokens on the device. */
+/* Web Push subscriptions: opt-in, authenticated, scoped per device and chat.
+   No polling-based OS notifications. Never store a login token or JWT here. */
 (() => {
  'use strict';
- const prefix='linkBaseDeviceChatV1:';
- const catalog={
-  admin:{staff:'管理者専用チャットに新着メッセージがあります。',personal:'利用者個人チャットに新着メッセージがあります。'},
-  visitor:{personal:'管理者との個人チャットに新着メッセージがあります。'}
- };
- const get=k=>{try{return localStorage.getItem(k)}catch(_){return null}};
- const put=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(_){return false}};
- const remove=k=>{try{localStorage.removeItem(k)}catch(_){}};
- const read=k=>{try{return JSON.parse(get(k)||'null')}catch(_){return null}};
- const supported=()=>typeof Notification!=='undefined'&&!!navigator.serviceWorker&&typeof navigator.serviceWorker.getRegistration==='function';
- let instance;
- function create({role,getContext,refresh,viewing,onOpen}){
-  const channels=Object.keys(catalog[role]||{});
-  const settings=document.getElementById('lbDeviceChatSettings');
-  const dialog=document.getElementById('lbDeviceChatDialog');
-  const status=document.getElementById('lbDeviceChatStatus');
-  const states=new Map();
-  const inputs=new Map(channels.map(channel=>[channel,document.getElementById('lbDeviceChat-'+channel)]));
-  const tag=channel=>'lb-chat-device-'+role+'-'+channel;
-  let generation=0;
-  function context(){
-   const value=getContext();
-   return value&&typeof value.token==='string'&&value.token&&typeof value.identity==='string'&&
-     /^[A-Za-z0-9_-]{8,100}$/.test(value.identity)?value:null;
-  }
-  function preference(channel,c=context()){
-   if(!c||!channels.includes(channel))return null;
-   const key=prefix+role+':'+c.identity+':'+channel;
-   const version=get(key);
-   return {key,version:typeof version==='string'&&version.startsWith('on:')?version:null};
-  }
-  function enabled(channel){
-   return supported()&&Notification.permission==='granted'&&!!preference(channel)?.version;
-  }
-  function stillCurrent(channel,c,p,epoch){
-   const current=context(),now=preference(channel,current);
-   return generation===epoch&&current?.token===c.token&&current.identity===c.identity&&
-    now?.version===p.version&&enabled(channel);
-  }
-  async function closeNotice(channel){
+ const prefix='linkBasePushV2:';
+ const origin='https://bskmgytpfhmjhrclcohf.supabase.co';
+ const endpoint='/functions/v1/link-base-chat-push';
+ const all=['admin:staff','admin:personal','visitor:personal'];
+ const channelsFor=role=>role==='admin'?['staff','personal']:['personal'];
+ const storageKey=(role,channel)=>prefix+role+':'+channel;
+ const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null')}catch(_){return null}};
+ const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true}catch(_){return false}};
+ const remove=key=>{try{localStorage.removeItem(key)}catch(_){}};
+ const supported=()=>typeof Notification!=='undefined'&&!!navigator.serviceWorker&&typeof PushManager!=='undefined';
+ const revokeKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+ function decodeKey(key){
+  if(typeof key!=='string'||!/^B[A-Za-z0-9_-]{86}$/.test(key))throw Error('公開鍵が不正です。');
+  return Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+ }
+ async function request(body,session){
+  if(session&&(!session.direct||session.url?.replace(/\/$/,'')!==origin||!session.token||!session.key))throw Error('チャットの認証を確認できません。');
+  const headers={'Content-Type':'application/json'};
+  if(session){headers.Authorization='Bearer '+session.token;headers.apikey=session.key;}
+  // Prefer the existing same-origin relay; fall back to the configured HTTPS API
+  // only for transport failures or an absent rewrite. Registration is idempotent.
+  let last;
+  for(const url of ['/chat-api'+endpoint,origin+endpoint]){
    try{
-    const registration=await navigator.serviceWorker?.getRegistration();
-    for(const notice of await registration?.getNotifications?.({tag:tag(channel)})||[])notice.close();
+    const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',keepalive:body.action==='revoke',signal:AbortSignal.timeout(4500)});
+    const type=response.headers.get('content-type')||'';
+    if(!type.includes('application/json'))throw Error('通知APIの応答が不正です。');
+    const result=await response.json();
+    if(!response.ok){const error=Error('通知サーバーに接続できません（'+response.status+'）。');error.authoritative=response.status!==404;throw error;}
+    return result;
+   }catch(error){last=error;if(error.authoritative)throw error;}
+  }
+  throw last||Error('通知サーバーに接続できません。');
+ }
+ const currentRecords=()=>all.map(name=>({key:prefix+name,record:read(prefix+name)})).filter(x=>x.record?.revokeKey);
+ async function flushRevocations(){
+  const pending=read(prefix+'revocations')||[];
+  if(!Array.isArray(pending)||!pending.length)return;
+  for(const key of [...new Set(pending)].slice(0,30)){
+   try{const result=await request({action:'revoke',revokeKey:key});if(!result?.ok)continue;
+    const latest=read(prefix+'revocations')||[];
+    write(prefix+'revocations',latest.filter(k=>k!==key));
    }catch(_){}
   }
-  function reset(){
-   generation++;states.clear();
-   if(dialog?.open)dialog.close();
-   if(supported())for(const channel of channels)void closeNotice(channel);
+ }
+ function queueRevoke(key){
+  if(!/^[0-9a-f]{64}$/.test(key||''))return;
+  const pending=read(prefix+'revocations')||[];
+  write(prefix+'revocations',[...new Set([...pending,key])].slice(-100));
+ }
+ let instance;
+ function create({role,getContext,issueSession,onOpen}){
+  const channels=channelsFor(role),settings=document.getElementById('lbDeviceChatSettings');
+  const dialog=document.getElementById('lbDeviceChatDialog'),status=document.getElementById('lbDeviceChatStatus');
+  const inputs=new Map(channels.map(channel=>[channel,document.getElementById('lbDeviceChat-'+channel)]));
+  const busy=new Set();
+  let generation=0,prepared=null,preparing=null,renewing=false,message='';
+  function context(){
+   const c=getContext();
+   return c?.token&&typeof c.identity==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(c.identity)?c:null;
   }
-  function syncUI(message){
-   if(!dialog||!status)return;
+  const same=(c,epoch)=>generation===epoch&&context()?.token===c.token&&context()?.identity===c.identity;
+  const record=channel=>read(storageKey(role,channel));
+  function own(channel,c=context()){const r=record(channel);return c&&r?.identity===c.identity?r:null;}
+  function sync(text){
+   if(text!==undefined)message=text;
    const c=context(),available=supported(),denied=available&&Notification.permission==='denied';
    for(const [channel,input] of inputs){
     if(!input)continue;
-    input.checked=enabled(channel);
-    input.disabled=!c||!available||denied;
+    const r=own(channel,c);
+    input.checked=!!r;
+    input.disabled=busy.has(channel)||!c||(!r&&(!available||denied||!prepared||prepared.token!==c.token));
    }
-   status.textContent=message||(!c?'ログインしてから設定してください。':
-     !available?'このブラウザでは端末通知を利用できません。iPad・iPhoneではホーム画面に追加したWebアプリからお試しください。':
-     denied?'端末またはブラウザの通知設定でLINK BASEの通知を許可してください。':
-     '初期設定はオフです。オンにすると、新着を端末に通知します。');
+   const records=channels.map(channel=>own(channel,c)).filter(Boolean);
+   const pending=records.some(r=>r.state!=='active'||r.expiresAt<=Date.now());
+   status.textContent=!c?'ログインしてから設定してください。':
+     !available?'Web Push非対応のブラウザです。iPad・iPhoneではホーム画面に追加したWebアプリを使用してください。':
+     denied?'端末の通知設定を許可してください。現在の通知登録は解除できます。':
+     message||(pending?'通知登録を確認できていません。接続後に再試行します。':
+       !prepared?'通知設定を読み込み中…':'通知はページを開いている間も閉じている間も届きます。初期設定はオフです。');
+  }
+  async function prepare(c){
+   if(prepared?.token===c.token&&prepared.identity===c.identity)return prepared;
+   if(preparing)return preparing;
+   const epoch=generation;
+   const task=(async()=>{
+    const registration=await navigator.serviceWorker.getRegistration();
+    if(!registration?.active||!registration.pushManager)throw Error('ページを再読み込みして通知機能を有効にしてください。');
+    const session=await issueSession(c.token);
+    const data=await request({action:'key',role,channel:channels[0]},session);
+    if(!same(c,epoch))throw Error('ログインが変更されました。');
+    prepared={token:c.token,identity:c.identity,registration,key:decodeKey(data.publicKey)};
+    return prepared;
+   })();
+   preparing=task;
+   try{return await task}finally{if(preparing===task)preparing=null;}
+  }
+  async function revoke(channel,r=record(channel)){
+   if(!r?.revokeKey)return true;
+   // Remove local opt-in before the network call; never renew a revoked record.
+   if(record(channel)?.revokeKey===r.revokeKey)remove(storageKey(role,channel));
+   queueRevoke(r.revokeKey);
+   let ok=false;
+   try{const result=await request({action:'revoke',revokeKey:r.revokeKey});ok=!!result?.ok;
+    if(ok)write(prefix+'revocations',(read(prefix+'revocations')||[]).filter(k=>k!==r.revokeKey));
+   }catch(_){}
+   try{
+    const registration=await navigator.serviceWorker?.getRegistration();
+    const tag='lb-chat-device-'+role+'-'+channel;
+    for(const n of await registration?.getNotifications?.({tag})||[])n.close();
+    // Unsubscribe only if no other chat type on this origin still uses it.
+    if(!currentRecords().length&&!busy.size&&!ok)await (await registration?.pushManager?.getSubscription())?.unsubscribe();
+   }catch(_){}
+   return ok;
+  }
+  async function register(channel,c,subscription,r,epoch){
+   const session=await issueSession(c.token);
+   if(!same(c,epoch)||record(channel)?.revokeKey!==r.revokeKey){queueRevoke(r.revokeKey);await flushRevocations();return false;}
+   const data=await request({action:'register',role,channel,subscription:subscription.toJSON(),revokeKey:r.revokeKey},session);
+   if(!same(c,epoch)||record(channel)?.revokeKey!==r.revokeKey){
+    queueRevoke(r.revokeKey);await flushRevocations();return false;
+   }
+   if(!data?.ok||!Number.isFinite(data.expiresAt)||data.expiresAt<=Date.now())throw Error('通知の登録を確認できません。');
+   if(!write(storageKey(role,channel),{...r,state:'active',expiresAt:data.expiresAt}))throw Error('通知設定を保存できません。');
+   return true;
   }
   async function change(channel,input){
-   const c=context(),p=preference(channel,c);
-   if(!p||!supported()){syncUI();return;}
+   const c=context();
+   if(!c||busy.has(channel)){sync();return;}
    if(!input.checked){
-    remove(p.key);remove(p.key+':snapshot');states.delete(channel);
-    void closeNotice(channel);syncUI('通知をオフにしました。');return;
+    busy.add(channel);sync('通知を解除しています…');
+    const ok=await revoke(channel);
+    busy.delete(channel);sync(ok?'通知をオフにしました。':'解除を確認できません。次回接続時に再試行します。');
+    return;
    }
-   const epoch=generation;
-   input.disabled=true;
+   const p=prepared,epoch=generation;
+   if(!supported()||p?.token!==c.token||p.identity!==c.identity){sync('通知設定を開き直してください。');return;}
+   busy.add(channel);
+   let r;
    try{
-    // Request permission directly in the user-generated change event.
-    const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
-    if(generation!==epoch||context()?.token!==c.token||context()?.identity!==c.identity){syncUI();return;}
-    if(permission!=='granted'){syncUI('端末の通知が許可されていません。通知はオフのままです。');return;}
-    const version='on:'+Date.now().toString(36)+':'+Math.random().toString(36).slice(2);
-    if(!put(p.key,version)){syncUI('設定を保存できないため、通知をオンにできません。');return;}
-    remove(p.key+':snapshot');states.delete(channel);
-    syncUI('通知をオンにしました。既存の未読は通知せず、次の新着から通知します。');
-    refresh(channel);
-   }catch(_){syncUI('通知を有効にできませんでした。端末の設定を確認してください。');}
+    // Call subscribe in the original user gesture, before any await.
+    const subscribing=p.registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:p.key});
+    sync('端末の通知を登録しています…');
+    const subscription=await subscribing;
+    if(!same(c,epoch))return;
+    const old=record(channel);
+    if(old&&old.identity!==c.identity){
+     if(!await revoke(channel,old))throw Error('以前の通知登録を解除できません。');
+     if(!same(c,epoch))return;
+    }
+    r={identity:c.identity,revokeKey:old?.identity===c.identity?old.revokeKey:revokeKey(),state:'pending',expiresAt:0};
+    if(!write(storageKey(role,channel),r))throw Error('通知設定を保存できません。');
+    if(await register(channel,c,subscription,r,epoch))message='プッシュ通知をオンにしました。';
+   }catch(error){message=r?'登録を確認できません。次回接続時に再試行します。':error.message||'端末の通知を許可してください。';}
+   finally{busy.delete(channel);sync();}
   }
-  async function display(channel,c,p,epoch){
+  async function renew(force=false){
+   if(renewing||busy.size||!supported())return;
+   const c=context(),epoch=generation;
+   if(!c)return;
+   const candidates=channels.filter(channel=>record(channel));
+   if(!candidates.length)return;
+   renewing=true;
    try{
-    const registration=await navigator.serviceWorker.getRegistration();
-    if(!registration?.active||typeof registration.showNotification!=='function'||
-       !stillCurrent(channel,c,p,epoch)||viewing(channel))return;
-    await registration.showNotification('LINK BASE',{
-     body:catalog[role][channel],icon:new URL('./apple-touch-icon.png',location.href).href,
-     tag:tag(channel),data:{kind:'lb-chat-device-v1',role,channel}
-    });
-    // An opt-out or logout during an in-flight display must not leave a notice.
-    if(!stillCurrent(channel,c,p,epoch))void closeNotice(channel);
-   }catch(_){/* No effect on the existing chat or unread UI. */}
+    for(const channel of candidates){
+     if(!same(c,epoch))break;
+     const r=record(channel);if(!r)continue;
+     if(r.identity!==c.identity||Notification.permission!=='granted'){await revoke(channel,r);continue;}
+     const remaining=r.expiresAt-Date.now();
+     if(!force&&r.state==='active'&&remaining>(role==='admin'?5*60000:60*60000))continue;
+     const registration=await navigator.serviceWorker.getRegistration();
+     const sub=await registration?.pushManager?.getSubscription();
+     if(!sub){await revoke(channel,r);message='端末の購読が解除されています。通知をオンにし直してください。';continue;}
+     try{await register(channel,c,sub,r,epoch);}catch(_){message='通知登録の更新を確認できません。';}
+    }
+   }finally{renewing=false;if(dialog?.open)sync();}
   }
-  function observe(channel,token,snapshot){
-   const c=context(),p=preference(channel,c);
-   if(!p?.version||c.token!==token||!enabled(channel))return;
-   const stamp=p.key+':'+p.version,epoch=generation;
-   let previous=states.get(channel);
-   if(previous?.stamp!==stamp||previous?.token!==token)previous=null;
-   const shared=read(p.key+':snapshot'),same=shared?.version===p.version?shared:null;
-   let fresh=false,next;
-   if(channel==='staff'){
-    const count=snapshot?.count;
-    if(!Number.isSafeInteger(count)||count<0)return;
-    fresh=!!previous&&count>previous.count&&(!same||count>same.count);
-    next={stamp,token,count};
-    // A new tab must not overwrite another tab's baseline on its first read.
-    if(previous||!same)put(p.key+':snapshot',JSON.stringify({version:p.version,count}));
-   }else{
-    if(!Array.isArray(snapshot?.ids))return;
-    const ids=snapshot.ids.filter(id=>typeof id==='string'&&id.length>0&&id.length<=100);
-    const sharedIds=new Set(Array.isArray(same?.ids)?same.ids:[]);
-    const known=new Set([...(previous?.ids||[]),...sharedIds]);
-    fresh=!!previous&&ids.some(id=>!known.has(id));
-    for(const id of ids){known.delete(id);known.add(id);}
-    const seen=[...known].slice(-1500);
-    next={stamp,token,ids:seen};
-    put(p.key+':snapshot',JSON.stringify({version:p.version,ids:seen}));
+  async function reset(){
+   generation++;prepared=null;message='';
+   if(dialog?.open)dialog.close();
+   await Promise.all(channels.map(channel=>revoke(channel)));
+  }
+  settings?.addEventListener('click',()=>{
+   message='';sync();if(!dialog?.open)dialog?.showModal();
+   const c=context();
+   if(c&&supported()&&Notification.permission!=='denied'){
+    void prepare(c).then(()=>sync('')).catch(error=>sync(error.message));
    }
-   states.set(channel,next);
-   if(fresh&&!viewing(channel))void display(channel,c,p,epoch);
-  }
-  settings?.addEventListener('click',()=>{syncUI();if(!dialog?.open)dialog?.showModal();});
+   void flushRevocations();void renew();
+  });
   for(const [channel,input] of inputs)input?.addEventListener('change',()=>void change(channel,input));
-  document.addEventListener('visibilitychange',()=>{if(dialog?.open)syncUI();});
-  window.addEventListener('storage',event=>{
-   if(event.key!==null&&!event.key.startsWith(prefix))return;
-   if(event.key?.endsWith(':snapshot'))return;
-   if(dialog?.open)syncUI();
-   for(const channel of channels)if(!enabled(channel))states.delete(channel);
-  });
+  // Only opted-in devices renew, and no unread polling is added.
+  const resume=()=>{if(!document.hidden){void flushRevocations();void renew();}};
+  document.addEventListener('visibilitychange',resume);
+  window.addEventListener('pageshow',resume);
+  window.addEventListener('online',resume);
+  window.addEventListener('storage',event=>{if((event.key===null||event.key.startsWith(prefix))&&dialog?.open)sync();});
+  setInterval(resume,120000);
   navigator.serviceWorker?.addEventListener('message',event=>{
-   const data=event.data;
-   if(data?.kind==='lb-chat-device-open-v1'&&data.role===role&&channels.includes(data.channel)&&context())onOpen(data.channel);
+   const d=event.data;
+   if(d?.kind==='lb-chat-device-open-v1'&&d.role===role&&channels.includes(d.channel)&&context())onOpen(d.channel);
   });
-  instance={enabled,observe,reset};
-  return instance;
+  instance={reset,resume,renew};return instance;
  }
- window.LinkBaseChatDeviceNotifications={create,reset:()=>instance?.reset()};
+ window.LinkBaseChatDeviceNotifications={create,reset:()=>instance?.reset(),resume:()=>instance?.resume()};
 })();

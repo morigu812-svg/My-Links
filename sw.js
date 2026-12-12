@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-device-chat21-main';
+var CACHE_VERSION = 'link-base-web-push22-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -63,13 +63,13 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=device-chat21',
- './chat-device-notifications.js?v=1',
+ './admin-page.js?v=web-push22',
+ './chat-device-notifications.js?v=2',
  './chat-device-notifications.css?v=1',
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=device-chat21',
+ './index-page.js?v=web-push22',
  './memos-page.css?v=3',
  './memos-page.js?v=bridge-current1',
  './chat-html.js?v=1',
@@ -338,4 +338,23 @@ self.addEventListener('notificationclick', function(event){
       client.postMessage({kind:'lb-chat-device-open-v1',role:data.role,channel:data.channel});
     }else await self.clients.openWindow(target.href);
   })().catch(function(){}));
+});
+
+/* Web Push arrives even without an open window. Always present the notification,
+   including when a client is visible; do not use the legacy unread polling path. */
+self.addEventListener('push',function(event){
+ event.waitUntil((async function(){
+  var d;
+  try{d=event.data?.json();}catch(_){return;}
+  if(d?.kind!=='lb-chat-device-v1')return;
+  var body=d.role==='admin'&&d.channel==='staff'?'管理者専用チャットに新着メッセージがあります。':
+    d.role==='admin'&&d.channel==='personal'?'利用者個人チャットに新着メッセージがあります。':
+    d.role==='visitor'&&d.channel==='personal'?'管理者との個人チャットに新着メッセージがあります。':'';
+  if(!body)return;
+  await self.registration.showNotification('LINK BASE',{
+   body,icon:new URL('./apple-touch-icon.png',self.registration.scope).href,
+   tag:'lb-chat-device-'+d.role+'-'+d.channel,renotify:true,
+   data:{kind:'lb-chat-device-v1',role:d.role,channel:d.channel}
+  });
+ })());
 });

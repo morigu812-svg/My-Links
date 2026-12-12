@@ -487,8 +487,9 @@ $('visitorLogout').addEventListener('click', async event => {
   const token = visitorToken;
   try{sessionStorage.setItem('linkBaseSkipAdminSsoV1','1');}catch(_){}
   window.LinkBaseRightSidebarUsage?.setOpen(false);
+  const pushLogout=globalThis.LinkBaseChatDeviceNotifications?.reset();
   showVisitorLogin('ログアウトしました。');
-  try { if (token) await call('logoutCurrentSession', token); }
+  try { await Promise.allSettled([pushLogout,token?call('logoutCurrentSession',token):null]); }
   catch (_) {}
   finally { location.reload(); }
 });
@@ -583,7 +584,6 @@ const viewerChatRealtime = window.createChatRealtime?.(
   },
   topics => {
     if (topics.some(topic=>topic.startsWith('lc-chat-direct-vb_'))) {
-      if(visitorDeviceNotifications?.enabled('personal'))void checkVisitorDmNotice();
       void viewerDirectChat?.refresh();
     }
     if (topics.some(topic=>!topic.startsWith('lc-chat-direct-vb_')) && !document.hidden && chatOverlay.classList.contains('open')) void refreshChat();
@@ -682,12 +682,11 @@ const visitorDeviceNotifications=window.LinkBaseChatDeviceNotifications?.create(
   return visitorToken&&visitorTermsReadyToken===visitorToken&&saved?.token===visitorToken&&!visitorDowntimeDialog.open
    ? {token:visitorToken,identity:saved.browserId}:null;
  },
- refresh:()=>void checkVisitorDmNotice(),
- viewing:()=>!document.hidden&&!!document.querySelector('.visitor-dm-main.open'),
+ issueSession:async token=>call('getChatRealtimeSession',token,await visitorIdentitySecret(),''),
  onOpen:()=>openVisitorPrivateChat()
 });
 async function checkVisitorDmNotice() {
- if (!visitorToken || (document.hidden&&!visitorDeviceNotifications?.enabled('personal')) || visitorDowntimeDialog.open) { visitorDmNotice.hidden = true; return; }
+ if (!visitorToken || document.hidden || visitorDowntimeDialog.open) { visitorDmNotice.hidden = true; return; }
  if (visitorDmChecking) return;
  const token = visitorToken;
  visitorDmChecking = true;
@@ -697,7 +696,6 @@ async function checkVisitorDmNotice() {
   if (token !== visitorToken) return;
   const incoming = (result.messages || []).filter(item => !item.own);
   const unread=incoming.filter(item=>!visitorDmReadIds.has(String(item.id)));
-  visitorDeviceNotifications?.observe('personal',token,{ids:unread.map(item=>String(item.id))});
   if(document.hidden)return;
   setVisitorReplyGate(!!result.replyRequired);
   const count = unread.length;
@@ -1280,6 +1278,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
     linkVisitDuration.resume();
     paintVisitorNickname();
     visitorTermsReadyToken=auth.token;
+    visitorDeviceNotifications?.resume();
     // Let the permitted links paint before starting secondary network reads.
     const secondaryToken=auth.token;
     requestAnimationFrame(()=>setTimeout(()=>{
