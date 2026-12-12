@@ -99,29 +99,69 @@ async function health(o,receiver=false,routerOrigin=null){
   finally{await reader.cancel().catch(()=>{})}
  }catch{return false}
 }
+// Log only fixed categories and non-secret identifiers. Never log credentials or response bodies.
+function failureCode(e){
+ const m=String(e?.message||'');
+ if(/^Render API [1-5][0-9]{2}$/.test(m))return m.replaceAll(' ','_');
+ if(['Invalid list response','Invalid pagination','Too many pages','Invalid service listing','Missing bandwidth series','Ambiguous bandwidth series','Missing bandwidth values','Invalid/duplicate bandwidth hour','Invalid bandwidth total','Bandwidth data stale or missing this month','Invalid bandwidth number','Unknown bandwidth unit','Bandwidth overflow'].includes(m))return m.toLowerCase().replace(/[^a-z0-9]+/g,'_');
+ return e?.name==='TimeoutError'||e?.name==='AbortError'?'request_timeout':'request_failed';
+}
+function diagnostic(event,fields){console.warn('[router] '+JSON.stringify({event,...fields}))}
 async function discover(cfg,now=Date.now()){
  if(!cfg.keys.length)throw Error('router_credentials_missing');
  if(!Object.keys(cfg.budgets).length)throw Error('router_budgets_missing');
- // Only configured, already existing workspaces participate. Discover services via official API.
- // Each workspace is read using a key that can list that workspace; incomplete reads fail closed.
- const start=monthStart(now),ownerKeys=new Map();
+ // List services directly, without requiring a separate /owners permission.
+ const start=monthStart(now),groupsByOwner=new Map();
  await mapLimit(cfg.keys,3,async key=>{
-  try{for(const row of await list(key,'owners')){const id=row.owner?.id;if(id&&Object.hasOwn(cfg.budgets,id)&&!ownerKeys.has(id))ownerKeys.set(id,key)}}catch{}
- });
- const groups=await mapLimit([...ownerKeys],3,async ([owner,key])=>{
+  const slot=cfg.keys.indexOf(key)+1;
   try{
-   const rows=await list(key,'services',{ownerId:owner,includePreviews:false});
+   const rows=await list(key,'services',{includePreviews:false});
    const services=rows.map(x=>x.service);
-   if(services.some(s=>!s||s.ownerId!==owner||!s.id))throw Error('Invalid service listing');
-   const candidates=services.filter(s=>TARGETS.includes(origin(s.serviceDetails?.url))&&s.suspended==='not_suspended');
-   if(!candidates.length)return [];
-   const readings=await mapLimit(services,4,async s=>sumMetric(await api(key,'metrics/bandwidth',{resource:s.id,startTime:new Date(start).toISOString(),endTime:new Date(now).toISOString()}),start,now,s.id));
+   if(services.some(s=>!s||!s.ownerId||!s.id))throw Error('Invalid service listing');
+   const grouped=new Map();
+   for(const s of services){
+    if(!Object.hasOwn(cfg.budgets,s.ownerId))continue;
+    if(!grouped.has(s.ownerId))grouped.set(s.ownerId,[]);
+    grouped.get(s.ownerId).push(s);
+   }
+   for(const [owner,visible] of grouped){
+    if(!groupsByOwner.has(owner))groupsByOwner.set(owner,[]);
+    groupsByOwner.get(owner).push({key,slot,services:visible});
+   }
+   diagnostic('key_service_listing',{slot,matchedWorkspaces:grouped.size});
+  }catch(e){diagnostic('key_service_listing_failed',{slot,reason:failureCode(e)})}
+ });
+ for(const owner of Object.keys(cfg.budgets)){
+  if(!groupsByOwner.has(owner))diagnostic('workspace_not_visible',{workspace:owner});
+ }
+ const groups=await mapLimit([...groupsByOwner],3,async ([owner,access])=>{
+  const byId=new Map();
+  for(const a of access)for(const s of a.services){
+   if(!byId.has(s.id))byId.set(s.id,{service:s,access:[]});
+   byId.get(s.id).access.push(a);
+  }
+  const services=[...byId.values()];
+  const candidates=services.filter(({service:s})=>TARGETS.includes(origin(s.serviceDetails?.url))&&s.suspended==='not_suspended');
+  if(!candidates.length){diagnostic('no_active_candidate',{workspace:owner});return []}
+  try{
+   const readings=await mapLimit(services,4,async ({service:s,access:keys})=>{
+    let last;
+    for(const a of keys){
+     try{return sumMetric(await api(a.key,'metrics/bandwidth',{resource:s.id,startTime:new Date(start).toISOString(),endTime:new Date(now).toISOString()}),start,now,s.id)}
+     catch(e){last=e;diagnostic('bandwidth_read_failed',{workspace:owner,service:s.id,slot:a.slot,reason:failureCode(e)})}
+    }
+    throw last||Error('Missing bandwidth series');
+   });
    const total=readings.reduce((a,x)=>a+x.total,0),latest=Math.min(...readings.map(x=>x.latest));
    const remaining=Math.max(0,cfg.budgets[owner]*GB-total);
-   return mapLimit(candidates,3,async s=>{const o=origin(s.serviceDetails.url);const ready=await health(o);return {origin:o,remaining,latest,ready,receiver:ready&&await health(o,true,cfg.publicOrigin)}});
-  }catch{return []}
+   const nodes=await mapLimit(candidates,3,async ({service:s})=>{const o=origin(s.serviceDetails.url);const ready=await health(o);return {origin:o,remaining,latest,ready,receiver:ready&&await health(o,true,cfg.publicOrigin)}});
+   diagnostic('workspace_measured',{workspace:owner,services:services.length,ready:nodes.filter(n=>n.ready).length,measuredAt:new Date(latest).toISOString()});
+   return nodes;
+  }catch(e){diagnostic('workspace_excluded',{workspace:owner,reason:failureCode(e)});return []}
  });
- return groups.flat();
+ const nodes=groups.flat();
+ diagnostic('refresh_summary',{configuredWorkspaces:Object.keys(cfg.budgets).length,visibleWorkspaces:groupsByOwner.size,measuredCandidates:nodes.length,readyCandidates:nodes.filter(n=>n.ready).length});
+ return nodes;
 }
 function createApp(cfg){
  const handoffs=new Map();let snapshot=null,inflight=null,nextAttempt=0;
@@ -179,7 +219,7 @@ function createApp(cfg){
   }catch(e){const code=['metrics_unavailable','router_credentials_missing','router_budgets_missing'].includes(e?.message)?e.message:'router_unavailable';return json(res,503,{error:code})}
  };
 }
-module.exports={sumMetric,pick,bytes,monthStart,createApp};
+module.exports={sumMetric,pick,bytes,monthStart,createApp,discover};
 if(require.main===module){
  const cfg=configuration(),server=http.createServer(createApp(cfg));
  server.requestTimeout=30000;server.headersTimeout=15000;server.listen(Number(env.PORT)||8080,'0.0.0.0',()=>console.log('LINK BASE router listening'));
