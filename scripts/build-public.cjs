@@ -16,6 +16,12 @@ function build(){
  const staging=fs.mkdtempSync(path.join(root,'.dist-stage-'));
  try{
   for(const file of files){const source=path.join(root,file),dest=path.join(staging,file);if(!fs.lstatSync(source).isFile())throw Error('Nonregular file: '+file);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(source,dest);}
+  // Public API origin only; the private Render API key must never enter dist.
+  if(process.env.ROUTER_PUBLIC_ORIGIN){
+   const u=new URL(process.env.ROUTER_PUBLIC_ORIGIN);
+   if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('ROUTER_PUBLIC_ORIGIN must be an HTTPS origin');
+   fs.writeFileSync(path.join(staging,'routing-config.js'),'window.LINK_BASE_ROUTER_ORIGIN='+JSON.stringify(u.origin)+';\n');
+  }
   fs.writeFileSync(path.join(staging,marker),'Generated build\n');
   if(fs.existsSync(target))fs.rmSync(target,{recursive:true,force:true});
   fs.renameSync(staging,target);console.log('Built dist: '+files.length+' runtime files');
