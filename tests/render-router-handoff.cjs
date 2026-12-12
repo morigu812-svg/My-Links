@@ -13,9 +13,9 @@ const src=fs.readFileSync(require.resolve('../routing-client.js'),'utf8');
 const fixture=(overrides={})=>({v:2,identity:{id,secret},settings:{'linkCoreReadNewLinksV1':'["a"]','blockBlastBest':'1234','floppy2048_level_plays':'{"easy":3,"normal":1}','linkBaseVirtualSaveV1:factory':JSON.stringify({version:1,savedAt:'2026-12-12T00:00:00.000Z',payload:{sold:12}}),'linkBaseVirtualSaveV1:wallet':'{"version":1,"payload":{"balance":500}}','linkCoreAdminToken':'must-not-migrate'},cookies:{linkBaseWallpaperV1:'ocean'},...overrides});
 function storage(seed={}){const values=new Map(Object.entries(seed));return {getItem:k=>values.has(k)?values.get(k):null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k),get length(){return values.size},key:i=>[...values.keys()][i]}}
 function client(local=storage(),session=storage()){
- const context=vm.createContext({localStorage:local,sessionStorage:session,document:{cookie:''},TextEncoder,TextDecoder,Date,console});
+ const context=vm.createContext({localStorage:local,sessionStorage:session,document:{cookie:''},TextEncoder,TextDecoder,Date,console,atob,btoa,Blob,CompressionStream,DecompressionStream,Uint8Array});
  const from=src.indexOf('const ID='),to=src.indexOf('function openDestination(');
- vm.runInContext(src.slice(from,to)+'\nglobalThis.helpers={sanitize,restore,getAuto,saveAuto,clearAuto,settingValid};',context);
+ vm.runInContext(src.slice(from,to)+'\nglobalThis.helpers={sanitize,restore,getAuto,saveAuto,clearAuto,settingValid,packPlain,unpackPlain,validMusicPath,gameSaveValid};',context);
  return {...context.helpers,local,session};
 }
 test('known game saves migrate, wallet and admin tokens never migrate',()=>{
@@ -56,7 +56,7 @@ const node=(origin,remaining,receiver)=>({origin,remaining,receiver,ready:true,l
 test('receiver is required for migration, normal routes stay unchanged',async()=>{
  await withRouter([node(other,4e9,false),node(target,3e9,true)],async call=>{
   assert.equal((await call('/api/route',entry)).body.destination,other);
-  const r=await call('/api/route?receiver=1',entry);assert.equal(r.status,200);assert.equal(r.body.destination,target);
+  const r=await call('/api/route?receiver=1',entry);assert.equal(r.status,200);assert.equal(r.body.destination,target);assert.equal(r.body.receiverVersion,4);
  });
  await withRouter([node(other,4e9,false)],async call=>{
   const r=await call('/api/route?receiver=1',entry);assert.equal(r.status,503);assert.equal(r.body.error,'no_migration_destination');
@@ -93,4 +93,29 @@ test('new receiver becomes eligible before the cached metrics expire',async()=>{
   assert.equal((await call('/api/route?receiver=1',entry)).body.destination,target);
   assert.equal(probes,2);
  },{clock:()=>now,discoverNodes:async()=>{reads++;return nodes},probeReceiver:async o=>{probes++;return o===target}});
+});
+
+
+test('V4 preserves additional verified preferences and original/native game data without copying credentials',()=>{
+ const x=client(),fruit={version:1,score:42,fruits:[{level:0,x:20,y:30}],current:0,next:1};
+ const save=JSON.stringify(fruit),code='SUIKA6-'+Buffer.from(save).toString('base64');
+ const state=x.sanitize(fixture({settings:{'linkBaseSeasonalEmojiV1':'1','lb-gas-ranking-name':'利用者','linkBaseRegisteredBrowserV1':JSON.stringify({browserId:id,registered:true}),['linkBaseAcknowledgedWarningV1:'+id]:'12345678-1234-1234-1234-123456789abc','lb-native-suika':save,'lb-import-code:suika':code,'lb-original-progress:suika':code,'lb-native-pacman':'invalid','linkCoreAdminToken':'no','linkBaseVirtualSaveV1:player':'no','lb-gas-ranking-record.v1:abc':'no'},playlists:[{id:'example',name:'曲',paths:['音楽/曲 1.mp3','../unsafe.mp3']}]}));
+ assert.equal(state.settings['lb-native-suika'],save);assert.equal(state.settings['lb-import-code:suika'],code);assert.equal(state.settings['lb-original-progress:suika'],code);assert.equal(state.settings.linkBaseSeasonalEmojiV1,'1');assert.equal(state.settings['lb-gas-ranking-name'],'利用者');assert.equal(state.settings['linkBaseRegisteredBrowserV1'],JSON.stringify({browserId:id,registered:true}));assert.equal(state.settings['linkBaseAcknowledgedWarningV1:'+id],'12345678-1234-1234-1234-123456789abc');assert.equal(state.settings['lb-native-pacman'],undefined);assert.equal(state.settings['linkCoreAdminToken'],undefined);assert.equal(state.settings['linkBaseVirtualSaveV1:player'],undefined);assert.equal(state.settings['lb-gas-ranking-record.v1:abc'],undefined);assert.equal(state.playlists[0].paths.join(','),'音楽/曲 1.mp3');
+ x.restore(state);assert.equal(x.local.getItem('lb-native-suika'),save);
+});
+test('V4 keeps an existing conflicting game save and validates nickname and music paths',()=>{
+ const x=client(storage({[ID]:id,[SECRET]:secret,'lb-native-suika':JSON.stringify({version:1,score:200,fruits:[],current:0,next:1})}));
+ const incoming=JSON.stringify({version:1,score:5,fruits:[],current:0,next:1});
+ const p=x.sanitize(fixture({settings:{'lb-native-suika':incoming,'lb-gas-ranking-name':'bot'}}));
+ assert.equal(p.settings['lb-gas-ranking-name'],undefined);assert.equal(x.restore(p).skipped,1);assert.equal(JSON.parse(x.local.getItem('lb-native-suika')).score,200);
+ for(const path of ['../x.mp3','/x.mp3','https://x/y.mp3','a\\\\b.mp3','a/%2e%2e/x.mp3'])assert.equal(x.validMusicPath(path),false);
+ assert.equal(x.validMusicPath('音楽/曲 1.mp3'),true);
+});
+test('V4 packs large data without dropping fields; gzip decode is bounded',async()=>{
+ const x=client(),p={data:'a'.repeat(900000)};
+ const packed=await x.packPlain(p);assert.ok(packed.byteLength<512000);assert.deepEqual(JSON.parse(new TextDecoder().decode(await x.unpackPlain(packed))),p);
+ const small={data:'small'};assert.deepEqual(JSON.parse(new TextDecoder().decode(await x.unpackPlain(await x.packPlain(small)))),small);
+ await assert.rejects(x.packPlain({data:'a'.repeat(2000000)}),/payload_too_large/);
+ const compressed=await new Response(new Blob(['x'.repeat(2000001)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+ await assert.rejects(x.unpackPlain(new Uint8Array(compressed)),/payload_too_large/);
 });

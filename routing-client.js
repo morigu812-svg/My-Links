@@ -6,14 +6,19 @@ const targets=Array.from({length:6},(_,i)=>'https://link-base'+(i+1)+'.onrender.
 const ID='linkCoreNoticeBrowserIdV1',SECRET='linkCorePrivateChatSecretV1',SESSION='linkCoreVisitorSessionV1';
 const COOKIE_VALUES={linkBaseDisplayModeV2:['standard','luxury'],linkBaseWallpaperV1:['ocean','aurora','amethyst','sunset','forest','ice','rose','midnight','lagoon','dune'],linkBaseSeasonEffectsV1:['off','on','calm','intense']};
 const localKeys=['linkCoreReadNewLinksV1','linkCoreReadSideTabsV1'];
+const preferenceKeys=['linkBaseSeasonalEmojiV1','lb-gas-ranking-name'];
+const legacyGameKeys=['lb-native-suika','lb-native-pacman','lb-import-code:suika','lb-import-code:pacman'];
+function visitorKeys(id){return id?['linkCoreVisitorDmRead:'+id,'linkBaseSidebarV1:visitor:'+id,'linkBaseMusicOrderV1:visitor:'+id,'linkBaseAcknowledgedWarningV1:'+id,'linkBaseRegisteredBrowserV1']:[]}
+function savedKeys(settings,id){return [...localKeys,...preferenceKeys,...visitorKeys(id),...gameKeys,...(id?Object.keys(settings||{}).filter(k=>k.startsWith('linkBaseOpenedLinkV1:'+id+':')):[])]}
+
 const scoreKeys=['2048_game_best_v3','blockBlastBest','rainbowTetrisBest','floppyBest','floppyViews','floppy2048_best','floppy2048_plays','gnomeBest','gnomePlays','suikaBest','suikaPlays'];
 const virtualKeys=['city','race','life','voxel','factory','quarry'].map(x=>'linkBaseVirtualSaveV1:'+x);
-const gameKeys=['2048_game_save_v3','2048_theme_v3','2048_autoplay_checkpoint_v1','lb-original-progress:suika','lb-original-progress:pacman','linkBaseLastPlayedGameV1','gnomeSound','lb-original-menu-corner','floppy2048_history','floppy2048_level_plays',...scoreKeys,...virtualKeys];
+const gameKeys=['2048_game_save_v3','2048_theme_v3','2048_autoplay_checkpoint_v1','lb-original-progress:suika','lb-original-progress:pacman','linkBaseLastPlayedGameV1','gnomeSound','lb-original-menu-corner','floppy2048_history','floppy2048_level_plays',...legacyGameKeys,...scoreKeys,...virtualKeys];
 const levels=['easy','normal','hard','extreme'];
 const isCounter=n=>Number.isSafeInteger(n)&&n>=0;
 const isHistoryRow=x=>!!x&&levels.includes(x.level)&&isCounter(x.score)&&isCounter(x.value)&&x.value>=2&&Number.isFinite(x.time)&&Math.abs(x.time)<=8640000000000000;
 const isLevelCounts=x=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>levels.includes(k)&&isCounter(x[k]));
-const AUTO_CONSENT='linkBaseRoutingAutoV2',MAX_PLAIN=512000,WARM_CACHE='link-base-routing-warm-v2';
+const AUTO_CONSENT='linkBaseRoutingAutoV2',MAX_PLAIN=2000000,MAX_WIRE=512000,MAX_HINTS=512,WARM_CACHE='link-base-routing-warm-v4';
 const PUBLIC_ASSETS=new Set(["/startup-features.js?v=startup-fix1","/right-site-panel.css?v=12","/right-site-panel.js?v=8","/right-sidebar-usage.js?v=2","/sidebar-resize.js?v=2","/site-refresh.js?v=1","/thumbnail-editor.js?v=720","/thumbnail-editor.css?v=1","/ui-mobile-sidebar.js?v=3","/ui-page-guide.js?v=2","/ui-qrcode.js?v=1","/ui-qrcode-loader.js?v=1","/ui-viewport.js?v=1","/ui-visitor-chat-and-status.css?v=2","/ui-visitor-finder.css?v=4","/ui-visitor-glass-final.css?v=combined-v89","/ui-visitor-guide.css?v=1","/ui-visitor-mobile.css?v=1","/ui-visitor-share.css?v=1","/ui-visitor-terms.css?v=1","/display-mode.css?v=20","/virtual/games-library.css?v=4","/ui-interaction.css?v=scroll2","/toolbar-search.js?v=power-idle1","/assets/liquid-glass-wallpaper.svg?v=3","/assets/wallpapers/aurora.svg?v=1","/assets/wallpapers/amethyst.svg?v=1","/assets/wallpapers/sunset.svg?v=1","/assets/wallpapers/forest.svg?v=1","/assets/wallpapers/ice.svg?v=1","/assets/wallpapers/rose.svg?v=1","/assets/wallpapers/midnight.svg?v=1","/assets/wallpapers/lagoon.svg?v=1","/assets/wallpapers/dune.svg?v=1","/display-mode.js?v=combined-v89","/audio/bgm/now-playing-square.jpg","/buttons.css?v=10","/chat-device-notifications.js?v=4","/chat-device-notifications.css?v=2","/emoji-broadcast.js?v=public-chat-off1","/emoji-broadcast.css?v=2","/index-page.css?v=4","/index-page.js?v=web-push22","/chat-html.js?v=1","/chat-html.css?v=1","/visitor-direct-chat.js?v=zip25","/visitor-main-panels.js?v=1","/broadcasts.js?v=notice-policy2","/broadcasts.css?v=4","/virtual/arcade/core.mjs","/virtual/arcade/common-ranking.mjs","/virtual/arcade/gas-ranking.mjs","/virtual/arcade/fullscreen.mjs","/virtual/arcade/catalog.mjs","/virtual/entry-guard.js?v=combined-v89","/virtual/visitor-downtime.js?v=3","/virtual/arcade/app.mjs?v=partner19","/virtual/arcade/partner-catalog.mjs?v=1","/virtual/arcade/assets/partner-game.svg","/virtual/arcade/entrance-scenes-a.mjs?v=1","/virtual/arcade/entrance-scenes-b.mjs?v=1","/virtual/arcade/original-routes.mjs?v=1","/virtual/arcade/world-ranking.mjs?v=1","/virtual/arcade/original-score.js?v=4","/virtual/arcade/original-host.mjs?v=4","/virtual/game-input.js?v=4","/virtual/game-interaction.js?v=2","/virtual/race/game.js?v=16","/virtual/factory/quarry-game.js?v=5","/virtual/factory/quarry.css?v=3","/virtual/factory/game.js?v=3","/virtual/factory/quarry-state.js?v=3","/virtual/factory/state.js?v=2","/virtual/arcade/original-progress.js?v=2","/virtual/arcade/games/board-games/board-3d.css?v=2","/virtual/arcade/games/board-games/board-effects.js?v=1","/virtual/arcade/games/board-games/cpu-client.js?v=ranked2","/virtual/arcade/games/board-games/cpu-worker.js?v=ranked1","/virtual/arcade/games/board-games/chess.js","/virtual/arcade/games/suika/matter.min.js","/virtual/arcade/style.css?v=native2","/virtual/arcade/rankings.mjs?v=2","/virtual/arcade/hub.mjs?v=3","/virtual/arcade/last-game.mjs","/blocked-links.js?v=1","/chat-links.js?v=saved1","/chat-links.css?v=saved1","/sidebar-layout.js?v=2","/sidebar-customize.js?v=recovery-v1","/sidebar-customize.css?v=4","/sidebar-layout.css?v=2","/site-thumbnails.js?v=thumb720-scroll1","/site-thumbnails.css?v=6","/mobile-layout.css?v=2","/mobile-layout.js?v=1","/chat-screenshot.js?v=1","/chat-realtime.js","/chat-realtime.js?v=staff-optimistic18","/chat-reply.js?v=links1","/chat-reply.css?v=2","/chat-preview.js?v=chunks1","/chat-preview.css","/visitor-direct-chat.js","/visitor-direct-chat.css?v=click-activity1","/link-core-icon.svg","/favicon.png","/chat-enter-submit.js?v=1","/apple-touch-icon.png"]);
 function publicAsset(s){
  return typeof s==='string'&&s.length<=250&&(PUBLIC_ASSETS.has(s)||/^\/assets\/site-thumbnails\/[a-zA-Z0-9_-]+\.(?:webp|png|jpe?g)(?:\?v=[a-zA-Z0-9_.-]+)?$/.test(s));
@@ -23,7 +28,7 @@ function getAuto(id){
 }
 function saveAuto(id){try{if(id)localStorage.setItem(AUTO_CONSENT,JSON.stringify({id,until:Date.now()+30*86400000}))}catch{}}
 function clearAuto(){try{localStorage.removeItem(AUTO_CONSENT)}catch{}}
-function validMusicPath(p){return typeof p==='string'&&p.length<=500&&/^[a-zA-Z0-9_ .()\/-]+\.mp3$/i.test(p)&&!p.startsWith('/')&&!p.split('/').includes('..')}
+function validMusicPath(p){return typeof p==='string'&&p.length<=500&&/\.mp3$/i.test(p)&&!/[\x00-\x1f\x7f\\?#:%]/.test(p)&&p.split('/').every(s=>s&&s!=='.'&&s!=='..')}
 function playlistRows(rows){
  if(!Array.isArray(rows))return [];
  const ids=new Set();
@@ -58,12 +63,12 @@ async function cacheHints(){
  if(typeof caches==='undefined')return [];
  try{
   const out=new Set();
-  for(const name of (await caches.keys()).filter(n=>n.startsWith('link-core-static-')||n===WARM_CACHE)){
+  for(const name of (await caches.keys()).filter(n=>n.startsWith('link-core-static-')||n.startsWith('link-base-routing-warm-'))){
    const cache=await caches.open(name);
    for(const req of await cache.keys()){
     const u=new URL(req.url);
     if(req.method==='GET'&&u.origin===location.origin&&!u.hash&&publicAsset(u.pathname+u.search))out.add(u.pathname+u.search);
-    if(out.size>=160)return [...out];
+    if(out.size>=MAX_HINTS)return [...out];
    }
   }return [...out];
  }catch{return []}
@@ -77,12 +82,11 @@ async function warmAssets(paths){
    const p=paths[i++];if(!publicAsset(p))continue;
    try{
     const url=location.origin+p;
-    const cached=await caches.match(url);if(cached?.ok){done++;continue}
-    const r=await fetch(url,{credentials:'omit',redirect:'error',cache:'default',referrerPolicy:'no-referrer',signal:abort.signal});
-    const type=r.headers.get('content-type')||'',control=r.headers.get('cache-control')||'';
-    if(!r.ok||r.redirected||/private|no-store/i.test(control))continue;
     const image=/\.(svg|png|jpe?g|webp|ico)(?:\?|$)/i.test(p),css=/\.css(?:\?|$)/i.test(p);
-    if(image?!/^image\//i.test(type):css?!/^text\/css/i.test(type):!/(?:java|ecma)script/i.test(type))continue;
+    const good=r=>{const t=r?.headers.get('content-type')||'';return !!r?.ok&&!r.redirected&&!/private|no-store/i.test(r.headers.get('cache-control')||'')&&(image?/^image\//i.test(t):css?/^text\/css/i.test(t):/(?:java|ecma)script/i.test(t))};
+    const cached=await cache.match(url);if(good(cached)){done++;continue}
+    const r=await fetch(url,{credentials:'omit',redirect:'error',cache:image?'default':'no-cache',referrerPolicy:'no-referrer',signal:abort.signal});
+    if(!good(r))continue;
     const size=Number(r.headers.get('content-length')||0);if(size>2000000)continue;
     // Only fetch trusted destination content; never import executable response bodies from another origin.
     if(abort.signal.aborted)continue;
@@ -94,6 +98,31 @@ async function warmAssets(paths){
  return {done,total:paths.length}
 }
 const encoder=new TextEncoder(),decoder=new TextDecoder();
+// Compression is optional; relay limits and encryption remain unchanged.
+async function readLimited(stream,limit){
+ const reader=stream.getReader(),chunks=[];let length=0;
+ try{for(;;){const r=await reader.read();if(r.done)break;length+=r.value.byteLength;if(length>limit)throw Error('payload_too_large');chunks.push(r.value)}}
+ catch(e){try{await reader.cancel()}catch{}throw e}
+ finally{reader.releaseLock()}
+ const result=new Uint8Array(length);let at=0;for(const chunk of chunks){result.set(chunk,at);at+=chunk.byteLength}return result;
+}
+async function packPlain(p){
+ const plain=encoder.encode(JSON.stringify(p));if(plain.byteLength>MAX_PLAIN)throw Error('payload_too_large');
+ if(plain.byteLength>=65536&&typeof CompressionStream==='function'){
+  try{const packed=await readLimited(new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip')),MAX_WIRE);
+   if(packed.byteLength<plain.byteLength)return packed;
+  }catch{}
+ }
+ if(plain.byteLength>MAX_WIRE)throw Error('payload_too_large');return plain;
+}
+async function unpackPlain(bytes){
+ if(bytes.byteLength>MAX_WIRE)throw Error('payload_too_large');
+ if(bytes[0]===31&&bytes[1]===139){
+  if(typeof DecompressionStream!=='function')throw Error('compressed_payload_unsupported');
+  return readLimited(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')),MAX_PLAIN);
+ }
+ return bytes;
+}
 const message=t=>{$('status').textContent=t};
 function b64(a){const v=new Uint8Array(a);let s='';for(let i=0;i<v.length;i+=8192)s+=String.fromCharCode(...v.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function unb64(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw Error('invalid encoding');return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0))}
@@ -118,9 +147,28 @@ async function call(endpoint,data){
   return payload;
  }finally{clearTimeout(timer)}
 }
+function gameDataValid(kind,x){
+ if(!x||typeof x!=='object'||Array.isArray(x)||!isCounter(x.score))return false;
+ if(kind==='suika')return Array.isArray(x.fruits)&&x.fruits.length<=500&&x.fruits.every(f=>f&&Number.isInteger(f.level)&&f.level>=0&&f.level<=10&&Number.isFinite(f.x)&&Number.isFinite(f.y))&&[x.current??x.currentLevel,x.next??x.nextLevel].every(n=>Number.isInteger(n)&&n>=0&&n<=10);
+ return [3,4,5].includes(x.version)&&Number.isInteger(x.life)&&x.life>=0&&x.life<=3&&Number.isSafeInteger(x.stage)&&x.stage>=1&&Array.isArray(x.map)&&x.map.length===25&&x.map.every(r=>Array.isArray(r)&&r.length===25&&r.every(n=>n===0||n===1))&&Array.isArray(x.pellets)&&x.pellets.length<=625&&Array.isArray(x.powerPellets)&&x.powerPellets.length<=625&&x.player&&typeof x.player==='object'&&Array.isArray(x.ghosts)&&x.ghosts.length===4;
+}
+function gameSaveValid(k,v){
+ const kind=k.endsWith('suika')?'suika':'pacman';
+ try{
+  if(k.startsWith('lb-native-'))return gameDataValid(kind,JSON.parse(v));
+  const raw=kind==='suika'?v.replace(/^SUIKA[567]-/,''):v;
+  if(!/^[A-Za-z0-9+/]+={0,2}$/.test(raw))return false;
+  return gameDataValid(kind,JSON.parse(atob(raw)));
+ }catch{return false}
+}
 function settingValid(k,v,id){
  if(typeof v!=='string'||v.length>500000)return false;
  if(k==='2048_theme_v3')return v==='dark'||v==='light';
+ if(k==='linkBaseSeasonalEmojiV1')return v==='0'||v==='1';
+ if(k==='lb-gas-ranking-name')return !!v.trim()&&Array.from(v).length<=24&&!/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(v)&&v.normalize('NFKC').toLowerCase()!=='bot';
+ if(id&&k==='linkBaseAcknowledgedWarningV1:'+id)return /^[0-9a-f-]{36}$/i.test(v);
+ if(id&&k==='linkBaseRegisteredBrowserV1'){try{const x=JSON.parse(v);return x?.browserId===id&&x.registered===true&&Object.keys(x).length===2}catch{return false}}
+ if(legacyGameKeys.includes(k)||k==='lb-original-progress:suika'||k==='lb-original-progress:pacman')return gameSaveValid(k,v);
  if(scoreKeys.includes(k))return /^\d{1,16}$/.test(v)&&isCounter(Number(v));
  if(k==='gnomeSound')return v==='0'||v==='1';
  if(k==='lb-original-menu-corner')return /^[0-3]$/.test(v);
@@ -134,7 +182,7 @@ function settingValid(k,v,id){
  if(k==='2048_game_save_v3'||k==='2048_autoplay_checkpoint_v1'){
   try{const x=JSON.parse(v);return !!x&&typeof x==='object'&&!Array.isArray(x)&&Array.isArray(x.grid)&&x.grid.length===4&&x.grid.every(row=>Array.isArray(row)&&row.length===4&&row.every(n=>Number.isSafeInteger(n)&&n>=0))}catch{return false}
  }
- if(k==='lb-original-progress:suika'||k==='lb-original-progress:pacman')return v.length>0&&/^[a-zA-Z0-9_+\/=:.\-]+$/.test(v);
+
  const h=id?'linkBaseOpenedLinkV1:'+id+':':'';
  if(h&&k.startsWith(h))return /^[a-zA-Z0-9_-]{1,150}$/.test(k.slice(h.length))&&/^\d{1,16}$/.test(v)&&Number(v)>0&&Number(v)<=Date.now();
  try{
@@ -142,7 +190,7 @@ function settingValid(k,v,id){
   if(!Array.isArray(x))return false;
   if(id&&k==='linkBaseSidebarV1:visitor:'+id)return x.length<=100&&x.every(y=>y&&typeof y.id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(y.id)&&typeof y.hidden==='boolean');
   if(id&&k==='linkBaseMusicOrderV1:visitor:'+id)return x.length<=200&&x.every(validMusicPath);
-  return (localKeys.includes(k)||(id&&k==='linkCoreVisitorDmRead:'+id))&&x.length<=2000&&x.every(y=>typeof y==='string'&&y.length<=150);
+  return (localKeys.includes(k)||(id&&k==='linkCoreVisitorDmRead:'+id))&&x.length<=10000&&x.every(y=>typeof y==='string'&&y.length<=150);
  }catch{return false}
 }
 function sanitize(p){
@@ -155,19 +203,17 @@ function sanitize(p){
  const id=out.identity?.id;
  if(out.identity&&validSession(p.session,id))out.session={token:p.session.token,expiresAt:p.session.expiresAt,browserId:p.session.browserId};
  for(const [k,values] of Object.entries(COOKIE_VALUES))if(values.includes(p.cookies?.[k]))out.cookies[k]=p.cookies[k];
- out.assets=[...new Set(Array.isArray(p.assets)?p.assets.slice(0,160).filter(publicAsset):[])];
- // Bound aggregate ciphertext size. Prioritize identity, presentation and game saves.
- const fits=()=>encoder.encode(JSON.stringify(out)).byteLength<=MAX_PLAIN-128;
- const specific=id?['linkCoreVisitorDmRead:'+id,'linkBaseSidebarV1:visitor:'+id,'linkBaseMusicOrderV1:visitor:'+id]:[];
- const history=id?Object.keys(p.settings||{}).filter(k=>k.startsWith('linkBaseOpenedLinkV1:'+id+':')).slice(0,1000):[];
- for(const k of [...localKeys,...specific,...gameKeys,...history]){
+ out.assets=[...new Set(Array.isArray(p.assets)?p.assets.filter(publicAsset):[])].slice(0,MAX_HINTS);
+ // Supported data is never silently dropped merely to meet the aggregate limit.
+ for(const k of savedKeys(p.settings,id)){
   const v=p.settings?.[k];
   if(v===undefined)continue;
   if(!settingValid(k,v,id)){out.omitted++;continue}
-  out.settings[k]=v;if(!fits()){delete out.settings[k];out.omitted++}
+  out.settings[k]=v;
  }
- for(const x of playlistRows(p.playlists)){out.playlists.push(x);if(!fits()){out.playlists.pop();out.omitted++}}
+ out.playlists=playlistRows(p.playlists);
  if(Number.isSafeInteger(p.omitted)&&p.omitted>0)out.omitted+=Math.min(p.omitted,2000);
+ if(encoder.encode(JSON.stringify(out)).byteLength>MAX_PLAIN)throw Error('payload_too_large');
  return out;
 }
 async function collect(){
@@ -175,8 +221,8 @@ async function collect(){
  if((id||secret)&&(!validId(id)||!validSecret(secret)))throw Error('incomplete identity');
  const p={v:2,identity:id?{id,secret}:null,session:null,settings:{},cookies:{},assets:[],playlists:[]};
  if(id){try{p.session=JSON.parse(sessionStorage.getItem(SESSION)||'null')}catch{}}
- const history=id?Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).filter(k=>typeof k==='string'&&k.startsWith('linkBaseOpenedLinkV1:'+id+':')).slice(0,1000):[];
- for(const k of [...localKeys,...gameKeys,...(id?['linkCoreVisitorDmRead:'+id,'linkBaseSidebarV1:visitor:'+id,'linkBaseMusicOrderV1:visitor:'+id]:[]),...history]){const v=localStorage.getItem(k);if(v!==null)p.settings[k]=v}
+ const keys=Object.fromEntries(Array.from({length:localStorage.length},(_,i)=>[localStorage.key(i),true]));
+ for(const k of savedKeys(keys,id)){const v=localStorage.getItem(k);if(v!==null)p.settings[k]=v}
  for(const pair of document.cookie.split(';')){const i=pair.indexOf('=');if(i<0)continue;const k=pair.slice(0,i).trim();if(Object.hasOwn(COOKIE_VALUES,k))p.cookies[k]=pair.slice(i+1)}
  [p.assets,p.playlists]=await Promise.all([cacheHints(),playlistStore(false)]);
  return sanitize(p);
@@ -190,7 +236,7 @@ function restore(p){
   const old=localStorage.getItem(k);
   if(old===null||old===v){writes[k]=v;continue}
   if(localKeys.includes(k)||k.startsWith('linkCoreVisitorDmRead:')){
-   try{const merged=[...new Set([...JSON.parse(old),...JSON.parse(v)])].slice(-2000);const text=JSON.stringify(merged);if(settingValid(k,text,p.identity?.id)){writes[k]=text;continue}}catch{}
+   try{const merged=[...new Set([...JSON.parse(old),...JSON.parse(v)])];const text=JSON.stringify(merged);if(settingValid(k,text,p.identity?.id)){writes[k]=text;continue}}catch{}
   }
   if(scoreKeys.includes(k)||k.startsWith('linkBaseOpenedLinkV1:')){writes[k]=String(Math.max(settingValid(k,old,p.identity?.id)?Number(old):0,Number(v)));continue}
   if(k==='floppy2048_level_plays'){
@@ -234,8 +280,8 @@ async function entry(){
  if(new URLSearchParams(location.search).get('resetConsent')==='1')clearAuto();
  message('端末に保存されているデータを確認しています。');
  let state;
- try{state=await collect()}catch{
-  message('このブラウザの識別情報を安全に移行できません。元のサイトに戻れます。');
+ try{state=await collect()}catch(e){
+  message(e.message==='payload_too_large'?'保存データが転送上限を超えています。元のサイトで引き続き利用できます。':'このブラウザの識別情報を安全に移行できません。元のサイトに戻れます。');
   choice('通常の画面へ戻る',()=>location.replace('https://my-links-test.onrender.com/?routing=local'));return;
  }
  const hasPersonal=!!state.identity||Object.keys(state.settings).length>0||Object.keys(state.cookies).length>0||state.playlists.length>0||state.omitted>0;
@@ -245,15 +291,15 @@ async function entry(){
  if(!targets.includes(route.destination)||route.destination===location.origin)throw Error('router_invalid_response');
  $('detail').textContent=route.destination.replace('https://','')+' ／ 計測 '+new Date(route.measuredAt).toLocaleString('ja-JP');
  if(route.measurementDelayed)$('detail').textContent+=' ／ 計測遅延中（参考値）';
- if(!hasState||(!hasPersonal&&!route.receiver)){openDestination(route.destination);return}
- if(!route.receiver)throw Error('no_migration_destination');
+ if(!hasState||(!hasPersonal&&(!route.receiver||route.receiverVersion!==4))){openDestination(route.destination);return}
+ if(!route.receiver||route.receiverVersion!==4)throw Error('no_migration_destination');
  async function transfer(remember=false){
   $('action').disabled=true;setRoutingBusy(true);message('キャッシュと保存データを引き継いでいます。');
   if($('autoConsentRow'))$('autoConsentRow').hidden=true;
   try{
    const key=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
    const aes=await crypto.subtle.importKey('raw',key,'AES-GCM',false,['encrypt']);
-   const plain=encoder.encode(JSON.stringify(state));if(plain.byteLength>MAX_PLAIN)throw Error('payload_too_large');
+   const plain=await packPlain(state);
    const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(route.destination)},aes,plain);
    const r=await call('/api/handoff',{destination:route.destination,iv:b64(iv),ciphertext:b64(cipher)});
    if(!/^[A-Za-z0-9_-]{43}$/.test(r.code))throw Error('invalid code');
@@ -261,11 +307,11 @@ async function entry(){
    const target=new URL('/routing-receive.html',route.destination);
    target.hash='v=1&code='+r.code+'&key='+b64(key);
    location.replace(target.href);
-  }catch{setRoutingBusy(false);message('引き継ぎに失敗しました。元のデータは変更していません。');$('action').disabled=false;choice('再試行',()=>location.reload())}
+  }catch(e){setRoutingBusy(false);$('action').disabled=false;if(e.message==='payload_too_large'){message('保存データが転送上限を超えています。元のデータは変更していません。');choice('通常の画面へ戻る',()=>location.replace('https://my-links-test.onrender.com/?routing=local'));return}message('引き継ぎに失敗しました。元のデータは変更していません。');choice('再試行',()=>location.reload())}
  }
  // Public cache hints and non-credential settings move automatically.
  // Private login identity/playlist data require explicit consent, which can be remembered for 30 days.
- if(!state.identity&&!state.playlists.length){await transfer();return}
+ if(!state.identity&&!state.playlists.length&&!state.settings['lb-gas-ranking-name']){await transfer();return}
  if(state.identity&&getAuto(state.identity.id)){await transfer();return}
  message('利用者情報と保存データを、選択されたLINK BASE配信先へ暗号化して引き継ぎます。');
  const row=$('autoConsentRow');if(row&&state.identity)row.hidden=false;
@@ -281,8 +327,8 @@ async function receive(){
  const r=await call('/api/redeem',{code:m[1]}),iv=unb64(r.iv);
  if(iv.length!==12)throw Error('invalid IV');
  const aes=await crypto.subtle.importKey('raw',unb64(m[2]),'AES-GCM',false,['decrypt']);
- const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:encoder.encode(location.origin)},aes,unb64(r.ciphertext));
- if(plain.byteLength>MAX_PLAIN)throw Error('payload_too_large');
+ const wire=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:encoder.encode(location.origin)},aes,unb64(r.ciphertext));
+ const plain=await unpackPlain(new Uint8Array(wire));
  const p=sanitize(JSON.parse(decoder.decode(plain)));let restored;
  try{restored=restore(p)}catch(e){
   message(e.message==='identity conflict'?'この配信先には別の利用者情報があります。上書きしていません。':'設定を保存できませんでした。元の情報を保持しています。');
@@ -316,7 +362,9 @@ catch(e){
   origin:'このサイトの接続が許可されていません。',
   target:'この引き継ぎ先は許可されていません。',
   expired_or_invalid:'引き継ぎコードが無効か期限切れです。入口からやり直してください。',
-  router_invalid_response:'配信先の応答が正しくありません。'
+  router_invalid_response:'配信先の応答が正しくありません。',
+  payload_too_large:'保存データが転送上限を超えています。元のサイトのデータは変更していません。',
+  compressed_payload_unsupported:'このブラウザは圧縮データの復元に対応していません。元のサイトで利用できます。'
  };
  const code=Object.hasOwn(errors,e?.message)?e.message:'router_unavailable';
  message(errors[code]||'振り分け処理が失敗しました。既存データは変更していません。');

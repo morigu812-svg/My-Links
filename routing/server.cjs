@@ -7,7 +7,7 @@ const crypto=require('node:crypto');
 const ROOT=path.resolve(__dirname,'..');
 const TARGETS=Object.freeze(Array.from({length:6},(_,i)=>'https://link-base'+(i+1)+'.onrender.com'));
 const ENTRY_ALLOWED=['https://my-links-test.onrender.com','https://my-links-phdf.onrender.com','https://my-links-fzej.onrender.com'];
-const HOUR=3600000,GB=1000000000,MARKER='LINK_BASE_ROUTING_RECEIVER_V3';
+const HOUR=3600000,GB=1000000000,MARKER='LINK_BASE_ROUTING_RECEIVER_V4';
 const CACHE_MS=5*60000,RECEIVER_CACHE_MS=15000,HANDOFF_MS=90000,MAX_CIPHER=700000,MAX_RELAY_BYTES=8000000;
 const env=process.env;
 function split(s){return String(s||'').split(',').map(x=>x.trim()).filter(Boolean)}
@@ -219,7 +219,7 @@ function createApp(cfg,{discoverNodes=discover,probeReceiver=o=>health(o,true,cf
     const receiverRequired=u.searchParams.get('receiver')==='1',nodes=await (receiverRequired?refreshReceivers():refresh());
     const selected=pick(receiverRequired?nodes.filter(n=>n.receiver):nodes,cfg.reserve,o||'');
     if(!selected)return json(res,503,{error:receiverRequired?'no_migration_destination':'no_available_destination'});
-    return json(res,200,{destination:selected.origin,receiver:selected.receiver,measuredAt:new Date(selected.latest).toISOString(),measurementDelayed:Date.now()-selected.latest>4*HOUR});
+    return json(res,200,{destination:selected.origin,receiver:selected.receiver,receiverVersion:selected.receiver?4:null,measuredAt:new Date(selected.latest).toISOString(),measurementDelayed:Date.now()-selected.latest>4*HOUR});
    }
    if(req.method==='POST'&&u.pathname==='/api/handoff'){
     if(!o||(!cfg.entries.includes(o)&&o!==cfg.publicOrigin))return json(res,403,{error:'entry'});

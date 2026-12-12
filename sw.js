@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-sync-routing-test4';
+var CACHE_VERSION = 'link-base-main-sync-routing-cache-v4';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -294,7 +294,7 @@ self.addEventListener('fetch', function (event) {
         }
         // Adopt only fresh public files fetched from this destination by the routing receiver.
         if((STATIC_URLS.has(url.href)&&url.searchParams.has('v')&&!/\.html(?:\?|$)/i.test(url.pathname))||/^\/assets\/site-thumbnails\/[a-zA-Z0-9_-]+\.(?:webp|png|jpe?g)$/i.test(url.pathname)){
-          try{var warm=await caches.open('link-base-routing-warm-v2'),hit=await warm.match(request);if(usableStaticResponse(hit,url)){await cache.put(request,hit.clone());await warm.delete(request);return hit;}}catch(_){}
+          try{var warm=await caches.open('link-base-routing-warm-v4'),hit=await warm.match(request);if(usableStaticResponse(hit,url)){await cache.put(request,hit.clone());await warm.delete(request);return hit;}}catch(_){}
         }
         // A manual refresh removes cached code; revalidate it against the origin.
         var codeAsset = /\.(?:html|m?js|css|json|webmanifest)$/i.test(url.pathname);

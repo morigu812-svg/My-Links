@@ -36,3 +36,10 @@ V3 selects the highest-headroom eligible receiver when any personal saved data e
 
 ## Main parity (2026-12-12)
 The test application uses the main branch's deployed GAS endpoint and application source. Only the test entry redirect, receiver/cache integration, public router build configuration, and routing tests/diagnostic are retained as overlays. Previous test-only changes remain in Git history. A session issued by an older GAS deployment may require reauthentication; the existing backend authorization remains authoritative. No GAS deployment or database is changed by this source synchronization.
+
+
+## V4 cache continuity
+
+The compatible receiver version is 4. Transfer now includes verified legacy/native Suika and Pacman saves and import queues, the seasonal-emoji preference, ranking display name (not ranking credentials or pending submissions), same-browser warning acknowledgement, and the existing registration UI marker. Unicode MP3 filenames are supported when they are safe relative paths. Public cache hints are capped at 512; the receiver fetches eligible files from its own origin with MIME checks and revalidates code. Remaining files are fetched normally when needed; browser HTTP caches, external-origin caches and private response bodies cannot be copied directly.
+
+The plaintext limit is 2 MB, with optional browser gzip compression before encryption and the existing 512 KB encrypted-input/700 KB base64 relay limit. Decompression is bounded at 2 MB. If valid supported state cannot fit, the user stays on or can return to the original site rather than silently losing individual records. Original data is never deleted. Existing destination conflicts remain protected. Admin credentials, push subscription/revocation keys, virtual wallet, multiplayer and ranking identity secrets, pending score submissions, unknown keys and browser-inaccessible storage remain excluded. No permanent cross-origin synchronization is added. Deploy receiver V4 and verify real device transfer before production activation.
