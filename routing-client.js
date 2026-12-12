@@ -71,7 +71,8 @@ function restore(p){
  }
 }
 function openDestination(o){if(!targets.includes(o))throw Error('invalid destination');location.replace(o+'/')}
-function choice(label,handler){const b=$('action');b.hidden=false;b.textContent=label;b.onclick=handler}
+function setRoutingBusy(busy){const p=$('routingProgress');if(p)p.hidden=!busy}
+function choice(label,handler){setRoutingBusy(false);const b=$('action');b.hidden=false;b.textContent=label;b.onclick=handler}
 async function entry(){
  message('Renderの通信量と配信先を確認しています。');
  const route=await call('/api/route');
@@ -91,7 +92,7 @@ async function entry(){
  // The explicit consent is for moving a browser identity and a private visitor session.
  message('選択された配信先へ、この端末の利用者情報と設定を暗号化して引き継げます。');
  choice('引き継いで移動',async()=>{
-  $('action').disabled=true;
+  $('action').disabled=true;setRoutingBusy(true);message('利用者情報を引き継いでいます。');
   try{
    const key=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
    const aes=await crypto.subtle.importKey('raw',key,'AES-GCM',false,['encrypt']);
@@ -102,7 +103,7 @@ async function entry(){
    const target=new URL('/routing-receive.html',route.destination);
    target.hash='v=1&code='+r.code+'&key='+b64(key);
    location.replace(target.href);
-  }catch{message('引き継ぎに失敗しました。再試行してください。既存データは変更していません。');$('action').disabled=false}
+  }catch{setRoutingBusy(false);message('引き継ぎに失敗しました。再試行してください。既存データは変更していません。');$('action').disabled=false}
  });
 }
 async function receive(){
