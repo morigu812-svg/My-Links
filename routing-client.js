@@ -13,13 +13,22 @@ function unb64(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw Error('invalid encoding')
 function validId(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(v)}
 function validSecret(v){return typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)}
 function validSession(s,id){return s&&s.browserId===id&&typeof s.token==='string'&&s.token.length>0&&s.token.length<=2048&&Number.isFinite(s.expiresAt)&&s.expiresAt>Date.now()&&s.expiresAt<=Date.now()+14*3600000}
-function checkedRouter(){const u=new URL(window.LINK_BASE_ROUTER_ORIGIN||location.origin);if(u.protocol!=='https:'&&!(u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname)))throw Error('invalid router');if(u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('invalid router');return u.origin}
+function checkedRouter(){
+ const configured=window.LINK_BASE_ROUTER_ORIGIN||(window.LINK_BASE_ROUTER_SAME_ORIGIN===true?location.origin:'');
+ if(!configured)throw Error('router_not_configured');
+ let u;try{u=new URL(configured)}catch{throw Error('router_invalid_config')}
+ if(u.protocol!=='https:'&&!(u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname)))throw Error('router_invalid_config');
+ if(u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('router_invalid_config');
+ return u.origin;
+}
 async function call(endpoint,data){
- const c=new AbortController(),timer=setTimeout(()=>c.abort(),30000);
+ const router=checkedRouter(),c=new AbortController(),timer=setTimeout(()=>c.abort(),endpoint==='/api/route'?75000:30000);
  try{
-  const res=await fetch(checkedRouter()+endpoint,{method:data===undefined?'GET':'POST',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:c.signal});
-  if(!res.ok)throw Error('route '+res.status);
-  return await res.json();
+  let res;try{res=await fetch(router+endpoint,{method:data===undefined?'GET':'POST',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:c.signal})}catch{throw Error(c.signal.aborted?'router_timeout':'router_network')}
+  let payload;try{payload=await res.json()}catch{throw Error('router_not_deployed')}
+  if(!res.ok)throw Error(typeof payload?.error==='string'?payload.error:'router_http_error');
+  if(!payload||typeof payload!=='object')throw Error('router_invalid_response');
+  return payload;
  }finally{clearTimeout(timer)}
 }
 function sanitize(p){
@@ -66,7 +75,7 @@ function choice(label,handler){const b=$('action');b.hidden=false;b.textContent=
 async function entry(){
  message('Renderの通信量と配信先を確認しています。');
  const route=await call('/api/route');
- if(!targets.includes(route.destination)||route.destination===location.origin)throw Error('invalid destination');
+ if(!targets.includes(route.destination)||route.destination===location.origin)throw Error('router_invalid_response');
  $('detail').textContent=route.destination.replace('https://','')+' ／ 計測 '+new Date(route.measuredAt).toLocaleString('ja-JP');
  let state;
  try{state=collect()}catch{
@@ -101,7 +110,7 @@ async function receive(){
  const m=/^#v=1&code=([A-Za-z0-9_-]{43})&key=([A-Za-z0-9_-]{43})$/.exec(location.hash);
  // Remove capability from the current history entry before further work.
  history.replaceState(null,'',location.pathname);
- if(!m)throw Error('invalid handoff');
+ if(!m)throw Error('expired_or_invalid');
  message('利用者情報を引き継いでいます。');
  const r=await call('/api/redeem',{code:m[1]}),iv=unb64(r.iv);
  if(iv.length!==12)throw Error('invalid IV');
@@ -116,5 +125,28 @@ async function receive(){
  openDestination(location.origin);
 }
 try{if(document.body.dataset.routingPage==='receive')await receive();else await entry()}
-catch{message('配信先を確認できないか、引き継ぎの期限が切れました。無理に転送せず停止します。');$('detail').textContent='設定・接続状況を確認して、入口から再試行してください。';choice('再読み込み',()=>location.reload())}
+catch(e){
+ const errors={
+  router_not_configured:'振り分けサーバーの接続先が未設定です。',
+  router_invalid_config:'振り分けサーバーのURL設定が正しくありません。',
+  router_not_deployed:'指定した接続先に振り分けAPIが配信されていません。',
+  router_credentials_missing:'振り分けサーバーにRender APIキーが設定されていません。',
+  router_budgets_missing:'ワークスペースごとの通信量予算が未設定です。',
+  metrics_unavailable:'Renderの通信量を確認できません。APIの権限や計測データを確認してください。',
+  no_available_destination:'現在、安全に転送できる配信先がありません。',
+  router_timeout:'振り分けサーバーの応答に時間がかかっています。再試行してください。',
+  router_network:'振り分けサーバーとの通信に失敗しました。',
+  entry:'この入口からのアクセスは許可されていません。',
+  origin:'このサイトの接続が許可されていません。',
+  target:'この引き継ぎ先は許可されていません。',
+  expired_or_invalid:'引き継ぎコードが無効か期限切れです。入口からやり直してください。',
+  router_invalid_response:'配信先の応答が正しくありません。'
+ };
+ const code=Object.hasOwn(errors,e?.message)?e.message:'router_unavailable';
+ message(errors[code]||'振り分け処理が失敗しました。既存データは変更していません。');
+ $('detail').textContent='エラーコード: '+code;
+ if(document.body.dataset.routingPage==='receive'){
+  choice('入口に戻る',()=>location.replace('https://my-links-test.onrender.com/routing-live.html'));
+ }else choice('再試行',()=>location.reload());
+}
 })();
