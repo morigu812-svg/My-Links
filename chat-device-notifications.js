@@ -99,6 +99,14 @@
    preparing=task;
    try{return await task}finally{if(preparing===task)preparing=null;}
   }
+  async function unsubscribeIfUnused(){
+   if(currentRecords().length||busy.size)return;
+   try{
+    const registration=await navigator.serviceWorker?.getRegistration();
+    const subscription=await registration?.pushManager?.getSubscription();
+    if(!currentRecords().length&&!busy.size&&subscription)await subscription.unsubscribe();
+   }catch(_){}
+  }
   async function revoke(channel,r=record(channel)){
    if(!r?.revokeKey)return true;
    // Remove local opt-in before the network call; never renew a revoked record.
@@ -112,8 +120,7 @@
     const registration=await navigator.serviceWorker?.getRegistration();
     const tag='lb-chat-device-'+role+'-'+channel;
     for(const n of await registration?.getNotifications?.({tag})||[])n.close();
-    // Unsubscribe only if no other chat type on this origin still uses it.
-    if(!currentRecords().length&&!busy.size&&!ok)await (await registration?.pushManager?.getSubscription())?.unsubscribe();
+    // Do not unsubscribe a shared browser subscription while other types use it.
    }catch(_){}
    return ok;
   }
@@ -134,7 +141,9 @@
    if(!input.checked){
     busy.add(channel);sync('通知を解除しています…');
     const ok=await revoke(channel);
-    busy.delete(channel);sync(ok?'通知をオフにしました。':'解除を確認できません。次回接続時に再試行します。');
+    busy.delete(channel);
+    if(!ok)await unsubscribeIfUnused();
+    sync(ok?'通知をオフにしました。':'サーバー側の解除を確認できません。次回接続時に再試行します。');
     return;
    }
    const p=prepared,epoch=generation;
@@ -156,7 +165,7 @@
     if(!write(storageKey(role,channel),r))throw Error('通知設定を保存できません。');
     if(await register(channel,c,subscription,r,epoch))message='プッシュ通知をオンにしました。';
    }catch(error){message=r?'登録を確認できません。次回接続時に再試行します。':error.message||'端末の通知を許可してください。';}
-   finally{busy.delete(channel);sync();}
+   finally{busy.delete(channel);if(!same(c,epoch)&&!currentRecords().length)await unsubscribeIfUnused();sync();}
   }
   async function renew(force=false){
    if(renewing||busy.size||!supported())return;
@@ -177,12 +186,14 @@
      if(!sub){await revoke(channel,r);message='端末の購読が解除されています。通知をオンにし直してください。';continue;}
      try{await register(channel,c,sub,r,epoch);}catch(_){message='通知登録の更新を確認できません。';}
     }
-   }finally{renewing=false;if(dialog?.open)sync();}
+   }catch(_){message='通知登録の更新を確認できません。';}
+   finally{renewing=false;if(dialog?.open)sync();}
   }
   async function reset(){
    generation++;prepared=null;message='';
    if(dialog?.open)dialog.close();
-   await Promise.all(channels.map(channel=>revoke(channel)));
+   const results=await Promise.all(channels.map(channel=>revoke(channel)));
+   if(results.some(ok=>!ok))await unsubscribeIfUnused();
   }
   settings?.addEventListener('click',()=>{
    message='';sync();if(!dialog?.open)dialog?.showModal();

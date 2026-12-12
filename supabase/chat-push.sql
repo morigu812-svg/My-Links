@@ -122,9 +122,12 @@ begin
  if revoke_arg is null or revoke_arg !~ '^[0-9a-f]{64}$' then return false;end if;
  hashed:=extensions.digest(revoke_arg,'sha256');
  perform pg_advisory_xact_lock(hashtextextended(revoke_arg,0));
- -- Tombstone prevents an in-flight register from reviving an opt-out.
- insert into link_base_push.revoked(revoke_hash) values(hashed) on conflict do nothing;
+ -- Only a real subscription capability may create a tombstone. Random
+ -- unauthenticated revoke requests cannot grow the revoked table.
  delete from link_base_push.subscriptions where revoke_hash=hashed;
+ if found then
+  insert into link_base_push.revoked(revoke_hash) values(hashed) on conflict do nothing;
+ end if;
  return true;
 end
 $$;
