@@ -61,7 +61,9 @@ for(const [mode,expected] of [
 assert.match(visitor,/if\(visitorToken&&view!=='history'&&view!=='recent'&&cards.length>1\)reorderLinkCards/);
 assert.match(admin,/if\(token&&state.view!=='recent'&&cards.length>1\)reorderLinkCards/);
 for(const [html,script] of [['index.html','index-page.js'],['admin.html','admin-page.js']]){
- assert.ok(read(html).includes(script+'?v=workspace-idle12'));
- assert.ok(read('sw.js').includes(script+'?v=workspace-idle12'));
+ const tag=read(html).match(new RegExp('src="\\./'+script.replace(/\./g,'\\.')+'\\?v=([a-zA-Z0-9_.-]+)"','g'));
+ assert.equal(tag?.length,1,html+' should reference exactly one versioned '+script);
+ const versioned=tag[0].slice(7,-1);
+ assert.ok(read('sw.js').includes("'./"+versioned+"'"),'Service Worker must cache the exact deployed script version: '+versioned);
 }
 console.log('PASS: visitor/admin popularity order, search, favorites, blocked links, recent/history, count changes and stable DOM updates');

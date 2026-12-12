@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 function run(read){
  const sw=read('sw.js');
- for(const [file,count] of [['index.html',16],['admin.html',43]]){
+ for(const [file,count] of [['index.html',17],['admin.html',43]]){
   const html=read(file),side=html.slice(html.indexOf('<aside class="sidebar"'),html.indexOf('</aside>'));
   assert.equal((side.match(/class="lb-side-icon" aria-hidden="true"/g)||[]).length,count,file);
   assert.equal((side.match(/class="lb-side-title"/g)||[]).length,file==='admin.html'?45:count,file);
@@ -17,7 +17,7 @@ function run(read){
  for(const id of ['launch','menu','title','close','back','full','reload','move','transfer','metric','name-form','name','mode','refresh','retry','status','rank-status','rank-scroll','rows','rank-policy','old-save','podium','rank-empty','rank-loading'])assert.equal(markup.split('id="'+id+'"').length,2,id);
  assert.ok(markup.includes('class="menu-scroll"'));assert.ok(markup.includes('class="game-tools"'));assert.ok(markup.includes('table-layout:fixed;color:inherit'));
  assert.ok(host.includes('if(id!==rankEpoch)return;'));assert.ok(host.includes('title.textContent=name;'));assert.ok(host.includes('formatRankingScore(game,row.score)'));
- return 'PASS: 58 icons, stable preferences, 13 game documents, ranking controls and cache versions';
+ return 'PASS: 60 icons, stable preferences, 13 game documents, ranking controls and cache versions';
 }
 if(require.main===module)console.log(run(p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')));
 module.exports=run;

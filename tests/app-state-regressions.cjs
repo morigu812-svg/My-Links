@@ -26,7 +26,8 @@ test('a delayed link refresh leaves the current panel open',async()=>{
  assert(panelOpen);assert.equal(applied,1);assert.equal(nodes.refreshLinks.disabled,false);
 });
 function saveFixture(){
- const source=read('admin-page.js'),start=source.indexOf("  $('form').addEventListener('submit', async event => {"),end=source.indexOf('\n  // スマホ',start);
+ const source=read('admin-page.js'),start=source.indexOf("  $('form').addEventListener('submit', async event => {"),end=source.indexOf('\n  });',start)+6;
+ assert(start>=0&&end>start,'link-save handler not found');
  const prep=defer(),save=defer();let handler,token='old',calls=0,applied=0,closed=0;
  const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,{value:id==='fId'?'existing':'',checked:false,textContent:'',disabled:false,selectedOptions:[],addEventListener:(_,fn)=>handler=fn,querySelectorAll:()=>[],close:()=>closed++});return nodes.get(id)};
  const ctx={$:get,state:{busy:false,links:[],publicationRulesReady:false},adminSession:{getItem:()=>token},ADMIN_TOKEN_KEY:'token',thumbnailEditor:{prepare:()=>prep.promise,sync(){}},normalizeUrlForCompare:()=>'',setBusy:value=>ctx.state.busy=value,setStatus(){},syncPublicationControls(){},serverCall:()=>{calls++;return save.promise},apply:()=>applied++};
