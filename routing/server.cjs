@@ -15,8 +15,9 @@ function origin(s){try{const u=new URL(s);return u.protocol==='https:'&&!u.usern
 function configuration(){
  const entries=split(env.ROUTER_ENTRY_ORIGINS||ENTRY_ALLOWED[0]);
  if(entries.some(x=>!ENTRY_ALLOWED.includes(x)))throw Error('Invalid entry origin');
- const publicOrigin=env.ROUTER_PUBLIC_ORIGIN?origin(env.ROUTER_PUBLIC_ORIGIN):null;
- if(env.ROUTER_PUBLIC_ORIGIN&&!publicOrigin)throw Error('ROUTER_PUBLIC_ORIGIN must be an HTTPS origin');
+ const publicValue=env.ROUTER_PUBLIC_ORIGIN||env.RENDER_EXTERNAL_URL||'';
+ const publicOrigin=publicValue?origin(publicValue):null;
+ if(publicValue&&!publicOrigin)throw Error('ROUTER_PUBLIC_ORIGIN must be an HTTPS origin');
  const keys=[...new Set(split(env.RENDER_ROUTER_API_KEYS||env.RENDER_API_KEY))];
  const budgets=JSON.parse(env.ROUTER_WORKSPACE_BUDGETS_GB||'{}');
  if(!budgets||Array.isArray(budgets)||typeof budgets!=='object'||Object.entries(budgets).some(([k,v])=>!/^(tea|usr)-[a-z0-9]+$/.test(k)||typeof v!=='number'||!Number.isFinite(v)||v<=0))throw Error('Invalid workspace budget configuration');
@@ -99,7 +100,8 @@ async function health(o,receiver=false,routerOrigin=null){
  }catch{return false}
 }
 async function discover(cfg,now=Date.now()){
- if(!cfg.keys.length||!Object.keys(cfg.budgets).length)throw Error('Router credentials/budgets not configured');
+ if(!cfg.keys.length)throw Error('router_credentials_missing');
+ if(!Object.keys(cfg.budgets).length)throw Error('router_budgets_missing');
  // Only configured, already existing workspaces participate. Discover services via official API.
  // Each workspace is read using a key that can list that workspace; incomplete reads fail closed.
  const start=monthStart(now),ownerKeys=new Map();
@@ -127,8 +129,8 @@ function createApp(cfg){
   const now=Date.now();
   if(snapshot&&now-snapshot.at<CACHE_MS&&monthStart(snapshot.at)===monthStart(now))return snapshot.nodes;
   if(inflight)return inflight;
-  if(now<nextAttempt)throw Error('Metrics unavailable');
-  inflight=(async()=>{try{const nodes=await discover(cfg);if(!nodes.length)throw Error('No verified destinations');snapshot={at:Date.now(),nodes};return nodes}catch(e){snapshot=null;nextAttempt=Date.now()+30000;throw e}finally{inflight=null}})();
+  if(now<nextAttempt)throw Error('metrics_unavailable');
+  inflight=(async()=>{try{const nodes=await discover(cfg);if(!nodes.length)throw Error('metrics_unavailable');snapshot={at:Date.now(),nodes};return nodes}catch(e){snapshot=null;nextAttempt=Date.now()+30000;throw e}finally{inflight=null}})();
   return inflight;
  }
  function prune(){const now=Date.now();for(const [k,v] of handoffs)if(v.expires<=now)handoffs.delete(k)}
@@ -145,12 +147,14 @@ function createApp(cfg){
    const u=new URL(req.url,'http://localhost'),o=req.headers.origin;
    if(o&&allowed.has(o)){res.setHeader('Access-Control-Allow-Origin',o);res.setHeader('Vary','Origin')}
    if(req.method==='OPTIONS'){if(!allowed.has(o))return json(res,403,{error:'origin'});res.writeHead(204,{'Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600'});return res.end()}
-   if(req.method==='GET'&&u.pathname==='/health')return json(res,200,{ok:true,configured:cfg.keys.length>0&&Object.keys(cfg.budgets).length>0});
+   if(req.method==='GET'&&u.pathname==='/health')return json(res,200,{ok:true,configured:cfg.keys.length>0&&Object.keys(cfg.budgets).length>0,credentialsConfigured:cfg.keys.length>0,budgetsConfigured:Object.keys(cfg.budgets).length>0,publicOriginConfigured:!!cfg.publicOrigin});
    if(req.method==='GET'&&['/','/routing-live.html','/routing-receive.html','/routing-client.js'].includes(u.pathname))return file(res,u.pathname==='/'?'routing-live.html':u.pathname.slice(1));
-   if(req.method==='GET'&&u.pathname==='/routing-config.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end('window.LINK_BASE_ROUTER_ORIGIN='+JSON.stringify(cfg.publicOrigin||'')+';')}
+   if(req.method==='GET'&&u.pathname==='/routing-config.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end('window.LINK_BASE_ROUTER_ORIGIN='+JSON.stringify(cfg.publicOrigin||'')+';window.LINK_BASE_ROUTER_SAME_ORIGIN=true;')}
    if(o&&!allowed.has(o))return json(res,403,{error:'origin'});
    if(req.method==='GET'&&u.pathname==='/api/route'){
     if(o&&!cfg.entries.includes(o)&&o!==cfg.publicOrigin)return json(res,403,{error:'entry'});
+    if(!cfg.keys.length)return json(res,503,{error:'router_credentials_missing'});
+    if(!Object.keys(cfg.budgets).length)return json(res,503,{error:'router_budgets_missing'});
     const nodes=await refresh(),selected=pick(nodes,cfg.reserve,o||'');
     if(!selected)return json(res,503,{error:'no_available_destination'});
     return json(res,200,{destination:selected.origin,receiver:selected.receiver,measuredAt:new Date(selected.latest).toISOString()});
@@ -172,7 +176,7 @@ function createApp(cfg){
     handoffs.delete(b.code);return json(res,200,{iv:x.iv,ciphertext:x.ciphertext});
    }
    return json(res,404,{error:'not_found'});
-  }catch{return json(res,503,{error:'router_unavailable'})}
+  }catch(e){const code=['metrics_unavailable','router_credentials_missing','router_budgets_missing'].includes(e?.message)?e.message:'router_unavailable';return json(res,503,{error:code})}
  };
 }
 module.exports={sumMetric,pick,bytes,monthStart,createApp};
