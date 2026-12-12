@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-web-push23-main';
+var CACHE_VERSION = 'link-base-push-preview24-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -64,8 +64,8 @@ var STATIC_ASSETS = [
  './buttons.css?v=10',
  './admin-page.css?v=3',
  './admin-page.js?v=web-push22',
- './chat-device-notifications.js?v=3',
- './chat-device-notifications.css?v=1',
+ './chat-device-notifications.js?v=4',
+ './chat-device-notifications.css?v=2',
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
@@ -351,7 +351,13 @@ self.addEventListener('push',function(event){
     d.role==='admin'&&d.channel==='personal'?'利用者個人チャットに新着メッセージがあります。':
     d.role==='visitor'&&d.channel==='personal'?'管理者との個人チャットに新着メッセージがあります。':'';
   if(!body)return;
-  await self.registration.showNotification('LINK BASE',{
+  var title='LINK BASE';
+  if(typeof d.preview==='string'&&d.preview.trim()){
+   var chars=Array.from(d.preview);
+   body=chars.slice(0,181).join('');
+   title+='｜'+(d.role==='admin'&&d.channel==='staff'?'管理者専用チャット':d.role==='admin'?'利用者個人チャット':'管理者との個人チャット');
+  }
+  await self.registration.showNotification(title,{
    body,icon:new URL('./apple-touch-icon.png',self.registration.scope).href,
    tag:'lb-chat-device-'+d.role+'-'+d.channel,renotify:true,
    data:{kind:'lb-chat-device-v1',role:d.role,channel:d.channel}

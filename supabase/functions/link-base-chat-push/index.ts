@@ -36,7 +36,9 @@ async function dispatch(secret:string){
   const subscription={endpoint:job.endpoint,keys:{p256dh:job.p256dh,auth:job.auth}};
   if(!validChannel(job.role,job.channel)||!validSubscription(subscription))outcome="gone";
   else{
-   await webpush.sendNotification(subscription,JSON.stringify({kind:"lb-chat-device-v1",role:job.role,channel:job.channel}),
+   // The database returns preview text only for the authorized recipient's opt-in.
+   const preview=typeof job.preview==="string"?Array.from(job.preview).slice(0,181).join(""):"";
+   await webpush.sendNotification(subscription,JSON.stringify({kind:"lb-chat-device-v1",role:job.role,channel:job.channel,...(preview?{preview}:{})}),
    {vapidDetails:{subject:"https://github.com/morigu812-svg/My-Links",publicKey:keys.publicKey,privateKey:keys.privateKey},TTL:120,urgency:"high",timeout:5000});
    outcome="sent";sent++;
   }
@@ -67,9 +69,14 @@ Deno.serve(async(req)=>{
    const publicKey=await rpc("public_key",{});
    return typeof publicKey==="string"?reply({publicKey}):reply({error:"not ready"},503);
   }
+  if(b.action==="preview"){
+   if(typeof b.showPreview!=="boolean"||!validRevoke(b.revokeKey))return reply({error:"invalid preview setting"},400);
+   const result=await rpc("set_preview",{role_arg:b.role,channel_arg:b.channel,identity_arg:identity,revoke_arg:b.revokeKey,show_arg:b.showPreview});
+   return typeof result?.showPreview==="boolean"?reply({ok:true,showPreview:result.showPreview}):reply({error:"subscription not active"},409);
+  }
   if(b.action!=="register"||!validSubscription(b.subscription)||!validRevoke(b.revokeKey))return reply({error:"invalid subscription"},400);
   const result=await rpc("register",{role_arg:b.role,channel_arg:b.channel,identity_arg:identity,
    endpoint_arg:b.subscription.endpoint,key_arg:b.subscription.keys.p256dh,auth_arg:b.subscription.keys.auth,revoke_arg:b.revokeKey});
-  return reply({ok:true,expiresAt:result.expiresAt});
+  return reply({ok:true,expiresAt:result.expiresAt,showPreview:result.showPreview===true});
  }catch{return reply({error:"push service unavailable"},503);}
 });

@@ -7,3 +7,6 @@ html body #lbDeviceChatDialog{box-sizing:border-box;width:min(480px,calc(100vw -
 html body #lbDeviceChatDialog input[type=checkbox]{appearance:auto!important;width:20px!important;height:20px!important;min-width:20px!important;margin:0!important;accent-color:#91b9f8}
 #lbDeviceChatDialog .lb-device-actions{display:flex;justify-content:flex-end}
 #lbDeviceChatDialog .lb-device-actions button{min-height:44px}
+
+#lbDeviceChatDialog label.lb-device-preview{margin:-9px 0 2px 18px;min-height:36px;padding:6px 10px;font-size:12px;background:#101b2a;border-color:#30455e}
+#lbDeviceChatDialog label.lb-device-preview:has(input:disabled){opacity:.6}

@@ -57,6 +57,7 @@
   const channels=channelsFor(role),settings=document.getElementById('lbDeviceChatSettings');
   const dialog=document.getElementById('lbDeviceChatDialog'),status=document.getElementById('lbDeviceChatStatus');
   const inputs=new Map(channels.map(channel=>[channel,document.getElementById('lbDeviceChat-'+channel)]));
+  const previews=new Map(channels.map(channel=>[channel,document.getElementById('lbDeviceChatPreview-'+channel)]));
   const busy=new Set();
   let generation=0,prepared=null,preparing=null,renewing=false,message='';
   function context(){
@@ -73,7 +74,9 @@
     if(!input)continue;
     const r=own(channel,c);
     input.checked=!!r;
-    input.disabled=busy.has(channel)||!c||(!r&&(!available||denied||!prepared||prepared.token!==c.token));
+    input.disabled=busy.has(channel)||renewing||!c||(!r&&(!available||denied||!prepared||prepared.token!==c.token));
+    const preview=previews.get(channel);
+    if(preview){preview.checked=r?.showPreview===true;preview.disabled=busy.has(channel)||renewing||!c||!available||denied||r?.state!=='active'||r.expiresAt<=Date.now();}
    }
    const records=channels.map(channel=>own(channel,c)).filter(Boolean);
    const pending=records.some(r=>r.state!=='active'||r.expiresAt<=Date.now());
@@ -132,12 +135,12 @@
     queueRevoke(r.revokeKey);await flushRevocations();return false;
    }
    if(!data?.ok||!Number.isFinite(data.expiresAt)||data.expiresAt<=Date.now())throw Error('通知の登録を確認できません。');
-   if(!write(storageKey(role,channel),{...r,state:'active',expiresAt:data.expiresAt}))throw Error('通知設定を保存できません。');
+   if(!write(storageKey(role,channel),{...r,state:'active',expiresAt:data.expiresAt,showPreview:data.showPreview===true}))throw Error('通知設定を保存できません。');
    return true;
   }
   async function change(channel,input){
    const c=context();
-   if(!c||busy.has(channel)){sync();return;}
+   if(!c||busy.has(channel)||renewing){sync();return;}
    if(!input.checked){
     busy.add(channel);sync('通知を解除しています…');
     const ok=await revoke(channel);
@@ -167,13 +170,32 @@
    }catch(error){message=r?'登録を確認できません。次回接続時に再試行します。':error.message||'端末の通知を許可してください。';}
    finally{busy.delete(channel);if(!same(c,epoch)&&!currentRecords().length)await unsubscribeIfUnused();sync();}
   }
+  async function changePreview(channel,input){
+   const c=context(),r=own(channel,c),desired=input.checked,epoch=generation;
+   if(!c||r?.state!=='active'||r.expiresAt<=Date.now()||busy.has(channel)||renewing){sync();return;}
+   busy.add(channel);sync('本文表示の設定を保存しています…');
+   try{
+    const session=await issueSession(c.token);
+    if(!same(c,epoch)||record(channel)?.revokeKey!==r.revokeKey)return;
+    const data=await request({action:'preview',role,channel,revokeKey:r.revokeKey,showPreview:desired},session);
+    if(!same(c,epoch)||record(channel)?.revokeKey!==r.revokeKey)return;
+    if(!data?.ok||data.showPreview!==desired)throw Error('保存を確認できません。');
+    if(!write(storageKey(role,channel),{...record(channel),showPreview:desired}))throw Error('端末に設定を保存できません。');
+    message=desired?'通知にメッセージ内容を表示します。':'通知のメッセージ内容を非表示にしました。';
+    if(!desired){
+     const registration=await navigator.serviceWorker.getRegistration();
+     for(const notice of await registration?.getNotifications?.({tag:'lb-chat-device-'+role+'-'+channel})||[])notice.close();
+    }
+   }catch(_){message='本文表示の変更を確認できません。以前の設定が残る場合があります。通信を確認して再度お試しください。';}
+   finally{busy.delete(channel);sync();}
+  }
   async function renew(force=false){
    if(renewing||busy.size||!supported())return;
    const c=context(),epoch=generation;
    if(!c)return;
    const candidates=channels.filter(channel=>record(channel));
    if(!candidates.length)return;
-   renewing=true;
+   renewing=true;if(dialog?.open)sync();
    try{
     for(const channel of candidates){
      if(!same(c,epoch))break;
@@ -201,9 +223,10 @@
    if(c&&supported()&&Notification.permission!=='denied'){
     void prepare(c).then(()=>sync('')).catch(error=>sync(error.message));
    }
-   void flushRevocations();void renew();
+   void flushRevocations();void renew(true);
   });
   for(const [channel,input] of inputs)input?.addEventListener('change',()=>void change(channel,input));
+  for(const [channel,input] of previews)input?.addEventListener('change',()=>void changePreview(channel,input));
   // Only opted-in devices renew, and no unread polling is added.
   const resume=()=>{if(!document.hidden){void flushRevocations();void renew();}};
   document.addEventListener('visibilitychange',resume);
