@@ -1,0 +1,177 @@
+'use strict';
+// Dedicated, opt-in router runtime. Never serve Render API credentials to the browser.
+const http=require('node:http');
+const fs=require('node:fs');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const ROOT=path.resolve(__dirname,'..');
+const TARGETS=Object.freeze(Array.from({length:6},(_,i)=>'https://link-base'+(i+1)+'.onrender.com'));
+const ENTRY_ALLOWED=['https://my-links-test.onrender.com','https://my-links-phdf.onrender.com','https://my-links-fzej.onrender.com'];
+const HOUR=3600000,GB=1000000000,MARKER='LINK_BASE_ROUTING_RECEIVER_V1';
+const CACHE_MS=5*60000,HANDOFF_MS=90000;
+const env=process.env;
+function split(s){return String(s||'').split(',').map(x=>x.trim()).filter(Boolean)}
+function origin(s){try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash?u.origin:null}catch{return null}}
+function configuration(){
+ const entries=split(env.ROUTER_ENTRY_ORIGINS||ENTRY_ALLOWED[0]);
+ if(entries.some(x=>!ENTRY_ALLOWED.includes(x)))throw Error('Invalid entry origin');
+ const publicOrigin=env.ROUTER_PUBLIC_ORIGIN?origin(env.ROUTER_PUBLIC_ORIGIN):null;
+ if(env.ROUTER_PUBLIC_ORIGIN&&!publicOrigin)throw Error('ROUTER_PUBLIC_ORIGIN must be an HTTPS origin');
+ const keys=[...new Set(split(env.RENDER_ROUTER_API_KEYS||env.RENDER_API_KEY))];
+ const budgets=JSON.parse(env.ROUTER_WORKSPACE_BUDGETS_GB||'{}');
+ if(!budgets||Array.isArray(budgets)||typeof budgets!=='object'||Object.entries(budgets).some(([k,v])=>!/^(tea|usr)-[a-z0-9]+$/.test(k)||typeof v!=='number'||!Number.isFinite(v)||v<=0))throw Error('Invalid workspace budget configuration');
+ const reserve=Number(env.ROUTER_RESERVE_GB||'0.5')*GB;
+ if(!Number.isFinite(reserve)||reserve<0)throw Error('Invalid reserve');
+ return {entries,publicOrigin,keys,budgets,reserve};
+}
+function monthStart(now){const d=new Date(now);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)}
+function bytes(value,unit){
+ if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw Error('Invalid bandwidth number');
+ const u=String(unit||'').toLowerCase().trim();
+ const mult={b:1,byte:1,bytes:1,kb:1000,mb:1000000,gb:GB,tb:1000*GB,kib:1024,mib:1048576,gib:1073741824,tib:1099511627776}[u];
+ if(!mult)throw Error('Unknown bandwidth unit');
+ const n=value*mult;if(!Number.isFinite(n))throw Error('Bandwidth overflow');return n;
+}
+// The official bandwidth endpoint returns hourly usage amounts, not a cumulative counter.
+// Reject ambiguous/missing data rather than treating it as zero.
+function sumMetric(raw,start,end,id){
+ if(!Array.isArray(raw)||!raw.length)throw Error('Missing bandwidth series');
+ let series=raw.filter(s=>Array.isArray(s.labels)&&s.labels.some(l=>['resource','service'].includes(l.field)&&l.value===id));
+ if(!series.length&&raw.length===1&&Array.isArray(raw[0].labels)&&!raw[0].labels.some(l=>['resource','service'].includes(l.field)))series=raw;
+ if(series.length!==1)throw Error('Ambiguous bandwidth series');
+ const s=series[0];if(!Array.isArray(s.values)||!s.values.length)throw Error('Missing bandwidth values');
+ let total=0;const seen=new Set();
+ for(const p of s.values){
+  const t=Date.parse(p.timestamp);
+  if(!Number.isFinite(t)||seen.has(t))throw Error('Invalid/duplicate bandwidth hour');
+  seen.add(t);
+  // Timestamp is the end of the measurement window. Exclude the previous month's closing sample.
+  if(t<=start||t>end)continue;
+  total+=bytes(p.value,p.unit||s.unit);
+ }
+ if(!seen.size||!Number.isFinite(total))throw Error('Invalid bandwidth total');
+ const latest=Math.max(...seen);
+ if(latest<end-4*HOUR||latest<=start)throw Error('Bandwidth data stale or missing this month');
+ return {total,latest};
+}
+function pick(nodes,reserve,excluded=''){
+ return nodes.filter(x=>TARGETS.includes(x.origin)&&x.origin!==excluded&&x.ready&&Number.isFinite(x.remaining)&&x.remaining>reserve)
+   .sort((a,b)=>b.remaining-a.remaining||a.origin.localeCompare(b.origin))[0]||null;
+}
+async function api(key,endpoint,params={}){
+ const u=new URL('https://api.render.com/v1/'+endpoint);
+ for(const [k,v] of Object.entries(params))if(v!==undefined)u.searchParams.set(k,String(v));
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+key,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error('Render API '+r.status);
+ return r.json();
+}
+async function list(key,endpoint,params={}){
+ const rows=[];let cursor;
+ for(let i=0;i<40;i++){
+  const page=await api(key,endpoint,{...params,limit:100,cursor});
+  if(!Array.isArray(page))throw Error('Invalid list response');
+  rows.push(...page);
+  if(page.length<100)return rows;
+  const next=page.at(-1)?.cursor;if(!next||next===cursor)throw Error('Invalid pagination');
+  cursor=next;
+ }
+ throw Error('Too many pages');
+}
+async function mapLimit(items,n,fn){
+ const out=new Array(items.length);let i=0;
+ await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;out[k]=await fn(items[k])}}));
+ return out;
+}
+async function health(o,receiver=false){
+ try{
+  const url=o+(receiver?'/routing-receive.html':'/');
+  const res=await fetch(url,{method:receiver?'GET':'HEAD',redirect:'error',signal:AbortSignal.timeout(6000),headers:{'Cache-Control':'no-cache'}});
+  if(!res.ok)return false;
+  if(!receiver)return true;
+  const reader=res.body.getReader(),decoder=new TextDecoder();let chunk='',size=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>32768)return false;chunk+=decoder.decode(value,{stream:true});if(chunk.includes(MARKER))return true}return false}
+  finally{await reader.cancel().catch(()=>{})}
+ }catch{return false}
+}
+async function discover(cfg,now=Date.now()){
+ if(!cfg.keys.length||!Object.keys(cfg.budgets).length)throw Error('Router credentials/budgets not configured');
+ // Only configured, already existing workspaces participate. Discover services via official API.
+ // Each workspace is read using a key that can list that workspace; incomplete reads fail closed.
+ const start=monthStart(now),ownerKeys=new Map();
+ await mapLimit(cfg.keys,3,async key=>{
+  try{for(const row of await list(key,'owners')){const id=row.owner?.id;if(id&&Object.hasOwn(cfg.budgets,id)&&!ownerKeys.has(id))ownerKeys.set(id,key)}}catch{}
+ });
+ const groups=await mapLimit([...ownerKeys],3,async ([owner,key])=>{
+  try{
+   const rows=await list(key,'services',{ownerId:owner,includePreviews:false});
+   const services=rows.map(x=>x.service);
+   if(services.some(s=>!s||s.ownerId!==owner||!s.id))throw Error('Invalid service listing');
+   const candidates=services.filter(s=>TARGETS.includes(origin(s.serviceDetails?.url))&&s.suspended==='not_suspended');
+   if(!candidates.length)return [];
+   const readings=await mapLimit(services,4,async s=>sumMetric(await api(key,'metrics/bandwidth',{resource:s.id,startTime:new Date(start).toISOString(),endTime:new Date(now).toISOString()}),start,now,s.id));
+   const total=readings.reduce((a,x)=>a+x.total,0),latest=Math.min(...readings.map(x=>x.latest));
+   const remaining=Math.max(0,cfg.budgets[owner]*GB-total);
+   return mapLimit(candidates,3,async s=>{const o=origin(s.serviceDetails.url);const ready=await health(o);return {origin:o,remaining,latest,ready,receiver:ready&&await health(o,true)}});
+  }catch{return []}
+ });
+ return groups.flat();
+}
+function createApp(cfg){
+ const handoffs=new Map();let snapshot=null,inflight=null,nextAttempt=0;
+ async function refresh(){
+  const now=Date.now();
+  if(snapshot&&now-snapshot.at<CACHE_MS&&monthStart(snapshot.at)===monthStart(now))return snapshot.nodes;
+  if(inflight)return inflight;
+  if(now<nextAttempt)throw Error('Metrics unavailable');
+  inflight=(async()=>{try{const nodes=await discover(cfg);if(!nodes.length)throw Error('No verified destinations');snapshot={at:Date.now(),nodes};return nodes}catch(e){snapshot=null;nextAttempt=Date.now()+30000;throw e}finally{inflight=null}})();
+  return inflight;
+ }
+ function prune(){const now=Date.now();for(const [k,v] of handoffs)if(v.expires<=now)handoffs.delete(k)}
+ function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(value))}
+ async function body(req){
+  if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))throw Error('JSON required');
+  let size=0,parts=[];for await(const p of req){size+=p.length;if(size>20000)throw Error('Payload too large');parts.push(p)}
+  return JSON.parse(Buffer.concat(parts).toString('utf8'));
+ }
+ function file(res,name){const data=fs.readFileSync(path.join(ROOT,name));res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});res.end(data)}
+ const allowed=new Set([...cfg.entries,...TARGETS,...(cfg.publicOrigin?[cfg.publicOrigin]:[])]);
+ return async(req,res)=>{
+  try{
+   const u=new URL(req.url,'http://localhost'),o=req.headers.origin;
+   if(o&&allowed.has(o)){res.setHeader('Access-Control-Allow-Origin',o);res.setHeader('Vary','Origin')}
+   if(req.method==='OPTIONS'){if(!allowed.has(o))return json(res,403,{error:'origin'});res.writeHead(204,{'Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600'});return res.end()}
+   if(req.method==='GET'&&u.pathname==='/health')return json(res,200,{ok:true,configured:cfg.keys.length>0&&Object.keys(cfg.budgets).length>0});
+   if(req.method==='GET'&&['/','/routing-live.html','/routing-receive.html','/routing-client.js'].includes(u.pathname))return file(res,u.pathname==='/'?'routing-live.html':u.pathname.slice(1));
+   if(req.method==='GET'&&u.pathname==='/routing-config.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end('window.LINK_BASE_ROUTER_ORIGIN='+JSON.stringify(cfg.publicOrigin||'')+';')}
+   if(o&&!allowed.has(o))return json(res,403,{error:'origin'});
+   if(req.method==='GET'&&u.pathname==='/api/route'){
+    if(o&&!cfg.entries.includes(o)&&o!==cfg.publicOrigin)return json(res,403,{error:'entry'});
+    const nodes=await refresh(),selected=pick(nodes,cfg.reserve,o||'');
+    if(!selected)return json(res,503,{error:'no_available_destination'});
+    return json(res,200,{destination:selected.origin,receiver:selected.receiver,measuredAt:new Date(selected.latest).toISOString()});
+   }
+   if(req.method==='POST'&&u.pathname==='/api/handoff'){
+    if(!o||(!cfg.entries.includes(o)&&o!==cfg.publicOrigin))return json(res,403,{error:'entry'});
+    const b=await body(req),nodes=await refresh(),selected=pick(nodes,cfg.reserve,o);
+    if(!selected||!selected.receiver||b.destination!==selected.origin)return json(res,409,{error:'destination_changed_or_unavailable'});
+    if(!/^[A-Za-z0-9_-]{16}$/.test(b.iv||'')||! /^[A-Za-z0-9_-]{24,16000}$/.test(b.ciphertext||''))return json(res,400,{error:'ciphertext'});
+    prune();if(handoffs.size>=3000)return json(res,503,{error:'busy'});
+    const code=crypto.randomBytes(32).toString('base64url');
+    handoffs.set(code,{destination:selected.origin,iv:b.iv,ciphertext:b.ciphertext,expires:Date.now()+HANDOFF_MS});
+    return json(res,201,{code});
+   }
+   if(req.method==='POST'&&u.pathname==='/api/redeem'){
+    if(!TARGETS.includes(o))return json(res,403,{error:'target'});
+    const b=await body(req);prune();const x=handoffs.get(b.code);
+    if(!x||x.destination!==o)return json(res,404,{error:'expired_or_invalid'});
+    handoffs.delete(b.code);return json(res,200,{iv:x.iv,ciphertext:x.ciphertext});
+   }
+   return json(res,404,{error:'not_found'});
+  }catch{return json(res,503,{error:'router_unavailable'})}
+ };
+}
+module.exports={sumMetric,pick,bytes,monthStart,createApp};
+if(require.main===module){
+ const cfg=configuration(),server=http.createServer(createApp(cfg));
+ server.requestTimeout=30000;server.headersTimeout=15000;server.listen(Number(env.PORT)||8080,'0.0.0.0',()=>console.log('LINK BASE router listening'));
+}
