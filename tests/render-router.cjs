@@ -25,3 +25,5 @@ test('reserve enforced',()=>assert.equal(pick([node(1,3),node(2,4)],4),null));
 test('current origin excluded',()=>assert.equal(pick([node(1,3),node(2,5)],0,target(2)).origin,target(1)));
 test('unapproved destination rejected',()=>assert.equal(pick([{origin:'https://example.com',remaining:999,ready:true},node(1,3)],0).origin,target(1)));
 test('ties deterministic',()=>assert.equal(pick([node(2,5),node(1,5)],0).origin,target(1)));
+
+test('test-only grace accepts five-hour-old measured sample, default stays strict',()=>{const data=metric([point(end-5*hour,.5)]);assert.throws(()=>sumMetric(data,start,end,id));assert.equal(sumMetric(data,start,end,id,6*hour).total,500000000);assert.throws(()=>sumMetric(metric([point(end-6*hour-1,.5)]),start,end,id,6*hour));});
