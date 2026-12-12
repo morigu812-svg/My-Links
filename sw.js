@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-directory-page20-main';
+var CACHE_VERSION = 'link-base-device-chat21-main';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -63,11 +63,13 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=directory-page20',
+ './admin-page.js?v=device-chat21',
+ './chat-device-notifications.js?v=1',
+ './chat-device-notifications.css?v=1',
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=workspace-idle12',
+ './index-page.js?v=device-chat21',
  './memos-page.css?v=3',
  './memos-page.js?v=bridge-current1',
  './chat-html.js?v=1',
@@ -317,3 +319,23 @@ self.addEventListener('fetch', function (event) {
 
 
 
+
+/* Open only a fixed same-origin role page. The page still checks its session. */
+self.addEventListener('notificationclick', function(event){
+  var data=event.notification.data;
+  if(data?.kind!=='lb-chat-device-v1')return;
+  event.notification.close();
+  if(!((data.role==='admin'&&(data.channel==='staff'||data.channel==='personal'))||
+       (data.role==='visitor'&&data.channel==='personal')))return;
+  var target=new URL(data.role==='admin'?'./admin.html':'./index.html',self.registration.scope);
+  event.waitUntil((async function(){
+    var windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    var client=windows.find(function(item){
+      try{var url=new URL(item.url);return url.origin===target.origin&&url.pathname===target.pathname;}catch(_){return false;}
+    });
+    if(client){
+      await client.focus();
+      client.postMessage({kind:'lb-chat-device-open-v1',role:data.role,channel:data.channel});
+    }else await self.clients.openWindow(target.href);
+  })().catch(function(){}));
+});

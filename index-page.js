@@ -502,6 +502,7 @@ function showVisitorBan() {
   $('visitorBanTitle').focus();
 }
 function showVisitorLogin(message){
+  globalThis.LinkBaseChatDeviceNotifications?.reset();
   visitorTermsReadyToken='';visitorTermsAccepted=false;
   if(visitorTermsGate)visitorTermsGate.finish(false);
   if(visitorTermsDialog.open)visitorTermsDialog.close();
@@ -581,7 +582,10 @@ const viewerChatRealtime = window.createChatRealtime?.(
     return call('getChatRealtimeSession', token, secret, '');
   },
   topics => {
-    if (topics.some(topic=>topic.startsWith('lc-chat-direct-vb_'))) void viewerDirectChat?.refresh();
+    if (topics.some(topic=>topic.startsWith('lc-chat-direct-vb_'))) {
+      if(visitorDeviceNotifications?.enabled('personal'))void checkVisitorDmNotice();
+      void viewerDirectChat?.refresh();
+    }
     if (topics.some(topic=>!topic.startsWith('lc-chat-direct-vb_')) && !document.hidden && chatOverlay.classList.contains('open')) void refreshChat();
   }
 );
@@ -671,18 +675,32 @@ visitorDmNotice.addEventListener('click', () => {
  viewerDirectChat.open();
  visitorDmNotice.hidden = true;
 });
+const visitorDeviceNotifications=window.LinkBaseChatDeviceNotifications?.create({
+ role:'visitor',
+ getContext:()=>{
+  const saved=readVisitorSession();
+  return visitorToken&&visitorTermsReadyToken===visitorToken&&saved?.token===visitorToken&&!visitorDowntimeDialog.open
+   ? {token:visitorToken,identity:saved.browserId}:null;
+ },
+ refresh:()=>void checkVisitorDmNotice(),
+ viewing:()=>!document.hidden&&!!document.querySelector('.visitor-dm-main.open'),
+ onOpen:()=>openVisitorPrivateChat()
+});
 async function checkVisitorDmNotice() {
- if (!visitorToken || document.hidden || visitorDowntimeDialog.open) { visitorDmNotice.hidden = true; return; }
+ if (!visitorToken || (document.hidden&&!visitorDeviceNotifications?.enabled('personal')) || visitorDowntimeDialog.open) { visitorDmNotice.hidden = true; return; }
  if (visitorDmChecking) return;
  const token = visitorToken;
  visitorDmChecking = true;
  try {
   prepareVisitorDmRead();
   const result = await call('visitorDirectChatProxy', {operation:'read',browser:'',summary:true}, token);
-  if (token !== visitorToken || document.hidden) return;
-  setVisitorReplyGate(!!result.replyRequired);
+  if (token !== visitorToken) return;
   const incoming = (result.messages || []).filter(item => !item.own);
-  const count = incoming.filter(item => !visitorDmReadIds.has(String(item.id))).length;
+  const unread=incoming.filter(item=>!visitorDmReadIds.has(String(item.id)));
+  visitorDeviceNotifications?.observe('personal',token,{ids:unread.map(item=>String(item.id))});
+  if(document.hidden)return;
+  setVisitorReplyGate(!!result.replyRequired);
+  const count = unread.length;
   visitorDmNotice.textContent = '管理者から個人チャットが届いています · 未読 ' + count + '件';
   visitorDmNotice.hidden = count === 0;
   if (count) void viewerDirectChat.refresh();

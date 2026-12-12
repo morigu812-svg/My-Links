@@ -142,7 +142,7 @@
 
   // Collapse overlapping reads, scoped to the current authenticated session.
   const pendingAdminReads = new Map();
-  const sharedAdminReads = new Set(['getLinks','getChatRealtimeSession','getLinkViewCounts','getAdminVisitorChatRead','getChatMessages','getStaffChatPresence']);
+  const sharedAdminReads = new Set(['getLinks','getChatRealtimeSession','getLinkViewCounts','getAdminVisitorChatRead','getChatMessages','getStaffChatPresence','getStaffChatMessages']);
   function serverCall(method, ...args) {
     if(!sharedAdminReads.has(method))return serverCallRaw(method,...args);
     const key=JSON.stringify([adminSession.getItem(ADMIN_TOKEN_KEY)||'',method,args]);
@@ -658,6 +658,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
   let resumeLinkEdit = false;
   function showAdminReauthentication(message) {
+    globalThis.LinkBaseChatDeviceNotifications?.reset();
     clearAdminCounter();
     adminVisitorDirectChat.close();
     adminChatRealtime?.stop();
@@ -3682,6 +3683,8 @@ $('closeChat').addEventListener('click', closeMainChat);
       return token ? serverCall('getChatRealtimeSession', token, '', staffBrowserId) : {enabled:false};
     },
     topics => {
+      if (topics.some(topic => topic.startsWith('lc-chat-staff-'))) void checkStaffDeviceNotice();
+      if (topics.includes('lc-chat-direct-admin') && adminDeviceNotifications?.enabled('personal')) void checkVisitorPersonalChat();
       if (document.hidden) return;
       if (topics.some(topic => topic.startsWith('lc-chat-staff-'))) void refreshStaffChat();
       if (topics.includes('lc-chat-direct-admin')) void adminVisitorDirectChat.refresh();
@@ -3713,6 +3716,31 @@ $('closeChat').addEventListener('click', closeMainChat);
   $('adminChatNotices').prepend(personalChatNotice);
   let personalChatUnread = [];
   let personalChatChecking = false;
+  const adminDeviceNotifications = window.LinkBaseChatDeviceNotifications?.create({
+    role:'admin',
+    getContext:()=>{
+      const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+      return token&&Number(adminSession.getItem(ADMIN_EXPIRY_KEY))>Date.now()
+        ? {token,identity:staffBrowserId} : null;
+    },
+    refresh:channel=>{if(channel==='staff')void checkStaffDeviceNotice();else void checkVisitorPersonalChat();},
+    viewing:channel=>!document.hidden&&(channel==='staff'?staffChat.classList.contains('open'):!!document.querySelector('.visitor-dm-main.open')),
+    onOpen:channel=>{if(channel==='staff')$('sideStaffChat').click();else openVisitorPersonalChatList();}
+  });
+  let staffDeviceNoticeChecking=false;
+  async function checkStaffDeviceNotice(){
+    if(!adminDeviceNotifications?.enabled('staff')||staffDeviceNoticeChecking)return;
+    const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+    if(!token)return;
+    staffDeviceNoticeChecking=true;
+    try{
+      const result=await readStaffRoom(token,{mode:'summary'});
+      if(token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
+      adminDeviceNotifications.observe('staff',token,{count:result?.unreadCount});
+    }catch(_){}finally{staffDeviceNoticeChecking=false;}
+  }
+  setInterval(()=>{void checkStaffDeviceNotice();},15000);
+  document.addEventListener('visibilitychange',()=>{void checkStaffDeviceNotice();});
   async function markVisitorPersonalRead(messages) {
     const ids = messages.filter(item => !item.own).map(item => String(item.id));
     if (!ids.length) return;
@@ -3741,16 +3769,20 @@ $('closeChat').addEventListener('click', closeMainChat);
   });
   async function checkVisitorPersonalChat() {
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
-    if (!token || document.hidden) { personalChatNotice.hidden = true; return; }
+    if (!token || (document.hidden && !adminDeviceNotifications?.enabled('personal'))) { personalChatNotice.hidden = true; return; }
     if (personalChatChecking) return;
     personalChatChecking = true;
     try {
       await loadVisitorChatRead();
+      if(token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
       const result = await serverCall('visitorDirectChatProxy',{operation:'list'});
-      if (token !== adminSession.getItem(ADMIN_TOKEN_KEY) || document.hidden) return;
-      (result.rooms || []).forEach(room => { if (typeof room.browserName === 'string') visitorBrowserNames.set(room.browserId, room.browserName); });
-      personalChatUnread = (result.incoming || []).filter(item =>
+      if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
+      const unread=(result.incoming || []).filter(item =>
         /^[A-Za-z0-9_-]{8,100}$/.test(item.browserId) && !readVisitorChatIds.has(String(item.id)));
+      adminDeviceNotifications?.observe('personal',token,{ids:unread.map(item=>String(item.id))});
+      if(document.hidden)return;
+      (result.rooms || []).forEach(room => { if (typeof room.browserName === 'string') visitorBrowserNames.set(room.browserId, room.browserName); });
+      personalChatUnread = unread;
       updatePersonalChatNotice();
       if (personalChatUnread.length) void adminVisitorDirectChat.refresh();
     } catch (_) {
@@ -4232,6 +4264,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     requestAnimationFrame(()=>setTimeout(()=>{
       if(!token||token!==adminSession.getItem(ADMIN_TOKEN_KEY)||document.hidden)return;
       void refreshStaffChat();
+      void checkStaffDeviceNotice();
       void checkVisitorPersonalChat();
       void refreshLinkReportBadge();
       startAdminChatRealtime();
