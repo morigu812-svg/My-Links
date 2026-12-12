@@ -2,8 +2,10 @@
 <html lang="ja">
 <head>
 <script id="lb-routing-first">(function(){
- // Only the test site's plain, top-level entry is routed. Leave deep links and offline use intact.
- if(location.origin!=='https://my-links-test.onrender.com'||window.top!==window.self)return;
+ // Production entry requires an explicit build opt-in.
+ const productionRouting=false;
+ const productionEntry=['https://my-links-phdf.onrender.com','https://my-links-fzej.onrender.com'].includes(location.origin);
+ if(!(location.origin==='https://my-links-test.onrender.com'||(productionRouting&&productionEntry))||window.top!==window.self)return;
  if(location.pathname!=='/'&&location.pathname!=='/index.html')return;
  if(location.search||location.hash||navigator.onLine===false)return;
  location.replace('/routing-live.html');

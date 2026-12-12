@@ -124,3 +124,21 @@ test('V4 packs large data without dropping fields; gzip decode is bounded',async
 test('latest main wallpaper choices are preserved during handoff',()=>{
  const x=client();for(const wallpaper of ['california','nordic','miami'])assert.equal(x.sanitize(fixture({cookies:{linkBaseWallpaperV1:wallpaper}})).cookies.linkBaseWallpaperV1,wallpaper);
 });
+
+test('production routing is opt-in and preserves local fallback, deep links and offline use',()=>{
+ const script=fs.readFileSync(require.resolve('../index.html'),'utf8').split('<script id="lb-routing-first">')[1].split('</script>')[0];
+ function run(origin,enabled,overrides={},online=true){
+  let redirect;const window={};window.top=window.self=window;
+  vm.runInNewContext(enabled?script.replace('productionRouting=false','productionRouting=true'):script,{window,navigator:{onLine:online},location:{origin,pathname:'/',replace:url=>redirect=url,...overrides}});
+  return redirect;
+ }
+ assert.equal(run(entry,false),'/routing-live.html');
+ assert.equal(run(target,true),undefined);
+ for(const name of ['phdf','fzej']){
+  const url='https://my-links-'+name+'.onrender.com';
+  assert.equal(run(url,false),undefined);
+  assert.equal(run(url,true),'/routing-live.html');
+  assert.equal(run(url,true,{},false),undefined);
+  for(const options of [{search:'?routing=local'},{hash:'#chat'},{pathname:'/admin.html'}])assert.equal(run(url,true,options),undefined);
+ }
+});

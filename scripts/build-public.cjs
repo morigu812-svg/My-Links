@@ -16,6 +16,12 @@ function build(){
  const staging=fs.mkdtempSync(path.join(root,'.dist-stage-'));
  try{
   for(const file of files){const source=path.join(root,file),dest=path.join(staging,file);if(!fs.lstatSync(source).isFile())throw Error('Nonregular file: '+file);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(source,dest);}
+  if(process.env.LINK_BASE_PRODUCTION_ROUTING==='1'){
+   const index=path.join(staging,'index.html');
+   const html=fs.readFileSync(index,'utf8');
+   if(!html.includes('const productionRouting=false;'))throw Error('Missing routing switch');
+   fs.writeFileSync(index,html.replace('const productionRouting=false;','const productionRouting=true;'));
+  }
   // Public API origin only; the private Render API key must never enter dist.
   if(process.env.ROUTER_PUBLIC_ORIGIN){
    const u=new URL(process.env.ROUTER_PUBLIC_ORIGIN);

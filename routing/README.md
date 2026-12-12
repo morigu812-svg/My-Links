@@ -1,4 +1,6 @@
-# LINK BASE: Render 配信振り分け (test only)
+# LINK BASE: Render 配信振り分け (production opt-in)
+
+本番公開時は先に配信先6件の受信ページを確認し、ルーターの ROUTER_ENTRY_ORIGINS に https://my-links-test.onrender.com,https://my-links-phdf.onrender.com,https://my-links-fzej.onrender.com を設定する。入口2件のみ LINK_BASE_PRODUCTION_ROUTING=1 で npm run build を実行し dist を配信する。解除は変数を削除して再ビルド。直接ログインは各入口の /?routing=local を使う。
 
 `routing-live.html` is the opt-in entry. The test site's normal root opens the routing entry first; main branch, production services, GAS and database remain unchanged by this test change. The entry never redirects to a GAS URL. Only `https://link-base1.onrender.com` through `https://link-base6.onrender.com` are eligible.
 

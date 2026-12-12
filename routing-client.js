@@ -2,6 +2,8 @@
 (async()=>{
 'use strict';
 const $=id=>document.getElementById(id);
+const productionEntries=['https://my-links-phdf.onrender.com','https://my-links-fzej.onrender.com'];
+let returnEntry='https://my-links-test.onrender.com';
 const targets=Array.from({length:6},(_,i)=>'https://link-base'+(i+1)+'.onrender.com');
 const ID='linkCoreNoticeBrowserIdV1',SECRET='linkCorePrivateChatSecretV1',SESSION='linkCoreVisitorSessionV1';
 const COOKIE_VALUES={linkBaseDisplayModeV2:['standard','luxury'],linkBaseWallpaperV1:["california","nordic","miami","ocean","aurora","amethyst","sunset","forest","ice","rose","midnight","lagoon","dune"],linkBaseSeasonEffectsV1:['off','on','calm','intense']};
@@ -282,7 +284,7 @@ async function entry(){
  let state;
  try{state=await collect()}catch(e){
   message(e.message==='payload_too_large'?'保存データが転送上限を超えています。元のサイトで引き続き利用できます。':'このブラウザの識別情報を安全に移行できません。元のサイトに戻れます。');
-  choice('通常の画面へ戻る',()=>location.replace('https://my-links-test.onrender.com/?routing=local'));return;
+  choice('通常の画面へ戻る',()=>location.replace('/?routing=local'));return;
  }
  const hasPersonal=!!state.identity||Object.keys(state.settings).length>0||Object.keys(state.cookies).length>0||state.playlists.length>0||state.omitted>0;
  const hasState=hasPersonal||state.assets.length>0;
@@ -305,9 +307,11 @@ async function entry(){
    if(!/^[A-Za-z0-9_-]{43}$/.test(r.code))throw Error('invalid code');
    if(remember&&state.identity)saveAuto(state.identity.id);
    const target=new URL('/routing-receive.html',route.destination);
+   const source=productionEntries.indexOf(location.origin);
+   if(source>=0)target.search='?entry='+source;
    target.hash='v=1&code='+r.code+'&key='+b64(key);
    location.replace(target.href);
-  }catch(e){setRoutingBusy(false);$('action').disabled=false;if(e.message==='payload_too_large'){message('保存データが転送上限を超えています。元のデータは変更していません。');choice('通常の画面へ戻る',()=>location.replace('https://my-links-test.onrender.com/?routing=local'));return}message('引き継ぎに失敗しました。元のデータは変更していません。');choice('再試行',()=>location.reload())}
+  }catch(e){setRoutingBusy(false);$('action').disabled=false;if(e.message==='payload_too_large'){message('保存データが転送上限を超えています。元のデータは変更していません。');choice('通常の画面へ戻る',()=>location.replace('/?routing=local'));return}message('引き継ぎに失敗しました。元のデータは変更していません。');choice('再試行',()=>location.reload())}
  }
  // Public cache hints and non-credential settings move automatically.
  // Private login identity/playlist data require explicit consent, which can be remembered for 30 days.
@@ -319,6 +323,8 @@ async function entry(){
 }
 async function receive(){
  if(!targets.includes(location.origin))throw Error('invalid receiver');
+ const source=new URLSearchParams(location.search).get('entry');
+ if(source==='0'||source==='1')returnEntry=productionEntries[Number(source)];
  const m=/^#v=1&code=([A-Za-z0-9_-]{43})&key=([A-Za-z0-9_-]{43})$/.exec(location.hash);
  // Remove capability from the current history entry before further work.
  history.replaceState(null,'',location.pathname);
@@ -370,8 +376,8 @@ catch(e){
  message(errors[code]||'振り分け処理が失敗しました。既存データは変更していません。');
  $('detail').textContent='エラーコード: '+code;
  if(document.body.dataset.routingPage==='receive'){
-  choice('入口に戻る',()=>location.replace('https://my-links-test.onrender.com/routing-live.html'));
- }else if(code==='no_migration_destination')choice('通常の画面へ戻る',()=>location.replace('https://my-links-test.onrender.com/?routing=local'));
+  choice('入口に戻る',()=>location.replace(returnEntry+'/routing-live.html'));
+ }else if(code==='no_migration_destination')choice('通常の画面へ戻る',()=>location.replace('/?routing=local'));
  else choice('再試行',()=>location.reload());
 }
 })();
