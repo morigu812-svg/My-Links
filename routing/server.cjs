@@ -7,8 +7,8 @@ const crypto=require('node:crypto');
 const ROOT=path.resolve(__dirname,'..');
 const TARGETS=Object.freeze(Array.from({length:6},(_,i)=>'https://link-base'+(i+1)+'.onrender.com'));
 const ENTRY_ALLOWED=['https://my-links-test.onrender.com','https://my-links-phdf.onrender.com','https://my-links-fzej.onrender.com'];
-const HOUR=3600000,GB=1000000000,MARKER='LINK_BASE_ROUTING_RECEIVER_V1';
-const CACHE_MS=5*60000,HANDOFF_MS=90000;
+const HOUR=3600000,GB=1000000000,MARKER='LINK_BASE_ROUTING_RECEIVER_V2';
+const CACHE_MS=5*60000,HANDOFF_MS=90000,MAX_CIPHER=700000,MAX_RELAY_BYTES=8000000;
 const env=process.env;
 function split(s){return String(s||'').split(',').map(x=>x.trim()).filter(Boolean)}
 function origin(s){try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash?u.origin:null}catch{return null}}
@@ -177,9 +177,9 @@ function createApp(cfg){
  }
  function prune(){const now=Date.now();for(const [k,v] of handoffs)if(v.expires<=now)handoffs.delete(k)}
  function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(value))}
- async function body(req){
+ async function body(req,limit=20000){
   if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))throw Error('JSON required');
-  let size=0,parts=[];for await(const p of req){size+=p.length;if(size>20000)throw Error('Payload too large');parts.push(p)}
+  let size=0,parts=[];for await(const p of req){size+=p.length;if(size>limit)throw Error('Payload too large');parts.push(p)}
   return JSON.parse(Buffer.concat(parts).toString('utf8'));
  }
  function file(res,name){const data=fs.readFileSync(path.join(ROOT,name));res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});res.end(data)}
@@ -203,10 +203,10 @@ function createApp(cfg){
    }
    if(req.method==='POST'&&u.pathname==='/api/handoff'){
     if(!o||(!cfg.entries.includes(o)&&o!==cfg.publicOrigin))return json(res,403,{error:'entry'});
-    const b=await body(req),nodes=await refresh(),selected=pick(nodes,cfg.reserve,o);
+    const b=await body(req,MAX_CIPHER+1024),nodes=await refresh(),selected=pick(nodes,cfg.reserve,o);
     if(!selected||!selected.receiver||b.destination!==selected.origin)return json(res,409,{error:'destination_changed_or_unavailable'});
-    if(!/^[A-Za-z0-9_-]{16}$/.test(b.iv||'')||! /^[A-Za-z0-9_-]{24,16000}$/.test(b.ciphertext||''))return json(res,400,{error:'ciphertext'});
-    prune();if(handoffs.size>=3000)return json(res,503,{error:'busy'});
+    if(!/^[A-Za-z0-9_-]{16}$/.test(b.iv||'')||typeof b.ciphertext!=='string'||b.ciphertext.length<24||b.ciphertext.length>MAX_CIPHER||!/^[A-Za-z0-9_-]+$/.test(b.ciphertext))return json(res,400,{error:'ciphertext'});
+    prune();let relayBytes=0;for(const x of handoffs.values())relayBytes+=x.ciphertext.length;if(handoffs.size>=300||relayBytes+b.ciphertext.length>MAX_RELAY_BYTES)return json(res,503,{error:'busy'});
     const code=crypto.randomBytes(32).toString('base64url');
     handoffs.set(code,{destination:selected.origin,iv:b.iv,ciphertext:b.ciphertext,expires:Date.now()+HANDOFF_MS});
     return json(res,201,{code});

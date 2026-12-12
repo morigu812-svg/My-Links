@@ -6,9 +6,90 @@ const targets=Array.from({length:6},(_,i)=>'https://link-base'+(i+1)+'.onrender.
 const ID='linkCoreNoticeBrowserIdV1',SECRET='linkCorePrivateChatSecretV1',SESSION='linkCoreVisitorSessionV1';
 const COOKIE_VALUES={linkBaseDisplayModeV2:['standard','luxury'],linkBaseWallpaperV1:['ocean','aurora','amethyst','sunset','forest','ice','rose','midnight','lagoon','dune'],linkBaseSeasonEffectsV1:['off','on','calm','intense']};
 const localKeys=['linkCoreReadNewLinksV1','linkCoreReadSideTabsV1'];
+const gameKeys=['2048_game_save_v3','2048_game_best_v3','2048_theme_v3','2048_autoplay_checkpoint_v1','lb-original-progress:suika','lb-original-progress:pacman','linkBaseLastPlayedGameV1'];
+const AUTO_CONSENT='linkBaseRoutingAutoV2',MAX_PLAIN=512000,WARM_CACHE='link-base-routing-warm-v2';
+const PUBLIC_ASSETS=new Set(["/startup-features.js?v=startup-fix1","/site-refresh.js?v=1","/thumbnail-editor.js?v=2","/thumbnail-editor.css?v=1","/ui-mobile-sidebar.js?v=1","/ui-page-guide.js?v=2","/ui-qrcode.js?v=1","/ui-qrcode-loader.js?v=1","/ui-viewport.js?v=1","/ui-visitor-finder.css?v=4","/ui-visitor-glass-final.css?v=combined-v89","/ui-visitor-guide.css?v=1","/ui-visitor-mobile.css?v=1","/ui-visitor-share.css?v=1","/ui-visitor-terms.css?v=1","/display-mode.css?v=20","/virtual/games-library.css?v=4","/ui-interaction.css?v=scroll2","/toolbar-search.js?v=power-idle1","/assets/liquid-glass-wallpaper.svg?v=3","/assets/wallpapers/aurora.svg?v=1","/assets/wallpapers/amethyst.svg?v=1","/assets/wallpapers/sunset.svg?v=1","/assets/wallpapers/forest.svg?v=1","/assets/wallpapers/ice.svg?v=1","/assets/wallpapers/rose.svg?v=1","/assets/wallpapers/midnight.svg?v=1","/assets/wallpapers/lagoon.svg?v=1","/assets/wallpapers/dune.svg?v=1","/display-mode.js?v=interaction1","/audio/bgm/now-playing-square.jpg","/buttons.css?v=10","/emoji-broadcast.js?v=power2","/emoji-broadcast.css?v=2","/index-page.css?v=power2","/index-page.js?v=visitor-alerts1","/bgm.js?v=bandwidth1","/bgm.css?v=3","/visitor-main-panels.js?v=1","/broadcasts.js?v=visitor-alerts1","/survey-forms.js?v=1","/survey-forms.css?v=1","/broadcasts.css?v=5","/virtual/arcade/app.mjs?v=original1","/virtual/arcade/original-routes.mjs?v=1","/virtual/arcade/world-ranking.mjs?v=1","/virtual/arcade/original-score.js?v=4","/virtual/arcade/original-host.mjs?v=4","/virtual/game-input.js?v=4","/virtual/game-interaction.js?v=2","/virtual/race/game.js?v=16","/virtual/factory/quarry-game.js?v=4","/virtual/factory/game.js?v=3","/virtual/factory/quarry-state.js?v=2","/virtual/factory/state.js?v=2","/virtual/arcade/original-progress.js?v=2","/virtual/arcade/games/board-games/board-3d.css?v=2","/virtual/arcade/games/board-games/board-effects.js?v=spectator1","/virtual/arcade/games/block-blast/autoplay.js?v=direct1","/virtual/arcade/games/floppy2048/autoplay.js?v=flight1","/virtual/arcade/games/board-games/cpu-client.js?v=ranked2","/virtual/arcade/games/board-games/cpu-worker.js?v=ranked1","/virtual/arcade/style.css?v=native2","/virtual/arcade/rankings.mjs?v=2","/virtual/arcade/hub.mjs?v=4","/virtual/arcade/last-game.mjs?v=gate-defense","/blocked-links.js?v=1","/sidebar-layout.js?v=2","/sidebar-customize.js?v=power2","/sidebar-customize.css?v=4","/sidebar-layout.css?v=2","/site-thumbnails.js?v=thumbnail2","/site-thumbnails.css?v=5","/mobile-layout.css?v=2","/mobile-layout.js?v=1","/link-core-icon.svg","/favicon.png","/apple-touch-icon.png"]);
+function publicAsset(s){
+ return typeof s==='string'&&s.length<=250&&(PUBLIC_ASSETS.has(s)||/^\/assets\/site-thumbnails\/[a-zA-Z0-9_-]+\.(?:webp|png|jpe?g)(?:\?v=[a-zA-Z0-9_.-]+)?$/.test(s));
+}
+function getAuto(id){
+ try{const x=JSON.parse(localStorage.getItem(AUTO_CONSENT)||'null');return !!(id&&x?.id===id&&Number.isFinite(x.until)&&x.until>Date.now()&&x.until<=Date.now()+30*86400000)}catch{return false}
+}
+function saveAuto(id){try{if(id)localStorage.setItem(AUTO_CONSENT,JSON.stringify({id,until:Date.now()+30*86400000}))}catch{}}
+function clearAuto(){try{localStorage.removeItem(AUTO_CONSENT)}catch{}}
+function validMusicPath(p){return typeof p==='string'&&p.length<=500&&/^[a-zA-Z0-9_ .()\/-]+\.mp3$/i.test(p)&&!p.startsWith('/')&&!p.split('/').includes('..')}
+function playlistRows(rows){
+ if(!Array.isArray(rows))return [];
+ const ids=new Set();
+ return rows.slice(0,50).filter(x=>x&&typeof x.id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(x.id)&&!ids.has(x.id)&&typeof x.name==='string'&&x.name.length<=80&&Array.isArray(x.paths)&&(ids.add(x.id),true)).map(x=>({id:x.id,name:x.name,paths:[...new Set(x.paths.filter(validMusicPath))].slice(0,200)}));
+}
+function playlistStore(write,rows){
+ return new Promise(resolve=>{
+  if(typeof indexedDB==='undefined'){resolve(write?false:[]);return}
+  let finished=false,db,req;const finish=value=>{if(finished)return;finished=true;clearTimeout(timer);try{db?.close()}catch{}resolve(value)};
+  const timer=setTimeout(()=>finish(write?false:[]),2500);
+  try{req=indexedDB.open('link-base-music-library',1)}catch{finish(write?false:[]);return}
+  req.onupgradeneeded=()=>{if(finished||!write){try{req.transaction.abort()}catch{};return}try{req.result.createObjectStore('settings')}catch{try{req.transaction.abort()}catch{}}};
+  req.onerror=req.onblocked=()=>finish(write?false:[]);
+  req.onsuccess=()=>{
+   db=req.result;if(finished){db.close();return}
+   try{
+    const tx=db.transaction('settings',write?'readwrite':'readonly'),store=tx.objectStore('settings'),get=store.get('playlists');
+    let current=[],ok=false;
+    get.onsuccess=()=>{
+     current=playlistRows(get.result);
+     if(!write)return;
+     if(finished){try{tx.abort()}catch{}return}
+     const merged=[...current,...rows.filter(x=>!current.some(y=>y.id===x.id))].slice(0,50);
+     try{store.put(merged,'playlists');ok=true}catch{try{tx.abort()}catch{}}
+    };
+    tx.oncomplete=()=>finish(write?ok:current);tx.onerror=tx.onabort=()=>finish(write?false:[]);
+   }catch{finish(write?false:[])}
+  };
+ });
+}
+async function cacheHints(){
+ if(typeof caches==='undefined')return [];
+ try{
+  const out=new Set();
+  for(const name of (await caches.keys()).filter(n=>n.startsWith('link-core-static-')||n===WARM_CACHE)){
+   const cache=await caches.open(name);
+   for(const req of await cache.keys()){
+    const u=new URL(req.url);
+    if(req.method==='GET'&&u.origin===location.origin&&!u.hash&&publicAsset(u.pathname+u.search))out.add(u.pathname+u.search);
+    if(out.size>=160)return [...out];
+   }
+  }return [...out];
+ }catch{return []}
+}
+async function warmAssets(paths){
+ if(!paths.length||typeof caches==='undefined')return {done:0,total:paths.length};
+ let done=0,i=0;const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),8000);
+ try{
+  const cache=await caches.open(WARM_CACHE);
+  async function worker(){while(i<paths.length&&!abort.signal.aborted){
+   const p=paths[i++];if(!publicAsset(p))continue;
+   try{
+    const url=location.origin+p;
+    const cached=await caches.match(url);if(cached?.ok){done++;continue}
+    const r=await fetch(url,{credentials:'omit',redirect:'error',cache:'default',referrerPolicy:'no-referrer',signal:abort.signal});
+    const type=r.headers.get('content-type')||'',control=r.headers.get('cache-control')||'';
+    if(!r.ok||r.redirected||/private|no-store/i.test(control))continue;
+    const image=/\.(svg|png|jpe?g|webp|ico)(?:\?|$)/i.test(p),css=/\.css(?:\?|$)/i.test(p);
+    if(image?!/^image\//i.test(type):css?!/^text\/css/i.test(type):!/(?:java|ecma)script/i.test(type))continue;
+    const size=Number(r.headers.get('content-length')||0);if(size>2000000)continue;
+    // Only fetch trusted destination content; never import executable response bodies from another origin.
+    if(abort.signal.aborted)continue;
+    await cache.put(url,r);done++;
+   }catch{}
+  }}
+  await Promise.all(Array.from({length:4},worker));
+ }catch{}finally{clearTimeout(timer)}
+ return {done,total:paths.length}
+}
 const encoder=new TextEncoder(),decoder=new TextDecoder();
 const message=t=>{$('status').textContent=t};
-function b64(a){return btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function b64(a){const v=new Uint8Array(a);let s='';for(let i=0;i<v.length;i+=8192)s+=String.fromCharCode(...v.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function unb64(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw Error('invalid encoding');return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0))}
 function validId(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(v)}
 function validSecret(v){return typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)}
@@ -31,81 +112,138 @@ async function call(endpoint,data){
   return payload;
  }finally{clearTimeout(timer)}
 }
+function settingValid(k,v,id){
+ if(typeof v!=='string'||v.length>500000)return false;
+ if(k==='2048_theme_v3')return v==='dark'||v==='light';
+ if(k==='2048_game_best_v3')return /^\d{1,16}$/.test(v)&&Number.isSafeInteger(Number(v));
+ if(k==='linkBaseLastPlayedGameV1')return /^[a-z0-9-]{1,60}$/.test(v);
+ if(k==='2048_game_save_v3'||k==='2048_autoplay_checkpoint_v1'){
+  try{const x=JSON.parse(v);return !!x&&typeof x==='object'&&!Array.isArray(x)&&Array.isArray(x.grid)&&x.grid.length===4&&x.grid.every(row=>Array.isArray(row)&&row.length===4&&row.every(n=>Number.isSafeInteger(n)&&n>=0))}catch{return false}
+ }
+ if(k==='lb-original-progress:suika'||k==='lb-original-progress:pacman')return v.length>0&&/^[a-zA-Z0-9_+\/=:.\-]+$/.test(v);
+ const h=id?'linkBaseOpenedLinkV1:'+id+':':'';
+ if(h&&k.startsWith(h))return /^[a-zA-Z0-9_-]{1,150}$/.test(k.slice(h.length))&&/^\d{1,16}$/.test(v)&&Number(v)>0&&Number(v)<=Date.now();
+ try{
+  const x=JSON.parse(v);
+  if(!Array.isArray(x))return false;
+  if(id&&k==='linkBaseSidebarV1:visitor:'+id)return x.length<=100&&x.every(y=>y&&typeof y.id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(y.id)&&typeof y.hidden==='boolean');
+  if(id&&k==='linkBaseMusicOrderV1:visitor:'+id)return x.length<=200&&x.every(validMusicPath);
+  return (localKeys.includes(k)||(id&&k==='linkCoreVisitorDmRead:'+id))&&x.length<=2000&&x.every(y=>typeof y==='string'&&y.length<=150);
+ }catch{return false}
+}
 function sanitize(p){
- if(!p||p.v!==1||typeof p!=='object')throw Error('invalid payload');
- const out={v:1,identity:null,session:null,settings:{},cookies:{}};
+ if(!p||![1,2].includes(p.v)||typeof p!=='object')throw Error('invalid payload');
+ const out={v:2,identity:null,session:null,settings:{},cookies:{},assets:[],playlists:[],omitted:0};
  if(p.identity!==null&&p.identity!==undefined){
   if(!validId(p.identity.id)||!validSecret(p.identity.secret))throw Error('invalid identity');
   out.identity={id:p.identity.id,secret:p.identity.secret};
  }
- if(out.identity&&validSession(p.session,out.identity.id))out.session={token:p.session.token,expiresAt:p.session.expiresAt,browserId:p.session.browserId};
- const keys=[...localKeys,...(out.identity?['linkCoreVisitorDmRead:'+out.identity.id]:[])];
- for(const k of keys){const v=p.settings?.[k];if(typeof v==='string'&&v.length<=2000){try{const a=JSON.parse(v);if(Array.isArray(a)&&a.length<=2000&&a.every(x=>typeof x==='string'&&x.length<=150))out.settings[k]=v}catch{}}}
- for(const [k,values] of Object.entries(COOKIE_VALUES)){if(values.includes(p.cookies?.[k]))out.cookies[k]=p.cookies[k]}
+ const id=out.identity?.id;
+ if(out.identity&&validSession(p.session,id))out.session={token:p.session.token,expiresAt:p.session.expiresAt,browserId:p.session.browserId};
+ for(const [k,values] of Object.entries(COOKIE_VALUES))if(values.includes(p.cookies?.[k]))out.cookies[k]=p.cookies[k];
+ out.assets=[...new Set(Array.isArray(p.assets)?p.assets.slice(0,160).filter(publicAsset):[])];
+ // Bound aggregate ciphertext size. Prioritize identity, presentation and game saves.
+ const fits=()=>encoder.encode(JSON.stringify(out)).byteLength<=MAX_PLAIN-128;
+ const specific=id?['linkCoreVisitorDmRead:'+id,'linkBaseSidebarV1:visitor:'+id,'linkBaseMusicOrderV1:visitor:'+id]:[];
+ const history=id?Object.keys(p.settings||{}).filter(k=>k.startsWith('linkBaseOpenedLinkV1:'+id+':')).slice(0,1000):[];
+ for(const k of [...localKeys,...specific,...gameKeys,...history]){
+  const v=p.settings?.[k];
+  if(v===undefined||!settingValid(k,v,id))continue;
+  out.settings[k]=v;if(!fits()){delete out.settings[k];out.omitted++}
+ }
+ for(const x of playlistRows(p.playlists)){out.playlists.push(x);if(!fits()){out.playlists.pop();out.omitted++}}
+ if(Number.isSafeInteger(p.omitted)&&p.omitted>0)out.omitted+=Math.min(p.omitted,2000);
  return out;
 }
-function collect(){
+async function collect(){
  const id=localStorage.getItem(ID),secret=localStorage.getItem(SECRET);
- // Do not migrate partial credentials, or silently create another browser identity.
  if((id||secret)&&(!validId(id)||!validSecret(secret)))throw Error('incomplete identity');
- const p={v:1,identity:id?{id,secret}:null,session:null,settings:{},cookies:{}};
+ const p={v:2,identity:id?{id,secret}:null,session:null,settings:{},cookies:{},assets:[],playlists:[]};
  if(id){try{p.session=JSON.parse(sessionStorage.getItem(SESSION)||'null')}catch{}}
- for(const k of [...localKeys,...(id?['linkCoreVisitorDmRead:'+id]:[])]){const v=localStorage.getItem(k);if(v!==null)p.settings[k]=v}
+ const history=id?Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).filter(k=>typeof k==='string'&&k.startsWith('linkBaseOpenedLinkV1:'+id+':')).slice(0,1000):[];
+ for(const k of [...localKeys,...gameKeys,...(id?['linkCoreVisitorDmRead:'+id,'linkBaseSidebarV1:visitor:'+id,'linkBaseMusicOrderV1:visitor:'+id]:[]),...history]){const v=localStorage.getItem(k);if(v!==null)p.settings[k]=v}
  for(const pair of document.cookie.split(';')){const i=pair.indexOf('=');if(i<0)continue;const k=pair.slice(0,i).trim();if(Object.hasOwn(COOKIE_VALUES,k))p.cookies[k]=pair.slice(i+1)}
+ [p.assets,p.playlists]=await Promise.all([cacheHints(),playlistStore(false)]);
  return sanitize(p);
 }
 function restore(p){
  const oldId=localStorage.getItem(ID),oldSecret=localStorage.getItem(SECRET);
- // Never silently overwrite an identity already established on a different origin.
  if(p.identity&&((oldId&&oldId!==p.identity.id)||(oldSecret&&oldSecret!==p.identity.secret)))throw Error('identity conflict');
- const writes={...p.settings};if(p.identity){writes[ID]=p.identity.id;writes[SECRET]=p.identity.secret}
+ if(!p.identity&&(oldId||oldSecret))return {skipped:Object.keys(p.settings).length+Object.keys(p.cookies).length+p.playlists.length,personal:false};
+ const writes={};let skipped=0;
+ for(const [k,v] of Object.entries(p.settings)){
+  const old=localStorage.getItem(k);
+  if(old===null||old===v){writes[k]=v;continue}
+  if(localKeys.includes(k)||k.startsWith('linkCoreVisitorDmRead:')){
+   try{const merged=[...new Set([...JSON.parse(old),...JSON.parse(v)])].slice(-2000);const text=JSON.stringify(merged);if(settingValid(k,text,p.identity?.id)){writes[k]=text;continue}}catch{}
+  }
+  if(k==='2048_game_best_v3'||k.startsWith('linkBaseOpenedLinkV1:')){writes[k]=String(Math.max(Number(old)||0,Number(v)||0));continue}
+  // A different save, sidebar order or music order on the destination is never overwritten.
+  skipped++;
+ }
+ if(p.identity){writes[ID]=p.identity.id;writes[SECRET]=p.identity.secret}
  const before=new Map(Object.keys(writes).map(k=>[k,localStorage.getItem(k)])),oldSession=sessionStorage.getItem(SESSION);
  try{
   for(const [k,v] of Object.entries(writes))localStorage.setItem(k,v);
-  if(p.session&&validSession(p.session,p.identity.id))sessionStorage.setItem(SESSION,JSON.stringify(p.session));
-  for(const [k,v] of Object.entries(p.cookies))document.cookie=k+'='+v+'; Max-Age=31536000; Path=/; SameSite=Lax; Secure';
+  if(p.session&&p.identity&&validSession(p.session,p.identity.id)){
+   let existing;try{existing=JSON.parse(oldSession||'null')}catch{}
+   if(!validSession(existing,p.identity.id)||existing.expiresAt<p.session.expiresAt)sessionStorage.setItem(SESSION,JSON.stringify(p.session));
+  }
+  for(const [k,v] of Object.entries(p.cookies)){
+   if(document.cookie.split(';').some(x=>x.trim().startsWith(k+'='))){if(!document.cookie.split(';').some(x=>x.trim()===k+'='+v))skipped++;continue}
+   document.cookie=k+'='+v+'; Max-Age=31536000; Path=/; SameSite=Lax; Secure';
+  }
  }catch(e){
   for(const [k,v] of before){try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}
   try{oldSession===null?sessionStorage.removeItem(SESSION):sessionStorage.setItem(SESSION,oldSession)}catch{}
   throw e;
  }
+ return {skipped,personal:true};
 }
 function openDestination(o){if(!targets.includes(o))throw Error('invalid destination');location.replace(o+'/')}
 function setRoutingBusy(busy){const p=$('routingProgress');if(p)p.hidden=!busy}
 function choice(label,handler){setRoutingBusy(false);const b=$('action');b.hidden=false;b.textContent=label;b.onclick=handler}
 async function entry(){
+ if(new URLSearchParams(location.search).get('resetConsent')==='1')clearAuto();
  message('Renderの通信量と配信先を確認しています。');
  const route=await call('/api/route');
  if(!targets.includes(route.destination)||route.destination===location.origin)throw Error('router_invalid_response');
  $('detail').textContent=route.destination.replace('https://','')+' ／ 計測 '+new Date(route.measuredAt).toLocaleString('ja-JP');
  if(route.measurementDelayed)$('detail').textContent+=' ／ 計測遅延中（参考値）';
  let state;
- try{state=collect()}catch{
+ try{state=await collect()}catch{
   message('このブラウザの識別情報を安全に移行できません。既存データは変更していません。');
   choice('データを移行せず開く',()=>openDestination(route.destination));return;
  }
- const hasState=!!state.identity||Object.keys(state.settings).length>0||Object.keys(state.cookies).length>0;
+ const hasState=!!state.identity||Object.keys(state.settings).length>0||Object.keys(state.cookies).length>0||state.assets.length>0||state.playlists.length>0;
  if(!hasState){openDestination(route.destination);return}
  if(!route.receiver){
   message('選択された配信先には、まだ引き継ぎ機能が配信されていません。データを失わないよう自動移動を停止しました。');
   choice('データを移行せず開く',()=>openDestination(route.destination));return;
  }
- // The explicit consent is for moving a browser identity and a private visitor session.
- message('選択された配信先へ、この端末の利用者情報と設定を暗号化して引き継げます。');
- choice('引き継いで移動',async()=>{
-  $('action').disabled=true;setRoutingBusy(true);message('利用者情報を引き継いでいます。');
+ async function transfer(remember=false){
+  $('action').disabled=true;setRoutingBusy(true);message('キャッシュと保存データを引き継いでいます。');
+  if($('autoConsentRow'))$('autoConsentRow').hidden=true;
   try{
    const key=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
    const aes=await crypto.subtle.importKey('raw',key,'AES-GCM',false,['encrypt']);
-   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(route.destination)},aes,encoder.encode(JSON.stringify(state)));
+   const plain=encoder.encode(JSON.stringify(state));if(plain.byteLength>MAX_PLAIN)throw Error('payload_too_large');
+   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(route.destination)},aes,plain);
    const r=await call('/api/handoff',{destination:route.destination,iv:b64(iv),ciphertext:b64(cipher)});
    if(!/^[A-Za-z0-9_-]{43}$/.test(r.code))throw Error('invalid code');
-   // The server only holds ciphertext. The key and one-use code are in the fragment, not sent in HTTP.
+   if(remember&&state.identity)saveAuto(state.identity.id);
    const target=new URL('/routing-receive.html',route.destination);
    target.hash='v=1&code='+r.code+'&key='+b64(key);
    location.replace(target.href);
-  }catch{setRoutingBusy(false);message('引き継ぎに失敗しました。再試行してください。既存データは変更していません。');$('action').disabled=false}
- });
+  }catch{setRoutingBusy(false);message('引き継ぎに失敗しました。元のデータは変更していません。');$('action').disabled=false;choice('再試行',()=>location.reload())}
+ }
+ // Public cache hints and non-credential settings move automatically.
+ // Private login identity/playlist data require explicit consent, which can be remembered for 30 days.
+ if(!state.identity&&!state.playlists.length){await transfer();return}
+ if(state.identity&&getAuto(state.identity.id)){await transfer();return}
+ message('利用者情報と保存データを、選択されたLINK BASE配信先へ暗号化して引き継ぎます。');
+ const row=$('autoConsentRow');if(row&&state.identity)row.hidden=false;
+ choice('引き継いで移動',()=>transfer(!!$('autoConsent')?.checked));
 }
 async function receive(){
  if(!targets.includes(location.origin))throw Error('invalid receiver');
@@ -118,12 +256,21 @@ async function receive(){
  if(iv.length!==12)throw Error('invalid IV');
  const aes=await crypto.subtle.importKey('raw',unb64(m[2]),'AES-GCM',false,['decrypt']);
  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:encoder.encode(location.origin)},aes,unb64(r.ciphertext));
- const p=sanitize(JSON.parse(decoder.decode(plain)));
- try{restore(p)}catch(e){
+ if(plain.byteLength>MAX_PLAIN)throw Error('payload_too_large');
+ const p=sanitize(JSON.parse(decoder.decode(plain)));let restored;
+ try{restored=restore(p)}catch(e){
   message(e.message==='identity conflict'?'この配信先には別の利用者情報があります。上書きしていません。':'設定を保存できませんでした。元の情報を保持しています。');
   choice('この配信先の既存データで開く',()=>openDestination(location.origin));return;
  }
- message('引き継ぎが完了しました。');
+ message('公開キャッシュを準備しています。');
+ const [playlistOK,warmed]=await Promise.all([p.playlists.length&&restored.personal?playlistStore(true,p.playlists):Promise.resolve(!p.playlists.length),warmAssets(p.assets)]);
+ const issues=restored.skipped+p.omitted+(playlistOK?0:1);
+ if(issues||warmed.done<warmed.total){
+  message('引き継ぎが完了しました。一部の保存データは既存の内容を優先し、未取得の公開ファイルは通常の読み込みで取得します。');
+  $('detail').textContent='公開キャッシュ '+warmed.done+'/'+warmed.total+' ／ 保護・省略 '+issues;
+  // Continue automatically; retain original data on source.
+  await new Promise(resolve=>setTimeout(resolve,1200));
+ }else message('引き継ぎが完了しました。');
  openDestination(location.origin);
 }
 try{if(document.body.dataset.routingPage==='receive')await receive();else await entry()}
