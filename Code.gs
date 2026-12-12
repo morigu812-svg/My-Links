@@ -1042,8 +1042,8 @@ function authenticateAdmin(password, includeLinks, activityContext) {
   // 管理画面だけ、認証成功後に一覧を同じ応答で返す。メモ帳はトークンだけ受け取る。
   if (includeLinks === true) {
     try {
-      const { links, categories } = getLinksForToken_(token, true);
-      return { ok: true, token: token, ...session, staffIdentityVersion:1,staffIdentityId:activityContext.identityId||'',links: links, categories: categories };
+      const initialLinks = getLinksForToken_(token, true);
+      return { ok: true, token: token, ...session, staffIdentityVersion:1,staffIdentityId:activityContext.identityId||'',...initialLinks,publicationRulesVersion:1,publicationFilters:linkPublicationOptions_() };
     } catch (error) {
       console.warn('LINK BASE initial admin links failed:', error);
       // 一覧の一時エラーで認証成功を取り消さない。管理画面から再取得できる。
