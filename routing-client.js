@@ -6,7 +6,13 @@ const targets=Array.from({length:6},(_,i)=>'https://link-base'+(i+1)+'.onrender.
 const ID='linkCoreNoticeBrowserIdV1',SECRET='linkCorePrivateChatSecretV1',SESSION='linkCoreVisitorSessionV1';
 const COOKIE_VALUES={linkBaseDisplayModeV2:['standard','luxury'],linkBaseWallpaperV1:['ocean','aurora','amethyst','sunset','forest','ice','rose','midnight','lagoon','dune'],linkBaseSeasonEffectsV1:['off','on','calm','intense']};
 const localKeys=['linkCoreReadNewLinksV1','linkCoreReadSideTabsV1'];
-const gameKeys=['2048_game_save_v3','2048_game_best_v3','2048_theme_v3','2048_autoplay_checkpoint_v1','lb-original-progress:suika','lb-original-progress:pacman','linkBaseLastPlayedGameV1'];
+const scoreKeys=['2048_game_best_v3','blockBlastBest','rainbowTetrisBest','floppyBest','floppyViews','floppy2048_best','floppy2048_plays','gnomeBest','gnomePlays','suikaBest','suikaPlays'];
+const virtualKeys=['city','race','life','voxel','factory','quarry'].map(x=>'linkBaseVirtualSaveV1:'+x);
+const gameKeys=['2048_game_save_v3','2048_theme_v3','2048_autoplay_checkpoint_v1','lb-original-progress:suika','lb-original-progress:pacman','linkBaseLastPlayedGameV1','gnomeSound','lb-original-menu-corner','floppy2048_history','floppy2048_level_plays',...scoreKeys,...virtualKeys];
+const levels=['easy','normal','hard','extreme'];
+const isCounter=n=>Number.isSafeInteger(n)&&n>=0;
+const isHistoryRow=x=>!!x&&levels.includes(x.level)&&isCounter(x.score)&&isCounter(x.value)&&x.value>=2&&Number.isFinite(x.time)&&Math.abs(x.time)<=8640000000000000;
+const isLevelCounts=x=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>levels.includes(k)&&isCounter(x[k]));
 const AUTO_CONSENT='linkBaseRoutingAutoV2',MAX_PLAIN=512000,WARM_CACHE='link-base-routing-warm-v2';
 const PUBLIC_ASSETS=new Set(["/startup-features.js?v=startup-fix1","/site-refresh.js?v=1","/thumbnail-editor.js?v=2","/thumbnail-editor.css?v=1","/ui-mobile-sidebar.js?v=1","/ui-page-guide.js?v=2","/ui-qrcode.js?v=1","/ui-qrcode-loader.js?v=1","/ui-viewport.js?v=1","/ui-visitor-finder.css?v=4","/ui-visitor-glass-final.css?v=combined-v89","/ui-visitor-guide.css?v=1","/ui-visitor-mobile.css?v=1","/ui-visitor-share.css?v=1","/ui-visitor-terms.css?v=1","/display-mode.css?v=20","/virtual/games-library.css?v=4","/ui-interaction.css?v=scroll2","/toolbar-search.js?v=power-idle1","/assets/liquid-glass-wallpaper.svg?v=3","/assets/wallpapers/aurora.svg?v=1","/assets/wallpapers/amethyst.svg?v=1","/assets/wallpapers/sunset.svg?v=1","/assets/wallpapers/forest.svg?v=1","/assets/wallpapers/ice.svg?v=1","/assets/wallpapers/rose.svg?v=1","/assets/wallpapers/midnight.svg?v=1","/assets/wallpapers/lagoon.svg?v=1","/assets/wallpapers/dune.svg?v=1","/display-mode.js?v=interaction1","/audio/bgm/now-playing-square.jpg","/buttons.css?v=10","/emoji-broadcast.js?v=power2","/emoji-broadcast.css?v=2","/index-page.css?v=power2","/index-page.js?v=visitor-alerts1","/bgm.js?v=bandwidth1","/bgm.css?v=3","/visitor-main-panels.js?v=1","/broadcasts.js?v=visitor-alerts1","/survey-forms.js?v=1","/survey-forms.css?v=1","/broadcasts.css?v=5","/virtual/arcade/app.mjs?v=original1","/virtual/arcade/original-routes.mjs?v=1","/virtual/arcade/world-ranking.mjs?v=1","/virtual/arcade/original-score.js?v=4","/virtual/arcade/original-host.mjs?v=4","/virtual/game-input.js?v=4","/virtual/game-interaction.js?v=2","/virtual/race/game.js?v=16","/virtual/factory/quarry-game.js?v=4","/virtual/factory/game.js?v=3","/virtual/factory/quarry-state.js?v=2","/virtual/factory/state.js?v=2","/virtual/arcade/original-progress.js?v=2","/virtual/arcade/games/board-games/board-3d.css?v=2","/virtual/arcade/games/board-games/board-effects.js?v=spectator1","/virtual/arcade/games/block-blast/autoplay.js?v=direct1","/virtual/arcade/games/floppy2048/autoplay.js?v=flight1","/virtual/arcade/games/board-games/cpu-client.js?v=ranked2","/virtual/arcade/games/board-games/cpu-worker.js?v=ranked1","/virtual/arcade/style.css?v=native2","/virtual/arcade/rankings.mjs?v=2","/virtual/arcade/hub.mjs?v=4","/virtual/arcade/last-game.mjs?v=gate-defense","/blocked-links.js?v=1","/sidebar-layout.js?v=2","/sidebar-customize.js?v=power2","/sidebar-customize.css?v=4","/sidebar-layout.css?v=2","/site-thumbnails.js?v=thumbnail2","/site-thumbnails.css?v=5","/mobile-layout.css?v=2","/mobile-layout.js?v=1","/link-core-icon.svg","/favicon.png","/apple-touch-icon.png"]);
 function publicAsset(s){
@@ -103,7 +109,7 @@ function checkedRouter(){
  return u.origin;
 }
 async function call(endpoint,data){
- const router=checkedRouter(),c=new AbortController(),timer=setTimeout(()=>c.abort(),endpoint==='/api/route'?75000:30000);
+ const router=checkedRouter(),c=new AbortController(),timer=setTimeout(()=>c.abort(),endpoint.startsWith('/api/route')?75000:30000);
  try{
   let res;try{res=await fetch(router+endpoint,{method:data===undefined?'GET':'POST',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:c.signal})}catch{throw Error(c.signal.aborted?'router_timeout':'router_network')}
   let payload;try{payload=await res.json()}catch{throw Error('router_not_deployed')}
@@ -115,7 +121,15 @@ async function call(endpoint,data){
 function settingValid(k,v,id){
  if(typeof v!=='string'||v.length>500000)return false;
  if(k==='2048_theme_v3')return v==='dark'||v==='light';
- if(k==='2048_game_best_v3')return /^\d{1,16}$/.test(v)&&Number.isSafeInteger(Number(v));
+ if(scoreKeys.includes(k))return /^\d{1,16}$/.test(v)&&isCounter(Number(v));
+ if(k==='gnomeSound')return v==='0'||v==='1';
+ if(k==='lb-original-menu-corner')return /^[0-3]$/.test(v);
+ if(k==='floppy2048_history'||k==='floppy2048_level_plays'){
+  try{const x=JSON.parse(v);return k==='floppy2048_history'?Array.isArray(x)&&x.length<=1000&&x.every(isHistoryRow):isLevelCounts(x)}catch{return false}
+ }
+ if(virtualKeys.includes(k)){
+  try{const x=JSON.parse(v);return v.length<=100000&&x?.version===1&&typeof x.savedAt==='string'&&Number.isFinite(Date.parse(x.savedAt))&&x.payload&&typeof x.payload==='object'&&!Array.isArray(x.payload)}catch{return false}
+ }
  if(k==='linkBaseLastPlayedGameV1')return /^[a-z0-9-]{1,60}$/.test(v);
  if(k==='2048_game_save_v3'||k==='2048_autoplay_checkpoint_v1'){
   try{const x=JSON.parse(v);return !!x&&typeof x==='object'&&!Array.isArray(x)&&Array.isArray(x.grid)&&x.grid.length===4&&x.grid.every(row=>Array.isArray(row)&&row.length===4&&row.every(n=>Number.isSafeInteger(n)&&n>=0))}catch{return false}
@@ -148,7 +162,8 @@ function sanitize(p){
  const history=id?Object.keys(p.settings||{}).filter(k=>k.startsWith('linkBaseOpenedLinkV1:'+id+':')).slice(0,1000):[];
  for(const k of [...localKeys,...specific,...gameKeys,...history]){
   const v=p.settings?.[k];
-  if(v===undefined||!settingValid(k,v,id))continue;
+  if(v===undefined)continue;
+  if(!settingValid(k,v,id)){out.omitted++;continue}
   out.settings[k]=v;if(!fits()){delete out.settings[k];out.omitted++}
  }
  for(const x of playlistRows(p.playlists)){out.playlists.push(x);if(!fits()){out.playlists.pop();out.omitted++}}
@@ -177,7 +192,19 @@ function restore(p){
   if(localKeys.includes(k)||k.startsWith('linkCoreVisitorDmRead:')){
    try{const merged=[...new Set([...JSON.parse(old),...JSON.parse(v)])].slice(-2000);const text=JSON.stringify(merged);if(settingValid(k,text,p.identity?.id)){writes[k]=text;continue}}catch{}
   }
-  if(k==='2048_game_best_v3'||k.startsWith('linkBaseOpenedLinkV1:')){writes[k]=String(Math.max(Number(old)||0,Number(v)||0));continue}
+  if(scoreKeys.includes(k)||k.startsWith('linkBaseOpenedLinkV1:')){writes[k]=String(Math.max(settingValid(k,old,p.identity?.id)?Number(old):0,Number(v)));continue}
+  if(k==='floppy2048_level_plays'){
+   try{const prev=JSON.parse(old),next=JSON.parse(v);if(isLevelCounts(prev)){writes[k]=JSON.stringify(Object.fromEntries(levels.map(level=>[level,Math.max(prev[level]||0,next[level]||0)])));continue}}catch{}
+  }
+  if(k==='floppy2048_history'){
+   try{const prev=JSON.parse(old),next=JSON.parse(v);if(Array.isArray(prev)&&prev.every(isHistoryRow)){
+    const unique=new Map([...prev,...next].map(x=>[JSON.stringify([x.time,x.level,x.score,x.value]),x]));
+    writes[k]=JSON.stringify([...unique.values()].sort((x,y)=>x.time-y.time).slice(-1000));continue
+   }}catch{}
+  }
+  if(virtualKeys.includes(k)&&p.identity&&oldId===p.identity.id&&oldSecret===p.identity.secret){
+   try{if(settingValid(k,old,p.identity.id)&&Date.parse(JSON.parse(v).savedAt)>Date.parse(JSON.parse(old).savedAt)){writes[k]=v;continue}}catch{}
+  }
   // A different save, sidebar order or music order on the destination is never overwritten.
   skipped++;
  }
@@ -205,22 +232,21 @@ function setRoutingBusy(busy){const p=$('routingProgress');if(p)p.hidden=!busy}
 function choice(label,handler){setRoutingBusy(false);const b=$('action');b.hidden=false;b.textContent=label;b.onclick=handler}
 async function entry(){
  if(new URLSearchParams(location.search).get('resetConsent')==='1')clearAuto();
- message('Renderの通信量と配信先を確認しています。');
- const route=await call('/api/route');
+ message('端末に保存されているデータを確認しています。');
+ let state;
+ try{state=await collect()}catch{
+  message('このブラウザの識別情報を安全に移行できません。元のサイトに戻れます。');
+  choice('通常の画面へ戻る',()=>location.replace('https://my-links-test.onrender.com/?routing=local'));return;
+ }
+ const hasPersonal=!!state.identity||Object.keys(state.settings).length>0||Object.keys(state.cookies).length>0||state.playlists.length>0||state.omitted>0;
+ const hasState=hasPersonal||state.assets.length>0;
+ message('Renderの通信量と引き継ぎ可能な配信先を確認しています。');
+ const route=await call('/api/route'+(hasPersonal?'?receiver=1':''));
  if(!targets.includes(route.destination)||route.destination===location.origin)throw Error('router_invalid_response');
  $('detail').textContent=route.destination.replace('https://','')+' ／ 計測 '+new Date(route.measuredAt).toLocaleString('ja-JP');
  if(route.measurementDelayed)$('detail').textContent+=' ／ 計測遅延中（参考値）';
- let state;
- try{state=await collect()}catch{
-  message('このブラウザの識別情報を安全に移行できません。既存データは変更していません。');
-  choice('データを移行せず開く',()=>openDestination(route.destination));return;
- }
- const hasState=!!state.identity||Object.keys(state.settings).length>0||Object.keys(state.cookies).length>0||state.assets.length>0||state.playlists.length>0;
- if(!hasState){openDestination(route.destination);return}
- if(!route.receiver){
-  message('選択された配信先には、まだ引き継ぎ機能が配信されていません。データを失わないよう自動移動を停止しました。');
-  choice('データを移行せず開く',()=>openDestination(route.destination));return;
- }
+ if(!hasState||(!hasPersonal&&!route.receiver)){openDestination(route.destination);return}
+ if(!route.receiver)throw Error('no_migration_destination');
  async function transfer(remember=false){
   $('action').disabled=true;setRoutingBusy(true);message('キャッシュと保存データを引き継いでいます。');
   if($('autoConsentRow'))$('autoConsentRow').hidden=true;
@@ -283,6 +309,7 @@ catch(e){
   router_budgets_missing:'ワークスペースごとの通信量予算が未設定です。',
   metrics_unavailable:'Renderの通信量を確認できません。APIの権限や計測データを確認してください。',
   no_available_destination:'現在、安全に転送できる配信先がありません。',
+  no_migration_destination:'保存データを引き継げる配信先がまだありません。元のサイトから利用できます。',
   router_timeout:'振り分けサーバーの応答に時間がかかっています。再試行してください。',
   router_network:'振り分けサーバーとの通信に失敗しました。',
   entry:'この入口からのアクセスは許可されていません。',
@@ -296,6 +323,7 @@ catch(e){
  $('detail').textContent='エラーコード: '+code;
  if(document.body.dataset.routingPage==='receive'){
   choice('入口に戻る',()=>location.replace('https://my-links-test.onrender.com/routing-live.html'));
- }else choice('再試行',()=>location.reload());
+ }else if(code==='no_migration_destination')choice('通常の画面へ戻る',()=>location.replace('https://my-links-test.onrender.com/?routing=local'));
+ else choice('再試行',()=>location.reload());
 }
 })();

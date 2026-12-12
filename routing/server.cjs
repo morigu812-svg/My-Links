@@ -7,7 +7,7 @@ const crypto=require('node:crypto');
 const ROOT=path.resolve(__dirname,'..');
 const TARGETS=Object.freeze(Array.from({length:6},(_,i)=>'https://link-base'+(i+1)+'.onrender.com'));
 const ENTRY_ALLOWED=['https://my-links-test.onrender.com','https://my-links-phdf.onrender.com','https://my-links-fzej.onrender.com'];
-const HOUR=3600000,GB=1000000000,MARKER='LINK_BASE_ROUTING_RECEIVER_V2';
+const HOUR=3600000,GB=1000000000,MARKER='LINK_BASE_ROUTING_RECEIVER_V3';
 const CACHE_MS=5*60000,HANDOFF_MS=90000,MAX_CIPHER=700000,MAX_RELAY_BYTES=8000000;
 const env=process.env;
 function split(s){return String(s||'').split(',').map(x=>x.trim()).filter(Boolean)}
@@ -165,14 +165,14 @@ async function discover(cfg,now=Date.now()){
  diagnostic('refresh_summary',{configuredWorkspaces:Object.keys(cfg.budgets).length,visibleWorkspaces:groupsByOwner.size,measuredCandidates:nodes.length,readyCandidates:nodes.filter(n=>n.ready).length});
  return nodes;
 }
-function createApp(cfg){
+function createApp(cfg,{discoverNodes=discover}={}){
  const handoffs=new Map();let snapshot=null,inflight=null,nextAttempt=0;
  async function refresh(){
   const now=Date.now();
   if(snapshot&&now-snapshot.at<CACHE_MS&&monthStart(snapshot.at)===monthStart(now))return snapshot.nodes;
   if(inflight)return inflight;
   if(now<nextAttempt)throw Error('metrics_unavailable');
-  inflight=(async()=>{try{const nodes=await discover(cfg);if(!nodes.length)throw Error('metrics_unavailable');snapshot={at:Date.now(),nodes};return nodes}catch(e){snapshot=null;nextAttempt=Date.now()+30000;throw e}finally{inflight=null}})();
+  inflight=(async()=>{try{const nodes=await discoverNodes(cfg);if(!nodes.length)throw Error('metrics_unavailable');snapshot={at:Date.now(),nodes};return nodes}catch(e){snapshot=null;nextAttempt=Date.now()+30000;throw e}finally{inflight=null}})();
   return inflight;
  }
  function prune(){const now=Date.now();for(const [k,v] of handoffs)if(v.expires<=now)handoffs.delete(k)}
@@ -197,14 +197,17 @@ function createApp(cfg){
     if(o&&!cfg.entries.includes(o)&&o!==cfg.publicOrigin)return json(res,403,{error:'entry'});
     if(!cfg.keys.length)return json(res,503,{error:'router_credentials_missing'});
     if(!Object.keys(cfg.budgets).length)return json(res,503,{error:'router_budgets_missing'});
-    const nodes=await refresh(),selected=pick(nodes,cfg.reserve,o||'');
-    if(!selected)return json(res,503,{error:'no_available_destination'});
+    const nodes=await refresh(),receiverRequired=u.searchParams.get('receiver')==='1';
+    const selected=pick(receiverRequired?nodes.filter(n=>n.receiver):nodes,cfg.reserve,o||'');
+    if(!selected)return json(res,503,{error:receiverRequired?'no_migration_destination':'no_available_destination'});
     return json(res,200,{destination:selected.origin,receiver:selected.receiver,measuredAt:new Date(selected.latest).toISOString(),measurementDelayed:Date.now()-selected.latest>4*HOUR});
    }
    if(req.method==='POST'&&u.pathname==='/api/handoff'){
     if(!o||(!cfg.entries.includes(o)&&o!==cfg.publicOrigin))return json(res,403,{error:'entry'});
-    const b=await body(req,MAX_CIPHER+1024),nodes=await refresh(),selected=pick(nodes,cfg.reserve,o);
-    if(!selected||!selected.receiver||b.destination!==selected.origin)return json(res,409,{error:'destination_changed_or_unavailable'});
+    const b=await body(req,MAX_CIPHER+1024),nodes=await refresh();
+    // A change in ranking must not invalidate an already chosen, still eligible receiver.
+    const selected=pick(nodes.filter(n=>n.receiver&&n.origin===b.destination),cfg.reserve,o);
+    if(!selected)return json(res,409,{error:'destination_changed_or_unavailable'});
     if(!/^[A-Za-z0-9_-]{16}$/.test(b.iv||'')||typeof b.ciphertext!=='string'||b.ciphertext.length<24||b.ciphertext.length>MAX_CIPHER||!/^[A-Za-z0-9_-]+$/.test(b.ciphertext))return json(res,400,{error:'ciphertext'});
     prune();let relayBytes=0;for(const x of handoffs.values())relayBytes+=x.ciphertext.length;if(handoffs.size>=300||relayBytes+b.ciphertext.length>MAX_RELAY_BYTES)return json(res,503,{error:'busy'});
     const code=crypto.randomBytes(32).toString('base64url');
