@@ -1025,8 +1025,8 @@ function authenticateAdmin(password, includeLinks, activityContext) {
   // 管理画面だけ、認証成功後に一覧を同じ応答で返す。メモ帳はトークンだけ受け取る。
   if (includeLinks === true) {
     try {
-      const { links, categories } = getLinksForToken_(token, true);
-      return { ok: true, token: token, ...session, staffIdentityVersion:1,staffIdentityId:activityContext.identityId||'',links: links, categories: categories };
+      const initialLinks = getLinksForToken_(token, true);
+      return { ok: true, token: token, ...session, staffIdentityVersion:1,staffIdentityId:activityContext.identityId||'',...initialLinks,publicationRulesVersion:1,publicationFilters:linkPublicationOptions_() };
     } catch (error) {
       console.warn('LINK BASE initial admin links failed:', error);
       // 一覧の一時エラーで認証成功を取り消さない。管理画面から再取得できる。
@@ -5868,6 +5868,7 @@ function reconcileOracleLinkViews_(){
 // Native HTML Service UI. Application data goes through the original GAS gates
 // and oracleCoreRpc_; no external application frame or browser signing secret.
 const ORACLE_MAIN_UI_COMMIT_ = 'cc65cb07e5c8ddf27a3a6ae7ccf14e0bd99fab37';
+const ORACLE_ADMIN_UI_COMMIT_ = 'ccb352d00f6c776283a520f5b2a52f6beecc52de';
 const ORACLE_UI_ASSETS_ = 'https://my-links-phdf.onrender.com/';
 var oracleUiRequestCache_ = {};
 
@@ -5888,7 +5889,7 @@ function oracleMainDoGet_(e) {
 function oracleUiFetch_(path) {
   if (!/^[a-zA-Z0-9_.-]+\.(html|css|js)$/.test(path)) throw Error('Invalid UI asset');
   if (Object.prototype.hasOwnProperty.call(oracleUiRequestCache_,path)) return oracleUiRequestCache_[path];
-  const url = 'https://raw.githubusercontent.com/morigu812-svg/My-Links/' + ORACLE_MAIN_UI_COMMIT_ + '/' + path;
+  const url = 'https://raw.githubusercontent.com/morigu812-svg/My-Links/' + (path==='admin-page.js'?ORACLE_ADMIN_UI_COMMIT_:ORACLE_MAIN_UI_COMMIT_) + '/' + path;
   const response = UrlFetchApp.fetch(url,{followRedirects:false,validateHttpsCertificates:true,muteHttpExceptions:true});
   if (response.getResponseCode() !== 200) throw Error('UI asset unavailable: '+path);
   return oracleUiRequestCache_[path] = response.getContentText('UTF-8');
@@ -5927,7 +5928,7 @@ function oracleBuildMainHtml_(filename,serviceUrl) {
     .filter(path=>!Object.prototype.hasOwnProperty.call(oracleUiRequestCache_,path));
   if (paths.length>150) throw Error('Unexpected UI asset count');
   if (paths.length) {
-    const responses = UrlFetchApp.fetchAll(paths.map(path=>({url:'https://raw.githubusercontent.com/morigu812-svg/My-Links/'+ORACLE_MAIN_UI_COMMIT_+'/'+path,
+    const responses = UrlFetchApp.fetchAll(paths.map(path=>({url:'https://raw.githubusercontent.com/morigu812-svg/My-Links/'+(path==='admin-page.js'?ORACLE_ADMIN_UI_COMMIT_:ORACLE_MAIN_UI_COMMIT_)+'/'+path,
       followRedirects:false,validateHttpsCertificates:true,muteHttpExceptions:true})));
     responses.forEach((response,i)=>{
       if (response.getResponseCode()!==200) throw Error('UI asset unavailable: '+paths[i]);
