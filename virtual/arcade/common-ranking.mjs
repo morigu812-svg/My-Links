@@ -1,4 +1,4 @@
-import {divisions,endpoint,listScores,pendingRecords,submitScore} from './gas-ranking.mjs';
+import {divisions,endpoint,listScores,pendingRecords,submitScore} from './gas-ranking.mjs?v=3';
 
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);

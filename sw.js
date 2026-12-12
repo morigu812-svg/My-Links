@@ -9,26 +9,30 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-routing-cache-test3';
+var CACHE_VERSION = 'link-base-main-sync-routing-test4';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
  './startup-features.js?v=startup-fix1',
+ './right-site-panel.css?v=12',
+ './right-site-panel.js?v=8',
+ './right-sidebar-usage.js?v=2',
+ './sidebar-resize.js?v=2',
  './site-refresh.js?v=1',
- './thumbnail-editor.js?v=2',
+ './thumbnail-editor.js?v=720',
  './thumbnail-editor.css?v=1',
- './ui-admin-auth.css?v=3',
- './ui-admin-directory-history.css?v=1',
- './ui-admin-finder-chat.css?v=2',
+ './ui-admin-auth.css?v=audit-normal1',
+ './ui-admin-directory-history.css?v=2',
+ './ui-admin-finder-chat.css?v=5',
  './ui-admin-guide-share.css?v=2',
  './ui-admin-history-card.css?v=1',
  './ui-admin-mobile.css?v=1',
  './ui-admin-navigation-final.css?v=scroll1',
- './ui-admin-settings.css?v=2',
+ './ui-admin-settings.css?v=3',
  './ui-admin-terms.css?v=1',
- './ui-mobile-sidebar.js?v=1',
+ './ui-mobile-sidebar.js?v=3',
  './ui-page-guide.js?v=2',
  './ui-qrcode.js?v=1',
  './ui-qrcode-loader.js?v=1',
@@ -54,34 +58,39 @@ var STATIC_ASSETS = [
  './assets/wallpapers/midnight.svg?v=1',
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
- './display-mode.js?v=interaction1',
+ './display-mode.js?v=combined-v89',
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
- './admin-page.css?v=power2',
- './admin-page.js?v=closed-chat1',
- './emoji-broadcast.js?v=power2',
+ './admin-page.css?v=3',
+ './admin-page.js?v=zip25',
+ './chat-device-notifications.js?v=4',
+ './chat-device-notifications.css?v=2',
+ './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
- './index-page.css?v=power2',
- './index-page.js?v=visitor-alerts1',
- './memos-page.css?v=2',
- './memos-page.js?v=session-window1',
+ './index-page.css?v=4',
+ './index-page.js?v=web-push22',
+ './memos-page.css?v=3',
+ './memos-page.js?v=bridge-current1',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
- './visitor-direct-chat.js?v=power2',
-  './bgm.js?v=bandwidth1',
-  './bgm.css?v=3',
+ './visitor-direct-chat.js?v=zip25',
   './visitor-main-panels.js?v=1',
-  './broadcasts.js?v=visitor-alerts1',
-  './survey-forms.js?v=1',
-  './survey-forms.css?v=1',
-  './broadcasts.css?v=5',
+  './broadcasts.js?v=notice-policy2',
+  './broadcasts.css?v=4',
   './virtual/arcade/core.mjs',
+  './virtual/arcade/common-ranking.html',
+  './virtual/arcade/common-ranking.mjs',
+  './virtual/arcade/gas-ranking.mjs',
   './virtual/arcade/fullscreen.mjs',
   './virtual/arcade/catalog.mjs',
   './virtual/entry-guard.js?v=combined-v89',
-  './virtual/visitor-downtime.js?v=2',
-  './virtual/arcade/app.mjs?v=original1',
+  './virtual/visitor-downtime.js?v=3',
+  './virtual/arcade/app.mjs?v=partner19',
+  './virtual/arcade/partner-catalog.mjs?v=1',
+  './virtual/arcade/assets/partner-game.svg',
+  './virtual/arcade/entrance-scenes-a.mjs?v=1',
+  './virtual/arcade/entrance-scenes-b.mjs?v=1',
   './virtual/arcade/original-routes.mjs?v=1',
       './virtual/arcade/world-ranking.mjs?v=1',
   './virtual/arcade/original-score.js?v=4',
@@ -92,22 +101,15 @@ var STATIC_ASSETS = [
   './virtual/race/game.js?v=16',
   './virtual/factory/index.html',
   './virtual/factory/quarry.html',
-  './virtual/factory/quarry-game.js?v=4',
+  './virtual/factory/quarry-game.js?v=5',
+  './virtual/factory/quarry.css?v=3',
   './virtual/factory/flow-foundry.html',
   './virtual/factory/game.js?v=3',
-  './virtual/factory/quarry-state.js?v=2',
+  './virtual/factory/quarry-state.js?v=3',
   './virtual/factory/state.js?v=2',
   './virtual/arcade/original-progress.js?v=2',
   './virtual/arcade/games/board-games/board-3d.css?v=2',
-  './virtual/arcade/games/board-games/board-effects.js?v=spectator1',
-  './virtual/arcade/common-ranking.html',
-  './virtual/arcade/common-ranking.mjs',
-  './virtual/arcade/gas-ranking.mjs',
-  './virtual/arcade/games/block-blast/solver.js',
-  './virtual/arcade/games/block-blast/autoplay.js?v=direct1',
-  './virtual/arcade/games/floppy2048/autoplay.js?v=flight1',
-  './virtual/arcade/games/suika/autoplay.js',
-  './virtual/arcade/games/tetris/autoplay.js',
+  './virtual/arcade/games/board-games/board-effects.js?v=1',
   './virtual/arcade/games/board-games/cpu-client.js?v=ranked2',
   './virtual/arcade/games/board-games/cpu-worker.js?v=ranked1',
   './virtual/arcade/games/board-games/chess.js',
@@ -126,20 +128,20 @@ var STATIC_ASSETS = [
   './virtual/arcade/index.html',
   './virtual/arcade/style.css?v=native2',
   './virtual/arcade/rankings.mjs?v=2',
-  './virtual/arcade/hub.mjs?v=4',
-  './virtual/arcade/last-game.mjs?v=gate-defense',
+  './virtual/arcade/hub.mjs?v=3',
+  './virtual/arcade/last-game.mjs',
   './admin-visitor-session.js?v=1',
   './blocked-links.js?v=1',
   './chat-links.js?v=saved1',
   './chat-links.css?v=saved1',
   './sidebar-layout.js?v=2',
-  './sidebar-customize.js?v=power2',
+  './sidebar-customize.js?v=recovery-v1',
   './sidebar-customize.css?v=4',
   './sidebar-layout.css?v=2',
-  './site-thumbnails.js?v=thumbnail2',
-  './site-thumbnails.css?v=5',
-  './log-dashboard.js?v=recovery-v1',
-  './log-dashboard.css?v=recovery-v1',
+  './site-thumbnails.js?v=thumb720-scroll1',
+  './site-thumbnails.css?v=6',
+  './log-dashboard.js?v=sidebar-usage2',
+  './log-dashboard.css?v=sidebar-usage2',
   './mobile-layout.css?v=2',
   './mobile-layout.js?v=1',
   './filter-access.js?v=10',
@@ -151,6 +153,7 @@ var STATIC_ASSETS = [
   './ai-launcher.js',
   './chat-screenshot.js?v=1',
   './chat-realtime.js',
+  './chat-realtime.js?v=staff-optimistic18',
   './chat-reply.js?v=links1',
   './chat-reply.css?v=2',
   './chat-preview.js?v=chunks1',
@@ -213,11 +216,11 @@ self.addEventListener('activate', function (event) {
       if(key.indexOf('link-core-static-')!==0||key===STATIC_CACHE)continue;
       try{
         var previous=await caches.open(key);
-        // A versioned URL identifies the same content across deployments.
+        // A query version may be reused by a later deployment. Only thumbnail
+        // URLs are content-unique; code must be fetched again on SW upgrades.
         for(var request of await previous.keys()){
           var url=new URL(request.url);
-          if(url.origin!==self.location.origin||!url.searchParams.has('v'))continue;
-          if(!STATIC_URLS.has(url.href)&&!url.pathname.startsWith(thumbsPath))continue;
+          if(url.origin!==self.location.origin||!url.pathname.startsWith(thumbsPath))continue;
           if(await current.match(request))continue;
           var response=await previous.match(request);
           if(usableStaticResponse(response,url))await current.put(request,response);
@@ -319,3 +322,49 @@ self.addEventListener('fetch', function (event) {
 
 
 
+
+
+/* Open only a fixed same-origin role page. The page still checks its session. */
+self.addEventListener('notificationclick', function(event){
+  var data=event.notification.data;
+  if(data?.kind!=='lb-chat-device-v1')return;
+  event.notification.close();
+  if(!((data.role==='admin'&&(data.channel==='staff'||data.channel==='personal'))||
+       (data.role==='visitor'&&data.channel==='personal')))return;
+  var target=new URL(data.role==='admin'?'./admin.html':'./index.html',self.registration.scope);
+  event.waitUntil((async function(){
+    var windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    var client=windows.find(function(item){
+      try{var url=new URL(item.url);return url.origin===target.origin&&url.pathname===target.pathname;}catch(_){return false;}
+    });
+    if(client){
+      await client.focus();
+      client.postMessage({kind:'lb-chat-device-open-v1',role:data.role,channel:data.channel});
+    }else await self.clients.openWindow(target.href);
+  })().catch(function(){}));
+});
+
+/* Web Push arrives even without an open window. Always present the notification,
+   including when a client is visible; do not use the legacy unread polling path. */
+self.addEventListener('push',function(event){
+ event.waitUntil((async function(){
+  var d;
+  try{d=event.data?.json();}catch(_){return;}
+  if(d?.kind!=='lb-chat-device-v1')return;
+  var body=d.role==='admin'&&d.channel==='staff'?'管理者専用チャットに新着メッセージがあります。':
+    d.role==='admin'&&d.channel==='personal'?'利用者個人チャットに新着メッセージがあります。':
+    d.role==='visitor'&&d.channel==='personal'?'管理者との個人チャットに新着メッセージがあります。':'';
+  if(!body)return;
+  var title='LINK BASE';
+  if(typeof d.preview==='string'&&d.preview.trim()){
+   var chars=Array.from(d.preview);
+   body=chars.slice(0,181).join('');
+   title+='｜'+(d.role==='admin'&&d.channel==='staff'?'管理者専用チャット':d.role==='admin'?'利用者個人チャット':'管理者との個人チャット');
+  }
+  await self.registration.showNotification(title,{
+   body,icon:new URL('./apple-touch-icon.png',self.registration.scope).href,
+   tag:'lb-chat-device-'+d.role+'-'+d.channel,renotify:true,
+   data:{kind:'lb-chat-device-v1',role:d.role,channel:d.channel}
+  });
+ })());
+});

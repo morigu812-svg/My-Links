@@ -1,5 +1,5 @@
 (()=>{'use strict';
-const $=id=>document.getElementById(id),GAS_URL='https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec';
+const $=id=>document.getElementById(id),GAS_URL='https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec';
 let token='',expiry=0;try{token=sessionStorage.getItem('linkCoreAuditToken')||'';expiry=Number(sessionStorage.getItem('linkCoreAuditExpiresAt'))||0;}catch{}
 let renderedAuditSignatures=[];
 let overviewAt=0;let activeType='',logs=[],cursor=null,generation=0,loading=false,verified=false,bridgeWindow=null,bridgeOrigin='',bridgeReadyResolve;const pending=new Map(),ready=new Promise(resolve=>{bridgeReadyResolve=resolve});
@@ -24,7 +24,7 @@ function activityAction(entry) {
 
 function text(node,value){node.textContent=String(value??'')}
 function status(value,error=false){text($('auditStatus'),value);$('auditStatus').classList.toggle('error',error)}
-function wipe(){generation++;verified=false;token='';logs=[];renderedAuditSignatures=[];$('auditRows').replaceChildren();$('auditExport').disabled=true;for(const id of ['auditTotal','auditActors','auditLinks'])text($(id),'—');try{sessionStorage.removeItem('linkCoreAuditToken');sessionStorage.removeItem('linkCoreAuditExpiresAt')}catch{}}
+function wipe(){generation++;verified=false;$('auditLinkSortSettings').hidden=true;token='';logs=[];renderedAuditSignatures=[];$('auditRows').replaceChildren();$('auditExport').disabled=true;for(const id of ['auditTotal','auditActors','auditLinks'])text($(id),'—');try{sessionStorage.removeItem('linkCoreAuditToken');sessionStorage.removeItem('linkCoreAuditExpiresAt')}catch{}}
 function returnToLogin(){wipe();location.replace('./admin.html?v=audit-role2')}
 if(!/^[0-9a-f-]{72}$/i.test(token)||expiry<=Date.now()){returnToLogin();return;}
 const frame=document.createElement('iframe');frame.hidden=true;frame.loading='eager';frame.title='LINK BASE audit bridge';
@@ -48,6 +48,42 @@ addEventListener('message',event=>{
 // Install the listener before navigation; GAS sends READY from its nested sandbox frame.
 frame.src=GAS_URL+'?mode=bridge';document.body.append(frame);
 async function call(method,...args){if(!token||Date.now()>=expiry){returnToLogin();throw Error('監査セッションの期限が切れました。')}let readyTimer;await Promise.race([ready,new Promise((_,reject)=>{readyTimer=setTimeout(()=>reject(Error('接続の準備ができません。GASのデプロイ版を確認してください。')),30000)})]).finally(()=>clearTimeout(readyTimer));return new Promise((resolve,reject)=>{const id=crypto.randomUUID(),timer=setTimeout(()=>{pending.delete(id);reject(Error('応答待ちがタイムアウトしました。再試行してください。'))},30000);pending.set(id,{resolve,reject,timer});bridgeWindow.postMessage({type:'DAILY_CORE_REQUEST',id,method,args:[...args,token]},bridgeOrigin);}).catch(error=>{if(/監査用ログイン|有効期限/.test(error.message))returnToLogin();throw error});}
+let linkSortReady=false,linkSortBusy=false;
+const linkSortModes=['popular','least','newest','oldest','title'];
+function setLinkSortControls(){
+ $('auditLinkSortMode').disabled=!verified||!linkSortReady||linkSortBusy;
+ $('auditLinkSortSave').disabled=!verified||!linkSortReady||linkSortBusy;
+ $('auditLinkSortReload').disabled=!verified||linkSortBusy;
+}
+async function loadLinkSortSettings(){
+ if(!verified||linkSortBusy)return;
+ const active=token;linkSortReady=false;linkSortBusy=true;setLinkSortControls();
+ text($('auditLinkSortStatus'),'設定を読み込み中…');
+ try{
+  const result=await call('getLinkSortSettings');
+  if(token!==active||!verified)return;
+  if(!linkSortModes.includes(result?.sortMode))throw Error('GASの最新版への更新が必要です。');
+  $('auditLinkSortMode').value=result.sortMode;linkSortReady=true;
+  text($('auditLinkSortStatus'),'現在の並び順を表示しています。');
+ }catch(error){if(token===active&&verified)text($('auditLinkSortStatus'),'設定を取得できません：'+error.message+'。GASの公開版を確認してください。');}
+ finally{linkSortBusy=false;setLinkSortControls();}
+}
+$('auditLinkSortSettings').ontoggle=()=>{if($('auditLinkSortSettings').open&&!linkSortReady)void loadLinkSortSettings();};
+$('auditLinkSortReload').onclick=()=>void loadLinkSortSettings();
+$('auditLinkSortForm').onsubmit=async event=>{
+ event.preventDefault();
+ if(!verified||!linkSortReady||linkSortBusy)return;
+ const active=token,mode=$('auditLinkSortMode').value;
+ if(!linkSortModes.includes(mode))return;
+ linkSortBusy=true;setLinkSortControls();text($('auditLinkSortStatus'),'保存中…');
+ try{
+  const result=await call('saveLinkSortSettings',mode);
+  if(token!==active||!verified)return;
+  if(!result?.ok||result.sortMode!==mode)throw Error('保存を確認できませんでした。');
+  text($('auditLinkSortStatus'),'保存しました。管理者・利用者の一覧に順次反映されます。');
+ }catch(error){if(token===active&&verified)text($('auditLinkSortStatus'),'保存できません：'+error.message);}
+ finally{linkSortBusy=false;setLinkSortControls();}
+};
 function date(value){const d=new Date(value);return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d)}
 function renderRows(){const body=$('auditRows');const signatures=logs.map(e=>JSON.stringify([e.id,e.date,e.name,e.browserId,e.type,e.action,e.target,e.url]));const append=renderedAuditSignatures.length<=signatures.length&&renderedAuditSignatures.every((value,i)=>value===signatures[i]);let start=append?renderedAuditSignatures.length:0;if(!append||!start)body.replaceChildren();for(const entry of logs.slice(start)){const row=document.createElement('tr');let cell=document.createElement('td');text(cell,date(entry.date));row.append(cell);cell=document.createElement('td');text(cell,entry.name||'管理者');const browser=document.createElement('small');text(browser,entry.browserId);cell.append(browser);row.append(cell);cell=document.createElement('td');const tag=document.createElement('span');tag.className='audit-type';text(tag,types[entry.type]||entry.type);cell.append(tag);row.append(cell);cell=document.createElement('td');text(cell,activityAction(entry));row.append(cell);cell=document.createElement('td');text(cell,activityTarget(entry));if(/^https?:\/\//i.test(entry.url)){const a=document.createElement('a');a.href=entry.url;a.target='_blank';a.rel='noopener noreferrer';text(a,entry.url);cell.append(a)}row.append(cell);body.append(row)}renderedAuditSignatures=signatures;$('auditExport').disabled=!logs.length;}
 function options(){return {type:activeType,browserId:$('auditActor').value,query:$('auditSearch').value.trim(),start:$('auditStart').value,end:$('auditEnd').value}}
@@ -59,7 +95,7 @@ $('auditNicknameForm').onsubmit=async e=>{e.preventDefault();if(!verified)return
 $('auditLogout').onclick=async()=>{$('auditLogout').disabled=true;try{await call('logoutAdminAuditSession')}catch{}finally{returnToLogin()}};$('nightModeBtn').onclick=()=>{const on=document.body.classList.toggle('night-mode');$('nightModeBtn').setAttribute('aria-pressed',String(on))};
 $('auditExport').onclick=()=>{if(!verified||!logs.length||Date.now()>=expiry)return;const escape=value=>{let s=String(value??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};const rows=[['日時（日本時間）','管理者名','ブラウザID','種別','操作','対象','URL'],...logs.map(e=>[date(e.date),e.name,e.browserId,types[e.type]||e.type,activityAction(e),activityTarget(e),e.url])];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(escape).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='admin_activity_'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 function checkExpiry(){if(Date.now()>=expiry)returnToLogin()}setTimeout(checkExpiry,Math.max(0,expiry-Date.now()));document.addEventListener('visibilitychange',checkExpiry);addEventListener('pageshow',checkExpiry);
-(async()=>{try{const result=await call('checkAdminAuditSession');if(!result?.ok||result.role!=='audit')throw Error('監査権限を確認できません。');verified=true;await load(true)}catch(e){status(e.message,true)}})();
+(async()=>{try{const result=await call('checkAdminAuditSession');if(!result?.ok||result.role!=='audit')throw Error('監査権限を確認できません。');verified=true;$('auditLinkSortSettings').hidden=false;setLinkSortControls();await load(true)}catch(e){status(e.message,true)}})();
 {const start=()=>window.setupLinkBaseBroadcasts({admin:true,reviewer:true,getToken:()=>verified&&Date.now()<expiry?token:'',issueSession:()=>call('getBroadcastApprovalSession')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
 })();
 

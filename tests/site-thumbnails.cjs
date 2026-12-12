@@ -7,3 +7,14 @@ assert.equal(known.children.length,1);assert.equal(unknown.children.length,0);co
 const measureSource=source.slice(source.indexOf('function measureDescriptions('),source.indexOf('function flushMeasure()'));
 const sections=[{expanded:false,height:66,full:132},{expanded:false,height:44,full:44},{expanded:true,height:132,full:132}].map(s=>({classList:{contains:()=>s.expanded},memo:{clientHeight:s.height,scrollHeight:s.full},button:{hidden:true},querySelector(q){return q==='.memo'?this.memo:this.button}}));
 new Function('root','let measureFrame=1;'+measureSource+';measureDescriptions();')({querySelectorAll:()=>sections});assert.equal(sections[0].button.hidden,false);assert.equal(sections[1].button.hidden,true);assert.equal(sections[2].button.hidden,false);console.log('PASS: show more only for clipped text; expanded text keeps its close button');
+
+const widthStart=source.indexOf('let lastWidth=root.clientWidth');
+assert.ok(widthStart>=0);
+const widthSource=source.slice(widthStart,source.indexOf("if(typeof ResizeObserver",widthStart));
+let count=0,seq=0;const callbacks=new Map(),list={clientWidth:400};
+const changed=new Function('root','scheduleMeasure','setTimeout','clearTimeout',widthSource+';return measureOnWidthChange;')(list,()=>count++,fn=>{callbacks.set(++seq,fn);return seq},id=>callbacks.delete(id));
+for(let i=1;i<=40;i++){list.clientWidth=400+i;changed();}
+assert.equal(callbacks.size,1);assert.equal(count,0);[...callbacks.values()][0]();assert.equal(count,1);
+let rescans=0;const moved=new Element('article',ids[0]);moved.querySelectorAll=()=>{rescans++;return []};
+callback([{removedNodes:[moved],addedNodes:[moved]}]);assert.equal(rescans,0);
+console.log('PASS: coalesced resize measurements and card reordering');

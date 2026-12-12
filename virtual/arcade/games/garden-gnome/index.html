@@ -1,18 +1,13 @@
 <!doctype html>
-<html lang="ja"><head><script src="../../../entry-guard.js?v=combined-v89"></script><script src="../../original-score.js?v=4"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f4efda"><title>GARDEN GNOME | 花咲く大冒険</title>
+<html lang="ja"><head><script src="../../../entry-guard.js?v=combined-v89"></script><script src="../../original-score.js?v=5"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f4efda"><title>GARDEN GNOME | 花咲く大冒険</title>
 <style>
 :root{--ink:#264d3b;--paper:#fff9e8;--green:#326a49;--gold:#e2a94e}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#bfe6ed;font-family:system-ui,-apple-system,sans-serif;color:var(--ink)}body{overscroll-behavior:none}button{font:inherit;cursor:pointer;touch-action:manipulation;color:inherit}button:focus-visible{outline:3px solid #cf8e29;outline-offset:4px}#game{position:absolute;inset:0;width:100%;height:100%;touch-action:none}.hud{position:absolute;inset: max(10px,env(safe-area-inset-top)) 12px auto;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}.hudGroup{display:flex;gap:8px;flex-wrap:wrap}.stat{background:#fff9e8ed;border:1px solid #fff;border-radius:15px;padding:8px 14px;box-shadow:0 4px 15px #38584520;min-width:92px}.stat small{display:block;font-size:10px;font-weight:800;letter-spacing:.12em;color:#65806a}.stat strong{font-size:clamp(17px,3vw,26px);font-variant-numeric:tabular-nums}.tools{display:flex;gap:6px;pointer-events:auto}.tools button{border:1px solid #fff;background:#fff9e8ef;border-radius:12px;min-width:43px;height:43px;font-size:19px;font-weight:800}.center{position:absolute;inset:0;display:grid;place-items:center;padding:82px 12px 84px;pointer-events:none}.sheet{width:min(590px,100%);max-height:100%;overflow:auto;pointer-events:auto;border:1px solid #fff;background:#fff9e8f5;border-radius:28px;padding:clamp(15px,3vw,28px);box-shadow:0 18px 65px #183c3d35;text-align:center}.eyebrow{font-size:11px;letter-spacing:.22em;font-weight:900;color:#8b6b40}h1{font-family:Georgia,serif;font-size:clamp(32px,7vw,58px);letter-spacing:-.055em;line-height:1;margin:7px 0 6px}h2{margin:4px 0;font-size:26px}p{margin:8px 0 14px;font-size:13px;color:#506a54}.cards{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0}.pick{border:2px solid #e6dfca;background:#fffdf5;border-radius:13px;padding:5px 2px;min-width:0}.pick[aria-pressed=true]{border-color:#498a5c;background:#e3efcf;box-shadow:0 2px 0 #5a875a}.pick canvas{display:block;width:100%;height:48px}.pick span{font-size:10px;font-weight:800;display:block;white-space:nowrap}.desc{font-size:12px;min-height:20px;font-weight:700;color:#4b7251}.primary{border:0;border-radius:16px;background:var(--green);color:white;font-weight:850;font-size:16px;padding:13px 22px;box-shadow:0 4px 0 #214c35;width:min(340px,100%)}.primary:active{transform:translateY(2px);box-shadow:0 2px 0 #214c35}.secondary{border:1px solid #d7d5bc;border-radius:14px;background:#fffdf5;padding:10px 15px;font-weight:750;margin:7px 2px 0}.action{position:absolute;bottom:max(15px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(400px,calc(100% - 24px));text-align:center}.action button{border:2px solid #fff;background:#326a49;color:white;border-radius:20px;padding:13px;width:100%;font-size:17px;font-weight:850;box-shadow:0 5px 0 #194a34;min-height:50px}.action button:disabled{background:#647b63;box-shadow:none;cursor:default}.hint{font-size:11px;font-weight:750;margin-top:8px;background:#fff9e8e6;border-radius:12px;padding:5px 9px;display:inline-block}.meter{height:13px;background:#fff8df;border:2px solid white;border-radius:10px;position:relative;overflow:hidden;margin-bottom:8px}.meter .zone{position:absolute;left:68%;width:15%;height:100%;background:#73b45c}.meter i{position:absolute;top:0;width:6px;height:100%;background:#254a38;left:0;border-radius:3px}.toast{position:absolute;top:24%;left:50%;transform:translateX(-50%);font-weight:900;color:#fff8de;text-shadow:0 2px 4px #2d493a,0 0 10px #2d493a;font-size:clamp(20px,5vw,34px);pointer-events:none;white-space:nowrap}.resultNum{font-size:clamp(42px,9vw,70px);font-family:Georgia,serif;font-weight:bold;color:#326a49;line-height:1.1}.resultInfo{font-size:14px;font-weight:750;margin:8px 0 15px}.hidden,[hidden]{display:none!important}@media(max-width:600px){.stat{min-width:64px;padding:6px 9px}.stat small{font-size:9px}.hudGroup{gap:5px}.tools button{min-width:36px;height:36px}.cards{grid-template-columns:repeat(3,1fr)}.pick canvas{height:40px}.center{padding:76px 8px 12px}.sheet{border-radius:20px}.action{bottom:10px}}@media(max-height:500px){.center{padding:55px 12px 8px}.sheet{padding:9px 16px}.cards{grid-template-columns:repeat(6,1fr);margin:5px 0}.pick canvas{height:34px}h1{font-size:32px}p{margin:4px 0 8px}.primary{padding:8px 20px}.stat{padding:4px 10px}.action button{padding:7px;min-height:38px}}
-.aiStart{display:block;margin:10px auto 0}
-.aiControls{position:absolute;right:12px;top:max(64px,calc(env(safe-area-inset-top) + 54px));z-index:3;display:flex;align-items:center;gap:6px;background:#fff9e8ef;border:1px solid #fff;border-radius:14px;padding:4px 5px 4px 9px;font-size:12px;font-weight:800;box-shadow:0 4px 15px #38584520}
-.aiControls button{min-height:34px;background:#963f37;color:#fff;border:0;border-radius:10px;padding:4px 8px;font-weight:800}
-@media(max-width:420px){.aiControls{right:8px}}
 </style></head><body>
 <canvas id="game" aria-label="庭園を飛ぶノーム"></canvas>
 <header class="hud"><div class="hudGroup"><div class="stat"><small>DISTANCE</small><strong id="distance">0 m</strong></div><div class="stat"><small>FLOWERS</small><strong id="flowers">0</strong></div><div class="stat"><small>BEST</small><strong id="best">0 m</strong></div></div><div class="tools"><button id="sound" aria-label="効果音切替" title="効果音切替">♪</button><button id="pause" aria-label="一時停止" title="一時停止">Ⅱ</button><button id="home" aria-label="タイトルへ" title="タイトルへ">⌂</button></div></header>
-<div class="center" id="menu"><section class="sheet"><div class="eyebrow">THE LITTLE GARDEN ADVENTURE</div><h1>Garden Gnome</h1><p>小さなノーム、大きな旅。庭いっぱいに花を咲かせよう。</p><div class="cards" id="choices" aria-label="ノーム選択"></div><div class="desc" id="desc"></div><button class="primary" id="start">冒険をはじめる</button><button type="button" class="secondary aiStart" id="autoStart">▶ AI自動プレイ開始</button><p>飛距離を競うタイミングゲーム · タップ / Space</p></section></div>
-<div class="center hidden" id="result"><section class="sheet"><div class="eyebrow" id="resultTag">GARDEN COMPLETE</div><h2>冒険の記録</h2><div class="resultNum" id="finalDistance">0 m</div><div class="resultInfo" id="finalInfo"></div><button class="primary" id="retry">もう一度</button><br><button class="secondary" id="change">ノームを選び直す</button><button type="button" class="secondary aiStart" id="autoRetry">▶ AI自動プレイ開始</button></section></div>
+<div class="center" id="menu"><section class="sheet"><div class="eyebrow">THE LITTLE GARDEN ADVENTURE</div><h1>Garden Gnome</h1><p>小さなノーム、大きな旅。庭いっぱいに花を咲かせよう。</p><div class="cards" id="choices" aria-label="ノーム選択"></div><div class="desc" id="desc"></div><button class="primary" id="start">冒険をはじめる</button><p>飛距離を競うタイミングゲーム · タップ / Space</p></section></div>
+<div class="center hidden" id="result"><section class="sheet"><div class="eyebrow" id="resultTag">GARDEN COMPLETE</div><h2>冒険の記録</h2><div class="resultNum" id="finalDistance">0 m</div><div class="resultInfo" id="finalInfo"></div><button class="primary" id="retry">もう一度</button><br><button class="secondary" id="change">ノームを選び直す</button></section></div>
 <div class="center hidden" id="paused"><section class="sheet"><h2>一時停止中</h2><p>冒険はここから再開できます。</p><button class="primary" id="resume">再開する</button></section></div>
-<div class="aiControls" id="autoControls" hidden><span id="autoStatus" role="status">AI自動プレイ中</span><button type="button" id="autoStop">■ ストップ</button></div>
 <div class="toast hidden" id="toast" aria-live="polite"></div>
 <div class="action hidden" id="action"><div class="meter hidden" id="meter"><div class="zone"></div><i id="marker"></i></div><button id="act">準備</button><div class="hint" id="hint">Space / タップで操作</div></div>
 <script>
@@ -25,7 +20,6 @@ let W=1,H=1,dpr=1,scale=1,viewW=1,viewH=1,groundScreen=1;let selected=0;
 function read(key,fallback){try{let v=localStorage.getItem(key);return v===null?fallback:v}catch{return fallback}}function store(key,v){try{localStorage.setItem(key,String(v))}catch{}}
 let best=Math.max(0,Number(read('gnomeBest',0))||0),plays=Math.max(0,Number(read('gnomePlays',0))||0),muted=read('gnomeSound','1')==='0';
 let mode='menu',previous='ready',p,camX=0,camY=0,world=[],flowers=[],particles=[],nextX=400,flowerX=0,seed=111,spin=0,elapsed=0,stopTime=0,pipeTime=0,pipe=null,runBest=best,distance=0,bloom=0,boosts=0,diveReady=true,toastTime=0,acc=0,last=0;
-const auto={running:false,delay:0,shownMode:'',target:.755,nextDive:0};
 let audio=null;function audioStart(){if(muted)return;try{const C=window.AudioContext||window.webkitAudioContext;if(C&&!audio)audio=new C();if(audio&&audio.state==='suspended')audio.resume().catch(()=>{})}catch{}}
 function tone(f=440,end=660,d=.1){if(muted||!audio||audio.state!=='running')return;try{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+d);g.gain.setValueAtTime(.075,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+d+.01)}catch{}}
 function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}function random(a,b){return lerp(a,b,rnd())}function hash(n){let x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
@@ -34,103 +28,16 @@ function resize(){W=Math.max(1,innerWidth);H=Math.max(1,innerHeight);dpr=Math.mi
 function show(el,yes){$(el).classList.toggle('hidden',!yes)}function notify(s){$('toast').textContent=s;show('toast',true);toastTime=1.5}
 function refresh(){ $('best').textContent=Math.floor(best)+' m';$('distance').textContent=Math.floor(distance)+' m';$('flowers').textContent=bloom.toLocaleString('ja-JP');$('sound').textContent=muted?'♩':'♪';$('sound').setAttribute('aria-pressed',String(!muted))}
 function ui(){show('menu',mode==='menu');show('result',mode==='result');show('paused',mode==='pause');show('action',['ready','swing','fly','pipe'].includes(mode));show('meter',mode==='swing');$('pause').disabled=['menu','result'].includes(mode);$('pause').textContent=mode==='pause'?'▶':'Ⅱ';const a=$('act');a.disabled=mode==='pipe';a.textContent=mode==='ready'?'スイング開始':mode==='swing'?'今だ！ 発射':mode==='pipe'?'パイプ移動中…':diveReady?'急降下！':'バウンドで回復';a.disabled=mode==='pipe'||(mode==='fly'&&!diveReady);$('hint').textContent=mode==='ready'?'Space / タップで開始':mode==='swing'?'緑の範囲でタイミングよくタップ！':mode==='fly'?'空中でタップすると急降下 · 着地で再使用可能':'自動で飛び出すよ'}
-function reset(){auto.nextDive=0;const t=types[selected];p={x:120,y:0,vx:0,vy:0,rot:0,r:t.r,grounded:false};p.y=terrain(p.x)-p.r;camX=0;camY=0;world=[];flowers=[];particles=[];nextX=430;flowerX=p.x;seed=202618;spin=0;elapsed=0;stopTime=0;pipeTime=0;pipe=null;runBest=best;distance=0;bloom=0;boosts=0;diveReady=true;toastTime=0;show('toast',false);generate(2200);refresh()}
+function reset(){const t=types[selected];p={x:120,y:0,vx:0,vy:0,rot:0,r:t.r,grounded:false};p.y=terrain(p.x)-p.r;camX=0;camY=0;world=[];flowers=[];particles=[];nextX=430;flowerX=p.x;seed=202618;spin=0;elapsed=0;stopTime=0;pipeTime=0;pipe=null;runBest=best;distance=0;bloom=0;boosts=0;diveReady=true;toastTime=0;show('toast',false);generate(2200);refresh()}
 function generate(target){while(nextX<target+1500){const x=nextX,roll=rnd();let kind=roll<.40?'mushroom':roll<.54?'log':roll<.66?'mud':roll<.77?'pipe':roll<.91?'cloud':'mega';let w=kind==='mud'?145:kind==='cloud'?125:kind==='log'?95:kind==='pipe'?48:kind==='mega'?66:48;const y=terrain(x)-(kind==='cloud'?random(150,350):kind==='pipe'?42:kind==='log'?19:kind==='mud'?0:kind==='mega'?42:31);world.push({x,y,w,kind,used:false});nextX+=random(230,390)} }
-let gnomeRankEligible=true;
-function goMenu(){globalThis.ArcadeScore?.invalidate();stopGnomeAuto();mode='menu';reset();ui()}function ready(){gnomeRankEligible=!auto.running;globalThis.ArcadeScore?.invalidate();audioStart();reset();mode='ready';ui()}
-function launch(){if(gnomeRankEligible&&!auto.running)globalThis.ArcadeScore?.start();const q=clamp(1-Math.abs(spin-.755)/.755,0,1),t=types[selected];const {angle,v}=flightFromSpin(spin,t);p.x=120+95*Math.cos(angle);p.y=-105-80*Math.sin(angle);p.vx=v*Math.cos(angle);p.vy=-v*Math.sin(angle);p.rot=0;mode='fly';plays++;store('gnomePlays',plays);notify(q>.90?'PERFECT!':q>.65?'GOOD!':'LET’S GO!');tone(220,780,.21);ui()}
+function goMenu(){globalThis.ArcadeScore?.invalidate();mode='menu';reset();ui()}function ready(){globalThis.ArcadeScore?.invalidate();audioStart();reset();mode='ready';ui()}
+function launch(){globalThis.ArcadeScore?.start();const q=clamp(1-Math.abs(spin-.755)/.755,0,1),t=types[selected];let angle=lerp(.18,1.32,spin),v=(510+q*650)*t.speed;p.x=120+95*Math.cos(angle);p.y=-105-80*Math.sin(angle);p.vx=v*Math.cos(angle);p.vy=-v*Math.sin(angle);p.rot=0;mode='fly';plays++;store('gnomePlays',plays);notify(q>.90?'PERFECT!':q>.65?'GOOD!':'LET’S GO!');tone(220,780,.21);ui()}
 function input(){if(globalThis.ArcadeInput?.paused)return;audioStart();if(mode==='menu'||mode==='result'){ready();return}if(mode==='ready'){mode='swing';spin=0;ui();tone(200,340);return}if(mode==='swing'){launch();return}if(mode==='fly'&&diveReady&&!p.grounded){p.vy=Math.max(360,p.vy+580);p.vx*=1.04;diveReady=false;notify('急降下！');tone(520,130,.16);ui()}}
 function togglePause(){if(mode==='pause'){mode=previous;acc=0;ui()}else if(['ready','swing','fly','pipe'].includes(mode)){previous=mode;mode='pause';acc=0;ui()}}
 function finish(){if(mode==='result')return;mode='result';globalThis.ArcadeScore?.finish(Math.floor(distance));best=Math.max(best,distance);store('gnomeBest',Math.floor(best));$('finalDistance').textContent=Math.floor(distance)+' m';$('finalInfo').textContent='花 '+bloom+' 本　·　ブースト '+boosts+' 回　·　プレイ '+plays+' 回';$('resultTag').textContent=distance>runBest?'NEW PERSONAL BEST!':'GARDEN COMPLETE';refresh();tone(420,840,.3);ui()}
 function burst(x,y,color,count=12){for(let i=0;i<count;i++){const a=TAU*hash(i+elapsed*47),v=30+hash(i+17)*170;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-50,life:.65+hash(i+4)*.4,color})}if(particles.length>300)particles.splice(0,particles.length-300)}
 function boost(o){if(o.used)return;o.used=true;boosts++;diveReady=true;p.grounded=false;const mega=o.kind==='mega',cloud=o.kind==='cloud';p.y=o.y-p.r-1;p.vy=-Math.min(mega?2350:cloud?1050:1350,Math.max(mega?1550:cloud?530:750,Math.abs(p.vy)*(mega?1.18:1.03)));p.vx=Math.min(1300,Math.max(p.vx*(mega?1.15:1.035),mega?700:340));notify(mega?'SUPER MUSHROOM!':cloud?'CLOUD BOOST!':o.kind==='log'?'LOG BOOST!':'MUSHROOM!');burst(p.x,o.y,mega?'#ffcc4c':'#f9edb7');tone(300,mega?1100:750,.16);ui()}
-function flightFromSpin(value,t){
-  return {angle:lerp(.18,1.32,value),v:(510+clamp(1-Math.abs(value-.755)/.755,0,1)*650)*t.speed};
-}
-// Short, side-effect-free forecast of the same gravity, drag and landing
-// rules. The actual launch and dive always go through input().
-function forecast(x,y,vx,vy,dive=false){
-  const t=types[selected],r=t.r,dt=1/120;
-  const colliders=world.filter(o=>!o.used&&o.x+o.w/2>=x-r&&o.x-o.w/2<=x+4500);
-  const crossed=new Set();
-  let hitBonus=0;
-  if(dive){vy=Math.max(360,vy+580);vx*=1.04;}
-  for(let i=0;i<360;i++){
-    const oldX=x,oldBottom=y+r;
-    vx*=Math.exp(-t.drag*dt);vy=Math.min(2300,vy+870*dt);
-    x+=vx*dt;y+=vy*dt;
-    const bump=vy>=0&&colliders.find(o=>o.kind!=='mud'&&!crossed.has(o)&&o.x+o.w/2>=oldX-r&&o.x-o.w/2<=x+r&&oldBottom<=o.y+7&&y+r>=o.y);
-    if(bump){
-      crossed.add(bump);
-      if(bump.kind==='pipe'){
-        x=bump.x+75;y=terrain(bump.x)-90;vx=780;vy=-1150;
-        i+=78;
-        hitBonus+=45;
-      }else{
-        const mega=bump.kind==='mega',cloud=bump.kind==='cloud';
-        y=bump.y-r-1;
-        vy=-Math.min(mega?2350:cloud?1050:1350,Math.max(mega?1550:cloud?530:750,Math.abs(vy)*(mega?1.18:1.03)));
-        vx=Math.min(1300,Math.max(vx*(mega?1.15:1.035),mega?700:340));
-        hitBonus+=mega?90:35;
-      }
-    }else{
-      const ground=terrain(x);
-      if(y+r>=ground){
-        y=ground-r;
-        const mud=colliders.some(o=>o.kind==='mud'&&Math.abs(x-o.x)<o.w/2);
-        if(vy>105&&!mud){vy=-Math.min(1050,vy*t.bounce);vx*=.90;}
-        else{vy=0;vx*=Math.exp(-(mud?5.5:1.65)*dt);}
-      }
-    }
-    if(vx<15&&vy===0)break;
-  }
-  return x+vx*.8+Math.max(0,-vy)*.14+hitBonus;
-}
-function chooseLaunch(){
-  let bestValue=-Infinity,target=.755;
-  // Evaluate timings only inside the game's visible perfect window.
-  for(let i=0;i<=14;i++){
-    const s=.70+i*.008,t=types[selected],{angle,v}=flightFromSpin(s,t);
-    const value=forecast(120+95*Math.cos(angle),-105-80*Math.sin(angle),v*Math.cos(angle),-v*Math.sin(angle));
-    if(value>bestValue){bestValue=value;target=s;}
-  }
-  return target;
-}
-function syncGnomeAuto(){
-  $('autoControls').hidden=!auto.running;
-  $('autoRetry').hidden=auto.running;
-  $('autoStatus').textContent=mode==='pause'?'AI一時停止中':'AI自動プレイ中';
-}
-function startGnomeAuto(){
-  if(auto.running)return;
-  auto.running=true;auto.shownMode='';auto.delay=0;auto.nextDive=0;
-  ready();syncGnomeAuto();
-}
-function stopGnomeAuto(){
-  auto.running=false;auto.shownMode='';syncGnomeAuto();
-}
-function manualInput(){
-  if(auto.running)stopGnomeAuto();
-  input();
-}
-function autoStep(dt){
-  if(!auto.running)return;
-  if(auto.shownMode!==mode){
-    auto.shownMode=mode;auto.delay=0;syncGnomeAuto();
-    if(mode==='swing')auto.target=chooseLaunch();
-  }
-  auto.delay+=dt;
-  if(mode==='ready'&&auto.delay>.35)input();
-  else if(mode==='swing'&&spin>=auto.target)input();
-  else if(mode==='result'&&auto.delay>2)input();
-  else if(mode==='fly'&&diveReady&&!p.grounded&&elapsed>=auto.nextDive&&p.vx>100){
-    auto.nextDive=elapsed+.12;
-    const coast=forecast(p.x,p.y,p.vx,p.vy);
-    const dive=forecast(p.x,p.y,p.vx,p.vy,true);
-    if(dive>coast+85)input();
-  }
-}
-function step(dt){autoStep(dt);if(mode==='pause'||mode==='menu'||mode==='result')return;if(toastTime>0&&(toastTime-=dt)<=0)show('toast',false);if(mode==='swing'){spin+=dt*.62;if(spin>=1){spin=1;launch()}$('marker').style.left=(spin*100)+'%';return}if(mode!=='fly'&&mode!=='pipe')return;elapsed+=dt;const t=types[selected];if(mode==='pipe'){pipeTime+=dt;if(pipeTime>.65){p.x=pipe.x+75;p.y=terrain(p.x)-90;p.vx=780;p.vy=-1150;p.rot=0;pipe=null;mode='fly';diveReady=true;notify('PIPE BOOST!');tone(220,930,.24);ui()}}else{const oldX=p.x,oldBottom=p.y+p.r;p.vx*=Math.exp(-t.drag*dt);p.vy=Math.min(2300,p.vy+870*dt);p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.vx*dt/(p.r*1.4);p.grounded=false;let hit=false;
+function step(dt){if(mode==='pause'||mode==='menu'||mode==='result')return;if(toastTime>0&&(toastTime-=dt)<=0)show('toast',false);if(mode==='swing'){spin+=dt*.62;if(spin>=1){spin=1;launch()}$('marker').style.left=(spin*100)+'%';return}if(mode!=='fly'&&mode!=='pipe')return;elapsed+=dt;const t=types[selected];if(mode==='pipe'){pipeTime+=dt;if(pipeTime>.65){p.x=pipe.x+75;p.y=terrain(p.x)-90;p.vx=780;p.vy=-1150;p.rot=0;pipe=null;mode='fly';diveReady=true;notify('PIPE BOOST!');tone(220,930,.24);ui()}}else{const oldX=p.x,oldBottom=p.y+p.r;p.vx*=Math.exp(-t.drag*dt);p.vy=Math.min(2300,p.vy+870*dt);p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.vx*dt/(p.r*1.4);p.grounded=false;let hit=false;
 for(const o of world){if(o.used||o.kind==='mud'||o.x+o.w/2<oldX-p.r||o.x-o.w/2>p.x+p.r)continue;if(p.vy>=0&&oldBottom<=o.y+7&&p.y+p.r>=o.y){if(o.kind==='pipe'){o.used=true;pipe=o;pipeTime=0;p.x=o.x;p.y=o.y-p.r;p.vx=p.vy=0;mode='pipe';boosts++;hit=true;ui();break}boost(o);hit=true;break}}
 const g=terrain(p.x);if(!hit&&p.y+p.r>=g){p.y=g-p.r;const mud=world.some(o=>o.kind==='mud'&&Math.abs(p.x-o.x)<o.w/2);if(p.vy>105&&!mud){p.vy=-Math.min(1050,p.vy*t.bounce);p.vx*=.90;p.grounded=false;burst(p.x,g,'#e2cf9e',5);tone(110,170,.05)}else{p.vy=0;p.grounded=true;p.vx*=Math.exp(-(mud?5.5:1.65)*dt)}if(!diveReady){diveReady=true;ui()}}
 if(p.grounded&&p.vx<15){stopTime+=dt}else stopTime=0;if(stopTime>.65||elapsed>100){finish();return}}
@@ -147,6 +54,6 @@ function render(){ctx.setTransform(dpr*scale,0,0,dpr*scale,0,0);sky();ground();f
 function loop(now){const dt=last?Math.max(0,Math.min(.08,(now-last)/1000)):0;last=now;if(globalThis.ArcadeInput?.paused)acc=0;else acc+=dt;while(acc>=1/120){step(1/120);acc-=1/120}if(['fly','pipe','result'].includes(mode))refresh();render();requestAnimationFrame(loop)}
 function select(i){selected=i;for(const [j,b] of Array.from($('choices').children).entries())b.setAttribute('aria-pressed',String(j===i));$('desc').textContent=types[i].desc;if(mode==='menu')reset()}
 for(let i=0;i<types.length;i++){const b=document.createElement('button'),c=document.createElement('canvas'),s=document.createElement('span');b.className='pick';b.type='button';b.setAttribute('aria-label',types[i].name+' '+types[i].desc);c.width=90;c.height=80;s.textContent=types[i].name;gnome(c.getContext('2d'),45,48,22,types[i]);b.append(c,s);b.addEventListener('click',()=>select(i));$('choices').append(b)}
-$('start').addEventListener('click',()=>{stopGnomeAuto();ready()});$('retry').addEventListener('click',()=>{stopGnomeAuto();ready()});$('autoStart').addEventListener('click',startGnomeAuto);$('autoRetry').addEventListener('click',startGnomeAuto);$('autoStop').addEventListener('click',stopGnomeAuto);$('change').addEventListener('click',goMenu);$('home').addEventListener('click',goMenu);$('pause').addEventListener('click',togglePause);$('resume').addEventListener('click',togglePause);$('act').addEventListener('click',manualInput);$('sound').addEventListener('click',()=>{muted=!muted;store('gnomeSound',muted?'0':'1');audioStart();refresh();if(!muted)tone()});canvas.addEventListener('pointerdown',e=>{if(e.isPrimary&&['ready','swing','fly'].includes(mode)){e.preventDefault();manualInput()}});addEventListener('keydown',e=>{if(e.repeat||globalThis.ArcadeInput?.ignoreKey(e))return;if(e.code==='Space'&&!document.activeElement?.closest('.aiControls,.aiStart')&&(['ready','swing','fly'].includes(mode)||!['BUTTON','INPUT','TEXTAREA'].includes(document.activeElement?.tagName))){e.preventDefault();manualInput()}else if(e.code==='Escape'){e.preventDefault();togglePause()}else if(e.code==='ArrowRight'&&mode==='menu')select((selected+1)%types.length);else if(e.code==='ArrowLeft'&&mode==='menu')select(mod(selected-1,types.length))});const pauseForMenu=()=>{if(['ready','swing','fly','pipe'].includes(mode))togglePause();last=0;acc=0;};document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseForMenu();else{last=0;acc=0;}});document.addEventListener('lb-ranking-open',pauseForMenu);addEventListener('resize',resize);resize();select(0);ui();requestAnimationFrame(loop);
+$('start').addEventListener('click',ready);$('retry').addEventListener('click',ready);$('change').addEventListener('click',goMenu);$('home').addEventListener('click',goMenu);$('pause').addEventListener('click',togglePause);$('resume').addEventListener('click',togglePause);$('act').addEventListener('click',input);$('sound').addEventListener('click',()=>{muted=!muted;store('gnomeSound',muted?'0':'1');audioStart();refresh();if(!muted)tone()});canvas.addEventListener('pointerdown',e=>{if(e.isPrimary&&['ready','swing','fly'].includes(mode)){e.preventDefault();input()}});addEventListener('keydown',e=>{if(e.repeat||globalThis.ArcadeInput?.ignoreKey(e))return;if(e.code==='Space'&&(['ready','swing','fly'].includes(mode)||!['BUTTON','INPUT','TEXTAREA'].includes(document.activeElement?.tagName))){e.preventDefault();input()}else if(e.code==='Escape'){e.preventDefault();togglePause()}else if(e.code==='ArrowRight'&&mode==='menu')select((selected+1)%types.length);else if(e.code==='ArrowLeft'&&mode==='menu')select(mod(selected-1,types.length))});const pauseForMenu=()=>{if(['ready','swing','fly','pipe'].includes(mode))togglePause();last=0;acc=0;};document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseForMenu();else{last=0;acc=0;}});document.addEventListener('lb-ranking-open',pauseForMenu);addEventListener('resize',resize);resize();select(0);ui();requestAnimationFrame(loop);
 })();
-</script><script type="module" src="../../original-host.mjs?v=4"></script></body></html>
+</script><script type="module" src="../../original-host.mjs?v=7"></script></body></html>

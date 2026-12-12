@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="../../../entry-guard.js?v=combined-v89"></script><script src="../../original-score.js?v=4"></script><script src="../../original-progress.js?v=2"></script>
+<head><script src="../../../entry-guard.js?v=combined-v89"></script><script src="../../original-score.js?v=5"></script><script src="../../original-progress.js?v=2"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080b20">
 <title>PAC-MAZE</title>
 <style>
-:root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#080b20;color:#f5f6ff}*{box-sizing:border-box}body{margin:0;text-align:center;overscroll-behavior:none}main{width:min(94%,650px);margin:auto;padding:12px 0 max(24px,env(safe-area-inset-bottom))}h1{font-size:clamp(24px,6vw,36px);letter-spacing:5px;color:#ffe600;text-shadow:0 0 22px #ffe60066;margin:6px 0 14px}.stats{display:flex;justify-content:space-around;gap:10px;background:#111936;border:1px solid #29386b;border-radius:12px;padding:12px 6px}.stats span{font-size:12px;color:#aab2df}.stats b{display:block;font-size:23px;color:#ffe600;font-variant-numeric:tabular-nums}canvas{display:block;width:100%;height:auto;aspect-ratio:1;margin:12px auto;background:#02030a;border:2px solid #526cff;border-radius:10px;touch-action:none}#message{min-height:2.8em;margin:8px 0;color:#ffe600;font-weight:650;font-size:14px}button{font:inherit;font-weight:650;background:#293fff;color:#fff;border:1px solid transparent;border-radius:10px;padding:12px 16px;cursor:pointer;touch-action:manipulation}button:hover{background:#4055ff}button:focus-visible,textarea:focus-visible{outline:3px solid #ffe600;outline-offset:3px}button:disabled{opacity:.45;cursor:default}.actions{display:flex;justify-content:center;gap:10px}#ai-toggle{background:#2b1b60;border-color:#8068d4}#ai-toggle[aria-pressed="true"]{background:#a72d59;border-color:#f484a5}#ai-controls{margin:10px 0 0}#ai-state{min-height:1.7em;margin:5px 0;color:#c5b1ff}.secondary{background:#172445;border-color:#405184}#controls{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,54px);justify-content:center;gap:7px;margin:14px auto}#controls button{font-size:25px;padding:0;touch-action:none;user-select:none;-webkit-user-select:none}#up{grid-area:1/2}#left{grid-area:2/1}#down{grid-area:2/2}#right{grid-area:2/3}small{display:block;font-size:12px;color:#b2bce6;line-height:1.7}.savebox{text-align:left;background:#111936;border:1px solid #29386b;border-radius:14px;padding:16px;margin-top:22px}h2{font-size:17px;margin:0 0 8px}textarea{width:100%;min-height:80px;resize:vertical;background:#070d25;color:#fff;border:1px solid #5366d8;border-radius:8px;padding:10px;font-size:14px;margin:10px 0}.savebox .actions{justify-content:flex-start;flex-wrap:wrap}#save-status{min-height:1.5em;color:#b8e9ff;font-size:13px;margin:10px 0 0}@media(max-height:700px) and (min-width:650px){main{width:min(70vh,650px)}}
+:root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#080b20;color:#f5f6ff}*{box-sizing:border-box}body{margin:0;text-align:center;overscroll-behavior:none}main{width:min(94%,650px);margin:auto;padding:12px 0 max(24px,env(safe-area-inset-bottom))}h1{font-size:clamp(24px,6vw,36px);letter-spacing:5px;color:#ffe600;text-shadow:0 0 22px #ffe60066;margin:6px 0 14px}.stats{display:flex;justify-content:space-around;gap:10px;background:#111936;border:1px solid #29386b;border-radius:12px;padding:12px 6px}.stats span{font-size:12px;color:#aab2df}.stats b{display:block;font-size:23px;color:#ffe600;font-variant-numeric:tabular-nums}canvas{display:block;width:100%;height:auto;aspect-ratio:1;margin:12px auto;background:#02030a;border:2px solid #526cff;border-radius:10px;touch-action:none}#message{min-height:2.8em;margin:8px 0;color:#ffe600;font-weight:650;font-size:14px}button{font:inherit;font-weight:650;background:#293fff;color:#fff;border:1px solid transparent;border-radius:10px;padding:12px 16px;cursor:pointer;touch-action:manipulation}button:hover{background:#4055ff}button:focus-visible,textarea:focus-visible{outline:3px solid #ffe600;outline-offset:3px}button:disabled{opacity:.45;cursor:default}.actions{display:flex;justify-content:center;gap:10px}.secondary{background:#172445;border-color:#405184}#controls{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,54px);justify-content:center;gap:7px;margin:14px auto}#controls button{font-size:25px;padding:0;touch-action:none;user-select:none;-webkit-user-select:none}#up{grid-area:1/2}#left{grid-area:2/1}#down{grid-area:2/2}#right{grid-area:2/3}small{display:block;font-size:12px;color:#b2bce6;line-height:1.7}.savebox{text-align:left;background:#111936;border:1px solid #29386b;border-radius:14px;padding:16px;margin-top:22px}h2{font-size:17px;margin:0 0 8px}textarea{width:100%;min-height:80px;resize:vertical;background:#070d25;color:#fff;border:1px solid #5366d8;border-radius:8px;padding:10px;font-size:14px;margin:10px 0}.savebox .actions{justify-content:flex-start;flex-wrap:wrap}#save-status{min-height:1.5em;color:#b8e9ff;font-size:13px;margin:10px 0 0}@media(max-height:700px) and (min-width:650px){main{width:min(70vh,650px)}}
 </style>
 </head>
 <body>
@@ -16,7 +16,6 @@
 <canvas id="game" width="600" height="600" aria-label="パックマンの迷路。矢印キー、WASD、下の方向ボタン、スワイプで操作できます"></canvas>
 <div id="message" role="status" aria-live="polite">STARTを押してね！</div>
 <div class="actions"><button id="start">▶ START / NEW GAME</button><button id="pause" class="secondary" disabled>Ⅱ PAUSE</button></div>
-<div id="ai-controls"><button id="ai-toggle" type="button" aria-pressed="false">▶ AI自動プレイ</button><small id="ai-state" role="status">AI停止中</small></div>
 <div id="controls" aria-label="移動方向"><button id="up" aria-label="上へ">▲</button><button id="left" aria-label="左へ">◀</button><button id="down" aria-label="下へ">▼</button><button id="right" aria-label="右へ">▶</button></div>
 <small>矢印キー / WASD / 方向ボタン / 迷路をスワイプ<br>曲がる方向は早めに入力OK・逆方向で即反転・Spaceで一時停止</small>
 <section class="savebox"><h2>セーブ・引き継ぎ</h2><small>現在の状態をコードに保存。以前のバージョン3のコードも読み込めます。</small><label for="savecode">引き継ぎコード</label><textarea id="savecode" placeholder="引き継ぎコードを貼り付け" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="actions"><button id="copy">コードをコピー</button><button id="load" class="secondary">コードを読み込む</button></div><p id="save-status" role="status" aria-live="polite"></p></section>
@@ -51,95 +50,8 @@ function distanceField(map,x,y){
  }
  return distances;
 }
-// Maze graph is shared by every AI decision in a stage. Ghost estimates respect tunnels and walls.
-const AI_PLAYER_SPEED=5.5;
-const ghostSpeed=stage=>Math.min(2.5,.65+(stage-1)*.12);
-class MazeAutoplay{
- constructor(map){
-  this.map=map;
-  this.graph=Array.from({length:N*N},(_,k)=>{
-   const x=k%N,y=Math.floor(k/N);
-   return open(map,x,y)?DIRS.flatMap(d=>{
-    const nx=wrap(x+d.x),ny=wrap(y+d.y);
-    return open(map,nx,ny)?[{dir:d,to:key(nx,ny)}]:[];
-   }):[];
-  });
-  this.distances=new Map();
-  this.last=new Int32Array(N*N).fill(-200);
-  this.turn=0;
- }
- distancesFrom(source){
-  if(this.distances.has(source))return this.distances.get(source);
-  const distances=new Int16Array(N*N).fill(-1),queue=new Int16Array(N*N);
-  distances[source]=0;queue[0]=source;
-  for(let i=0,tail=1;i<tail;i++){
-   const here=queue[i];
-   for(const {to} of this.graph[here])if(distances[to]<0){distances[to]=distances[here]+1;queue[tail++]=to;}
-  }
-  this.distances.set(source,distances);return distances;
- }
- choose(game){
-  const p=game.player,origin=key(p.tx,p.ty),choices=this.graph[origin];
-  if(choices.length<1)return ZERO;
-  this.last[origin]=++this.turn;
-  if(choices.length===1)return choices[0].dir;
-  const speed=ghostSpeed(game.stage);
-  const ghosts=game.ghosts.map(g=>{
-   const at=key(g.tx,g.ty),next=key(wrap(g.tx+g.dir.x),wrap(g.ty+g.dir.y));
-   const duration=(1-g.progress)/speed;
-   return {at,next,from:this.distancesFrom(at),ahead:this.distancesFrom(next),duration,
-    entered:g.progress>EPS&&at!==next,cooldown:g.cooldown};
-  });
-  const danger=new Float32Array(N*N).fill(Infinity);
-  for(const g of ghosts)for(let i=0;i<danger.length;i++){
-   if(g.from[i]<0)continue;
-   const tail=g.from[i]===0 ? -g.duration : g.from[i]/speed;
-   const time=g.entered?Math.min(tail,g.duration+g.ahead[i]/speed):tail;
-   danger[i]=Math.min(danger[i],Math.max(g.cooldown,time));
-  }
-  // Distinguish dead ends from through routes to avoid entering a corridor with no escape.
-  const exits=this.corridorRisk||(this.corridorRisk=this.graph.map((edges,k)=>{
-   if(edges.length!==1)return null;
-   let p=k,q=edges[0].to,length=1;
-   while(this.graph[q].length===2&&length<this.graph.length){
-    const n=this.graph[q].find(e=>e.to!==p)?.to;
-    if(n===undefined)break;
-    p=q;q=n;length++;
-   }
-   return {junction:q,length};
-  }));
-  let bestDir=choices[0].dir,bestScore=-Infinity;
-  for(const first of choices){
-   const seen=new Uint8Array(N*N);seen[origin]=seen[first.to]=1;
-   const queue=[{k:first.to,depth:1,cost:0,power:0}];
-   for(let i=0;i<queue.length;i++){
-    const {k,depth,cost,power}=queue[i],time=depth/AI_PLAYER_SPEED;
-    const powerPellet=game.powerPellets.has(k);
-    const safeUntil=Math.max(game.powerTime,game.invulnerable,power,time+(powerPellet?8:0));
-    const margin=danger[k]-time;
-    const risk=(time>game.invulnerable&&time>=Math.max(game.powerTime,power)&&!powerPellet)
-     ? Math.max(0,1.15-margin)*5+Math.max(0,.15-margin)*80
-     :0;
-    const routeCost=cost+risk;
-    const fresh=Math.min(8,this.turn-this.last[k])/8;
-    let score=-20+Math.min(2.5,margin)*2+fresh-depth*.45-routeCost;
-    if(game.pellets.has(k)||powerPellet){
-     const dead=exits[k];
-     const retreat=dead&&safeUntil<time+dead.length/AI_PLAYER_SPEED
-       ? Math.max(0,time+dead.length/AI_PLAYER_SPEED+.8-danger[dead.junction])*11 : 0;
-     score=Math.max(score,25+(powerPellet&&game.powerTime<2?6:0)+fresh*1.8-depth*.72-routeCost-retreat);
-    }
-    if(score>bestScore){bestScore=score;bestDir=first.dir;}
-    for(const {to} of this.graph[k])if(!seen[to]){
-     seen[to]=1;queue.push({k:to,depth:depth+1,cost:routeCost,power:powerPellet?time+8:power});
-    }
-   }
-  }
-  return bestDir;
- }
-}
 class Game{
- constructor(random=Math.random){this.random=random;this.state='idle';this.score=0;this.life=3;this.stage=1;this.powerTime=0;this.invulnerable=0;this.map=maze(random);this.player=actor(1,1);this.ghosts=[];this.pellets=new Set();this.powerPellets=new Set();this.notice='STARTを押してね！';this.noticeTime=0;this.field=null;this.autoplay=false;this.planner=null;}
+ constructor(random=Math.random){this.random=random;this.state='idle';this.score=0;this.life=3;this.stage=1;this.powerTime=0;this.invulnerable=0;this.map=maze(random);this.player=actor(1,1);this.ghosts=[];this.pellets=new Set();this.powerPellets=new Set();this.notice='STARTを押してね！';this.noticeTime=0;this.field=null;}
  say(text,seconds=2.5){this.notice=text;this.noticeTime=seconds;}
  start(){globalThis.ArcadeProgress?.clear("pacman");globalThis.ArcadeScore?.start();this.score=0;this.life=3;this.stage=1;this.newStage();this.state='playing';this.say('STAGE 1 — START!');}
  spawnSpots(){const distances=distanceField(this.map,1,1),spots=[];for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++)if(distances[key(x,y)]>12)spots.push({x,y});return spots;}
@@ -190,7 +102,7 @@ class Game{
    if(g.cooldown>0)continue;const q=position(g);let dx=Math.abs(p.x-q.x),dy=Math.abs(p.y-q.y);dx=Math.min(dx,N-dx);dy=Math.min(dy,N-dy);
    if(Math.hypot(dx,dy)>.65)continue;
    if(this.powerTime>0){this.score+=200;const spots=this.spawnSpots(),spot=spots[Math.floor(this.random()*spots.length)]||g.home;Object.assign(g,actor(spot.x,spot.y),{cooldown:1});}
-   else if(this.invulnerable<=0){this.life--;this.powerTime=0;if(this.life===0){this.autoplay=false;this.state='over';globalThis.ArcadeScore?.finish(this.score);this.say('GAME OVER — STARTで再挑戦',0);}else{this.resetActors();this.say('残り '+this.life+' LIFE！');}return;}
+   else if(this.invulnerable<=0){this.life--;this.powerTime=0;if(this.life===0){this.state='over';globalThis.ArcadeScore?.finish(this.score);this.say('GAME OVER — STARTで再挑戦',0);}else{this.resetActors();this.say('残り '+this.life+' LIFE！');}return;}
   }
  }
  update(dt){
@@ -199,15 +111,9 @@ class Game{
   if(this.noticeTime>0){this.noticeTime=Math.max(0,this.noticeTime-dt);if(!this.noticeTime)this.notice='';}
   // A legacy save may place an uneaten pellet under the stationary player.
   if(this.player.progress<=EPS)this.collect();
-  this.move(this.player,AI_PLAYER_SPEED,dt,p=>{
-   if(this.autoplay){
-    if(this.planner?.map!==this.map)this.planner=new MazeAutoplay(this.map);
-    const d=this.planner.choose(this);p.next={x:d.x,y:d.y};
-   }
-   if(canMove(this.map,p,p.next))p.dir={...p.next};
-  },()=>this.collect());
+  this.move(this.player,5.5,dt,p=>{if(canMove(this.map,p,p.next))p.dir={...p.next};},()=>this.collect());
   if(!this.pellets.size&&!this.powerPellets.size){this.stage++;this.newStage();this.say('STAGE '+this.stage+' — START!');return;}
-  const speed=ghostSpeed(this.stage);
+  const speed=Math.min(2.5,.65+(this.stage-1)*.12);
   for(const g of this.ghosts){g.cooldown=Math.max(0,g.cooldown-dt);this.move(g,speed,dt,a=>this.chooseGhost(a));}
   this.collide();
  }
@@ -218,7 +124,7 @@ class Game{
  restore(data){
   const d=validateSave(data); // Validate fully before touching the current game.
   globalThis.ArcadeScore?.invalidate();
-  Object.assign(this,d);this.field=null;this.autoplay=false;this.planner=null;this.say(this.state==='over'?'GAME OVER — STARTで再挑戦':'引き継ぎ成功！ 一時停止中です',0);
+  Object.assign(this,d);this.field=null;this.say(this.state==='over'?'GAME OVER — STARTで再挑戦':'引き継ぎ成功！ 一時停止中です',0);
  }
 }
 function validateSave(d){
@@ -275,8 +181,8 @@ function draw(now){
  if(game.state!=='playing'){
   ctx.fillStyle='#02030ab8';ctx.fillRect(0,0,600,600);ctx.textAlign='center';ctx.fillStyle='#ffe600';ctx.font='bold 34px system-ui';ctx.fillText({idle:'READY?',paused:'PAUSED',over:'GAME OVER'}[game.state],300,285);ctx.fillStyle='#fff';ctx.font='17px system-ui';ctx.fillText(game.state==='paused'?'RESUME または Space で再開':'START でゲーム開始',300,320);
  }
- const signature=[game.score,game.life,game.stage,game.state,game.notice,game.autoplay].join('|');
- if(signature!==uiSignature){uiSignature=signature;$('score').textContent=game.score;$('life').textContent=game.life;$('stage').textContent=game.stage;$('pause').disabled=!['playing','paused'].includes(game.state);$('pause').textContent=game.state==='paused'?'▶ RESUME':'Ⅱ PAUSE';$('pause').setAttribute('aria-pressed',String(game.state==='paused'));$('message').textContent=game.state==='paused'?'一時停止中 — RESUMEで再開':game.notice;const toggle=$('ai-toggle');toggle.setAttribute('aria-pressed',String(game.autoplay));toggle.textContent=game.autoplay?'■ AIを停止':'▶ AI自動プレイ';$('ai-state').textContent=game.autoplay?(game.state==='paused'?'AI一時停止中':'AIプレイ中。方向操作で手動に切り替え'):'AI停止中';}
+ const signature=[game.score,game.life,game.stage,game.state,game.notice].join('|');
+ if(signature!==uiSignature){uiSignature=signature;$('score').textContent=game.score;$('life').textContent=game.life;$('stage').textContent=game.stage;$('pause').disabled=!['playing','paused'].includes(game.state);$('pause').textContent=game.state==='paused'?'▶ RESUME':'Ⅱ PAUSE';$('pause').setAttribute('aria-pressed',String(game.state==='paused'));$('message').textContent=game.state==='paused'?'一時停止中 — RESUMEで再開':game.notice;}
 }
 function frame(now){
  const elapsed=previous?Math.max(0,Math.min((now-previous)/1000,.1)):0;previous=now;
@@ -285,24 +191,16 @@ function frame(now){
 }
 function resetClock(){previous=0;accumulator=0;}
 function pause(){game.togglePause();resetClock();}
-$('start').addEventListener('click',()=>{game.autoplay=false;game.start();resetClock();});$('pause').addEventListener('click',pause);
-$('ai-toggle').addEventListener('click',()=>{
- if(game.autoplay){game.autoplay=false;return;}
- if(game.state==='idle'||game.state==='over')game.start();
- else if(game.state==='paused')game.togglePause();
- globalThis.ArcadeScore?.invalidate();
- game.autoplay=true;game.planner=null;resetClock();
-});
-function manualDirection(d){if(game.state==='playing'){game.autoplay=false;game.direction(d);}}
+$('start').addEventListener('click',()=>{game.start();resetClock();});$('pause').addEventListener('click',pause);
 const KEYS={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
 document.addEventListener('keydown',e=>{
  if(globalThis.ArcadeInput?.ignoreKey(e)||e.target?.closest?.('input,textarea,select,[contenteditable="true"]')||e.ctrlKey||e.metaKey||e.altKey)return;
- const k=e.key.toLowerCase();if(KEYS[k]){e.preventDefault();manualDirection(KEYS[k]);}
+ const k=e.key.toLowerCase();if(KEYS[k]){e.preventDefault();game.direction(KEYS[k]);}
  if(k===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)pause();}
 });
-for(const d of DIRS){const button=$(d.name);button.addEventListener('pointerdown',e=>{if(e.isPrimary===false||e.button!==0)return;e.preventDefault();manualDirection(d.name);});button.addEventListener('click',()=>manualDirection(d.name));}
+for(const d of DIRS){const button=$(d.name);button.addEventListener('pointerdown',e=>{if(e.isPrimary===false||e.button!==0)return;e.preventDefault();game.direction(d.name);});button.addEventListener('click',()=>game.direction(d.name));}
 canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;swipe={id:e.pointerId,x:e.clientX,y:e.clientY};try{canvas.setPointerCapture(e.pointerId);}catch{}});
-canvas.addEventListener('pointermove',e=>{if(!swipe||swipe.id!==e.pointerId)return;const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;if(Math.hypot(dx,dy)<14)return;manualDirection(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));swipe.x=e.clientX;swipe.y=e.clientY;});
+canvas.addEventListener('pointermove',e=>{if(!swipe||swipe.id!==e.pointerId)return;const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;if(Math.hypot(dx,dy)<14)return;game.direction(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));swipe.x=e.clientX;swipe.y=e.clientY;});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(swipe?.id===e.pointerId)swipe=null;});
 function backgroundPause(){if(game.state==='playing'){game.togglePause();resetClock();}swipe=null;}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)backgroundPause();});window.addEventListener('blur',backgroundPause);document.addEventListener('lb-ranking-open',backgroundPause);
@@ -327,6 +225,6 @@ globalThis.ArcadeProgress?.register("pacman",{
 });
 requestAnimationFrame(frame);
 </script>
-<script type="module" src="../../original-host.mjs?v=4"></script></body>
+<script type="module" src="../../original-host.mjs?v=7"></script></body>
 </html>
 

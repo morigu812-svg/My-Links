@@ -3,7 +3,6 @@ import {games} from './catalog.mjs';
 import {originalGameURL} from './original-routes.mjs?v=1';
 
 const worldGames = {
- 'gate-defense': {name:'ゲート防衛隊', path:'../gate-defense/', thumbnail:'../gate-defense/preview.webp'},
  quarry: {name:'作業ゲー', path:'../factory/', thumbnail:'../quarry-preview.jpg?v=1'},
  'neon-race': {name:'ネオン・レース', path:'../race/', thumbnail:'../race-preview.jpg?v=1'},
  'flow-foundry': {name:'FLOW FOUNDRY', path:'../factory/flow-foundry.html', thumbnail:'../quarry-preview.jpg?v=1'}

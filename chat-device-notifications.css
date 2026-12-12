@@ -1,0 +1,12 @@
+html body #lbDeviceChatDialog{box-sizing:border-box;width:min(480px,calc(100vw - 28px));max-height:85dvh;overflow:auto;margin:auto!important;padding:22px!important;border:1px solid #38506b!important;border-radius:18px!important;background:#101b2a!important;color:#eef5ff!important;text-align:left}
+#lbDeviceChatDialog::backdrop{background:rgba(2,6,15,.72)}
+#lbDeviceChatDialog form{display:grid;gap:14px;margin:0}
+#lbDeviceChatDialog h2{font-size:22px;margin:0}
+#lbDeviceChatDialog p{font-size:13px;line-height:1.6;margin:0;color:#b9cce0}
+#lbDeviceChatDialog label{display:flex!important;align-items:center;gap:12px;min-height:48px;padding:10px 12px;border:1px solid #364760;border-radius:11px;background:#152235;color:#eef5ff}
+html body #lbDeviceChatDialog input[type=checkbox]{appearance:auto!important;width:20px!important;height:20px!important;min-width:20px!important;margin:0!important;accent-color:#91b9f8}
+#lbDeviceChatDialog .lb-device-actions{display:flex;justify-content:flex-end}
+#lbDeviceChatDialog .lb-device-actions button{min-height:44px}
+
+#lbDeviceChatDialog label.lb-device-preview{margin:-9px 0 2px 18px;min-height:36px;padding:6px 10px;font-size:12px;background:#101b2a;border-color:#30455e}
+#lbDeviceChatDialog label.lb-device-preview:has(input:disabled){opacity:.6}

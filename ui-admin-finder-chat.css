@@ -259,8 +259,11 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
 }
 #staffChatOverlay:has(#staffTalkRoom:not([hidden])) > :is(.section-heading, #staffChatStatus, #staffTalkRoom),
 #chatOverlay > :is(.section-heading, #visitorChatRoom) {
-  max-width: 640px;
-  margin-inline: auto;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin-inline: 0;
 }
 #finderWindow :is(#staffChatOverlay, #chatOverlay) .staff-message-scroll {
   border: 1px solid #21354c;
@@ -436,3 +439,12 @@ body:not(.night-mode) #staffChatOverlay #staffMailboxCopy { background: #122538 
 :is(#staffChatOverlay,#chatOverlay) .staff-message-bubble{max-width:100%}
 :is(#staffChatOverlay,#chatOverlay) .staff-message-bubble :is(img,video){max-width:100%;height:auto;object-fit:contain}
 @media(max-width:540px){:is(#staffChatOverlay,#chatOverlay) .staff-compose-actions>button{white-space:normal;max-width:100%;min-height:44px}}
+
+#staffChatOverlay .staff-history-controls{display:flex;justify-content:center}
+#staffChatOverlay .staff-history-controls:has(>button[hidden]){display:none}
+#staffChatOverlay #staffLoadOlder{margin:10px 8px 0;max-width:calc(100% - 16px);white-space:normal;min-height:40px}
+#staffChatOverlay .staff-message-scroll{scroll-behavior:auto!important;overflow-anchor:none}
+
+#staffChatOverlay .staff-outgoing-error{color:#ffb2b8;font-weight:600;overflow-wrap:anywhere}
+body:not(.night-mode) #staffChatOverlay .staff-outgoing-error{color:#b42334}
+#staffChatOverlay .staff-outgoing-restore{min-height:30px;padding:4px 8px;font-size:11px;white-space:normal}

@@ -3,9 +3,13 @@ import {rankingGames as games,formatRankingScore} from './world-ranking.mjs?v=1'
 import {request,identityStore,saveIdentity} from './rankings.mjs?v=2';
 import {captureScore,divisionFor} from './gas-ranking.mjs';
 import {enterGameFullscreen,leaveGameFullscreen} from './fullscreen.mjs';
+import {setupMiniGameRanking} from './mini-game-ranking.mjs?v=3';
 const score=globalThis.ArcadeScore;
 let current=games.find(g=>g.id===score?.game);
-if(current){
+if(current && divisionFor(current.id,current.defaultMode)){
+ setupMiniGameRanking(score,current);
+}
+if(current && !divisionFor(current.id,current.defaultMode)){
  const admin=new URLSearchParams(location.search).get('back')==='admin';
  const host=document.createElement('div');host.id='lb-original-host';
  const shadow=host.attachShadow({mode:'open'});
@@ -270,6 +274,6 @@ if(current){
  function syncFull(){$('full').textContent=expanded()?'元に戻す':'全画面';}
  $('full').onclick=async()=>{close();if(expanded())await leaveGameFullscreen();else{const result=await enterGameFullscreen(document.documentElement);if(result==='expanded')status('このブラウザではページ全体で表示します。ブラウザの全画面APIは利用できません。');}syncFull();};
  document.addEventListener('fullscreenchange',syncFull);document.addEventListener('webkitfullscreenchange',syncFull);
- $('mode').onchange=ranks;$('refresh').onclick=ranks;$('retry').onclick=async()=>{for(const r of pending.values())await submit(r);};
+ $('mode').onchange=()=>{commonLink(current,$('mode').value);void ranks();};$('refresh').onclick=ranks;$('retry').onclick=async()=>{for(const r of pending.values())await submit(r);};
  $('name-form').onsubmit=async e=>{e.preventDefault();await identityReady;if(!identity)return;const nickname=$('name').value.trim();if(!nickname||nickname.length>20)return;const next={...identity,nickname};try{await saveIdentity(next);identity=next;status('次のプレイから名前を反映します。');}catch{status('名前を保存できませんでした。');}};
 }

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>LINK BASE | GAS接続診断</title><style>:root{color-scheme:light dark;font-family:system-ui,sans-serif}body{max-width:45rem;margin:48px auto;padding:0 20px;line-height:1.7}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;border:1px solid #999;border-radius:10px}a{color:inherit}button{padding:8px 14px;font:inherit}</style></head><body><h1>GAS接続診断</h1><p>パスワードや利用者情報は送信しません。通常のログインと同じ公開GASの接続準備完了通知だけを確認します。</p><p id="status" role="status">準備中</p><pre id="result"></pre><p><button type="button" onclick="location.reload()">再試行</button> <a id="direct" target="_blank" rel="noopener noreferrer">GASの公開URLを直接開く</a></p><iframe id="gas" title="GAS接続診断" hidden></iframe><script>(()=>{'use strict';
-const gas="https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec";
+const gas="https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec";
 const frame=document.getElementById('gas'),status=document.getElementById('status'),result=document.getElementById('result');
 let loads=0,ready=false,timer;
 function isGasOrigin(origin){try{const u=new URL(origin);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('.googleusercontent.com'))}catch{return false}}

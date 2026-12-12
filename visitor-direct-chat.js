@@ -195,7 +195,7 @@
     tools.className = 'visitor-dm-compose-tools';
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
-    fileInput.accept = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.mp4,.mov,.webm,.m4v,.html,.htm';
+    fileInput.accept = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.mp4,.mov,.webm,.m4v,.html,.htm,.zip,application/zip,application/x-zip-compressed';
     fileInput.hidden = true;
     const chooseFile = document.createElement('button');
     chooseFile.type = 'button'; chooseFile.className = 'btn'; chooseFile.textContent = '📎 ファイルを添付';
@@ -665,8 +665,7 @@
         if (current === generation) void refresh();
       }
     });
-    setInterval(() => { if (panel.open && !document.hidden) void refresh(); }, 5000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && panel.open) { void refresh(); void updatePresence(); } });
+    setInterval(() => { if (panel.open) void refresh(); }, 5000);
     setInterval(() => { void updatePresence(); }, 30000);
     window.addEventListener('pagehide', () => { mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); });
     return {open, refresh, setBrowserName, close:() => { clickActivity?.close(); if (panel.open) panel.close(); }};

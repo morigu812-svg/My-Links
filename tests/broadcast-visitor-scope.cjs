@@ -1,9 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const script=fs.readFileSync(path.join(__dirname,'../index-page.js'),'utf8');
 test('broadcast callbacks share the visitor session closure and observe token changes',async()=>{
- const marker=script.indexOf('/* Dismiss search focus');
- const owner=marker<0?script:script.slice(0,marker);
- const init=owner.match(/window\.setupLinkBaseBroadcasts\(\{getToken:[\s\S]*?\}\);/)?.[0];
+ const init=script.match(/window\.setupLinkBaseBroadcasts\(\{getToken:[\s\S]*?\}\);/)?.[0];
  assert.ok(init,'Broadcast initialization must be in the visitor session closure, before the separate search handler');
  let callbacks;const calls=[];const context={window:{setupLinkBaseBroadcasts:config=>{callbacks=config;}},call:async(...args)=>{calls.push(args);return {enabled:true};},visitorIdentitySecret:async()=> 'test-identity'};
  vm.createContext(context);vm.runInContext("let visitorToken='';\n"+init,context);

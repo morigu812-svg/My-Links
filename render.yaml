@@ -4,8 +4,8 @@ services:
     name: my-links
     repo: https://github.com/morigu812-svg/My-Links
     branch: main
-    buildCommand: npm run build
-    staticPublishPath: dist
+    buildCommand: ""
+    staticPublishPath: .
     routes:
       - type: rewrite
         source: /chat-api/*

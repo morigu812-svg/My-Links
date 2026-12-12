@@ -14,7 +14,7 @@ function run(read,group='all'){
   test('2048: correct merges, modal input, invalid empty save and blocked storage',()=>{
    const nodes=new Map(),doc={body:node(),getElementById:id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}};
    const storage={getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}},ctx={ArcadeInput:{paused:false}};
-   const src=chunk(game('2048'),'const SIZE=4;',"window.addEventListener('pagehide'");
+   const src=chunk(game('2048'),'const SIZE=4;',"document.addEventListener('keydown'");
    const api=new Function('document','localStorage','globalThis',src+'\nrender=()=>{};celebrate=()=>{};addRandom=()=>{};return {valid,save,move,canMove,set(g){grid=g;score=0;over=false;},get(){return {grid,score,over}}};')(doc,storage,ctx);
    const grid=[[2,2,2,2],[4,4,8,0],[0,0,0,0],[0,0,0,0]];
    api.set(grid);api.move('left');eq(api.get().grid[0],[4,4,0,0],'merge once');eq(api.get().grid[1],[8,8,0,0],'merge only existing pair');eq(api.get().score,16,'score');
@@ -25,7 +25,7 @@ function run(read,group='all'){
   });
   test('Floppy Bird: identical 60/120Hz physics and ranking pause',()=>{
    const source=chunk(game('floppy-bird'),'let previousTime=null,frameDebt=0;','function handleInput(e)');
-   const make=()=>{const context={ArcadeInput:{paused:false}},doc={addEventListener(){},getElementById:()=>node()};const api=new Function('document','globalThis','requestAnimationFrame','performance','let bird={x:105,y:320,vy:-7.5,r:17,rotation:0},pipes=[],score=0,state="running",frame=0,animation;const autoPlay=false,ground=100000;function addPipe(){}function endGame(){state="over";}function draw(){}\n'+source+'\nreturn {update,read:()=>({frame,y:bird.y,vy:bird.vy})};')(doc,context,()=>1,{now:()=>0});return {api,context};};
+   const make=()=>{const context={ArcadeInput:{paused:false}},doc={addEventListener(){},getElementById:()=>node()};const api=new Function('document','globalThis','requestAnimationFrame','performance','let bird={x:105,y:320,vy:-7.5,r:17,rotation:0},pipes=[],score=0,state="running",frame=0,animation;const ground=100000;function addPipe(){}function endGame(){state="over";}function draw(){}\n'+source+'\nreturn {update,read:()=>({frame,y:bird.y,vy:bird.vy})};')(doc,context,()=>1,{now:()=>0});return {api,context};};
    const sim=hz=>{const {api}=make();api.update(0);for(let i=1;i<=hz;i++)api.update(i*1000/hz);return api.read();};
    eq(sim(60),sim(120),'refresh rate independence');eq(sim(60).frame,60,'original physics rate');
    const {api,context}=make();api.update(0);api.update(100);const before=api.read();context.ArcadeInput.paused=true;api.update(200);eq(api.read(),before,'ranking stops simulation');
@@ -41,7 +41,7 @@ function run(read,group='all'){
    const source=chunk(game('tetris'),'function togglePause(){','/* キーボード */');
    const callbacks=[],nodes=new Map(),doc={getElementById:id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}};
    let now=0;const context={ArcadeInput:{paused:false}},raf=fn=>{callbacks.push(fn);return callbacks.length;};
-   const api=new Function('document','performance','requestAnimationFrame','globalThis','let autoPlay=false,running=true,paused=false,gameOver=false,animationId=null,lastTime=0,elapsed=0,mode="normal",normalTimer=0,normalInterval=10,piece={y:0},particles=[];function normalCollides(){return false}function normalLock(){}function draw(){}\n'+source+'\nanimationId=requestAnimationFrame(loop);return {togglePause,read:()=>({y:piece.y,paused})};')(doc,{now:()=>now},raf,context);
+   const api=new Function('document','performance','requestAnimationFrame','globalThis','let running=true,paused=false,gameOver=false,animationId=null,lastTime=0,elapsed=0,mode="normal",normalTimer=0,normalInterval=10,piece={y:0},particles=[];function normalCollides(){return false}function normalLock(){}function draw(){}\n'+source+'\nanimationId=requestAnimationFrame(loop);return {togglePause,read:()=>({y:piece.y,paused})};')(doc,{now:()=>now},raf,context);
    for(let i=0;i<6;i++)api.togglePause();eq(callbacks.length,1,'one scheduled frame after repeated pauses');
    now=17;callbacks.shift()(now);eq(callbacks.length,1,'one scheduled frame after tick');eq(api.read().y,1,'gravity advances');
    context.ArcadeInput.paused=true;now=34;callbacks.shift()(now);eq(api.read().y,1,'ranking pause');eq(callbacks.length,1,'one frame while ranking open');
@@ -49,17 +49,17 @@ function run(read,group='all'){
   test('Block Blast: gem restart resets stage and clears pending drag and effects',()=>{
    const src=chunk(game('block-blast'),'function restart(){','function startMode(mode)');
    let ranked=0;const ctx={ArcadeScore:{start(mode){eq(mode,'gems','mode preserved');ranked++;}}};
-   const api=new Function('globalThis','clearTimeout','const blastAuto={running:false};let currentMode="gems",stage=8,collectedGems=20,gemGoal=15,gameVersion=2,turnTimer=1,drag={},selected={},state;const ghost={hidden:false},boardEl={classList:{remove(){}}};function emptyBoard(){return Array.from({length:8},()=>Array(8).fill(0));}function randomPiece(){return {shape:[[0,0]]};}function spawnGems(){}function render(){}function message(){}\n'+src+'\nrestart();return {stage,collectedGems,gemGoal,gameVersion,turnTimer,drag,selected,ghost,state};')(ctx,()=>{});
+   const api=new Function('globalThis','clearTimeout','let currentMode="gems",stage=8,collectedGems=20,gemGoal=15,gameVersion=2,turnTimer=1,drag={},selected={},state;const ghost={hidden:false},boardEl={classList:{remove(){}}};function emptyBoard(){return Array.from({length:8},()=>Array(8).fill(0));}function randomPiece(){return {shape:[[0,0]]};}function spawnGems(){}function render(){}function message(){}\n'+src+'\nrestart();return {stage,collectedGems,gemGoal,gameVersion,turnTimer,drag,selected,ghost,state};')(ctx,()=>{});
    eq([api.stage,api.collectedGems,api.gemGoal],[1,0,5],'gem progress reset');check(api.drag===null&&api.turnTimer===null&&api.ghost.hidden,'clear stale turn');eq(ranked,1,'new run once');
   });
   test('Shogi/Othello/Chess: undo restores a playable turn, rejects invalid undo',()=>{
    const src=chunk(game('board-games'),'function undoMove(){','function restartGame()');
    let invalidated=0;const context={ArcadeScore:{invalidate(){invalidated++;}},ArcadeInput:{menuOpen:false}},win={BoardCpu:{cancel(){}},clearBoardResult(){}};
-   const api=new Function('globalThis','window','let currentGame="othello",game="human",history=["human","cpu","human"],spectating=false,thinking=false,othelloAnimating=false,runId=0,flipSquares={},selected="stale",legalTargets=[1],lastMove=1,scheduled=0;function restore(s){game=s;}function cpuTurn(){return game==="cpu";}function render(){}function endCheck(){}function boardOutcome(){return null;}function scheduleCpu(){scheduled++;}\n'+src+'\nreturn {undoMove,set(h){history=h;game=h[h.length-1]},read:()=>({game,history,legalTargets,scheduled})};')(context,win);
+   const api=new Function('globalThis','window','let currentGame="othello",game="human",history=["human","cpu","human"],thinking=false,othelloAnimating=false,runId=0,flipSquares={},selected="stale",legalTargets=[1],lastMove=1,scheduled=0;function restore(s){game=s;}function cpuTurn(){return game==="cpu";}function render(){}function endCheck(){}function boardOutcome(){return null;}function scheduleCpu(){scheduled++;}\n'+src+'\nreturn {undoMove,set(h){history=h;game=h[h.length-1]},read:()=>({game,history,legalTargets,scheduled})};')(context,win);
    api.undoMove();eq(api.read().history,['human'],'undo to human turn');eq(api.read().legalTargets,[],'no stale target');eq(invalidated,1,'invalidate only real undo');
    api.undoMove();eq(invalidated,1,'invalid undo not penalized');
    api.set(['cpu','human']);api.undoMove();eq(api.read().scheduled,1,'CPU first turn scheduled');
-   const chess=new Function('globalThis','window','let currentGame="chess",moves=2,game={undo(){if(moves){moves--;return {}}return null;}},history=["initial","cpu","human"],spectating=false,thinking=false,othelloAnimating=false,runId=0,flipSquares={},selected=null,legalTargets=[],lastMove=null;function restore(){throw Error("chess history lost");}function cpuTurn(){return moves%2===1;}function render(){}function endCheck(){}function boardOutcome(){return null;}function scheduleCpu(){}\n'+src+'\nundoMove();return moves;')(context,win);
+   const chess=new Function('globalThis','window','let currentGame="chess",moves=2,game={undo(){if(moves){moves--;return {}}return null;}},history=["initial","cpu","human"],thinking=false,othelloAnimating=false,runId=0,flipSquares={},selected=null,legalTargets=[],lastMove=null;function restore(){throw Error("chess history lost");}function cpuTurn(){return moves%2===1;}function render(){}function endCheck(){}function boardOutcome(){return null;}function scheduleCpu(){}\n'+src+'\nundoMove();return moves;')(context,win);
    eq(chess,0,'chess undo preserves move history');
   });
   test('Pacman: reversal does not eat a pellet before reaching it; save validation',()=>{
@@ -74,7 +74,7 @@ function run(read,group='all'){
   test('Suika: rank begins on first real drop and imported play stays unranked',()=>{
    const src=chunk(game('suika'),'function dropFruit() {','Events.on(engine,');
    let starts=0;const ctx={ArcadeScore:{start(){starts++;}},ArcadeInput:{paused:false}};
-   const api=new Function('globalThis','let gameOver=false,cooldown=0,rankingEligible=true,counted=false,plays=0,currentX=210,currentLevel=0,nextLevel=1,drops=0;const mode={value:"normal"},SPAWN=0,CENTER=210,DROP_DELAY=250,dropButton={disabled:false};function addFruit(){drops++;}function randomLevel(){return 2;}function readCounter(){return 0;}function saveCounters(){}function updateStats(){}\n'+src+'\nreturn {dropFruit,ready(eligible){rankingEligible=eligible;counted=false;cooldown=0;},resetCooldown(){cooldown=0;},read:()=>({drops,plays})};')(ctx);
+   const api=new Function('globalThis','let gameOver=false,cooldown=0,rankingEligible=true,counted=false,plays=0,currentX=210,currentLevel=0,nextLevel=1,drops=0;const SPAWN=0,CENTER=210,DROP_DELAY=250,mode={value:\'normal\'},dropButton={disabled:false};function addFruit(){drops++;}function randomLevel(){return 2;}function readCounter(){return 0;}function saveCounters(){}function updateStats(){}\n'+src+'\nreturn {dropFruit,ready(eligible){rankingEligible=eligible;counted=false;cooldown=0;},resetCooldown(){cooldown=0;},read:()=>({drops,plays})};')(ctx);
    api.dropFruit();api.resetCooldown();api.dropFruit();eq(starts,1,'one ranking start');
    api.ready(false);api.dropFruit();eq(starts,1,'import cannot start ranked play');
    ctx.ArcadeInput.paused=true;api.resetCooldown();api.dropFruit();eq(api.read().drops,3,'no drop during ranking');

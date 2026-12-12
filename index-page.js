@@ -1,7 +1,7 @@
 
 (() => {
 'use strict';
-const GAS_URL='https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec';
+const GAS_URL='https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec';
 const pending=new Map();let bridgeWindow=null,bridgeOrigin='',readyResolve;
 const bridgeReady=new Promise(resolve=>readyResolve=resolve);
 const frame=document.getElementById('gasBridge');
@@ -64,10 +64,10 @@ function call(method, ...args) {
       clearTimeout(timer);
       reject(error);
     }
-  })).then(value=>{if(warningSequence&&warningSequence===visitorWarningResponseSequence&&!(method==='checkViewerSession'&&!args[0]&&visitorToken)&&value&&Object.prototype.hasOwnProperty.call(value,'warning'))applyVisitorWarning(value.warning);return value;}).catch(error=>{
+  })).then(value=>{if(warningSequence&&warningSequence===visitorWarningResponseSequence&&value&&Object.prototype.hasOwnProperty.call(value,'warning'))applyVisitorWarning(value.warning);return value;}).catch(error=>{
   // The speculative request must not change the UI before authentication.
   // A failed parallel request is retried with the real authenticated token.
-  if(!(method==='getLinks'&&args[1]?.parallelLogin)&&(!warningSequence||warningSequence===visitorWarningResponseSequence)&&!(method==='checkViewerSession'&&!args[0]&&visitorToken))handleVisitorDowntime(error);
+  if(!(method==='getLinks'&&args[1]?.parallelLogin))handleVisitorDowntime(error);
   throw error;
  });
 }
@@ -122,7 +122,7 @@ async function checkVisitorDowntime(){
  if(!visitorDowntimeDialog.open||checkingDowntime||document.hidden)return;
  checkingDowntime=true;$('visitorDowntimeRetry').disabled=true;
  try{
-  const result=await call('checkViewerSession','',getNoticeBrowserId(),await visitorIdentitySecret());
+  const result=await call('checkViewerSession','',getNoticeBrowserId());
   if(result.banned){visitorDowntimeDialog.close();showVisitorBan();return;}
   if(result.downtime?.invalid){handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME_CONFIG_ERROR'));}
   else if(result.downtime?.active){handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME:'+result.downtime.until));}
@@ -138,7 +138,7 @@ let favoriteIds=new Set(), favoritesReady=false;
 let pendingFavorites=new Set();
 const isVisitorFavorite=id=>favoriteIds.has(String(id));
 function paintVisitorFavorites(){
- document.querySelectorAll('#list [data-link-id]').forEach(card=>{const button=card.querySelector('[data-visitor-favorite]');if(!button)return;const id=String(card.dataset.linkId),favorite=isVisitorFavorite(id);button.textContent=favorite?'★':'☆';button.setAttribute('aria-pressed',String(favorite));button.setAttribute('aria-label',favorite?'お気に入りから外す':'お気に入りに追加');button.disabled=!favoritesReady||pendingFavorites.has(id);});
+ document.querySelectorAll('#list [data-link-id]').forEach(card=>{const button=card.querySelector('[data-visitor-favorite]');if(!button)return;const id=String(card.dataset.linkId),favorite=isVisitorFavorite(id);const label=favorite?'★':'☆',pressed=String(favorite),description=favorite?'お気に入りから外す':'お気に入りに追加',disabled=!favoritesReady||pendingFavorites.has(id);if(button.textContent!==label)button.textContent=label;if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);if(button.getAttribute('aria-label')!==description)button.setAttribute('aria-label',description);if(button.disabled!==disabled)button.disabled=disabled;});
 }
 
 
@@ -194,7 +194,12 @@ async function refreshVisitorOnline(active = !document.hidden) {
   if (token === visitorToken) $('visitorOnlineCount').textContent = 'オンライン人数を確認できません';
  } finally { visitorOnlineBusy = false; }
 }
-setInterval(() => { if (!document.hidden) void refreshVisitorOnline(); }, 30000);
+setInterval(() => {
+ if(document.hidden)return;
+ void refreshVisitorOnline();
+ const workspace=document.querySelector('#linksPanel .workspace');
+ if(visitorToken&&workspace&&!workspace.hidden&&!document.getElementById('chatOverlay')?.classList.contains('open')&&$('list').querySelector('.lc-link-card[data-link-id]'))void refreshLinkViewCounts();
+}, 30000);
 document.addEventListener('visibilitychange', () => { void refreshVisitorOnline(!document.hidden); });
 window.addEventListener('pagehide', () => { void refreshVisitorOnline(false); });
 
@@ -279,17 +284,57 @@ function openedLinks(items){
    .sort((a,b)=>b.openedAt-a.openedAt)
    .map(item=>item.link);
 }
+function sortLinksByPopularity(items, counts, mode='popular') {
+ const rank = value => Number.isFinite(value) ? Math.max(0,value) : null;
+ const stamp = link => String(link.createdAt||'');
+ return items.slice().sort((a,b) => {
+  const newest = stamp(b).localeCompare(stamp(a));
+  let primary=0;
+  if(mode==='newest')primary=newest;
+  else if(mode==='oldest')primary=Number(!stamp(a))-Number(!stamp(b))||stamp(a).localeCompare(stamp(b));
+  else if(mode==='title')primary=String(a.title||'').localeCompare(String(b.title||''),'ja',{numeric:true});
+  else {
+   const av=rank(counts.get(String(a.id))),bv=rank(counts.get(String(b.id)));
+   // Unknown and hidden counts stay last in both count orders.
+   primary=Number(av===null)-Number(bv===null)||(mode==='least'?(av??0)-(bv??0):(bv??0)-(av??0));
+  }
+  return primary||newest||String(a.id).localeCompare(String(b.id));
+ });
+}
+function reorderLinkCards(list, orderedLinks, idKey) {
+ const cards = Array.from(list.children).filter(card =>
+  card.classList.contains('lc-link-card') && card.dataset[idKey] !== undefined);
+ if(cards.length < 2 || cards.length !== orderedLinks.length) return;
+ const byId = new Map(cards.map(card => [card.dataset[idKey],card]));
+ const desired = orderedLinks.map(link => byId.get(String(link.id)));
+ if(desired.some(card=>!card) || new Set(desired).size!==cards.length ||
+    desired.every((card,i)=>card===cards[i])) return;
+ // Reuse existing cards: no image reload, expanded-description loss or full redraw.
+ const focused = document.activeElement;
+ let next = cards[cards.length-1].nextSibling;
+ for(let i=desired.length-1;i>=0;i--){
+  const card = desired[i];
+  if(card.nextSibling!==next) list.insertBefore(card,next);
+  next=card;
+ }
+ if(focused && list.contains(focused) && document.activeElement!==focused)
+  focused.focus({preventScroll:true});
+}
+function orderVisitorLinks(items){
+ if(view==='history')return items;
+ if(view==='recent')return items.slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+ return sortLinksByPopularity(items,visitorViewCounts,visitorLinkSortMode);
+}
 function visibleLinks(){
  const q=$('search').value.trim().toLowerCase();
  let source=links.filter(x=>view==='blocked'?browserBlockedLinks.has(x.id):!browserBlockedLinks.has(x.id));
  if(view==='history')source=openedLinks(source);
- if(q)return source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q)));
+ if(q)return orderVisitorLinks(source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q))));
  let items=source;
  if(selectedCategory==='__uncategorized__')items=items.filter(x=>!folderPath(x.category));
  else if(selectedCategory)items=items.filter(x=>folderPath(x.category)===selectedCategory);
  else if(view==='favorites')items=items.filter(x=>isVisitorFavorite(x.id));
- else if(view==='recent')items=items.slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
- return items;
+ return orderVisitorLinks(items);
 }
 let renderedCategories, renderedCategory, renderedNewLinkCount, renderedSidebarLinks;
 const browserBlockedLinks=window.createBrowserBlockedLinks(()=>{renderedSidebarLinks=null;if(visitorToken)render({preservePanels:true});});
@@ -403,11 +448,13 @@ function watchSessionExpiry(deadline, onExpired) {
   function stopWatching() {
     stopped = true;
     clearTimeout(timer);
+    clearInterval(interval);
     document.removeEventListener('visibilitychange', checkExpiry);
     window.removeEventListener('pageshow', checkExpiry);
     window.removeEventListener('focus', checkExpiry);
   }
   const timer = setTimeout(checkExpiry, Math.max(0, deadline - Date.now()));
+  const interval = setInterval(checkExpiry, 1000);
   document.addEventListener('visibilitychange', checkExpiry);
   window.addEventListener('pageshow', checkExpiry);
   window.addEventListener('focus', checkExpiry);
@@ -439,8 +486,10 @@ $('visitorLogout').addEventListener('click', async event => {
   event.currentTarget.disabled = true;
   const token = visitorToken;
   try{sessionStorage.setItem('linkBaseSkipAdminSsoV1','1');}catch(_){}
+  window.LinkBaseRightSidebarUsage?.setOpen(false);
+  const pushLogout=globalThis.LinkBaseChatDeviceNotifications?.reset();
   showVisitorLogin('ログアウトしました。');
-  try { if (token) await call('logoutCurrentSession', token); }
+  try { await Promise.allSettled([pushLogout,token?call('logoutCurrentSession',token):null]); }
   catch (_) {}
   finally { location.reload(); }
 });
@@ -454,6 +503,7 @@ function showVisitorBan() {
   $('visitorBanTitle').focus();
 }
 function showVisitorLogin(message){
+  globalThis.LinkBaseChatDeviceNotifications?.reset();
   visitorTermsReadyToken='';visitorTermsAccepted=false;
   if(visitorTermsGate)visitorTermsGate.finish(false);
   if(visitorTermsDialog.open)visitorTermsDialog.close();
@@ -513,11 +563,10 @@ function readViewerChat(token) {
 }
 function sendViewerChat(message, token) {
  const target = viewerReply?.target;
- const fallback = request => {
-  if (target) return call('sendChatReply', message, 'public', '', target.id, '', request?.message_id || crypto.randomUUID(), token);
-  return call('sendChatMessage', message, token);
- };
- return viewerChatRealtime?.send('public', message, '', fallback, target?.id) ?? fallback();
+ // The server resolves the nickname from this authenticated visitor's profile.
+ // Direct Supabase writes only know the generic visitor role.
+ if (target) return call('sendChatReply', message, 'public', '', target.id, '', crypto.randomUUID(), token);
+ return call('sendChatMessage', message, token);
 }
 async function refreshChat(){
  const token=visitorToken;if(!token||chatLoading||visitorDowntimeDialog.open)return;
@@ -534,7 +583,9 @@ const viewerChatRealtime = window.createChatRealtime?.(
     return call('getChatRealtimeSession', token, secret, '');
   },
   topics => {
-    if (topics.some(topic=>topic.startsWith('lc-chat-direct-vb_'))) void viewerDirectChat?.refresh();
+    if (topics.some(topic=>topic.startsWith('lc-chat-direct-vb_'))) {
+      void viewerDirectChat?.refresh();
+    }
     if (topics.some(topic=>!topic.startsWith('lc-chat-direct-vb_')) && !document.hidden && chatOverlay.classList.contains('open')) void refreshChat();
   }
 );
@@ -624,6 +675,16 @@ visitorDmNotice.addEventListener('click', () => {
  viewerDirectChat.open();
  visitorDmNotice.hidden = true;
 });
+const visitorDeviceNotifications=window.LinkBaseChatDeviceNotifications?.create({
+ role:'visitor',
+ getContext:()=>{
+  const saved=readVisitorSession();
+  return visitorToken&&visitorTermsReadyToken===visitorToken&&saved?.token===visitorToken&&!visitorDowntimeDialog.open
+   ? {token:visitorToken,identity:saved.browserId}:null;
+ },
+ issueSession:async token=>call('getChatRealtimeSession',token,await visitorIdentitySecret(),''),
+ onOpen:()=>openVisitorPrivateChat()
+});
 async function checkVisitorDmNotice() {
  if (!visitorToken || document.hidden || visitorDowntimeDialog.open) { visitorDmNotice.hidden = true; return; }
  if (visitorDmChecking) return;
@@ -632,15 +693,16 @@ async function checkVisitorDmNotice() {
  try {
   prepareVisitorDmRead();
   const result = await call('visitorDirectChatProxy', {operation:'read',browser:'',summary:true}, token);
-  if (token !== visitorToken || document.hidden) return;
-  setVisitorReplyGate(!!result.replyRequired);
+  if (token !== visitorToken) return;
   const incoming = (result.messages || []).filter(item => !item.own);
-  const count = incoming.filter(item => !visitorDmReadIds.has(String(item.id))).length;
+  const unread=incoming.filter(item=>!visitorDmReadIds.has(String(item.id)));
+  if(document.hidden)return;
+  setVisitorReplyGate(!!result.replyRequired);
+  const count = unread.length;
   visitorDmNotice.textContent = '管理者から個人チャットが届いています · 未読 ' + count + '件';
   visitorDmNotice.hidden = count === 0;
   if (count) void viewerDirectChat.refresh();
  } catch (_) {
-  // 通知確認の失敗は、次回の確認で再試行する。
  } finally { visitorDmChecking = false; }
 }
 setInterval(() => { void checkVisitorDmNotice(); }, 15000);
@@ -690,14 +752,17 @@ function schoolProfileValue(){
 
 const visitorViewCounts=new Map();
 function paintVisitorViewCounts(){
- document.querySelectorAll('#list [data-link-id]').forEach(card=>{
+ const cards=document.querySelectorAll('#list [data-link-id]');
+ cards.forEach(card=>{
   let node=card.querySelector('.visitor-view-count');const count=visitorViewCounts.get(card.dataset.linkId);
   if(!Number.isFinite(count)){node?.remove();return;}
   if(!node){node=document.createElement('div');node.className='visitor-view-count';card.querySelector('.lc-card-media')?.append(node);}
-  node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
+  const label='閲覧数 '+count.toLocaleString('ja-JP')+'回';
+  if(node.textContent!==label)node.textContent=label;
  });
+ if(visitorToken&&view!=='history'&&view!=='recent'&&cards.length>1)reorderLinkCards($('list'),visibleLinks(),'linkId');
 }
-let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0;
+let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0,visitorLinkSortMode='popular';
 async function refreshLinkViewCounts(force=false){
  const token=visitorToken;if(!token||viewCountsBusyToken===token||visitorDowntimeDialog.open)return;
  if(!force&&viewCountsFetchedToken===token&&Date.now()-viewCountsFetchedAt<30000)return;
@@ -705,6 +770,7 @@ async function refreshLinkViewCounts(force=false){
  try{
   const result=await call('getLinkViewCounts',token);
   if(token!==visitorToken||request!==viewCountsRequest)return;
+  visitorLinkSortMode=['popular','least','newest','oldest','title'].includes(result?.sortMode)?result.sortMode:'popular';
   visitorViewCounts.clear();
   for(const item of result.links||[])if(Number.isFinite(item.count))visitorViewCounts.set(String(item.id),item.count);
   viewCountsFetchedToken=token;viewCountsFetchedAt=Date.now();paintVisitorViewCounts();
@@ -722,7 +788,18 @@ nicknameDialog.querySelector('form').onsubmit=async event=>{
  catch(error){$('visitorNicknameStatus').textContent=error.message||'保存できませんでした。';}
  finally{button.disabled=false;}
 };
-new MutationObserver(paintVisitorViewCounts).observe($('list'),{childList:true});
+// Card order changes move existing DOM nodes. Do not rescan the list for
+// those moves; new cards still need their cached counts painted immediately.
+function onVisitorCardChanges(records){
+ const removed=new Set();
+ for(const record of records)for(const node of record.removedNodes)removed.add(node);
+ for(const record of records)for(const node of record.addedNodes){
+  if(node.nodeType===1&&node.matches('.lc-link-card[data-link-id]')&&!removed.has(node)){
+   paintVisitorViewCounts();return;
+  }
+ }
+}
+new MutationObserver(onVisitorCardChanges).observe($('list'),{childList:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&visitorToken)void refreshLinkViewCounts();});
 
 let visitorProfileRequest=null;
@@ -1187,7 +1264,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
       if(initialData.termsRequired)throw new Error('規約への同意を確認できません。');
     }
     if(initialData.profileRequired)throw new Error('利用者情報の保存を確認できません。もう一度ログインしてください。');
-    visitorViewCounts.clear();
+    visitorViewCounts.clear();visitorLinkSortMode='popular';
     applyVisitorLinks(initialData);
     writeNoticeStorage('linkBaseRegisteredBrowserV1',JSON.stringify({browserId:getNoticeBrowserId(),registered:true}));
     view='all';
@@ -1201,6 +1278,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
     linkVisitDuration.resume();
     paintVisitorNickname();
     visitorTermsReadyToken=auth.token;
+    visitorDeviceNotifications?.resume();
     // Let the permitted links paint before starting secondary network reads.
     const secondaryToken=auth.token;
     requestAnimationFrame(()=>setTimeout(()=>{
@@ -1224,11 +1302,17 @@ function prepareVisitorLogin() {
   const identity = visitorIdentitySecret();
   // The bridge already navigates eagerly; start observing readiness without blocking the page.
   void waitForBridge().catch(() => {});
-  visitorLoginPreparation = identity.then(secret => ({browserId, secret}));
+  visitorLoginPreparation = identity.then(secret => {
+    if (!secret) visitorLoginPreparation = null;
+    return {browserId, secret};
+  }, error => {
+    visitorLoginPreparation = null;
+    throw error;
+  });
  }
  return visitorLoginPreparation;
 }
-void prepareVisitorLogin();
+void prepareVisitorLogin().catch(() => {});
 // Dispatch both RPCs without awaiting either one. The random attempt proof
 // is not a session token; only the server can create and validate the token.
 function startParallelVisitorLogin(password,prepared){
@@ -1289,7 +1373,7 @@ $('visitorBanAppealForm').addEventListener('submit', async event => {
   button.disabled = true;
   status.textContent = '送信中…';
   try {
-    const result = await call('submitBanAppeal', getNoticeBrowserId(), message.value, await visitorIdentitySecret());
+    const result = await call('submitBanAppeal', getNoticeBrowserId(), message.value);
     if (!result?.ok) throw new Error('送信を確認できませんでした。');
     form.reset();
     status.textContent = '異議申し立てを受け付けました。管理者が内容を確認できる状態になりました。';
@@ -1307,10 +1391,8 @@ async function checkVisitorBanStatus() {
   if (visitorToken || !$('visitorBanPanel').hidden || checkingVisitorBanStatus || visitorDowntimeDialog.open) return;
   checkingVisitorBanStatus=true;
   try {
-    const proof=await visitorIdentitySecret();
-    if(visitorToken||$('loginButton').disabled)return;
-    const status = await call('checkViewerSession', '', getNoticeBrowserId(), proof);
-    if(visitorToken||$('loginButton').disabled)return; // Login completed while this pre-login request was pending.
+    const status = await call('checkViewerSession', '', getNoticeBrowserId());
+    if(visitorToken)return; // Login completed while this pre-login request was pending.
     if (status?.banned && !visitorToken) showVisitorBan();
     else if(status?.downtime?.invalid)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME_CONFIG_ERROR'));
     else if(status?.downtime?.active)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME:'+status.downtime.until));
@@ -1427,8 +1509,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 }, { once: true });
-{const start=()=>window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,getIdentity:()=>getNoticeBrowserId(),issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="visitor-main-panels.js"]')?.src||'./visitor-main-panels.js',available:()=>typeof window.mountLinkBaseVisitorPanel==='function'}, {src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
-{const start=()=>window.setupLinkBaseMusic({getIdentity:getNoticeBrowserId,getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('music',start,[{src:document.querySelector('script[src*="visitor-main-panels.js"]')?.src||'./visitor-main-panels.js',available:()=>typeof window.mountLinkBaseVisitorPanel==='function'}, {src:document.querySelector('script[src*="bgm.js"]')?.src||'./bgm.js',available:()=>typeof window.setupLinkBaseMusic==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] musicを初期化できませんでした。',error);}}}
+{const start=()=>window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="visitor-main-panels.js"]')?.src||'./visitor-main-panels.js',available:()=>typeof window.mountLinkBaseVisitorPanel==='function'}, {src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
+window.setupRightSidebarUsage?.({getToken:()=>visitorToken,send:(records,token)=>call('recordRightSidebarUsage',records,token)});
 window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
 })();
 

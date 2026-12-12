@@ -43,7 +43,7 @@
   });
 
   // GAS Webアプリ（?mode=bridge）を隠しiframeで読み込み、postMessageで通信する。
-  const GAS_URL = 'https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec';
+  const GAS_URL = 'https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec';
   const pending = new Map();
   let bridgeWindow = null;
   let bridgeOrigin = '';
@@ -142,7 +142,7 @@
 
   // Collapse overlapping reads, scoped to the current authenticated session.
   const pendingAdminReads = new Map();
-  const sharedAdminReads = new Set(['getLinks','getChatRealtimeSession','getLinkViewCounts','getAdminVisitorChatRead','getChatMessages','getStaffChatPresence']);
+  const sharedAdminReads = new Set(['getLinks','getChatRealtimeSession','getLinkViewCounts','getAdminVisitorChatRead','getChatMessages','getStaffChatPresence','getStaffChatMessages']);
   function serverCall(method, ...args) {
     if(!sharedAdminReads.has(method))return serverCallRaw(method,...args);
     const key=JSON.stringify([adminSession.getItem(ADMIN_TOKEN_KEY)||'',method,args]);
@@ -209,6 +209,13 @@
   const authTitle = $('authTitle');
   const authDescription = $('authDescription');
   const authSubmit = $('authSubmit');
+  function renderAdminAuthError(error) {
+    const message = error && typeof error.message === 'string' ? error.message : '';
+    // Older deployed GAS versions may still return this marker. Use the ordinary error.
+    authError.textContent = /^(?:(?:Error|Exception):\s*)*AUDIT_PASSWORD_RETIRED$/.test(message.trim())
+      ? '管理者アクティビティのパスワードが違います。'
+      : message || 'ログインに失敗しました。';
+  }
   function updatePasswordPrefixMode() {
     if (!staffAuthPilot) return;
     const audit = authField.value.startsWith('K:');
@@ -247,9 +254,6 @@ function watchSessionExpiry(deadline, onExpired) {
   const ADMIN_EXPIRY_KEY = 'linkCoreAdminExpiresAt';
   let stopAdminExpiry = () => {};
   const ADMIN_ROLE_PROTOCOL_KEY = 'linkCoreAdminRoleProtocol';
-  const STAFF_PROOF_PROTOCOL_KEY = 'linkBaseStaffProofProtocol';
-  const STAFF_SESSION_ID_KEY='linkBaseStaffSessionIdentity';
-  const STAFF_SESSION_MODE_KEY='linkBaseStaffSessionIdentityMode';
 
   function handoffAdminAuditSession(result, startedAt) {
     if (result.role !== 'audit') return false;
@@ -265,8 +269,6 @@ function watchSessionExpiry(deadline, onExpired) {
     adminSession.removeItem(AUTH_KEY);
     adminSession.removeItem(ADMIN_EXPIRY_KEY);
     adminSession.removeItem(ADMIN_ROLE_PROTOCOL_KEY);
-    adminSession.removeItem(STAFF_SESSION_ID_KEY);
-    adminSession.removeItem(STAFF_SESSION_MODE_KEY);
     document.body.classList.add('auth-locked');
     authField.value='';
     location.replace('./admin-audit.html?v=audit-role2');
@@ -275,6 +277,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
 
   function reloadAfterAdminLogout() {
+    void globalThis.LinkBaseChatDeviceNotifications?.reset();
     adminChatRealtime?.stop();
     adminSession.removeItem(ADMIN_EXPIRY_KEY);
     adminSession.removeItem(ADMIN_TOKEN_KEY);
@@ -284,17 +287,18 @@ function watchSessionExpiry(deadline, onExpired) {
 
   $('adminLogout').addEventListener('click', async event => {
     event.currentTarget.disabled = true;
+    window.LinkBaseRightSidebarUsage?.setOpen(false);
     document.body.classList.add('auth-locked');
     chatOverlay.classList.remove('open');
     $('staffChatOverlay').classList.remove('open');
     closeIntegratedMemos();
-    try { await serverCall('logoutCurrentSession'); }
+    try { await Promise.allSettled([globalThis.LinkBaseChatDeviceNotifications?.reset(),serverCall('logoutCurrentSession')]); }
     catch (_) {}
     finally { reloadAfterAdminLogout(); }
   });
 
   // Discard pre-role-routing state once, including audit tokens saved as normal admin tokens by an older page.
-  if (adminSession.getItem(ADMIN_ROLE_PROTOCOL_KEY) !== '2' || adminSession.getItem(STAFF_PROOF_PROTOCOL_KEY) !== '2') {
+  if (adminSession.getItem(ADMIN_ROLE_PROTOCOL_KEY) !== '2') {
     adminSession.removeItem(ADMIN_TOKEN_KEY);
     adminSession.removeItem(AUTH_KEY);
     adminSession.removeItem(ADMIN_EXPIRY_KEY);
@@ -348,8 +352,6 @@ function watchSessionExpiry(deadline, onExpired) {
   }
 
 
-  const musicPanel=document.createElement('section');musicPanel.id='adminMusicPanel';mountAdminSettingsPanel(musicPanel,'曲 / 管理','sideAdminMusic');$('sideAdminMusic').onclick=()=>musicPanel.showModal();
-  const listeningPanel=document.createElement('section');listeningPanel.id='adminListeningPanel';mountAdminSettingsPanel(listeningPanel,'曲 / 聴く','sideAdminListen');$('sideAdminListen').onclick=()=>listeningPanel.showModal();
 
   const pageGroupsPanel=document.createElement('section');pageGroupsPanel.id='pageGroupsPanel';
   pageGroupsPanel.innerHTML='<h2>同じページの集計設定</h2><p>URLが違っても同じページを開くリンクを選び、共通の集計ページ名を設定します。過去のログ分析にも適用します。</p><p>例：リンクAが3回、Bが5回なら、同じページとして8回に合算します。クリック履歴やリンク先URLは変更しません。</p><div class="page-group-toolbar"><label>リンクを検索<input id="pageGroupSearch" type="search" placeholder="タイトル・URL・集計ページ名"></label><button id="pageGroupsReload" type="button">再読み込み</button></div><div id="pageGroupFilters"><button type="button" data-group-filter="all" aria-pressed="true">すべて</button><button type="button" data-group-filter="ungrouped" aria-pressed="false">未設定</button><button type="button" data-group-filter="grouped" aria-pressed="false">設定済み</button><button type="button" data-group-filter="selected" aria-pressed="false">選択中だけ</button></div><div class="page-group-editor"><label>集計ページ名<input id="pageGroupName" maxlength="80" list="pageGroupNames" placeholder="例：いつものゲーム"><datalist id="pageGroupNames"></datalist></label><button id="pageGroupSave" type="button">選択したリンクをまとめる</button><button id="pageGroupRemove" type="button">選択したリンクの設定を解除</button><button id="pageGroupClear" type="button">選択をクリア</button></div><p id="pageGroupStatus" role="status"></p><p id="pageGroupSelected"></p><div class="page-group-table-wrap"><table><thead><tr><th><input id="pageGroupSelectVisible" type="checkbox" aria-label="検索結果のリンクを選択"></th><th>リンク</th><th>集計ページ名</th><th>個別の閲覧数</th></tr></thead><tbody id="pageGroupRows"></tbody></table></div><h3>ページごとの累計閲覧数</h3><p>下の件数は保存済みの閲覧数の合計です。ログ分析のランキングは直近30日のクリックで集計します。</p><div id="pageGroupTotals"></div>';
@@ -537,18 +539,19 @@ function watchSessionExpiry(deadline, onExpired) {
   const viewsDialog=document.createElement('section');viewsDialog.id='linkViewsDialog';viewsDialog.innerHTML='<div class="views-heading"><h2>閲覧数・公開設定</h2><button type="button" data-close>閉じる</button></div><p>利用者がリンクを開いた回数です。公開をOFFにすると、利用者には件数を返しません。</p><div id="linkViewsSummary" class="views-overview"></div><p>閲覧数が多い順に表示しています。ここでの公開設定は「閲覧数」の表示だけを変更します。</p><label>サイトを検索 <input type="search" id="linkViewsSearch" placeholder="サイト名"></label><p id="linkViewsStatus" role="status"></p><div class="views-table-head"><span>サイト</span><span>閲覧数 ↓</span><span>閲覧数の公開</span></div><div id="linkViewsRows"></div>';mountAdminSettingsPanel(viewsDialog,'閲覧数・公開設定','linkViewsSettings');
   viewsDialog.querySelector('[data-close]').onclick=()=>viewsDialog.close();
   let adminViewItems=[];
-  let adminViewCountsToken='',adminViewCountsAt=0,adminViewCountsPending=null;
+  let adminViewCountsToken='',adminViewCountsAt=0,adminViewCountsPending=null,adminLinkSortMode='popular';
   const adminViewCounts=new Map();
   function syncAdminViewCountSession(){
     const token=adminSession.getItem(ADMIN_TOKEN_KEY)||'';
     if(token!==adminViewCountsToken){
-      adminViewCountsToken=token;adminViewCountsAt=0;adminViewCountsPending=null;adminViewCounts.clear();adminViewItems=[];
+      adminViewCountsToken=token;adminViewCountsAt=0;adminViewCountsPending=null;adminViewCounts.clear();adminViewItems=[];adminLinkSortMode='popular';
     }
     return token;
   }
   function paintAdminCardViewCounts(){
     const token=syncAdminViewCountSession();
-    for(const card of $('list').querySelectorAll('.lc-link-card[data-id]')){
+    const list=$('list'),cards=list.querySelectorAll('.lc-link-card[data-id]');
+    for(const card of cards){
       const count=token?adminViewCounts.get(card.dataset.id):undefined;
       let node=card.querySelector('.admin-view-count');
       if(!Number.isFinite(count)){node?.remove();continue;}
@@ -556,8 +559,10 @@ function watchSessionExpiry(deadline, onExpired) {
         const media=card.querySelector('.lc-card-media');if(!media)continue;
         node=document.createElement('div');node.className='admin-view-count';media.append(node);
       }
-      node.textContent='閲覧数 '+count.toLocaleString('ja-JP')+'回';
+      const label='閲覧数 '+count.toLocaleString('ja-JP')+'回';
+      if(node.textContent!==label)node.textContent=label;
     }
+    if(token&&state.view!=='recent'&&cards.length>1)reorderLinkCards(list,visibleLinks(),'id');
   }
   function fetchAdminViewCounts(force=false){
     const token=syncAdminViewCountSession();
@@ -568,6 +573,7 @@ function watchSessionExpiry(deadline, onExpired) {
       if(token!==adminSession.getItem(ADMIN_TOKEN_KEY)||token!==adminViewCountsToken)return [];
       if(!Array.isArray(result?.links))throw new Error('閲覧数の応答形式が不正です。');
       adminViewItems=result.links;
+      adminLinkSortMode=['popular','least','newest','oldest','title'].includes(result.sortMode)?result.sortMode:'popular';
       adminViewCounts.clear();
       for(const item of adminViewItems)if(Number.isFinite(item.count))adminViewCounts.set(String(item.id),item.count);
       adminViewCountsAt=Date.now();paintAdminCardViewCounts();
@@ -610,6 +616,7 @@ function watchSessionExpiry(deadline, onExpired) {
     try {
       const result = await serverCall('logoutAllBrowsers');
       if (!result || result.ok !== true) throw new Error('完了を確認できませんでした。');
+      await globalThis.LinkBaseChatDeviceNotifications?.reset();
       adminSession.removeItem(ADMIN_TOKEN_KEY);
       adminSession.removeItem(AUTH_KEY);
       location.reload();
@@ -653,6 +660,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
   let resumeLinkEdit = false;
   function showAdminReauthentication(message) {
+    globalThis.LinkBaseChatDeviceNotifications?.reset();
     clearAdminCounter();
     adminVisitorDirectChat.close();
     adminChatRealtime?.stop();
@@ -665,6 +673,8 @@ function watchSessionExpiry(deadline, onExpired) {
     $('staffNickname').value = '';
     $('staffBrowserLink').value = '';
     stopAdminExpiry();
+    resetVisitorDirectory();
+    visitorDirectoryCorrections.clear();
     $('otherHistoryRows').replaceChildren();
     adminSession.removeItem(ADMIN_EXPIRY_KEY);
     const dialog = $('dlg');
@@ -687,6 +697,13 @@ function watchSessionExpiry(deadline, onExpired) {
     visitorChatRenderKey = '';
     adminVisitorPreviews.clear();
     staffImagePreviews.clear();
+    staffOutgoing.clear();
+    staffBubbleCache.clear();
+    staffMessageCache = [];
+    staffRenderKey = '';
+    staffOpenGeneration++;
+    staffVisibleLimit = STAFF_RECENT_BATCH;
+    staffNextCursor = null;
     $('staffChatMessages').replaceChildren();
     $('staffChatInput').value = '';
     adminVisitorReply?.clear();
@@ -717,7 +734,6 @@ function watchSessionExpiry(deadline, onExpired) {
     const loginStartedAtEpoch = Date.now();
     let authResult;
     try {
-      const staffIdentityContext=authField.value.startsWith('K:')?{supportsAuditLogin:true}:await prepareStaffIdentity();
       if (staffAuthPilot && !authField.value.startsWith('K:')) {
         const client = await getStaffAuthClient();
         const {data, error} = await client.auth.signInWithPassword({
@@ -731,26 +747,24 @@ function watchSessionExpiry(deadline, onExpired) {
         }
         if (error) throw new Error('Supabaseログインに失敗しました（' + (error.code || error.status || error.name) + '）。');
         if (!data.session) throw new Error('Supabaseからログイン情報を受け取れませんでした。');
-        authResult = await serverCall('authenticateAdminWithSupabase', data.session.access_token, staffIdentityContext);
+        authResult = await serverCall('authenticateAdminWithSupabase', data.session.access_token, {browserId:originalStaffBrowserId||staffBrowserId,identityId:staffBrowserId,supportsAuditLogin:true});
       } else {
-        authResult = await serverCall('authenticateAdmin', authField.value, true, staffIdentityContext);
+        authResult = await serverCall('authenticateAdmin', authField.value, true, {browserId:originalStaffBrowserId||staffBrowserId,identityId:staffBrowserId,supportsAuditLogin:true});
       }
       if (!authResult || !authResult.token) throw new Error('認証トークンを受け取れませんでした。');
       if (handoffAdminAuditSession(authResult,loginStartedAtEpoch)) return;
       const expiry = loginSessionDeadline(authResult,loginStartedAtEpoch);
       if(!(expiry>Date.now()))throw Error('認証に時間がかかりました。もう一度ログインしてください。');
-      applyStaffLoginIdentity(authResult,staffIdentityContext);
       adminSession.setItem(ADMIN_EXPIRY_KEY, String(expiry));
       adminSession.setItem(ADMIN_TOKEN_KEY, authResult.token);
       adminSession.setItem(ADMIN_ROLE_PROTOCOL_KEY, '2');
-      adminSession.setItem(STAFF_PROOF_PROTOCOL_KEY,'2');
       stopAdminExpiry();
       stopAdminExpiry = watchSessionExpiry(expiry, reloadAfterAdminLogout);
       adminSession.setItem(AUTH_KEY, 'yes');
     } catch (error) {
       adminSession.removeItem(ADMIN_TOKEN_KEY);
       adminSession.removeItem(AUTH_KEY);
-      authError.textContent = error.message || 'ログインに失敗しました。';
+      renderAdminAuthError(error);
       authField.select();
       authSubmit.disabled = false;
       return;
@@ -871,12 +885,50 @@ document.getElementById('authSubmit').disabled = false;
       name, key: prefix + name, count: counts.get(name)
     }));
   }
+  function sortLinksByPopularity(items, counts, mode='popular') {
+   const rank = value => Number.isFinite(value) ? Math.max(0,value) : null;
+   const stamp = link => String(link.createdAt||'');
+   return items.slice().sort((a,b) => {
+    const newest = stamp(b).localeCompare(stamp(a));
+    let primary=0;
+    if(mode==='newest')primary=newest;
+    else if(mode==='oldest')primary=Number(!stamp(a))-Number(!stamp(b))||stamp(a).localeCompare(stamp(b));
+    else if(mode==='title')primary=String(a.title||'').localeCompare(String(b.title||''),'ja',{numeric:true});
+    else {
+     const av=rank(counts.get(String(a.id))),bv=rank(counts.get(String(b.id)));
+     // Unknown and hidden counts stay last in both count orders.
+     primary=Number(av===null)-Number(bv===null)||(mode==='least'?(av??0)-(bv??0):(bv??0)-(av??0));
+    }
+    return primary||newest||String(a.id).localeCompare(String(b.id));
+   });
+  }
+  function reorderLinkCards(list, orderedLinks, idKey) {
+   const cards = Array.from(list.children).filter(card =>
+    card.classList.contains('lc-link-card') && card.dataset[idKey] !== undefined);
+   if(cards.length < 2 || cards.length !== orderedLinks.length) return;
+   const byId = new Map(cards.map(card => [card.dataset[idKey],card]));
+   const desired = orderedLinks.map(link => byId.get(String(link.id)));
+   if(desired.some(card=>!card) || new Set(desired).size!==cards.length ||
+      desired.every((card,i)=>card===cards[i])) return;
+   // Reuse existing cards: no image reload, expanded-description loss or full redraw.
+   const focused = document.activeElement;
+   let next = cards[cards.length-1].nextSibling;
+   for(let i=desired.length-1;i>=0;i--){
+    const card = desired[i];
+    if(card.nextSibling!==next) list.insertBefore(card,next);
+    next=card;
+   }
+   if(focused && list.contains(focused) && document.activeElement!==focused)
+    focused.focus({preventScroll:true});
+  }
   function visibleLinks() {
     const q = state.query.trim().toLowerCase();
-    return state.links
+    const items = state.links
       .filter(link => state.category === '__uncategorized__' ? !folderPath(link.category) : (!state.category || folderPath(link.category) === state.category))
-      .filter(link => !q || [link.title, link.url, link.memo, link.category].some(text => String(text || '').toLowerCase().includes(q)))
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      .filter(link => !q || [link.title, link.url, link.memo, link.category].some(text => String(text || '').toLowerCase().includes(q)));
+    if(state.view==='recent')return items.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+    syncAdminViewCountSession();
+    return sortLinksByPopularity(items,adminViewCounts,adminLinkSortMode);
   }
 
   let renderedLinks, renderedCategories, renderedCategory;
@@ -1003,7 +1055,6 @@ document.getElementById('authSubmit').disabled = false;
       ...(state.publicationRulesReady?{excludedFilters}:{}),
       openMode: 'external'
     };
-    // 同じURLのリンクが既にある場合は、保存前に確認する（ブロックはしない）。
     const editingLink = input.id ? state.links.find(function(link){ return link.id===input.id; }) : null;
     const canonicalUrl = normalizeUrlForCompare(input.url);
     if (canonicalUrl && (!editingLink || normalizeUrlForCompare(editingLink.url)!==canonicalUrl)) {
@@ -1035,7 +1086,6 @@ document.getElementById('authSubmit').disabled = false;
     }
   });
 
-  // スマホ・タブレットで検索欄の外をタップしたらキーボードを閉じる
   (function(){
     const search = $('search');
     function blurSearchOutside(event) {
@@ -1060,7 +1110,6 @@ document.getElementById('authSubmit').disabled = false;
 
   function updateSidebar() {
     document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('selected', button.dataset.view === state.view && !state.category));
-    // ゴミ箱パネルが開いている間だけ、ゴミ箱ボタンを選択状態にする。
     const trashButton = $('sideTrash');
     if (trashButton) trashButton.classList.toggle('selected', !$('trashPanel').hidden);
     const diagnosisButton = $('sideDiagnosis');
@@ -1113,7 +1162,7 @@ document.getElementById('authSubmit').disabled = false;
     return visitorChatReadLoading;
   }
   let lastVisitorChatMessages = [];
-  function buildChatBubbles(messages, decorate, {groupIncoming = false, showRead = false} = {}) {
+  function buildChatBubbles(messages, decorate, {groupIncoming = false, showRead = false, cache = null, nextCache = null} = {}) {
     let previousDay = '';
     let previousMessage;
     return messages.flatMap(item => {
@@ -1125,6 +1174,13 @@ document.getElementById('authSubmit').disabled = false;
         groupIncoming && !item.own && !previousMessage.own && item.author === previousMessage.author);
       previousDay = day;
       previousMessage = item;
+      // Reuse unchanged message nodes and their event handlers and previews.
+      const signature = cache && JSON.stringify([item, newDay, continuation]);
+      const previous = cache?.get(item.id);
+      if (previous && previous.signature === signature) {
+        nextCache.set(item.id, previous);
+        return previous.nodes;
+      }
       const separator = newDay && day ? document.createElement('div') : null;
       if (separator) {
         separator.className = 'staff-message-day';
@@ -1168,7 +1224,9 @@ document.getElementById('authSubmit').disabled = false;
       if (showRead) meta.append(read);
       card.append(meta);
       decorate(item, card, bubble, line);
-      return separator ? [separator, card] : [card];
+      const nodes = separator ? [separator, card] : [card];
+      if (nextCache) nextCache.set(item.id, {signature, nodes});
+      return nodes;
     });
   }
 
@@ -1194,6 +1252,7 @@ document.getElementById('authSubmit').disabled = false;
         if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
         if (!result?.ok) throw new Error('削除完了を確認できませんでした。');
         visitorChatRevision++;
+        lastVisitorChatMessages = lastVisitorChatMessages.filter(message=>message.id!==item.id);
         visitorChatRenderKey = '';
         card.remove();
         if (!chatMessages.querySelector('.staff-message')) renderChatMessages([]);
@@ -1308,7 +1367,8 @@ document.getElementById('authSubmit').disabled = false;
       if (token !== adminSession.getItem(ADMIN_TOKEN_KEY) || revision !== visitorChatRevision) return;
       const messages = Array.isArray(result.messages) ? result.messages.filter(item => !item.private) : [];
       lastVisitorChatMessages = messages;
-      if (chatOverlay.classList.contains('open')) renderChatMessages(messages);
+      // Keep unread state current without building hidden message elements.
+      if (!document.hidden && chatOverlay.classList.contains('open')) renderChatMessages(messages);
       updateVisitorChatUnread(messages);
       $('visitorChatStatus').textContent = '';
     } catch (error) {
@@ -1343,7 +1403,7 @@ document.getElementById('authSubmit').disabled = false;
     hideMainChats();
     document.querySelector('[data-view="all"]').click();
   }
-  function openAdminChat(){if(!adminSession.getItem(ADMIN_TOKEN_KEY)){alert('先に管理者ログインをしてください。');return;}visitorChatScrollOnOpen=true;openMainChat(chatOverlay, '利用者チャット');scrollVisitorChatToLatest();requestAnimationFrame(scrollVisitorChatToLatest);void loadVisitorChatRead().then(()=>{updateVisitorChatUnread(lastVisitorChatMessages);void refreshAdminChat()}).catch(error=>{$('visitorChatStatus').textContent='既読の取得に失敗しました：'+error.message});}
+  function openAdminChat(){if(!adminSession.getItem(ADMIN_TOKEN_KEY)){alert('先に管理者ログインをしてください。');return;}visitorChatScrollOnOpen=true;openMainChat(chatOverlay, '利用者チャット');renderChatMessages(lastVisitorChatMessages);scrollVisitorChatToLatest();requestAnimationFrame(scrollVisitorChatToLatest);void loadVisitorChatRead().then(()=>{updateVisitorChatUnread(lastVisitorChatMessages);void refreshAdminChat()}).catch(error=>{$('visitorChatStatus').textContent='既読の取得に失敗しました：'+error.message});}
   $('sideChat').addEventListener('click',openAdminChat);
   $('visitorChatNotice').addEventListener('click', openAdminChat);
   const clickLogPanel=$('clickLogPanel');
@@ -1626,6 +1686,7 @@ document.getElementById('authSubmit').disabled = false;
     $('otherHistoryView').hidden = !other;
     $('visitorDirectoryTools').hidden = other?.key !== 'visitorDirectory';
     $('otherHistoryView').classList.toggle('visitor-directory-view', other?.key === 'visitorDirectory');
+    resetVisitorDirectory();
     $('visitorDirectorySearch').value = '';
     $('deleteVisitorLoginLogs').hidden = other?.key !== 'visitorLogins';
     clickLogPanel.setAttribute('aria-label', other ? other.title : 'クリック履歴');
@@ -1743,17 +1804,281 @@ document.getElementById('authSubmit').disabled = false;
     cell.append(button);
   }
 
-  function filterVisitorDirectory() {
-    const query = $('visitorDirectorySearch').value.trim().toLowerCase();
-    const rows = Array.from($('otherHistoryRows').querySelectorAll('[data-visitor-search]'));
-    let shown = 0;
-    rows.forEach(row => {
-      row.hidden = !row.dataset.visitorSearch.includes(query);
-      if (!row.hidden) shown++;
-    });
-    $('otherHistoryStatus').textContent = query ? shown + '件一致 ／ 全' + rows.length + '件' : rows.length + '件のブラウザ';
+  // Keep the full directory as plain data, not a DOM row for each visitor.
+  const VISITOR_DIRECTORY_PAGE_SIZE = 30;
+  let visitorDirectoryEntries = [], visitorDirectoryFiltered = [];
+  let visitorDirectoryPage = 0, visitorDirectorySearchTimer = 0, visitorDirectoryToken = '';
+  const visitorDirectoryCorrections = new Map();
+
+  function isVisitorDirectoryCurrent() {
+    const token = adminSession.getItem(ADMIN_TOKEN_KEY);
+    return !!token && token === visitorDirectoryToken && activeHistory?.key === 'visitorDirectory' &&
+      !$('otherHistoryView').hidden && !clickLogPanel.hidden;
   }
-  $('visitorDirectorySearch').addEventListener('input', filterVisitorDirectory);
+
+  function resetVisitorDirectory() {
+    clearTimeout(visitorDirectorySearchTimer);
+    visitorDirectorySearchTimer = 0;
+    visitorDirectoryEntries = [];
+    visitorDirectoryFiltered = [];
+    visitorDirectoryPage = 0;
+    visitorDirectoryToken = '';
+    for (const position of ['Top','Bottom']) {
+      $('visitorDirectoryPager'+position).hidden = true;
+      $('visitorDirectoryPage'+position).textContent = '';
+      $('visitorDirectoryPrev'+position).disabled = true;
+      $('visitorDirectoryNext'+position).disabled = true;
+    }
+  }
+
+  function visitorDirectoryPageData(entries, query, page) {
+    const normalized = String(query || '').trim().toLowerCase();
+    const filtered = normalized ? entries.filter(entry => entry.search.includes(normalized)) : entries;
+    const pages = Math.max(1, Math.ceil(filtered.length / VISITOR_DIRECTORY_PAGE_SIZE));
+    const index = Math.max(0, Math.min(page, pages - 1));
+    const start = index * VISITOR_DIRECTORY_PAGE_SIZE;
+    return {filtered, pages, index, start, items:filtered.slice(start,start+VISITOR_DIRECTORY_PAGE_SIZE)};
+  }
+
+  function showVisitorDirectoryPage() {
+    if (!isVisitorDirectoryCurrent()) return;
+    const result = visitorDirectoryPageData(visitorDirectoryFiltered, '', visitorDirectoryPage);
+    visitorDirectoryPage = result.index;
+    const status = $('otherHistoryStatus');
+    const rows = result.items.map(entry => buildVisitorDirectoryRow(entry.log,activeHistory,status));
+    if (!rows.length) {
+      const row = document.createElement('tr'), cell = row.insertCell();
+      cell.colSpan = activeHistory.columns.length;
+      cell.className = 'click-log-empty';
+      cell.textContent = visitorDirectoryEntries.length ? '条件に一致する利用者はいません。' : 'まだ利用者の記録はありません。';
+      rows.push(row);
+    }
+    $('otherHistoryRows').replaceChildren(...rows);
+    const total = visitorDirectoryEntries.length, matched = visitorDirectoryFiltered.length;
+    const range = matched ? (result.start+1)+'〜'+(result.start+result.items.length)+'件' : '0件';
+    const query = $('visitorDirectorySearch').value.trim();
+    status.textContent = query ? matched+'件一致 ／ 全'+total+'件（'+range+'を表示中）' : total+'件のブラウザ（'+range+'を表示中）';
+    for (const position of ['Top','Bottom']) {
+      $('visitorDirectoryPager'+position).hidden = result.pages <= 1;
+      $('visitorDirectoryPrev'+position).disabled = result.index === 0;
+      $('visitorDirectoryNext'+position).disabled = result.index >= result.pages-1;
+      $('visitorDirectoryPage'+position).textContent = (result.index+1)+' / '+result.pages+'ページ';
+    }
+  }
+
+  function filterVisitorDirectory(resetPage = true) {
+    if (!isVisitorDirectoryCurrent()) return;
+    clearTimeout(visitorDirectorySearchTimer);
+    visitorDirectorySearchTimer = 0;
+    const result = visitorDirectoryPageData(visitorDirectoryEntries,$('visitorDirectorySearch').value,resetPage?0:visitorDirectoryPage);
+    visitorDirectoryFiltered = result.filtered;
+    visitorDirectoryPage = result.index;
+    showVisitorDirectoryPage();
+  }
+
+  function setVisitorDirectoryLogs(logs, token) {
+    visitorDirectoryToken = token;
+    visitorDirectoryEntries = logs.map(log => {
+      if (log.browserId && typeof log.browserName === 'string') visitorBrowserNames.set(log.browserId,log.browserName);
+      return {log,search:[log.browserName,log.browserId,log.school,log.filter,log.deviceInfo?.device,log.deviceInfo?.browser].join(' ').toLowerCase()};
+    });
+    filterVisitorDirectory(false);
+  }
+
+  function moveVisitorDirectoryPage(delta) {
+    if (!isVisitorDirectoryCurrent()) return;
+    if (visitorDirectorySearchTimer) filterVisitorDirectory(true);
+    visitorDirectoryPage += delta;
+    showVisitorDirectoryPage();
+    const wrap = $('otherHistoryRows').closest('.click-log-table-wrap');
+    if (wrap) {wrap.scrollTop = 0;wrap.scrollIntoView({block:'start',behavior:'instant'});}
+  }
+  for (const position of ['Top','Bottom']) {
+    $('visitorDirectoryPrev'+position).addEventListener('click',()=>moveVisitorDirectoryPage(-1));
+    $('visitorDirectoryNext'+position).addEventListener('click',()=>moveVisitorDirectoryPage(1));
+  }
+  $('visitorDirectorySearch').addEventListener('input', () => {
+    if (!isVisitorDirectoryCurrent()) return;
+    clearTimeout(visitorDirectorySearchTimer);
+    visitorDirectorySearchTimer = setTimeout(()=>filterVisitorDirectory(true),100);
+  });
+
+  function buildVisitorDirectoryRow(log, history, status) {
+    const row = document.createElement('tr');
+    row.dataset.browserId = log.browserId;
+    row.classList.add('directory-row');
+    row.classList.toggle('directory-row-online', !!log.lastSeen);
+    row.classList.toggle('directory-row-banned', !!log.banned);
+    const identity = historyBrowserCell(log, '未記録', 'otherHistoryStatus', 'otherHistoryView', () => {if (isVisitorDirectoryCurrent()) return refreshOtherHistory(true);});
+    const browserId = identity.querySelector('div');
+    browserId.classList.add('directory-browser-id');
+    browserId.textContent = 'ID: ' + log.browserId;
+    row.append(identity);
+    const registration = document.createElement('div');
+    registration.className = 'directory-registration';
+    [['学校', log.school], ['フィルター', log.filter], ['端末',log.deviceInfo?.device || '未取得'], ['ブラウザ',log.deviceInfo?.browser || '未取得']].forEach(([label, value]) => {
+      const item = document.createElement('span');
+      item.className = value ? '' : 'is-empty';
+      const key = document.createElement('small');
+      key.textContent = label;
+      item.append(key, document.createTextNode(value || '未登録'));
+      registration.append(item);
+    });
+    identity.append(registration);
+
+    const overview = row.insertCell();
+    const badges = document.createElement('div');
+    badges.className = 'directory-badges';
+    const presence = document.createElement('span');
+    presence.className = log.lastSeen ? 'directory-online' : 'directory-offline';
+    presence.textContent = log.lastSeen ? 'オンライン' : 'オフライン';
+    badges.append(presence);
+    if (log.loginStreak >= 3) {
+      const regular = document.createElement('span');
+      regular.className = 'directory-regular';
+      regular.textContent = '常連';
+      regular.title = log.loginStreak + '日連続ログイン（日本時間）';
+      badges.append(regular);
+    }
+    if (log.banned) {
+      const banned = document.createElement('span');
+      banned.className = 'directory-banned';
+      banned.textContent = 'BAN中';
+      badges.append(banned);
+    }
+    const waiting = document.createElement('span');
+    waiting.className = 'directory-waiting';
+    waiting.textContent = '再入力待ち';
+    badges.append(waiting);
+    const lastLogin = document.createElement('p');
+    lastLogin.className = 'directory-secondary';
+    lastLogin.textContent = '最終ログイン ' + directoryDate(log.lastLogin);
+    const stats = document.createElement('div');
+    stats.className = 'directory-stats';
+    [['ログイン', (log.loginDays || 0) + '日'], ['連続', (log.loginStreak || 0) + '日'], ['クリック', (log.clickCount || 0) + '回']].forEach(([label, value]) => {
+      const item = document.createElement('span');
+      const key = document.createElement('small');
+      const num = document.createElement('b');
+      key.textContent = label;
+      num.textContent = value;
+      item.append(key, num);
+      stats.append(item);
+    });
+    overview.append(badges, lastLogin, stats);
+
+    const actions = row.insertCell();
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = '履歴・再入力の設定';
+    details.append(summary);
+    waiting.hidden = !log.schoolCorrectionRequired && !log.filterCorrectionRequired;
+    // A collapsed details element does not need dozens of nodes or listeners.
+    details.addEventListener('toggle', () => {
+      if (!details.open || details.dataset.loaded) return;
+      details.dataset.loaded = '1';
+      const historyList = document.createElement('dl');
+      const facts = [
+        ['登録情報の更新', log.profileUpdatedAt || '記録なし'],
+        ['初回ログイン', directoryDate(log.firstLogin)],
+        ['初回ログインから', log.loginDayNumber ? log.loginDayNumber + '日目' : '記録なし'],
+        ['ログイン日数・回数', log.loginDays + '日 ／ ' + log.loginCount + '回'],
+        ['連続ログイン', log.loginStreak + '日'],
+        ['クリック', log.clickCount + '回'],
+        ['最終クリック', [directoryDate(log.lastClick), log.lastClickTitle].filter(Boolean).join(' ／ ')],
+        ['最終接続', directoryDate(log.lastSeen)],
+        ['BAN状態', log.banned ? 'BAN中' : '未BAN'],
+        ['リンク報告', log.reports + '件'],
+        ['異議申し立て', log.appeals + '件'],
+        ['必須返信待ち', log.requiredReplies + '件']
+      ];
+      facts.forEach(([label, value]) => {
+        const term = document.createElement('dt');
+        const data = document.createElement('dd');
+        term.textContent = label;
+        data.textContent = value;
+        historyList.append(term, data);
+      });
+      details.append(historyList);
+      const profile = document.createElement('div');
+      profile.className = 'directory-corrections';
+      details.append(profile);
+      const pending = [!!log.schoolCorrectionRequired, !!log.filterCorrectionRequired];
+      const corrections = [
+        [log.school, [0], '学校名', 'requestVisitorSchoolCorrection'],
+        [log.filter, [1], 'フィルター', 'requestVisitorFilterCorrection'],
+        [log.school && log.filter, [0, 1], 'どちらも', 'requestVisitorSchoolAndFilterCorrection']
+      ];
+      const controls = [];
+      function updateCorrectionControls(busy) {
+        waiting.hidden = !pending.some(Boolean);
+        controls.forEach(({button, fields, label}) => {
+          const waiting = fields.every(field => pending[field]);
+          const subject = fields.length === 2 ? '学校名とフィルター' : label;
+          button.disabled = busy || waiting || visitorDirectoryCorrections.has(log.browserId);
+          button.textContent = waiting ? subject + 'の再入力待ち'
+            : label + (fields.length === 2 ? '' : 'の') + '再入力を求める';
+        });
+      }
+      for (const [value, fields, label, method] of corrections) {
+        if (!value) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn';
+        controls.push({button, fields, label});
+        button.addEventListener('click', async () => {
+          const token = adminSession.getItem(ADMIN_TOKEN_KEY);
+          if (!isVisitorDirectoryCurrent() || !token || visitorDirectoryCorrections.has(log.browserId)) return;
+          const subject = fields.length === 2 ? '学校名とフィルター' : label;
+          if (!confirm((log.browserName || log.browserId) + 'に、次回ログイン時の' + subject + 'の再入力を求めますか？')) return;
+          const operation = {};
+          visitorDirectoryCorrections.set(log.browserId, operation);
+          updateCorrectionControls(true);
+          try {
+            const result = await serverCall(method, log.browserId);
+            if (!result?.ok) throw new Error('設定を確認できませんでした。');
+            if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
+            const current = visitorDirectoryEntries.find(entry => entry.log.browserId === log.browserId)?.log;
+            fields.forEach(field => {
+              pending[field] = true;
+              const key = field === 0 ? 'schoolCorrectionRequired' : 'filterCorrectionRequired';
+              log[key] = true;
+              if (current) current[key] = true;
+            });
+          } catch (error) {
+            if (token === adminSession.getItem(ADMIN_TOKEN_KEY) && isVisitorDirectoryCurrent()) status.textContent = '設定に失敗しました：' + error.message;
+          } finally {
+            if (visitorDirectoryCorrections.get(log.browserId) === operation) visitorDirectoryCorrections.delete(log.browserId);
+            updateCorrectionControls(false);
+            // Paging/search may have replaced this row while the request was running.
+            if (token === adminSession.getItem(ADMIN_TOKEN_KEY) && isVisitorDirectoryCurrent() && !row.isConnected) {
+              const mounted = Array.from($('otherHistoryRows').children).find(item => item.dataset.browserId === log.browserId);
+              if (mounted) {
+                const wasOpen = !!mounted.querySelector('details')?.open;
+                const next = buildVisitorDirectoryRow(visitorDirectoryEntries.find(entry => entry.log.browserId === log.browserId).log,history,status);
+                mounted.replaceWith(next);
+                if (wasOpen) next.querySelector('details').open = true;
+              }
+            }
+          }
+        });
+        profile.append(button);
+      }
+      updateCorrectionControls(false);
+    });
+    const direct = document.createElement('button');
+    direct.type = 'button';
+    direct.className = 'btn';
+    direct.textContent = '個人トーク';
+    direct.addEventListener('click', () => adminVisitorDirectChat.open(log.browserId, log.browserName));
+    const shortcuts = document.createElement('div');
+    shortcuts.className = 'directory-corrections';
+    shortcuts.append(direct);
+
+    addHistoryBanButton(shortcuts, log, history);
+    shortcuts.append(visitorClickHistory(log));
+    actions.append(shortcuts, details);
+    return row;
+  }
 
   function visitorClickHistory(log) {
     const button = document.createElement('button');
@@ -1832,13 +2157,13 @@ document.getElementById('authSubmit').disabled = false;
   async function refreshOtherHistory(force = false) {
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     const history = activeHistory;
-    if (!token || !history) return;
+    if (!token || !history || $('otherHistoryView').hidden || clickLogPanel.hidden) return;
     const request = ++historyRequest;
     const button = $('refreshOtherHistory');
     const status = $('otherHistoryStatus');
     button.disabled = true;
     status.textContent = history.key === 'logDashboard' ? 'ログ分析を読み込んでいます…' : '履歴を読み込んでいます…';
-    $('otherHistoryRows').setAttribute('aria-busy', String(history.key === 'logDashboard'));
+    $('otherHistoryRows').setAttribute('aria-busy', String(history.key === 'logDashboard' || history.key === 'visitorDirectory'));
     if (history.key === 'logDashboard') {
       const row = document.createElement('tr');
       const cell = row.insertCell();
@@ -1849,7 +2174,7 @@ document.getElementById('authSubmit').disabled = false;
     try {
       const result = history.key === 'visitorDirectory' && force === true
         ? await serverCall(history.api, {refresh:true}) : await serverCall(history.api);
-      if (request !== historyRequest || token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
+      if (request !== historyRequest || token !== adminSession.getItem(ADMIN_TOKEN_KEY) || activeHistory !== history || $('otherHistoryView').hidden || clickLogPanel.hidden) return;
       if (history.key === 'logDashboard') {
         const row = document.createElement('tr');
         const cell = row.insertCell();
@@ -1861,155 +2186,13 @@ document.getElementById('authSubmit').disabled = false;
       }
       const isCounter = history.key === 'visitorCounter';
       const logs = isCounter ? (Array.isArray(result.days) ? result.days : []) : (history.key === 'linkReports' ? (result.reports || []) : (result.logs || []));
+      if (history.key === 'visitorDirectory') {
+        if (!Array.isArray(logs)) throw new Error('利用者一覧の応答が不正です。');
+        setVisitorDirectoryLogs(logs,token);
+        return;
+      }
       const rows = logs.map(log => {
         const row = document.createElement('tr');
-        if (history.key === 'visitorDirectory') {
-          row.dataset.visitorSearch = [log.browserName,log.browserId,log.school,log.filter,log.deviceInfo?.device,log.deviceInfo?.browser].join(' ').toLowerCase();
-          row.classList.add('directory-row');
-          row.classList.toggle('directory-row-online', !!log.lastSeen);
-          row.classList.toggle('directory-row-banned', !!log.banned);
-          const identity = historyBrowserCell(log, '未記録', 'otherHistoryStatus', 'otherHistoryView', () => refreshOtherHistory(true));
-          const browserId = identity.querySelector('div');
-          row.append(identity);
-          const registration = document.createElement('div');
-          registration.className = 'directory-registration';
-          [['学校', log.school], ['フィルター', log.filter], ['端末',log.deviceInfo?.device || '未取得'], ['ブラウザ',log.deviceInfo?.browser || '未取得']].forEach(([label, value]) => {
-            const item = document.createElement('span');
-            item.className = value ? '' : 'is-empty';
-            const key = document.createElement('small');
-            key.textContent = label;
-            item.append(key, document.createTextNode(value || '未登録'));
-            registration.append(item);
-          });
-          identity.append(registration);
-
-          const overview = row.insertCell();
-          const badges = document.createElement('div');
-          badges.className = 'directory-badges';
-          const presence = document.createElement('span');
-          presence.className = log.lastSeen ? 'directory-online' : 'directory-offline';
-          presence.textContent = log.lastSeen ? 'オンライン' : 'オフライン';
-          badges.append(presence);
-          if (log.loginStreak >= 3) {
-            const regular = document.createElement('span');
-            regular.className = 'directory-regular';
-            regular.textContent = '常連';
-            regular.title = log.loginStreak + '日連続ログイン（日本時間）';
-            badges.append(regular);
-          }
-          if (log.banned) {
-            const banned = document.createElement('span');
-            banned.className = 'directory-banned';
-            banned.textContent = 'BAN中';
-            badges.append(banned);
-          }
-          const waiting = document.createElement('span');
-          waiting.className = 'directory-waiting';
-          waiting.textContent = '再入力待ち';
-          badges.append(waiting);
-          const lastLogin = document.createElement('p');
-          lastLogin.className = 'directory-secondary';
-          lastLogin.textContent = '最終ログイン ' + directoryDate(log.lastLogin);
-          const stats = document.createElement('div');
-          stats.className = 'directory-stats';
-          [['ログイン', (log.loginDays || 0) + '日'], ['連続', (log.loginStreak || 0) + '日'], ['クリック', (log.clickCount || 0) + '回']].forEach(([label, value]) => {
-            const item = document.createElement('span');
-            const key = document.createElement('small');
-            const num = document.createElement('b');
-            key.textContent = label;
-            num.textContent = value;
-            item.append(key, num);
-            stats.append(item);
-          });
-          overview.append(badges, lastLogin, stats);
-
-          const actions = row.insertCell();
-          const details = document.createElement('details');
-          const summary = document.createElement('summary');
-          summary.textContent = '履歴・再入力の設定';
-          details.append(summary);
-          const historyList = document.createElement('dl');
-          const facts = [
-            ['登録情報の更新', log.profileUpdatedAt || '記録なし'],
-            ['初回ログイン', directoryDate(log.firstLogin)],
-            ['初回ログインから', log.loginDayNumber ? log.loginDayNumber + '日目' : '記録なし'],
-            ['ログイン日数・回数', log.loginDays + '日 ／ ' + log.loginCount + '回'],
-            ['連続ログイン', log.loginStreak + '日'],
-            ['クリック', log.clickCount + '回'],
-            ['最終クリック', [directoryDate(log.lastClick), log.lastClickTitle].filter(Boolean).join(' ／ ')],
-            ['最終接続', directoryDate(log.lastSeen)],
-            ['BAN状態', log.banned ? 'BAN中' : '未BAN'],
-            ['リンク報告', log.reports + '件'],
-            ['異議申し立て', log.appeals + '件'],
-            ['必須返信待ち', log.requiredReplies + '件']
-          ];
-          browserId.classList.add('directory-browser-id');
-          browserId.textContent = 'ID: ' + log.browserId;
-          facts.forEach(([label, value]) => {
-            const term = document.createElement('dt');
-            const data = document.createElement('dd');
-            term.textContent = label;
-            data.textContent = value;
-            historyList.append(term, data);
-          });
-          details.append(historyList);
-          const profile = document.createElement('div');
-          profile.className = 'directory-corrections';
-          details.append(profile);
-          const pending = [!!log.schoolCorrectionRequired, !!log.filterCorrectionRequired];
-          const corrections = [
-            [log.school, [0], '学校名', 'requestVisitorSchoolCorrection'],
-            [log.filter, [1], 'フィルター', 'requestVisitorFilterCorrection'],
-            [log.school && log.filter, [0, 1], 'どちらも', 'requestVisitorSchoolAndFilterCorrection']
-          ];
-          const controls = [];
-          function updateCorrectionControls(busy) {
-            waiting.hidden = !pending.some(Boolean);
-            controls.forEach(({button, fields, label}) => {
-              const waiting = fields.every(field => pending[field]);
-              const subject = fields.length === 2 ? '学校名とフィルター' : label;
-              button.disabled = busy || waiting;
-              button.textContent = waiting ? subject + 'の再入力待ち'
-                : label + (fields.length === 2 ? '' : 'の') + '再入力を求める';
-            });
-          }
-          for (const [value, fields, label, method] of corrections) {
-            if (!value) continue;
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'btn';
-            controls.push({button, fields, label});
-            button.addEventListener('click', async () => {
-              const subject = fields.length === 2 ? '学校名とフィルター' : label;
-              if (!confirm((log.browserName || log.browserId) + 'に、次回ログイン時の' + subject + 'の再入力を求めますか？')) return;
-              updateCorrectionControls(true);
-              try {
-                const result = await serverCall(method, log.browserId);
-                if (!result?.ok) throw new Error('設定を確認できませんでした。');
-                fields.forEach(field => { pending[field] = true; });
-              } catch (error) {
-                if (activeHistory === history && !clickLogPanel.hidden) status.textContent = '設定に失敗しました：' + error.message;
-              } finally {
-                updateCorrectionControls(false);
-              }
-            });
-            profile.append(button);
-          }
-          updateCorrectionControls(false);
-          const direct = document.createElement('button');
-          direct.type = 'button';
-          direct.className = 'btn';
-          direct.textContent = '個人トーク';
-          direct.addEventListener('click', () => adminVisitorDirectChat.open(log.browserId, log.browserName));
-          const shortcuts = document.createElement('div');
-          shortcuts.className = 'directory-corrections';
-          shortcuts.append(direct);
-
-          addHistoryBanButton(shortcuts, log, history);
-          shortcuts.append(visitorClickHistory(log));
-          actions.append(shortcuts, details);
-          return row;
-        }
         if (history.key === 'onlineVisitors') {
           row.append(historyBrowserCell(log, '未記録', 'otherHistoryStatus', 'otherHistoryView', refreshOtherHistory));
           row.insertCell().textContent = log.school || '未登録';
@@ -2078,7 +2261,6 @@ document.getElementById('authSubmit').disabled = false;
         rows.push(row);
       }
       $('otherHistoryRows').replaceChildren(...rows);
-      if (history.key === 'visitorDirectory') { filterVisitorDirectory(); return; }
       status.textContent = isCounter
         ? '今日 '+Number(result.today || 0).toLocaleString('ja-JP')+'人 ／ 総来客 '+Number(result.total || 0).toLocaleString('ja-JP')+'人 ／ 日付別 '+logs.length+'日を表示中'
         : history.key === 'onlineVisitors' ? logs.length + '人の利用者がオンライン' : history.key === 'banVisitors' ? logs.length + '件のブラウザを表示中' : '直近 ' + logs.length + ' 件を表示中';
@@ -2173,6 +2355,10 @@ document.getElementById('authSubmit').disabled = false;
   });
   function leaveClickLogs(){
     if(clickLogPanel.hidden)return;
+    if (activeHistory?.key === 'visitorDirectory') {
+      resetVisitorDirectory();
+      $('otherHistoryRows').replaceChildren();
+    }
     clickLogPanel.hidden=true;document.querySelector('.workspace').hidden=false;
     $('addBtn').style.display='';$('search').disabled=false;$('search').placeholder='検索';render();
   }
@@ -2387,7 +2573,6 @@ document.getElementById('authSubmit').disabled = false;
       td.colSpan=5;td.className='click-log-empty';td.textContent='問題のあるリンクはありませんでした。';
       tr.appendChild(td);body.appendChild(tr);return;
     }
-    // 問題のあるリンクを先に並べる：切れている → 要確認 → 重複 → OK。
     const order={dead:0,unknown:1,dup:2,ok:3};
     const rows=diagnosisResults.slice().sort(function(a,b){
       const ra=a.status==='ok'&&a.duplicateCount>1?'dup':a.status;
@@ -2412,7 +2597,6 @@ document.getElementById('authSubmit').disabled = false;
       remove.addEventListener('click',async()=>{
         if(!confirm('「'+(item.title||'（タイトルなし）')+'」を削除しますか？\nゴミ箱に移動します。'))return;
         await deleteLinkWithUndo({id:item.id,title:item.title});
-        // 削除に失敗した場合は一覧に残っているので、診断結果の行も残す。
         if(state.links.some(function(link){return link.id===item.id;}))return;
         diagnosisResults=diagnosisResults.filter(function(x){return x.id!==item.id;});
         renderDiagnosis();updateDiagnosisSummary();
@@ -2459,8 +2643,6 @@ document.getElementById('authSubmit').disabled = false;
         else{if(!Number.isSafeInteger(result.nextOffset)||result.nextOffset<=offset)throw new Error('診断の取得位置が不正です。再実行してください。');offset=result.nextOffset;}
       }
     }catch(error){
-      // バッチ単位で失敗しても、ここまでの結果は残す。最初から1件も取れていない場合は
-      // 空の表示と誤読されないよう、エラー行に置き換える（ゴミ箱と同じ方針）。
       if(token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
       failed=true;failMessage=error.message||'通信エラー';
       if(!diagnosisResults.length)renderDiagnosisError(failMessage);
@@ -2490,7 +2672,7 @@ document.getElementById('authSubmit').disabled = false;
 
 $('closeChat').addEventListener('click', closeMainChat);
   setInterval(()=>{if(document.visibilityState==='visible'&&adminSession.getItem(ADMIN_TOKEN_KEY))refreshAdminChat();},30000);
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&adminSession.getItem(ADMIN_TOKEN_KEY))refreshAdminChat();});
+  
   const screenshotButton = $('chatScreenshot');
   const screenshotInput = $('chatScreenshotFile');
   const screenshotStatus = $('chatScreenshotStatus');
@@ -2594,8 +2776,11 @@ $('closeChat').addEventListener('click', closeMainChat);
       choices.push(new Option((member.name || '管理者') + ' (' + member.mailboxId.slice(4, 10) + ')', member.mailboxId));
     });
     choices.push(new Option('宛先コードを入力…', 'manual'));
-    staffRecipientSelect.replaceChildren(...choices);
-    if (choices.some(option => option.value === selected)) staffRecipientSelect.value = selected;
+    const current = Array.from(staffRecipientSelect.options);
+    if (current.length !== choices.length || current.some((option, i) => option.value !== choices[i].value || option.textContent !== choices[i].textContent)) {
+      staffRecipientSelect.replaceChildren(...choices);
+      if (choices.some(option => option.value === selected)) staffRecipientSelect.value = selected;
+    }
     $('staffRecipientCodeWrap').hidden = staffRecipientSelect.value !== 'manual';
     $('staffMailboxCopy').disabled = !staffOwnMailbox;
     $('staffStartTalk').disabled = !staffOwnMailbox;
@@ -2666,10 +2851,8 @@ $('closeChat').addEventListener('click', closeMainChat);
       window.prompt('この宛先コードをコピーしてください。', staffOwnMailbox);
     }
   });
-  const staffBrowserKey = 'linkBaseVerifiedStaffBrowserV1';
-  const staffBrowserLinkKey = 'linkBaseVerifiedStaffLinkedBrowserV1';
-  const staffProofKey='linkBaseStaffDeviceProofV1';
-  const linkedProofKey='linkBaseStaffLinkedProofV1';
+  const staffBrowserKey = 'linkCoreStaffChatBrowser';
+  const staffBrowserLinkKey = 'linkCoreStaffChatLinkedBrowser';
   const staffBrowserPattern = /^staff-[0-9a-f]{32}$/;
   let staffRenderKey = '';
 
@@ -2683,76 +2866,19 @@ $('closeChat').addEventListener('click', closeMainChat);
     return '';
   }
 
-  function readStaffProof(key) {
-    for(const storage of [()=>localStorage,()=>sessionStorage])try{
-      const value=storage().getItem(key)||'';if(/^[0-9a-f]{64}$/.test(value))return value;
-    }catch(_){}
-    return '';
+  let originalStaffBrowserId = readStaffBrowserId(staffBrowserKey);
+  if (!originalStaffBrowserId) {
+    try {
+      originalStaffBrowserId = 'staff-' + Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2, '0')).join('');
+    } catch (_) {}
   }
-  function storeStaffValue(key,value){
-    let saved=false;
-    for(const storage of [()=>localStorage,()=>sessionStorage])try{
-      if(value)storage().setItem(key,value);else storage().removeItem(key);
-      saved=true;
-    }catch(_){}
-    return saved;
+  if (originalStaffBrowserId) {
+    try { localStorage.setItem(staffBrowserKey, originalStaffBrowserId); } catch (_) {}
+    try { sessionStorage.setItem(staffBrowserKey, originalStaffBrowserId); } catch (_) {}
   }
-  const legacyStaffKey='linkCoreStaffChatBrowser',legacyLinkKey='linkCoreStaffChatLinkedBrowser';
-  let legacyOriginal=readStaffBrowserId(legacyStaffKey);
-  let legacyLinked=readStaffBrowserId(legacyLinkKey);
-  let originalStaffProof=readStaffProof(staffProofKey);
-  let originalStaffBrowserId=originalStaffProof?readStaffBrowserId(staffBrowserKey):'';
-  let linkedProof=readStaffProof(linkedProofKey);
-  let linkedStaffBrowserId=linkedProof?readStaffBrowserId(staffBrowserLinkKey):'';
-  let staffIdentityMode=adminSession.getItem(ADMIN_TOKEN_KEY)?adminSession.getItem(STAFF_SESSION_MODE_KEY)||'':'';
-  let staffBrowserId=adminSession.getItem(ADMIN_TOKEN_KEY)?adminSession.getItem(STAFF_SESSION_ID_KEY)||'':'';
-  let staffDeviceProof=staffIdentityMode==='verified'?(staffBrowserId===linkedStaffBrowserId?linkedProof:staffBrowserId===originalStaffBrowserId?originalStaffProof:''):'';
-  async function staffIdForProof(proof){
-    if(!/^[0-9a-f]{64}$/.test(proof)||!globalThis.crypto?.subtle)throw Error('安全なブラウザ認証を利用できません。');
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(proof));
-    return 'staff-'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
-  }
-  function clearVerifiedStaffLink(){
-    linkedProof='';linkedStaffBrowserId='';
-    storeStaffValue(linkedProofKey,'');storeStaffValue(staffBrowserLinkKey,'');
-  }
-  async function prepareStaffIdentity(){
-    // Older GAS receives its original mailbox ID. The new server ignores that
-    // ID when verifying a proof and returns the authenticated ID explicitly.
-    if(!legacyOriginal){
-      try{legacyOriginal='staff-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');storeStaffValue(legacyStaffKey,legacyOriginal);}catch(_){}
-    }
-    const context={browserId:legacyOriginal,identityId:legacyLinked||legacyOriginal,supportsAuditLogin:true};
-    try{
-      if(!originalStaffProof){
-        originalStaffProof=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
-        storeStaffValue(staffProofKey,originalStaffProof);
-      }
-      originalStaffBrowserId=await staffIdForProof(originalStaffProof);
-      storeStaffValue(staffBrowserKey,originalStaffBrowserId);
-      if(linkedProof&&linkedStaffBrowserId){
-        if(await staffIdForProof(linkedProof)!==linkedStaffBrowserId)clearVerifiedStaffLink();
-      }else if(linkedProof||linkedStaffBrowserId)clearVerifiedStaffLink();
-      const proof=linkedStaffBrowserId?linkedProof:originalStaffProof;
-      context.verifiedIdentityId=await staffIdForProof(proof);
-      context.staffProof=proof;
-    }catch(_){
-      // A blocked storage/Web Crypto API must not lock an administrator out of
-      // normal administration. New GAS grants no verified staff identity.
-    }
-    return context;
-  }
-  function applyStaffLoginIdentity(result,context){
-    if(result.staffIdentityVersion===1){
-      const id=result.staffIdentityId||'';
-      if(id&&(!staffBrowserPattern.test(id)||id!==context.verifiedIdentityId))throw Error('管理者ブラウザの本人確認結果が一致しません。');
-      staffIdentityMode='verified';staffBrowserId=id;staffDeviceProof=id?context.staffProof||'':'';
-    }else{
-      staffIdentityMode='legacy';staffBrowserId=context.identityId||'';staffDeviceProof='';
-    }
-    adminSession.setItem(STAFF_SESSION_ID_KEY,staffBrowserId);
-    adminSession.setItem(STAFF_SESSION_MODE_KEY,staffIdentityMode);
-  }
+  const linkedStaffBrowserId = readStaffBrowserId(staffBrowserLinkKey);
+  const staffBrowserId = linkedStaffBrowserId || originalStaffBrowserId;
   window.setupLinkBaseSidebarPreferences('admin', () => staffBrowserId);
   let staffNickname = '';
 
@@ -2760,8 +2886,9 @@ $('closeChat').addEventListener('click', closeMainChat);
   function updateStaffNickname(name) {
     staffNickname = name || '';
     const badge = $('staffNicknameBadge');
-    badge.textContent = staffNickname ? staffNickname + 'としてログイン中' : 'ニックネーム未設定';
-    badge.title = badge.textContent;
+    const label = staffNickname ? staffNickname + 'としてログイン中' : 'ニックネーム未設定';
+    if (badge.textContent !== label) badge.textContent = label;
+    if (badge.title !== label) badge.title = label;
   }
   $('staffNicknameBadge').addEventListener('click', () => {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
@@ -2775,12 +2902,10 @@ $('closeChat').addEventListener('click', closeMainChat);
   const staffBrowserDialog = $('staffBrowserDialog');
   $('staffBrowserSettings').addEventListener('click', () => {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
-    const verified=staffIdentityMode==='verified';
-    $('staffBrowserCode').value = verified&&staffBrowserId&&staffDeviceProof?staffBrowserId+'.'+staffDeviceProof:'';
+    $('staffBrowserCode').value = staffBrowserId;
     $('staffBrowserLink').value = '';
-    $('staffBrowserLink').disabled=!verified||!staffBrowserId;
-    $('staffBrowserStatus').textContent = !verified?'GASが旧版です。既存のチャットIDを維持しています。新規連携にはGASの更新が必要です。':!staffBrowserId?'本人確認を完了できませんでした。対応ブラウザで再ログインしてください。':!staffDeviceProof?'連携コードを表示するには再ログインしてください。':linkedStaffBrowserId===staffBrowserId?'サブブラウザとして連携中です。':'';
-    $('staffBrowserUnlink').disabled = verified? !linkedStaffBrowserId : !legacyLinked;
+    $('staffBrowserStatus').textContent = linkedStaffBrowserId ? 'サブブラウザとして連携中です。' : '';
+    $('staffBrowserUnlink').disabled = !linkedStaffBrowserId;
     $('staffBrowserInstructions').open = false;
     staffBrowserDialog.showModal();
   });
@@ -2807,35 +2932,26 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
   });
 
-  async function saveStaffBrowserLink(code) {
+  function saveStaffBrowserLink(code) {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
     try {
-      if(code){
-        if(staffIdentityMode!=='verified'||!staffBrowserId)throw Error('新規連携にはGASの更新と本人確認が必要です。');
-        const [id,proof]=code.split('.');
-        if(await staffIdForProof(proof)!==id)throw Error('連携コードが一致しません。');
-        if(!storeStaffValue(linkedProofKey,proof)||!storeStaffValue(staffBrowserLinkKey,id)){clearVerifiedStaffLink();throw Error('連携を保存できませんでした。');}
-      }else if(staffIdentityMode==='legacy'){
-        storeStaffValue(legacyLinkKey,'');legacyLinked='';
-      }else clearVerifiedStaffLink();
-      try{await serverCall('logoutCurrentSession');}catch(_){}
-      reloadAfterAdminLogout();
-    } catch (error) {
-      $('staffBrowserStatus').textContent=error.message||'連携を保存できませんでした。';
+      if (code) localStorage.setItem(staffBrowserLinkKey, code);
+      else localStorage.removeItem(staffBrowserLinkKey);
+      location.reload();
+    } catch (_) {
+      $('staffBrowserStatus').textContent = 'ブラウザの設定により、連携を保存できませんでした。';
     }
   }
 
   $('staffBrowserForm').addEventListener('submit', event => {
     event.preventDefault();
     const code = $('staffBrowserLink').value.trim();
-    if(!/^staff-[0-9a-f]{32}\.[0-9a-f]{64}$/.test(code)){
-      $('staffBrowserStatus').textContent='新しい連携コードを入力してください。';return;
-    }
-    if (code.split('.')[0] === originalStaffBrowserId) {
+    if (!staffBrowserPattern.test(code)) return;
+    if (code === originalStaffBrowserId) {
       $('staffBrowserStatus').textContent = 'このブラウザ自身のコードです。';
       return;
     }
-    void saveStaffBrowserLink(code);
+    saveStaffBrowserLink(code);
   });
   $('staffBrowserUnlink').addEventListener('click', () => saveStaffBrowserLink(''));
 
@@ -2850,13 +2966,15 @@ $('closeChat').addEventListener('click', closeMainChat);
   }
 
 
-  const STAFF_RECENT_BATCH = 20;
+  const STAFF_RECENT_BATCH = 50;
   const STAFF_HISTORY_BATCH = 200;
   let staffRefreshRequestedWhileLoading = false;
-  let staffFullRefreshRequestedWhileLoading = false;
   let staffMessageCache = [];
-  let staffHistoryLoaded = false;
+  let staffVisibleLimit = STAFF_RECENT_BATCH;
+  let staffNextCursor = null;
+  let staffBubbleCache = new Map();
   let staffOpenGeneration = 0;
+  const staffOutgoing = new Map();
 
   function mergeStaffMessagePages(older, newer) {
     const combined = new Map();
@@ -2981,8 +3099,97 @@ $('closeChat').addEventListener('click', closeMainChat);
       title:'このメッセージを読んだ管理者の人数'};
   }
 
+  function reconcileStaffMessageNodes(container, cards) {
+    const scroll = container.closest('.chat-table-wrap');
+    const oldTop = scroll?.scrollTop || 0;
+    const nearBottom = !scroll || scroll.scrollHeight - oldTop - scroll.clientHeight < 100;
+    let anchor = null, offset = 0;
+    const keep = new Set(cards);
+    if (scroll && !nearBottom) {
+      const top = scroll.getBoundingClientRect().top;
+      const old = container.children;
+      let lo = 0, hi = old.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (old[mid].getBoundingClientRect().bottom <= top) lo = mid + 1;
+        else hi = mid;
+      }
+      if (old[lo] && keep.has(old[lo])) {
+        anchor = old[lo]; offset = anchor.getBoundingClientRect().top - top;
+      }
+    }
+    for (const node of Array.from(container.children)) if (!keep.has(node)) node.remove();
+    let cursor = container.firstChild;
+    for (const node of cards) {
+      if (node === cursor) cursor = cursor.nextSibling;
+      else container.insertBefore(node, cursor);
+    }
+    if (!scroll) return;
+    if (nearBottom) scroll.scrollTop = scroll.scrollHeight;
+    else if (anchor) scroll.scrollTop += anchor.getBoundingClientRect().top - scroll.getBoundingClientRect().top - offset;
+    else scroll.scrollTop = oldTop;
+  }
+
+  // A local outgoing message is visible immediately, but it is not a
+  // server record. Reconcile by the same UUID used by the existing send RPC.
+  function staffMessagesWithOutgoing(messages, token, room) {
+    const ids = new Set(messages.map(item => item.id));
+    const local = [];
+    for (const [id, entry] of staffOutgoing) {
+      if (entry.token !== token || entry.room !== room) continue;
+      if (ids.has(id)) staffOutgoing.delete(id);
+      else local.push(entry.item);
+    }
+    return local.length ? messages.concat(local) : messages;
+  }
+
+  function beginStaffOutgoing(id, token, room, body, target) {
+    const item = {
+      id, message:body, own:true, author:staffNickname || '管理者',
+      createdAt:new Date().toISOString(), unread:false, _localState:'local',
+      ...(target ? {reply:{author:target.author || 'メッセージ',message:(target.message || target.attachment?.name || 'メッセージ').slice(0,120)}} : {})
+    };
+    staffOutgoing.set(id, {token, room, item, target, accepted:false});
+    if (room === staffActiveRoom && staffChat.classList.contains('open')) {
+      closeStaffMessageActions();
+      renderStaffMessages(staffMessageCache, token);
+      const scroll = staffMessages.closest('.chat-table-wrap');
+      if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    }
+  }
+
+  function settleStaffOutgoing(id, token, failed) {
+    const entry = staffOutgoing.get(id);
+    // An authoritative realtime echo may have arrived before the RPC returns.
+    if (!entry || entry.token !== token || entry.accepted) return false;
+    if (!failed) {entry.accepted = true;return true;}
+    entry.item = {...entry.item, _localState:'failed'};
+    if (entry.room === staffActiveRoom && staffChat.classList.contains('open')) {
+      renderStaffMessages(staffMessageCache, token);
+    }
+    return true;
+  }
+
+  function restoreStaffOutgoing(id, token) {
+    const entry = staffOutgoing.get(id);
+    if (!entry || entry.token !== token || entry.room !== staffActiveRoom ||
+        token !== adminSession.getItem(ADMIN_TOKEN_KEY) || entry.item._localState !== 'failed') return;
+    if (staffInput.value || staffAttachmentInput.files.length || staffReply?.target) {
+      updateChatSendStatus('staffChatSendStatus','入力中の内容を保存してから、もう一度押してください。',true);
+      return;
+    }
+    staffInput.value = entry.item.message;
+    if (entry.target) staffReply?.select(entry.target);
+    staffOutgoing.delete(id);
+    closeStaffMessageActions();
+    renderStaffMessages(staffMessageCache, token);
+    updateChatSendStatus('staffChatSendStatus','送信履歴を確認してから再送してください。',true);
+    staffInput.focus({preventScroll:true});
+  }
+
   function renderStaffMessages(messages, token) {
-      const key = JSON.stringify(messages.map(item => [item.id, item.readCount, item.read_count, item.peerRead, item.unread, item.own, item.author, item.reply, item.attachment?.name]));
+      messages = staffMessagesWithOutgoing(messages, token, staffActiveRoom);
+      const key = JSON.stringify(messages);
       if (key !== staffRenderKey) {
         const generation = staffOpenGeneration;
         if (holdChatRenderWhileMenuOpen(staffMessages, () => {
@@ -2991,7 +3198,27 @@ $('closeChat').addEventListener('click', closeMainChat);
         })) return;
         closeStaffMessageActions();
         staffImagePreviews.keep(messages.filter(item => item.attachment).map(item => item.id));
+        const nextCache = new Map();
         const cards = buildChatBubbles(messages, (item, card, bubble, line) => {
+          if (item._localState) {
+            // No sending indicator. Local messages must not expose server-only
+            // operations such as delete, read receipts or replies to an unsaved ID.
+            if (staffReply) window.bindChatReply(bubble, item, staffReply, false, card);
+            if (item._localState === 'failed') {
+              const meta = card.querySelector('.staff-message-meta');
+              const status = document.createElement('span');
+              status.className = 'staff-outgoing-error';
+              status.setAttribute('role','status');
+              status.textContent = '送信を確認できませんでした';
+              const restore = document.createElement('button');
+              restore.type = 'button';
+              restore.className = 'staff-outgoing-restore btn';
+              restore.textContent = '入力欄に戻す';
+              restore.addEventListener('click',()=>restoreStaffOutgoing(item.id,token));
+              meta?.append(status,restore);
+            }
+            return;
+          }
           const receiptState = staffReadReceipt(item, staffActiveRoom);
           if (receiptState) {
             const meta = card.querySelector('.staff-message-meta');
@@ -3118,7 +3345,7 @@ $('closeChat').addEventListener('click', closeMainChat);
                 card.remove();
                 staffMessageCache = staffMessageCache.filter(message => message.id !== item.id);
                 staffRenderKey = '';
-                await refreshStaffChat(true);
+                await refreshStaffChat();
               } catch (error) {
                 if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
                 staffStatus.textContent = '削除に失敗しました。' + error.message;
@@ -3153,20 +3380,14 @@ $('closeChat').addEventListener('click', closeMainChat);
           }
           addChatReplyAction(action, staffReply, item);
           if (action.childElementCount) attachChatMessageActions(line, action);
-        }, {groupIncoming: Boolean(staffActiveRoom), showRead: false});
-        const scrollArea = staffMessages.closest('.chat-table-wrap');
-        const beforeHeight = scrollArea?.scrollHeight || 0;
-        const wasNearBottom = !scrollArea ||
-          scrollArea.scrollHeight - scrollArea.scrollTop - scrollArea.clientHeight < 100;
-        if (cards.length) staffMessages.replaceChildren(...cards);
+        }, {groupIncoming: Boolean(staffActiveRoom), showRead: false, cache: staffBubbleCache, nextCache});
+        if (cards.length) reconcileStaffMessageNodes(staffMessages, cards);
         else showStaffMessageNotice('まだメッセージはありません。');
-        if (scrollArea) {
-          if (wasNearBottom) scrollArea.scrollTop = scrollArea.scrollHeight;
-          else scrollArea.scrollTop += scrollArea.scrollHeight - beforeHeight;
-        }
+        staffBubbleCache = nextCache;
         staffRenderKey = key;
       }
-      staffStatus.textContent = messages.length ? '' : 'まだメッセージはありません。';
+      const label = messages.length ? '' : 'まだメッセージはありません。';
+      if (staffStatus.textContent !== label) staffStatus.textContent = label;
   }
 
   const staffRealtimeNames = new Map();
@@ -3251,7 +3472,22 @@ $('closeChat').addEventListener('click', closeMainChat);
     return result;
   }
 
-  async function refreshStaffChat(forceFullHistory = false) {
+  function updateStaffOlderButton() {
+    const button = $('staffLoadOlder');
+    const visible = staffActiveRoom !== null && Number.isInteger(staffNextCursor);
+    if (button.hidden === visible) button.hidden = !visible;
+    if (button.disabled !== staffChatLoading) button.disabled = staffChatLoading;
+    const label = staffChatLoading ? '読み込み中…' : '過去のメッセージをさらに50件読み込む';
+    if (button.textContent !== label) button.textContent = label;
+  }
+  $('staffLoadOlder').addEventListener('click', () => {
+    if (staffChatLoading || staffActiveRoom === null || !staffChat.classList.contains('open') ||
+        !adminSession.getItem(ADMIN_TOKEN_KEY) || !Number.isInteger(staffNextCursor)) return;
+    staffVisibleLimit += STAFF_RECENT_BATCH;
+    void refreshStaffChat();
+  });
+
+  async function refreshStaffChat() {
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     if (!token || document.hidden) return;
     const startedOpen = staffChat.classList.contains('open');
@@ -3260,16 +3496,17 @@ $('closeChat').addEventListener('click', closeMainChat);
     if (staffChatLoading) {
       if (startedOpen) {
         staffRefreshRequestedWhileLoading = true;
-        staffFullRefreshRequestedWhileLoading ||= forceFullHistory;
       }
       return;
     }
     staffChatLoading = true;
+    const visibleLimit = staffVisibleLimit;
+    updateStaffOlderButton();
     try {
       // 閉じている間は本文を一切転送せず、未読件数だけ取得する。
       const result = await readStaffRoom(token,
         !startedOpen ? {mode: 'summary'} : room === null ? {mode: 'conversations'} :
-          {room, limit: STAFF_RECENT_BATCH});
+          {room, limit: Math.min(visibleLimit, STAFF_HISTORY_BATCH)});
       if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
       updateStaffChatHeader(result);
       const open = staffChat.classList.contains('open');
@@ -3300,66 +3537,33 @@ $('closeChat').addEventListener('click', closeMainChat);
         return;
       }
       staffTalkApiReady = true;
-      const newest = result.messages;
-      const firstLoad = !staffHistoryLoaded;
-      const needOlder = firstLoad || forceFullHistory;
-      if (firstLoad || (needOlder && !Number.isInteger(result.nextCursor))) {
-        staffMessageCache = newest.slice();
-        renderStaffMessages(staffMessageCache, token);
-      } else if (!needOlder) {
-        staffMessageCache = mergeStaffMessagePages(staffMessageCache, newest);
-        renderStaffMessages(staffMessageCache, token);
+      if (!Array.isArray(result.messages)) throw new Error('履歴の形式が不正です。');
+      // Refresh only the requested visible window, never the entire history.
+      let messages = result.messages.slice(), cursor = result.nextCursor;
+      const pages = [result.messages], seenCursors = new Set();
+      const current = () => token === adminSession.getItem(ADMIN_TOKEN_KEY) &&
+        openGeneration === staffOpenGeneration && !document.hidden && staffChat.classList.contains('open');
+      while (messages.length < visibleLimit && Number.isInteger(cursor)) {
+        if (seenCursors.has(cursor)) throw new Error('古い履歴の取得位置が重複しました。');
+        seenCursors.add(cursor);
+        const previous = await readStaffRoom(token, {room, beforeRow:cursor,
+          limit:Math.min(STAFF_HISTORY_BATCH,visibleLimit-messages.length)});
+        if (!current()) return;
+        if (previous?.room !== room || !Array.isArray(previous.messages)) throw new Error('古い履歴の形式が不正です。');
+        pages.push(previous.messages);
+        messages = mergeStaffMessagePages(previous.messages, messages);
+        cursor = previous.nextCursor;
       }
-      // 最新20件が表示された時点で既読処理を開始する。旧履歴の取得とは並行。
-      const newestRead = markDisplayedStaffUnread(newest, token);
-      if (needOlder && Number.isInteger(result.nextCursor)) {
-        if (firstLoad) staffStatus.textContent = '最新' + newest.length + '件を表示中。古いメッセージを追加で読み込んでいます…';
-        let older = [];
-        try {
-          let cursor = result.nextCursor;
-          const seenCursors = new Set();
-          while (Number.isInteger(cursor)) {
-            if (seenCursors.has(cursor)) throw new Error('古い履歴の取得位置が重複しました。');
-            seenCursors.add(cursor);
-            const previous = await readStaffRoom(token,
-              {room, beforeRow: cursor, limit: STAFF_HISTORY_BATCH});
-            if (previous?.room !== room || !Array.isArray(previous.messages)) {
-              throw new Error('古い履歴の形式が不正です。');
-            }
-            if (token !== adminSession.getItem(ADMIN_TOKEN_KEY) ||
-                openGeneration !== staffOpenGeneration || document.hidden ||
-                !staffChat.classList.contains('open')) {
-              await newestRead;
-              return;
-            }
-            older = mergeStaffMessagePages(previous.messages, older);
-            staffMessageCache = mergeStaffMessagePages(older, newest);
-            renderStaffMessages(staffMessageCache, token);
-            // Each read-receipt request remains within the server's 200-ID limit.
-            await markDisplayedStaffUnread(previous.messages, token);
-            cursor = previous.nextCursor;
-          }
-          await newestRead;
-          if (openGeneration !== staffOpenGeneration || !staffChat.classList.contains('open') ||
-              token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
-          staffHistoryLoaded = true;
-          renderStaffMessages(staffMessageCache, token);
-        } catch (error) {
-          await newestRead;
-          if (token === adminSession.getItem(ADMIN_TOKEN_KEY) &&
-              openGeneration === staffOpenGeneration && staffChat.classList.contains('open')) {
-            staffStatus.textContent = '最新20件は表示しています。古い履歴の読み込みに失敗：' +
-              (error?.message || '通信エラー');
-          }
-        }
-      } else {
-        staffHistoryLoaded = true;
-        await newestRead;
-        if (token === adminSession.getItem(ADMIN_TOKEN_KEY) &&
-            openGeneration === staffOpenGeneration && staffChat.classList.contains('open')) {
-          renderStaffMessages(staffMessageCache, token);
-        }
+      if (!current()) return;
+      staffNextCursor = Number.isInteger(cursor) ? cursor : null;
+      staffMessageCache = messages;
+      renderStaffMessages(staffMessageCache, token);
+      let changed = false;
+      for (const page of pages) {
+        if (!current()) return;
+        changed = await markDisplayedStaffUnread(page, token) || changed;
       }
+      if (changed && current()) renderStaffMessages(staffMessageCache, token);
     } catch (error) {
       if (token === adminSession.getItem(ADMIN_TOKEN_KEY) && openGeneration === staffOpenGeneration) {
         $('staffOnlineCount').textContent = 'オンライン人数を取得できません';
@@ -3368,11 +3572,10 @@ $('closeChat').addEventListener('click', closeMainChat);
     } finally {
       staffChatLoading = false;
       const requested = staffRefreshRequestedWhileLoading;
-      const fullRefreshRequested = staffFullRefreshRequestedWhileLoading;
       staffRefreshRequestedWhileLoading = false;
-      staffFullRefreshRequestedWhileLoading = false;
+      updateStaffOlderButton();
       if (requested && !document.hidden && staffChat.classList.contains('open')) {
-        void refreshStaffChat(fullRefreshRequested);
+        void refreshStaffChat();
       }
     }
   }
@@ -3437,9 +3640,12 @@ $('closeChat').addEventListener('click', closeMainChat);
     if (room) void refreshStaffPresence();
     staffTalkApiReady = false;
     staffOpenGeneration++;
-    staffHistoryLoaded = false;
+    staffVisibleLimit = STAFF_RECENT_BATCH;
+    staffNextCursor = null;
     staffMessageCache = [];
+    staffBubbleCache.clear();
     staffRenderKey = '';
+    updateStaffOlderButton();
     $('staffTalkTitle').textContent = room === null ? 'トーク一覧' : room ? (name || '管理者') + 'とのトーク' : '全体トーク';
     $('staffTalkList').hidden = room !== null;
     $('staffTalkRoom').hidden = room === null;
@@ -3453,7 +3659,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       updateStaffRecipientControls([], '');
     }
     if (room !== null) showStaffMessageNotice('メッセージを読み込んでいます…');
-    void refreshStaffChat(true);
+    void refreshStaffChat();
   }
 
   $('sideStaffChat').addEventListener('click', () => {
@@ -3480,7 +3686,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     },
     topics => {
       if (document.hidden) return;
-      if (topics.some(topic => topic.startsWith('lc-chat-staff-'))) void refreshStaffChat(staffChat.classList.contains('open'));
+      if (topics.some(topic => topic.startsWith('lc-chat-staff-'))) void refreshStaffChat();
       if (topics.includes('lc-chat-direct-admin')) void adminVisitorDirectChat.refresh();
       if (topics.some(topic => !topic.startsWith('lc-chat-staff-'))) void refreshAdminChat();
     }
@@ -3510,6 +3716,16 @@ $('closeChat').addEventListener('click', closeMainChat);
   $('adminChatNotices').prepend(personalChatNotice);
   let personalChatUnread = [];
   let personalChatChecking = false;
+  const adminDeviceNotifications = window.LinkBaseChatDeviceNotifications?.create({
+    role:'admin',
+    getContext:()=>{
+      const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+      return token&&Number(adminSession.getItem(ADMIN_EXPIRY_KEY))>Date.now()
+        ? {token,identity:staffBrowserId} : null;
+    },
+    issueSession:token=>serverCall('getChatRealtimeSession',token,'',staffBrowserId),
+    onOpen:channel=>{if(channel==='staff')$('sideStaffChat').click();else openVisitorPersonalChatList();}
+  });
   async function markVisitorPersonalRead(messages) {
     const ids = messages.filter(item => !item.own).map(item => String(item.id));
     if (!ids.length) return;
@@ -3543,15 +3759,17 @@ $('closeChat').addEventListener('click', closeMainChat);
     personalChatChecking = true;
     try {
       await loadVisitorChatRead();
+      if(token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
       const result = await serverCall('visitorDirectChatProxy',{operation:'list'});
-      if (token !== adminSession.getItem(ADMIN_TOKEN_KEY) || document.hidden) return;
-      (result.rooms || []).forEach(room => { if (typeof room.browserName === 'string') visitorBrowserNames.set(room.browserId, room.browserName); });
-      personalChatUnread = (result.incoming || []).filter(item =>
+      if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
+      const unread=(result.incoming || []).filter(item =>
         /^[A-Za-z0-9_-]{8,100}$/.test(item.browserId) && !readVisitorChatIds.has(String(item.id)));
+      if(document.hidden)return;
+      (result.rooms || []).forEach(room => { if (typeof room.browserName === 'string') visitorBrowserNames.set(room.browserId, room.browserName); });
+      personalChatUnread = unread;
       updatePersonalChatNotice();
       if (personalChatUnread.length) void adminVisitorDirectChat.refresh();
     } catch (_) {
-      // 次回の定期確認で再試行する。
     } finally { personalChatChecking = false; }
   }
   setInterval(() => { void checkVisitorPersonalChat(); },15000);
@@ -3570,6 +3788,7 @@ $('closeChat').addEventListener('click', closeMainChat);
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
+      if (adminSession.getItem(ADMIN_TOKEN_KEY) && chatOverlay.classList.contains('open')) renderChatMessages(lastVisitorChatMessages);
       void refreshAdminChat();
       void refreshStaffChat();
       void refreshStaffPresence();
@@ -3603,7 +3822,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   const STAFF_MAX_FILE_BYTES = 40 * 1024 * 1024;
   const STAFF_INLINE_FILE_BYTES = 2 * 1024 * 1024;
   const STAFF_UPLOAD_CHUNK_BYTES = 1024 * 1024;
-  const staffAllowedExtensions = new Set(['png','jpg','jpeg','gif','webp','pdf','txt','csv','docx','xlsx','pptx','mp4','mov','webm','m4v','html','htm']);
+  const staffAllowedExtensions = new Set(['png','jpg','jpeg','gif','webp','pdf','txt','csv','docx','xlsx','pptx','mp4','mov','webm','m4v','html','htm','zip']);
   let staffPendingAttachmentRequestId = '';
   function refreshStaffFileSelection() {
     const file = staffAttachmentInput.files[0];
@@ -3695,9 +3914,16 @@ $('closeChat').addEventListener('click', closeMainChat);
     staffScreenshotChoose.disabled = true;
     $('staffBackToTalks').disabled = true;
     $('closeStaffChat').disabled = true;
-    updateChatSendStatus('staffChatSendStatus', target ? '返信を送信中…' : '送信中…');
+    updateChatSendStatus('staffChatSendStatus', '');
+    let optimisticId = null;
     try {
       let result;
+      if (!file && !screenshot) {
+        optimisticId = crypto.randomUUID();
+        beginStaffOutgoing(optimisticId, token, recipientId, body, target);
+        staffInput.value = '';
+        if (staffReply?.target === target) staffReply?.clear();
+      }
       if (screenshot) {
         const image = await encodeChatScreenshot(screenshot);
         if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
@@ -3735,7 +3961,6 @@ $('closeChat').addEventListener('click', closeMainChat);
                   break;
                 } catch (error) {
                   if (attempt === 2) throw error;
-                  updateChatSendStatus('staffChatSendStatus', '通信を再試行中…（' + (attempt + 1) + '/2）');
                   await new Promise(resolve => setTimeout(resolve, 900 * (attempt + 1)));
                 }
               }
@@ -3744,8 +3969,6 @@ $('closeChat').addEventListener('click', closeMainChat);
                 throw new Error('動画のアップロード進捗を確認できませんでした。');
               }
               offset = part.offset;
-              updateChatSendStatus('staffChatSendStatus',
-                'アップロード中… ' + Math.floor(offset / file.size * 100) + '%');
             }
             result = await serverCall('finishStaffChatLargeUpload', requestId, staffBrowserId);
           }
@@ -3758,22 +3981,26 @@ $('closeChat').addEventListener('click', closeMainChat);
       } else {
         const connection = staffAuthPilot ? staffAuthRealtime : adminChatRealtime;
         if (!connection) throw new Error('Supabaseのチャット接続を準備できませんでした。');
-        result = await connection.send('staff', body, recipientId, undefined, target?.id);
+        result = await connection.send('staff', body, recipientId, undefined, target?.id, optimisticId);
       }
       if (!result || !result.ok) throw new Error('送信の完了を確認できませんでした。');
       if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
+      if (optimisticId) settleStaffOutgoing(optimisticId, token, false);
       if (!screenshot) {
-        if (staffReply?.target === target) staffReply?.clear();
-        if (staffInput.value === body) staffInput.value = '';
+        if (!optimisticId && staffReply?.target === target) staffReply?.clear();
+        if (!optimisticId && staffInput.value === body) staffInput.value = '';
         if (staffAttachmentInput.files[0] === file) staffAttachmentInput.value = '';
         staffPendingAttachmentRequestId = '';
         refreshStaffFileSelection();
       }
-      updateChatSendStatus('staffChatSendStatus', recipientId ? '個人宛てに送信しました。' : '送信しました。');
+      updateChatSendStatus('staffChatSendStatus', '');
       await refreshStaffChat();
     } catch (error) {
       if (token === adminSession.getItem(ADMIN_TOKEN_KEY)) {
-        updateChatSendStatus('staffChatSendStatus', '送信できませんでした：' + (error.message || '通信エラー'), true);
+        if (!optimisticId || settleStaffOutgoing(optimisticId, token, true)) {
+          updateChatSendStatus('staffChatSendStatus', '送信を確認できませんでした：' + (error.message || '通信エラー') + '。履歴を確認してから再送してください。', true);
+          if (optimisticId) void refreshStaffChat();
+        }
       }
     } finally {
       button.disabled = false;
@@ -4021,6 +4248,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     requestAnimationFrame(()=>setTimeout(()=>{
       if(!token||token!==adminSession.getItem(ADMIN_TOKEN_KEY)||document.hidden)return;
       void refreshStaffChat();
+      adminDeviceNotifications?.resume();
       void checkVisitorPersonalChat();
       void refreshLinkReportBadge();
       startAdminChatRealtime();
@@ -4031,7 +4259,7 @@ $('closeChat').addEventListener('click', closeMainChat);
 
   // 初期読み込みを独立した手順にし、各段階の状態を表示する。
   (async function initializeAdminPage() {
-    window.setupAdminActivityTracking?.({call:(method,...args)=>serverCall(method,...args),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',getContext:()=>({browserId:staffIdentityMode==='legacy'?legacyOriginal||staffBrowserId:staffBrowserId,identityId:staffBrowserId})});
+    window.setupAdminActivityTracking?.({call:(method,...args)=>serverCall(method,...args),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',getContext:()=>({browserId:originalStaffBrowserId||staffBrowserId,identityId:staffBrowserId})});
 
     // 未ログイン状態では保護されたAPIを呼ばず、認証画面をそのまま表示する。
     if (adminSession.getItem(AUTH_KEY) !== 'yes' || !adminSession.getItem(ADMIN_TOKEN_KEY)) {
@@ -4090,6 +4318,7 @@ window.setupLinkBaseEmojiBroadcast?.({
  saveBroadcast:input=>serverCall('saveEmojiBroadcast',input)
 });
 {const start=()=>window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
-{const start=()=>window.setupLinkBaseMusic({getIdentity:()=>staffBrowserId,admin:true,uploadMp3:(base64,token)=>serverCall('uploadBgmMp3',base64,token),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('music',start,[{src:document.querySelector('script[src*="bgm.js"]')?.src||'./bgm.js',available:()=>typeof window.setupLinkBaseMusic==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] musicを初期化できませんでした。',error);}}}
+window.setupRightSidebarUsage?.({getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',send:(records,token)=>serverCall('recordRightSidebarUsage',records,token)});
 
 })();
+

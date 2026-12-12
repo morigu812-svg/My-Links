@@ -33,3 +33,6 @@ V3 selects the highest-headroom eligible receiver when any personal saved data e
 ## Verification
 
 `node --test tests/render-router.cjs tests/render-router-handoff.cjs` or `npm test` exercises metric parsing, destination eligibility, sorting, client storage validation, encrypted one-time transfer and receiver selection. The handoff integration uses fake metrics and synthetic visitor data with a real local HTTP server and Node Web Crypto, never live user data or Render API keys. Live API access, actual workspace billing comparisons, Render deployment, and end-to-end Safari/other browser login handoff require configured credentials and test receiver deployment. The application is not activated merely by merging the source files.
+
+## Main parity (2026-12-12)
+The test application uses the main branch's deployed GAS endpoint and application source. Only the test entry redirect, receiver/cache integration, public router build configuration, and routing tests/diagnostic are retained as overlays. Previous test-only changes remain in Git history. A session issued by an older GAS deployment may require reauthentication; the existing backend authorization remains authoritative. No GAS deployment or database is changed by this source synchronization.

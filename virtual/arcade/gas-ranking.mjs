@@ -1,5 +1,5 @@
-// Shared Apps Script web app for the mini-game rankings.
-export const endpoint = 'https://script.google.com/macros/s/AKfycbwx48ihbWb_Wbfs1buT1BDRO1imHFqQxrhr3qHbwK-VN8DnA3sHdz_HSWm0a54Mhgq79Q/exec';
+// Mini-game rankings use the same Apps Script web app as LINK BASE.
+export const endpoint = 'https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec';
 
 import {games} from './catalog.mjs';
 const boards = new Set(['shogi','othello','chess']);
@@ -52,22 +52,74 @@ export function pendingRecords(board){
 }
 
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,"0")).join("");
+  function jsonp(params, timeoutMs=30000) {
+    return new Promise((resolve,reject) => {
+      const token = randomId(), cb = "miniRank_" + token;
+      const frame = document.createElement("iframe");
+      frame.setAttribute("sandbox","allow-scripts");
+      frame.referrerPolicy = "no-referrer";
+      frame.hidden = true;
+      frame.tabIndex = -1;
+      frame.setAttribute("aria-hidden","true");
+      const url = new URL(endpoint);
+      url.search = new URLSearchParams({...params,callback:cb,_:token});
+      let done = false;
+      const timer = setTimeout(() => finish(false),timeoutMs);
+      function finish(ok,value) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        window.removeEventListener("message",receive);
+        frame.remove();
+        if (ok) resolve(value); else reject(new Error(value?.message || "ランキングに接続できませんでした。"));
+      }
+      function receive(event) {
+        if (event.source !== frame.contentWindow || event.origin !== "null" || event.data?.token !== token) return;
+        const value = event.data.value;
+        if (value?.ok !== true || value.board !== params.board) {
+          finish(false,value); return;
+        }
+        finish(true,value);
+      }
+      const value = JSON.stringify(url.href).replace(/</g,"\\u003c");
+      const tokenLiteral=JSON.stringify(token);
+      const csp="default-src 'none'; script-src 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'";
+      frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><script>
+        self[${JSON.stringify(cb)}]=value=>parent.postMessage({token:${tokenLiteral},value},"*");
+        const script=document.createElement("script");
+        script.referrerPolicy="no-referrer";
+        script.src=${value};
+        script.onerror=()=>parent.postMessage({token:${tokenLiteral},value:null},"*");
+        document.head.append(script);
+        <\/script>`;
+      window.addEventListener("message",receive);
+      document.body.append(frame);
+    });
+  }
 function readGas(params){
  if(!endpoint)return Promise.reject(Error('共通ランキングは公開準備中です。手動プレイの記録はこの端末に保存できます。'));
- // Only the site-configured GAS deployment can supply a JSONP response.
- const url=new URL(endpoint),script=document.createElement('script');
- const callback='lbGas'+crypto.randomUUID().replaceAll('-','');
- for(const [key,value] of Object.entries({...params,callback}))url.searchParams.set(key,value);
- return new Promise((resolve,reject)=>{
-  const finish=(error,data)=>{
-   clearTimeout(timer);delete window[callback];script.remove();
-   if(error)reject(error);else resolve(data);
-  };
-  const timer=setTimeout(()=>finish(Error('ランキングからの応答がありません。')),12000);
-  window[callback]=data=>finish(data?.ok&&data.board===params.board?null:Error(data?.message||'ランキングの応答を確認できません。'),data);
-  script.onerror=()=>finish(Error('ランキングを読み込めません。通信状態を確認してね。'));
-  script.src=url.href;document.head.append(script);
- });
+ return jsonp({...params,mode:'miniRanking'});
+}
+
+export async function listStandings(board,playerId){
+ const result=await readGas({action:'list',board,playerId});
+ if(!Array.isArray(result.entries))throw Error('順位表を読み取れませんでした。');
+ return {entries:result.entries,self:result.self||null,personalRanking:result.personalRanking===true};
+}
+
+export function captureAutomaticScore(run,points,playerId){
+ if(!Number.isSafeInteger(points)||points<0)return null;
+ const division=divisionFor(run.game,run.mode);
+ if(!division)return null;
+ if(boards.has(run.game)){
+  const level=/^level-([1-9]|1[0-9]|20)$/.exec(run.mode);
+  if(!level||![0,1].includes(points))return null;
+  points=points===1?Number(level[1]):0;
+ }
+ const record={id:run.token,board:division.key,score:points,playerId,at:Date.now()};
+ localStorage.setItem(prefix+record.id,JSON.stringify(record));
+ return record;
 }
 
 export async function listScores(board){
@@ -80,22 +132,31 @@ export async function submitScore(record,nickname){
  if(!endpoint)throw Error('共通ランキングは公開準備中です。');
  const key=prefix+record.id;
  const current=JSON.parse(localStorage.getItem(key));
- if(!current)throw Error('送信待ちの記録を更新してね。');
+ if(!current){
+  const receipt=await readGas({action:'receipt',board:record.board,id:record.id});
+  if(receipt.id===record.id&&receipt.found&&receipt.entry?.score===record.score)return;
+  throw Error('送信待ちの記録を更新してね。');
+ }
  const name=current.name||nickname.trim();
  if(!name||Array.from(name).length>24||/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(name)||name.normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu,'').trim().toLowerCase()==='bot')throw Error('公開する名前を1〜24文字で入力してね。「bot」は予約名です。');
- const {id,board,score}=current;
+ const {id,board,score,playerId}=current;
  localStorage.setItem(key,JSON.stringify({...current,name}));
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+ let sendError=null;
  try{
-  await fetch(endpoint,{method:'POST',mode:'no-cors',credentials:'omit',signal:controller.signal,
-   headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'submit',id,board,score,name})});
- }finally{clearTimeout(timer);}
- for(const ms of [0,700,1800]){
+  await fetch(endpoint,{method:'POST',mode:'no-cors',credentials:'omit',keepalive:true,signal:controller.signal,
+   headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'submit',id,board,score,name,playerId})});
+ }catch(error){sendError=error;}
+ finally{clearTimeout(timer);}
+ let confirmationError=null;
+ for(const ms of [0,1200,3000]){
   if(ms)await delay(ms);
-  const receipt=await readGas({action:'receipt',board,id});
-  if(receipt.id===id&&receipt.found&&receipt.entry?.name===name&&receipt.entry.score===score){
-   localStorage.removeItem(key);return;
-  }
+  try{
+   const receipt=await readGas({action:'receipt',board,id});
+   if(receipt.id===id&&receipt.found&&receipt.entry?.name===name&&receipt.entry.score===score){
+    localStorage.removeItem(key);return;
+   }
+  }catch(error){confirmationError=error;}
  }
- throw Error('登録を確認できませんでした。同じ記録を再送できます。');
+ throw Error(confirmationError?.message||sendError?.message||'登録を確認できませんでした。同じ記録を再送できます。');
 }

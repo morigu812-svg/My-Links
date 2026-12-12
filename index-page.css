@@ -322,6 +322,3 @@ a.admin{color:#68ddff!important}
 .visitor-site-footer .site-footer-links a:hover:where(html[data-lc-hover="true"] *),.visitor-site-footer .site-footer-links a:focus-visible{color:var(--accent,#35d9ff)!important;text-decoration:underline;text-underline-offset:3px}
 .visitor-site-footer .site-footer-links a:focus-visible{outline:2px solid var(--accent,#35d9ff);outline-offset:4px;border-radius:2px}
 @media(max-width:720px){.visitor-site-footer{padding:12px 10px;gap:12px}}
-
-/* The Finder window already has its own fill; avoid a viewport-wide blur while scrolling. */
-body .finder-window{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}

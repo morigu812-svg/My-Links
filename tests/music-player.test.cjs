@@ -15,7 +15,7 @@ async function setup(saved={},admin=false){
  const catalog=[{path:'audio/bgm/a.mp3',title:'Alpha',published:true},{path:'audio/bgm/b.mp3',title:'ベータ',published:true},{path:'audio/bgm/private.mp3',title:'非公開',published:false}],audio=[],timers=[],records=[],counts=new Map();let token='visitor';const nodes={panel:new Node('section')},memory=saved;let failOrder=false;
  class Audio {constructor(){this.src='';this.volume=0;this.currentTime=0;this.duration=120;this.events={};this.calls=0;audio.push(this);}addEventListener(n,f){this.events[n]=f;}async play(){this.calls++;}pause(){this.events.pause?.();}removeAttribute(k){if(k==='src')this.src='';}load(){} }
  const db={createObjectStore(){},close(){},transaction(){const tx={};tx.objectStore=()=>({get(key){const r={};setImmediate(()=>{r.result=memory[key];r.onsuccess?.();});return r;},put(value,key){memory[key]=JSON.parse(JSON.stringify(value));}});return tx;}};
- const context={window:{mountLinkBaseVisitorPanel(panel){nodes.panel=panel;panel.showModal=()=>panel.open=true;panel.close=()=>panel.open=false;},addEventListener(){}},document:{createElement:tag=>new Node(tag),getElementById:id=>admin&&id==='adminMusicPanel'?nodes.panel:null,querySelector:()=>null,hidden:false,addEventListener(){},removeEventListener(){}},Audio,URL,location:{href:'https://example.test/',hostname:'example.test'},AbortSignal,Date,Math,crypto:{randomUUID:()=>String(Math.random())},setInterval:(f,ms)=>{timers.push({f,ms});return timers.length;},clearInterval(){},indexedDB:{open(){const r={result:db};setImmediate(()=>r.onsuccess());return r;}},fetch:async(url,options)=>{if(!options)return {ok:true,json:async()=>url.includes('playlist.json')?[]:{tree:[]}};const body=JSON.parse(options.body);let data=catalog;if(body.operation==='reorder'){if(failOrder)return {ok:false,json:async()=>({message:'保存エラー'})};records.push(body.payload);body.payload.paths.forEach((p,i)=>catalog.find(t=>t.path===p).sort_order=i+1);data=[...catalog].sort((a,b)=>a.sort_order-b.sort_order);}if(url.includes('bgm_plays_api')){if(body.operation==='counts')data=catalog.filter(t=>t.published).map(t=>({path:t.path,total:counts.get(t.path)||0}));else if(body.operation==='record'){records.push(body.payload);const path=body.payload.path;counts.set(path,(counts.get(path)||0)+1);data={path,total:counts.get(path),recorded:true};}}return {ok:true,json:async()=>data};}};
+ const context={window:{mountLinkBaseVisitorPanel(panel){nodes.panel=panel;panel.showModal=()=>panel.open=true;panel.close=()=>panel.open=false;},addEventListener(){}},document:{addEventListener(){},createElement:tag=>new Node(tag),getElementById:id=>admin&&id==='adminMusicPanel'?nodes.panel:null,querySelector:()=>null,hidden:false},Audio,URL,location:{href:'https://example.test/',hostname:'example.test'},AbortSignal,Date,Math,crypto:{randomUUID:()=>String(Math.random())},setInterval:(f,ms)=>{timers.push({f,ms});return timers.length;},clearInterval(){},indexedDB:{open(){const r={result:db};setImmediate(()=>r.onsuccess());return r;}},fetch:async(url,options)=>{if(!options)return {ok:true,json:async()=>url.includes('playlist.json')?[]:{tree:[]}};const body=JSON.parse(options.body);let data=catalog;if(body.operation==='reorder'){if(failOrder)return {ok:false,json:async()=>({message:'保存エラー'})};records.push(body.payload);body.payload.paths.forEach((p,i)=>catalog.find(t=>t.path===p).sort_order=i+1);data=[...catalog].sort((a,b)=>a.sort_order-b.sort_order);}if(url.includes('bgm_plays_api')){if(body.operation==='counts')data=catalog.filter(t=>t.published).map(t=>({path:t.path,total:counts.get(t.path)||0}));else if(body.operation==='record'){records.push(body.payload);const path=body.payload.path;counts.set(path,(counts.get(path)||0)+1);data={path,total:counts.get(path),recorded:true};}}return {ok:true,json:async()=>data};}};
  let editor;
  context.localStorage={
   getItem:key=>memory[key]??null,
@@ -90,4 +90,24 @@ test('personal order survives reload, appends new releases, and drives a fresh p
  next.button('曲順をカスタマイズ').onclick();
  next.orderEditor().onSave(next.orderEditor().getDefaults());
  assert.equal(Object.keys(s.memory).some(key=>key.startsWith('linkBaseMusicOrderV1:')),false);
+});
+
+test('selecting another queue occurrence of the same song starts at its beginning',async()=>{
+ const s=await setup();
+ s.button('キューに追加').onclick();
+ s.button('キューに追加').onclick();
+ s.button('キュー').onclick();
+ const rows=s.panel.querySelectorAll('[data-track]');
+ rows[0].querySelector('button').onclick();await flush();
+ s.audio.currentTime=35;
+ rows[1].querySelector('button').onclick();await flush();
+ assert.equal(s.audio.currentTime,0);
+});
+test('native pause updates administrator playback controls',async()=>{
+ const s=await setup({},true);
+ s.button('再生').onclick();await flush();
+ assert.ok(s.buttons().some(b=>b.textContent==='停止'));
+ s.audio.events.pause();
+ assert.ok(s.buttons().some(b=>b.textContent==='再生'));
+ assert.ok(!s.buttons().some(b=>b.textContent==='停止'));
 });

@@ -430,8 +430,8 @@ body:not(.night-mode) .finder-window .finder-content .list .item{
  border:1px solid #1b6077!important;
  border-radius:14px!important;
  box-shadow:0 8px 24px rgba(0,0,0,.28),0 0 0 1px rgba(0,229,255,.035),inset 0 1px rgba(120,240,255,.06)!important;
- backdrop-filter:none!important;
- -webkit-backdrop-filter:none!important;
+ backdrop-filter:blur(12px)!important;
+ -webkit-backdrop-filter:blur(12px)!important;
 }
 body:not(.night-mode) .finder-window .finder-content .list .item:hover:where(html[data-lc-hover="true"] *){
  background:linear-gradient(145deg,rgba(9,43,65,.99),rgba(20,22,54,.99))!important;
@@ -657,6 +657,3 @@ main { width:100%; max-width:none !important; }
 
 /* Same count overlay as the visitor card. */
 html body #list .lc-card-media .admin-view-count{position:absolute!important;top:9px!important;left:10px!important;z-index:2;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:#fff!important;font-size:12px!important;line-height:1.5;font-weight:700;text-shadow:0 1px 3px #000,0 0 7px #000;pointer-events:none}
-
-/* These surfaces have opaque fills; backdrop sampling only adds scroll repaint work. */
-body .finder-window,body .hero,body .stat-card,body .list .item{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}

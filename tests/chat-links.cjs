@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const create=tag=>({tag,children:[],classList:{toggle(){}},querySelector(){return null},removeAttribute(){},append(n){this.children.push(n)},replaceChildren(){this.children=[]}}),context={window:{},URL,document:{createElement:create,createTextNode:text=>({text})}};
+const create=tag=>({tag,children:[],classList:{toggle(){}},querySelector:()=>null,removeAttribute(){},append(n){this.children.push(n)},replaceChildren(){this.children=[]}}),context={window:{},URL,document:{createElement:create,createTextNode:text=>({text})}};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../chat-links.js'),'utf8'),context);const {split,render}=context.window.LinkBaseChatLinks;
 const links=s=>split(s).filter(p=>p.href);
 assert.equal(links('こんにちは https://example.com/path?a=1&b=2\nhttp://example.org/').length,2);

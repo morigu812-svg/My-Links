@@ -6,7 +6,7 @@
 /* Settings live inside the right-hand content pane and use the common button shape. */
 .finder-content>.admin-settings-page{display:block!important;position:static!important;width:100%!important;max-width:none!important;max-height:none!important;min-width:0;margin:0!important;padding:26px!important;border:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;overflow:visible!important;box-shadow:none!important}
 .finder-content>.admin-settings-page[hidden]{display:none!important}
-.admin-settings-page form{max-width:760px}
+.admin-settings-page form{box-sizing:border-box;width:100%;min-width:0;max-width:none}
 .admin-settings-page h2{margin:0 0 16px;font-size:24px;line-height:1.5}
 .admin-settings-page p{line-height:1.8}
 .admin-settings-page button.btn{min-height:40px;padding:10px 15px!important;border-radius:9px!important;border-width:1px!important;font:inherit;font-size:13px;line-height:1.4;box-shadow:none;cursor:pointer;margin:4px 6px 4px 0}

@@ -1,0 +1,42 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const src=fs.readFileSync(path.join(__dirname,'../Code.gs'),'utf8');
+const begin=src.indexOf("const RIGHT_SIDEBAR_USAGE_SHEET_"),end=src.indexOf('/** Admin-only totals',begin);
+assert.ok(begin>=0&&end>begin);
+const rows=[],cache=new Map();let locked=false,revoked=false;
+const cell=(r,c)=>({setValue(v){rows[r-1][c-1]=v},getValue(){return rows[r-1][c-1]}});
+const sheet={getLastRow:()=>rows.length,getMaxColumns:()=>26,getRange(r,c,n,w){
+ if(n===undefined)return cell(r,c);
+ return {setValues(v){v.forEach((row,i)=>{rows[r-1+i]??=[];row.forEach((x,j)=>rows[r-1+i][c-1+j]=x)})},createTextFinder:key=>({matchEntireCell(){return this},matchCase(){return this},findNext(){const index=rows.findIndex((row,i)=>i>=r-1&&row[c-1]===key);return index<0?null:{getRow:()=>index+1}}})};
+}};
+const ss={getSheetByName:()=>rows.length?sheet:null,insertSheet:()=>sheet};
+const fixed=Date.parse('2026-12-12T12:00:00+09:00');
+class MockDate extends Date{static now(){return fixed}}
+const utilities={DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},computeDigest:(_a,value)=>Array.from(value,c=>c.charCodeAt(0))};
+const api=new Function('Date','Utilities','LockService','SpreadsheetApp','PropertiesService','SPREADSHEET_PROPERTY','CacheService','isSessionValid_','visitorProfileBrowser_','safeCell_',src.slice(begin,end)+'\nreturn {recordRightSidebarUsage};')(MockDate,utilities,{getScriptLock:()=>({waitLock(){assert.equal(locked,false);locked=true},releaseLock(){locked=false}})},{openById:()=>ss},{getScriptProperties:()=>({getProperty:()=> 'sheet'})},'id',{getScriptCache:()=>({get:k=>cache.get(k),put:(k,v)=>cache.set(k,v)})},(role,t)=>!revoked&&((role==='ADMIN'&&t==='admin')||(role==='VISITOR'&&['visitor','visitor2','visitor3'].includes(t))),(_browser,token)=>token==='visitor2'?'browser-002':'browser-001',v=>v);
+const r={id:'00000000-0000-0000-0000-000000000001',date:'2026-12-12',ms:12000,perVisitor:true,browserId:'forged-id'};
+assert.throws(()=>api.recordRightSidebarUsage([r],'bad'),/認証/);
+assert.throws(()=>api.recordRightSidebarUsage([{...r,ms:86400001}],'visitor'),/形式/);
+assert.throws(()=>api.recordRightSidebarUsage([{...r,date:'2026-12-13'}],'visitor'),/形式/);
+assert.equal(rows.length,0);
+assert.equal(api.recordRightSidebarUsage([r],'visitor').ok,true);
+api.recordRightSidebarUsage([r],'visitor');api.recordRightSidebarUsage([{...r,ms:20000}],'visitor');api.recordRightSidebarUsage([r],'visitor');
+assert.equal(rows.length,2);assert.equal(rows[1][3],20000);assert.equal(rows[1][2],'VISITOR');
+api.recordRightSidebarUsage([r],'admin');assert.equal(rows.length,3);assert.equal(rows[2][2],'ADMIN');assert.equal(rows[2][3],12000);assert.equal(rows[1].length,5);assert.equal(rows[1][4],'browser-001');assert.equal(rows[2][4],'');
+api.recordRightSidebarUsage([r],'visitor2');api.recordRightSidebarUsage([{...r,ms:9000,id:'00000000-0000-0000-0000-000000000002'}],'visitor3');
+api.recordRightSidebarUsage([{...r,ms:3000,id:'00000000-0000-0000-0000-000000000003',perVisitor:false}],'visitor');
+assert.equal(rows[3][4],'browser-002');assert.equal(rows[4][4],'browser-001');assert.equal(rows[5][4],'');
+api.recordRightSidebarUsage([{...r,ms:4000,id:'00000000-0000-0000-0000-000000000003'}],'visitor');assert.equal(rows[5][4],'','legacy anonymous rows are never assigned retroactively');
+revoked=true;assert.throws(()=>api.recordRightSidebarUsage([r],'admin'),/認証/);assert.equal(locked,false);
+assert.match(src,/rows\(RIGHT_SIDEBAR_USAGE_SHEET_,5/);
+const aggStart=src.indexOf('function getLogDashboard('),aggEnd=src.indexOf('function activeBanCount_',aggStart);
+const usageRows=rows.slice(1).concat([['legacy','2026-12-11','VISITOR',5000],['older','2026-10-01','VISITOR',7000,'browser-001'],['yesterday','2026-12-11','VISITOR',6000,'browser-001']]);
+const usageSheet={getLastRow:()=>usageRows.length+1,getMaxColumns:()=>26,getRange:(r,c,n,w)=>({getValues:()=>usageRows.slice(r-2,r-2+n).map(row=>row.slice(c-1,c-1+w))})};
+const dashboard=new Function('Date','Utilities','SpreadsheetApp','PropertiesService','SPREADSHEET_PROPERTY','requireAdmin_','readChunkedJsonCache_','writeChunkedJsonCache_','visitorChatProfilesByBrowser_','getClickBrowserNames_','linkPageGroups_','CLICK_LOG_SHEET_NAME','VISITOR_COUNTER_SHEET','RIGHT_SIDEBAR_USAGE_SHEET_',src.slice(aggStart,aggEnd)+'\nreturn getLogDashboard;')(
+ MockDate,{formatDate:()=> '2026-12-12'},{openById:()=>({getSheetByName:n=>n==='RightSidebarUsage'?usageSheet:null})},{getScriptProperties:()=>({getProperty:()=> 'sheet'})},'id',t=>{if(t!=='admin')throw Error('管理者ログイン');},()=>null,()=>{},()=>new Map([['browser-002',{nickname:'ニックネーム'}]]),()=>new Map([['browser-001','設定名']]),()=>new Map(),'ClickLogs','VisitorCounterVisits','RightSidebarUsage');
+assert.throws(()=>dashboard('visitor'),/管理者ログイン/);
+const result=dashboard('admin');
+assert.deepEqual(result.rightSidebarByVisitor,[{browserId:'browser-001',name:'設定名',totalMs:35000,todayMs:29000,activeDays:2},{browserId:'browser-002',name:'ニックネーム',totalMs:12000,todayMs:12000,activeDays:1}]);
+assert.equal(result.rightSidebarAnonymousVisitorMs,9000);
+assert.equal(result.totals.rightSidebarVisitorMs,56000);
+assert.equal(result.totals.rightSidebarAdminMs,12000);
+console.log('PASS: authenticated, role-separated, validated and idempotent writes, browser aggregation, anonymous history and admin-only access');

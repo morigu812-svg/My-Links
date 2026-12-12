@@ -14,7 +14,7 @@
    if(session?.browserId===browser&&session.expiresAt>Date.now()&&typeof session.token==='string')visitorToken=session.token;
  }catch{}
  if(!/^[A-Za-z0-9_-]{8,100}$/.test(browser))return;
- const frame=document.createElement('iframe');frame.hidden=true;frame.setAttribute('aria-hidden','true');frame.src='https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec?mode=bridge';document.documentElement.append(frame);
+ const frame=document.createElement('iframe');frame.hidden=true;frame.setAttribute('aria-hidden','true');frame.src='https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec?mode=bridge';document.documentElement.append(frame);
  let bridgeWindow=null,origin='',pending='',sent=0,launchRequest='',launchTracked=false;
  function request(method,id,args){
    bridgeWindow.postMessage({type:'DAILY_CORE_REQUEST',id,method,args},origin);
@@ -46,8 +46,7 @@
  function check(){
    if(!origin||document.hidden||(pending&&Date.now()-sent<30000))return;
    pending=crypto.randomUUID();sent=Date.now();
-   let proof='';try{proof=localStorage.getItem('linkCorePrivateChatSecretV1')||'';}catch(_){}
-    request('checkViewerSession',pending,[token,browser,proof]);
+   request('checkViewerSession',pending,[token,browser]);
  }
  function lock(){location.replace(root.href);}
  addEventListener('message',event=>{

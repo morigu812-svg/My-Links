@@ -1,26 +1,19 @@
 (() => {
  'use strict';
 
- const gasUrl = 'https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec';
- const chatTargets = ['public-chat', 'visitor-direct', 'staff-group', 'staff-direct'];
+ const gasUrl = 'https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec';
+ const chatTargets = ['visitor-direct', 'staff-group', 'staff-direct'];
+ const broadcastTargetAllowed = target => target === 'non-chat' || chatTargets.includes(target);
  const chatSelector = '#chatOverlay, #staffChatOverlay, .visitor-dm';
  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
  const emojiPattern = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?)$/u;
- const activeRefreshDelay = 20000;
- const idleRefreshDelay = 60000;
+ const refreshDelay = 20000;
 
  let current = null;
  let layer = null;
  let admin = null;
  let readPending = false;
  let version = 0;
- let refreshTimer = null;
-
- function scheduleRefresh() {
-  clearTimeout(refreshTimer);
-  refreshTimer = null;
-  if (!document.hidden) refreshTimer = setTimeout(() => { refreshTimer = null; void refresh(); }, current?.enabled ? activeRefreshDelay : idleRefreshDelay);
- }
 
  function chatScreen() {
   const host = document.querySelector('.visitor-dm[open]') || document.querySelector('#staffChatOverlay.open, #chatOverlay.open');
@@ -33,7 +26,7 @@
  function syncLayer() {
   const { target, host } = chatScreen();
   const emoji = !document.hidden && !reducedMotion.matches && current?.enabled &&
-   current.target === target && emojiPattern.test(current.emoji) ? current.emoji : '';
+   broadcastTargetAllowed(target) && current.target === target && emojiPattern.test(current.emoji) ? current.emoji : '';
   if (layer?.dataset.emoji === emoji && layer.parentNode === host) return;
   layer?.parentElement?.classList.remove('lb-emoji-broadcast-host');
   layer?.remove();
@@ -113,7 +106,6 @@
    }
   } finally {
    readPending = false;
-   scheduleRefresh();
   }
  }
 
@@ -144,14 +136,15 @@
      stop.disabled = !current?.enabled;
      if (!dirty && current) {
       emoji.value = current.emoji;
-      const chatSelected = chatTargets.includes(current.target);
+      // A legacy public-chat broadcast can still be stopped, but not republished.
+      const chatSelected = current.target === 'public-chat' || chatTargets.includes(current.target);
       for (const option of destinations) option.checked = option.value === (chatSelected ? 'chat' : 'non-chat');
-      chat.value = chatSelected ? current.target : '';
+      chat.value = chatTargets.includes(current.target) ? current.target : '';
      }
      syncDestination();
      status.textContent = !signedIn ? '管理者としてログインすると配信できます。'
       : admin.saving ? '送信中…'
-      : current ? (current.enabled ? current.emoji + ' を配信中' : '配信停止中')
+      : current ? (current.enabled && current.target === 'public-chat' ? '利用者チャットへの絵文字配信は終了しました。配信を停止するか、別の配信先を選んでください。' : current.enabled ? current.emoji + ' を配信中' : '配信停止中')
       : lastError || '配信設定を読み込み中…';
     }
    };
@@ -219,9 +212,9 @@
  else reducedMotion.addListener(syncLayer);
  document.addEventListener('visibilitychange', () => {
   syncLayer();
-  if (document.hidden) { clearTimeout(refreshTimer); refreshTimer = null; }
-  else void refresh();
+  if (!document.hidden) void refresh();
  });
  window.addEventListener('pageshow', event => { if (event.persisted) void refresh(); });
+ setInterval(refresh, refreshDelay);
  void refresh();
 })();

@@ -1,7 +1,7 @@
 
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="../../../entry-guard.js?v=combined-v89"></script><script src="../../original-score.js?v=4"></script>
+<head><script src="../../../entry-guard.js?v=combined-v89"></script><script src="../../original-score.js?v=5"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Floppy Bird</title>
@@ -154,7 +154,6 @@ button:active { transform:translateY(3px); box-shadow:0 2px 0 #c95d2b; }
   </div>
 </div>
 
-<button type="button" id="toggleAi" aria-pressed="false">AI開始</button>
 <div class="instructions">
   📱 画面タップ ／ 💻 ENTERキーでジャンプ
 </div>
@@ -202,25 +201,11 @@ function reset() {
   draw();
 }
 
-let autoPlay=false;
-function setAutoPlay(enabled){
- autoPlay=enabled;
- const button=document.getElementById('toggleAi');
- button.setAttribute('aria-pressed',String(enabled));
- button.textContent=enabled?'AI停止':'AI開始';
- if(enabled)globalThis.ArcadeScore?.invalidate();
-}
-document.getElementById('toggleAi').addEventListener('click',()=>{
- if(state==='over')reset();
- setAutoPlay(!autoPlay);
- if(autoPlay&&state==='ready')startGame();
-});
-
 function startGame() {
   if (state === "over" || state === "running") return;
   document.getElementById("start").classList.add("hidden");
   document.getElementById("over").classList.add("hidden");
-  if(!autoPlay)globalThis.ArcadeScore?.start();
+  globalThis.ArcadeScore?.start();
   state = "running";
   bird.vy = -7.5;
 }
@@ -236,7 +221,6 @@ function jump() {
 function endGame() {
   if (state !== "running") return;
   state = "over";
-  setAutoPlay(false);
   globalThis.ArcadeScore?.finish(score);
 
   if (score > best) {
@@ -385,12 +369,6 @@ function stepBird() {
   if(state==="running"){
     frame++;
 
-    if(autoPlay){
-      const pipe=pipes.find(p=>p.x+70>=bird.x-bird.r);
-      const target=pipe?(pipe.top+pipe.bottom)/2:ground/2;
-      // A flap rises roughly 70px. Trigger while descending through the lower half.
-      if(bird.vy>=0&&bird.y+bird.vy*3>target+33)jump();
-    }
     bird.vy += .38;
     bird.y += bird.vy;
     bird.rotation = Math.min(.9,Math.max(-.5,bird.vy*.07));
@@ -467,6 +445,6 @@ reset();
 if(animation) cancelAnimationFrame(animation);
 update();
 </script>
-<script type="module" src="../../original-host.mjs?v=4"></script></body>
+<script type="module" src="../../original-host.mjs?v=7"></script></body>
 </html>
 

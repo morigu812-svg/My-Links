@@ -6,8 +6,8 @@
   sidebar.id ||= 'mobileSidebar';
   const toggle = document.createElement('button');
   toggle.type = 'button';
-  toggle.className = 'mobile-menu-toggle';
-  toggle.textContent = '☰';
+  toggle.className = 'mobile-menu-toggle lb-sidebar-edge lb-sidebar-edge-left';
+  toggle.innerHTML = "<svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m15 6-6 6 6 6\"/></svg>";
   toggle.setAttribute('aria-label', 'メニューを開く');
   toggle.setAttribute('aria-controls', sidebar.id);
   toggle.setAttribute('aria-expanded', 'false');
@@ -22,23 +22,50 @@
   sidebar.prepend(close);
   document.body.append(toggle, backdrop);
   const mobile = matchMedia('(max-width:760px)');
-  let open = false;
+  const desktopToggle = document.getElementById('lbLeftSidebarToggle');
+  const layout = panel.querySelector('.finder-layout');
+  let open = false, desktopOpen = true;
+  function available() {
+    return !panel.hidden && !panel.inert && !panel.classList.contains('hidden') &&
+      !document.body.classList.contains('auth-locked');
+  }
+  function syncDesktop() {
+    const active = !mobile.matches && available() && !!desktopToggle && !!layout;
+    if (desktopToggle) {
+      desktopToggle.hidden = !active;
+      desktopToggle.setAttribute('aria-controls', sidebar.id);
+      desktopToggle.setAttribute('aria-expanded', String(desktopOpen));
+      const label = desktopOpen ? '左サイドバーを閉じる' : '左サイドバーを開く';
+      desktopToggle.setAttribute('aria-label', label);
+      desktopToggle.title = label;
+    }
+    if (layout) layout.classList.toggle('lb-left-sidebar-hidden', !mobile.matches && !!desktopToggle && !desktopOpen);
+    if (!mobile.matches) sidebar.inert = !available() || (!!desktopToggle && !desktopOpen);
+  }
+  desktopToggle?.addEventListener('click', () => {
+    if (mobile.matches || !available()) return;
+    desktopOpen = !desktopOpen;
+    syncDesktop();
+    if (!desktopOpen && sidebar.contains(document.activeElement)) desktopToggle.focus({preventScroll:true});
+  });
   function setOpen(value, restoreFocus = false) {
+    if (value && (!mobile.matches || !available())) return;
     open = value;
     if (document.body.classList.contains('mobile-menu-open') !== value) document.body.classList.toggle('mobile-menu-open', value);
     toggle.setAttribute('aria-expanded', String(value));
+    toggle.setAttribute('aria-label', value ? '左サイドバーを閉じる' : '左サイドバーを開く');
     if (mobile.matches) sidebar.inert = !value;
-    if (value) close.focus();
+    if (value) close.focus({preventScroll:true});
     else if (restoreFocus) toggle.focus();
   }
   function sync() {
-    const available = mobile.matches && !panel.classList.contains('hidden') &&
-      !document.body.classList.contains('auth-locked');
-    toggle.hidden = !available;
-    toggle.style.display = available ? '' : 'none';
-    if (document.body.classList.contains('mobile-menu-available') !== available) document.body.classList.toggle('mobile-menu-available', available);
-    if (!available) setOpen(false);
-    sidebar.inert = mobile.matches && !open;
+    const mobileAvailable = mobile.matches && available();
+    toggle.hidden = !mobileAvailable;
+    toggle.style.display = mobileAvailable ? '' : 'none';
+    if (document.body.classList.contains('mobile-menu-available') !== mobileAvailable) document.body.classList.toggle('mobile-menu-available', mobileAvailable);
+    if (!mobileAvailable) setOpen(false);
+    if (mobile.matches) sidebar.inert = !open;
+    syncDesktop();
   }
   toggle.addEventListener('click', () => setOpen(!open, true));
   close.addEventListener('click', () => setOpen(false, true));
@@ -61,7 +88,7 @@
   });
   mobile.addEventListener('change', sync);
   const observer = new MutationObserver(sync);
-  observer.observe(panel, {attributes:true, attributeFilter:['class']});
+  observer.observe(panel, {attributes:true, attributeFilter:['class','hidden','inert']});
   observer.observe(document.body, {attributes:true, attributeFilter:['class']});
   sync();
 })();
