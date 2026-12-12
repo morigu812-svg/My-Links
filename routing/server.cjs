@@ -8,7 +8,7 @@ const ROOT=path.resolve(__dirname,'..');
 const TARGETS=Object.freeze(Array.from({length:6},(_,i)=>'https://link-base'+(i+1)+'.onrender.com'));
 const ENTRY_ALLOWED=['https://my-links-test.onrender.com','https://my-links-phdf.onrender.com','https://my-links-fzej.onrender.com'];
 const HOUR=3600000,GB=1000000000,MARKER='LINK_BASE_ROUTING_RECEIVER_V3';
-const CACHE_MS=5*60000,HANDOFF_MS=90000,MAX_CIPHER=700000,MAX_RELAY_BYTES=8000000;
+const CACHE_MS=5*60000,RECEIVER_CACHE_MS=15000,HANDOFF_MS=90000,MAX_CIPHER=700000,MAX_RELAY_BYTES=8000000;
 const env=process.env;
 function split(s){return String(s||'').split(',').map(x=>x.trim()).filter(Boolean)}
 function origin(s){try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash?u.origin:null}catch{return null}}
@@ -157,23 +157,42 @@ async function discover(cfg,now=Date.now()){
    const total=readings.reduce((a,x)=>a+x.total,0),latest=Math.min(...readings.map(x=>x.latest));
    const remaining=Math.max(0,cfg.budgets[owner]*GB-total);
    const nodes=await mapLimit(candidates,3,async ({service:s})=>{const o=origin(s.serviceDetails.url);const ready=await health(o);return {origin:o,remaining,latest,ready,receiver:ready&&await health(o,true,cfg.publicOrigin)}});
-   diagnostic('workspace_measured',{workspace:owner,services:services.length,ready:nodes.filter(n=>n.ready).length,measuredAt:new Date(latest).toISOString(),ageMinutes:Math.round((now-latest)/60000),maxAgeHours:maxAge/HOUR});
+   diagnostic('workspace_measured',{workspace:owner,services:services.length,ready:nodes.filter(n=>n.ready).length,receivers:nodes.filter(n=>n.receiver).length,measuredAt:new Date(latest).toISOString(),ageMinutes:Math.round((now-latest)/60000),maxAgeHours:maxAge/HOUR});
    return nodes;
   }catch(e){diagnostic('workspace_excluded',{workspace:owner,reason:failureCode(e)});return []}
  });
  const nodes=groups.flat();
- diagnostic('refresh_summary',{configuredWorkspaces:Object.keys(cfg.budgets).length,visibleWorkspaces:groupsByOwner.size,measuredCandidates:nodes.length,readyCandidates:nodes.filter(n=>n.ready).length});
+ diagnostic('refresh_summary',{configuredWorkspaces:Object.keys(cfg.budgets).length,visibleWorkspaces:groupsByOwner.size,measuredCandidates:nodes.length,readyCandidates:nodes.filter(n=>n.ready).length,receiverCandidates:nodes.filter(n=>n.receiver).length});
  return nodes;
 }
-function createApp(cfg,{discoverNodes=discover}={}){
- const handoffs=new Map();let snapshot=null,inflight=null,nextAttempt=0;
+function createApp(cfg,{discoverNodes=discover,probeReceiver=o=>health(o,true,cfg.publicOrigin),clock=Date.now}={}){
+ const handoffs=new Map();let snapshot=null,inflight=null,receiverInflight=null,nextAttempt=0;
  async function refresh(){
-  const now=Date.now();
+  const now=clock();
   if(snapshot&&now-snapshot.at<CACHE_MS&&monthStart(snapshot.at)===monthStart(now))return snapshot.nodes;
   if(inflight)return inflight;
   if(now<nextAttempt)throw Error('metrics_unavailable');
-  inflight=(async()=>{try{const nodes=await discoverNodes(cfg);if(!nodes.length)throw Error('metrics_unavailable');snapshot={at:Date.now(),nodes};return nodes}catch(e){snapshot=null;nextAttempt=Date.now()+30000;throw e}finally{inflight=null}})();
+  inflight=(async()=>{try{const nodes=await discoverNodes(cfg);if(!nodes.length)throw Error('metrics_unavailable');snapshot={at:clock(),receiverAt:clock(),nodes};return nodes}catch(e){snapshot=null;nextAttempt=clock()+30000;throw e}finally{inflight=null}})();
   return inflight;
+ }
+ // Keep receiver checks independent of the bandwidth snapshot.
+ async function refreshReceivers(){
+  const nodes=await refresh(),base=snapshot;
+  if(!base||clock()-base.receiverAt<RECEIVER_CACHE_MS)return nodes;
+  if(!receiverInflight){
+   receiverInflight=(async()=>{
+    const next=await mapLimit(base.nodes,3,async n=>{
+     if(!n.ready||!Number.isFinite(n.remaining)||n.remaining<=cfg.reserve)return {...n,receiver:false};
+     let receiver=false;try{receiver=!!(await probeReceiver(n.origin))}catch{}
+     return {...n,receiver};
+    });
+    if(snapshot===base){base.nodes=next;base.receiverAt=clock();}
+    diagnostic('receiver_refresh',{readyReceivers:next.filter(n=>n.receiver).map(n=>n.origin)});
+    return next;
+   })().finally(()=>{receiverInflight=null});
+  }
+  const checked=await receiverInflight;
+  return snapshot===base?checked:(snapshot?.nodes||nodes);
  }
  function prune(){const now=Date.now();for(const [k,v] of handoffs)if(v.expires<=now)handoffs.delete(k)}
  function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(value))}
@@ -197,14 +216,14 @@ function createApp(cfg,{discoverNodes=discover}={}){
     if(o&&!cfg.entries.includes(o)&&o!==cfg.publicOrigin)return json(res,403,{error:'entry'});
     if(!cfg.keys.length)return json(res,503,{error:'router_credentials_missing'});
     if(!Object.keys(cfg.budgets).length)return json(res,503,{error:'router_budgets_missing'});
-    const nodes=await refresh(),receiverRequired=u.searchParams.get('receiver')==='1';
+    const receiverRequired=u.searchParams.get('receiver')==='1',nodes=await (receiverRequired?refreshReceivers():refresh());
     const selected=pick(receiverRequired?nodes.filter(n=>n.receiver):nodes,cfg.reserve,o||'');
     if(!selected)return json(res,503,{error:receiverRequired?'no_migration_destination':'no_available_destination'});
     return json(res,200,{destination:selected.origin,receiver:selected.receiver,measuredAt:new Date(selected.latest).toISOString(),measurementDelayed:Date.now()-selected.latest>4*HOUR});
    }
    if(req.method==='POST'&&u.pathname==='/api/handoff'){
     if(!o||(!cfg.entries.includes(o)&&o!==cfg.publicOrigin))return json(res,403,{error:'entry'});
-    const b=await body(req,MAX_CIPHER+1024),nodes=await refresh();
+    const b=await body(req,MAX_CIPHER+1024),nodes=await refreshReceivers();
     // A change in ranking must not invalidate an already chosen, still eligible receiver.
     const selected=pick(nodes.filter(n=>n.receiver&&n.origin===b.destination),cfg.reserve,o);
     if(!selected)return json(res,409,{error:'destination_changed_or_unavailable'});

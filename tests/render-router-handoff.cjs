@@ -44,9 +44,9 @@ test('known invalid saved data is reported and source is not modified',()=>{
  const x=client(),p=x.sanitize(fixture({settings:{blockBlastBest:'bad','linkBaseVirtualSaveV1:race':'invalid'}}));
  assert.equal(p.omitted,2);assert.equal(Object.keys(p.settings).length,0);
 });
-async function withRouter(nodes,fn){
+async function withRouter(nodes,fn,options={}){
  const cfg={entries:[entry],publicOrigin:'https://link-base-router.onrender.com',keys:['synthetic-not-an-api-key'],budgets:{'tea-test':5},reserve:500000000};
- const server=http.createServer(createApp(cfg,{discoverNodes:async()=>nodes}));
+ const server=http.createServer(createApp(cfg,{discoverNodes:async()=>nodes,...options}));
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
  const base='http://127.0.0.1:'+server.address().port;
  const call=async(path,origin,body)=>{const res=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{Origin:origin,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});return {status:res.status,body:await res.json()}};
@@ -79,4 +79,18 @@ test('actual AES-GCM ciphertext passes through relay, wrong receiver and replay 
   assert.equal(restored.local.getItem('linkCoreAdminToken'),null);
   await assert.rejects(webcrypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:encoder.encode(other)},key,cipher));
  });
+});
+
+test('new receiver becomes eligible before the cached metrics expire',async()=>{
+ let now=Date.now(),probes=0,reads=0;
+ const nodes=[node(other,4e9,false),node(target,3e9,false)];
+ await withRouter(nodes,async call=>{
+  assert.equal((await call('/api/route?receiver=1',entry)).body.error,'no_migration_destination');
+  now+=16000;
+  const found=await call('/api/route?receiver=1',entry);
+  assert.equal(found.status,200);assert.equal(found.body.destination,target);
+  assert.equal(reads,1);assert.equal(probes,2);
+  assert.equal((await call('/api/route?receiver=1',entry)).body.destination,target);
+  assert.equal(probes,2);
+ },{clock:()=>now,discoverNodes:async()=>{reads++;return nodes},probeReceiver:async o=>{probes++;return o===target}});
 });
