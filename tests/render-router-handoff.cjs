@@ -119,3 +119,8 @@ test('V4 packs large data without dropping fields; gzip decode is bounded',async
  const compressed=await new Response(new Blob(['x'.repeat(2000001)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
  await assert.rejects(x.unpackPlain(new Uint8Array(compressed)),/payload_too_large/);
 });
+
+
+test('latest main wallpaper choices are preserved during handoff',()=>{
+ const x=client();for(const wallpaper of ['california','nordic','miami'])assert.equal(x.sanitize(fixture({cookies:{linkBaseWallpaperV1:wallpaper}})).cookies.linkBaseWallpaperV1,wallpaper);
+});

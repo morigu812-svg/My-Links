@@ -80,9 +80,12 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
      const top=await page.evaluate(()=>{const p=document.getElementById('lbRightSitePanel'),f=p.querySelector('iframe');return f.getBoundingClientRect().top-p.getBoundingClientRect().top;});assert.ok(top<=2,'iframe starts at the top of the pane');
     }else{
      const initial=await size();near(initial.main,initial.layout,'phone has no phantom left grid track');
-     await page.locator('.mobile-menu-toggle').click({force:true});
+     await page.locator('.mobile-menu-toggle').click();
+     await page.waitForFunction(()=>document.body.classList.contains('mobile-menu-open'));
      near((await size()).main,initial.main,'phone drawer overlays main without reserving space');
-     await page.locator('.mobile-menu-close').click({force:true});
+     // A forced click does not wait for the drawer's transform transition.
+     await page.locator('.mobile-menu-close').click();
+     await page.waitForFunction(()=>!document.body.classList.contains('mobile-menu-open'));
      near((await size()).main,initial.main,'phone close retains full width');
      await page.locator('#lbRightSiteToggle').click({force:true});
      await page.evaluate(()=>{window.__originalFrame=document.querySelector('#lbRightSiteFrameHost iframe')});
@@ -92,6 +95,22 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
      await page.locator('#lbRightSiteToggle').click({force:true});
      assert.equal(await page.evaluate(()=>window.__originalFrame===document.querySelector('#lbRightSiteFrameHost iframe')),true,'phone reopen retains frame');
     }
+    // Music now opens the existing right-side iframe, not the retired BGM panel.
+    const music=page.locator(rootId==='linksPanel'?'#visitorMusicTab':'#sidebarMusicFolder');
+    if(width<=760){
+      await page.locator('.mobile-menu-toggle').click();
+      await page.waitForFunction(()=>document.body.classList.contains('mobile-menu-open'));
+    }else if(await page.locator('#lbLeftSidebarToggle').getAttribute('aria-expanded')==='false'){
+      await page.locator('#lbLeftSidebarToggle').click();
+    }
+    // Close the right panel first, including on a narrow screen, then open from music.
+    if(await page.locator('#lbRightSiteToggle').getAttribute('aria-expanded')==='true'){
+      await page.locator('#lbRightSiteToggle').evaluate(e=>e.click());
+    }
+    await music.click();
+    await page.waitForFunction(()=>document.getElementById('lbRightSiteToggle').getAttribute('aria-expanded')==='true');
+    assert.equal(await page.locator('#lbRightSiteFrameHost iframe').count(),1,'music opens exactly one embedded player');
+    assert.equal(await page.evaluate(()=>window.__originalFrame===document.querySelector('#lbRightSiteFrameHost iframe')),true,'music reuses the loaded iframe');
     // Exercise actual chat markup with both sidebars and a narrow center pane.
     await page.evaluate(id=>{
      const main=document.querySelector('#lbFinderLayout>.finder-content');

@@ -12,11 +12,10 @@ const root = path.resolve(__dirname, "../..");
   try {
     for (const spec of [
       { page: "index.html" },
-      { page: "index.html", fail: "bgm.js" },
       { page: "index.html", fail: "broadcasts.js" },
-      { page: "index.html", permanent: "bgm.js" },
+      { page: "index.html", permanent: "broadcasts.js" },
       { page: "index.html", fail: "startup-features.js" },
-      { page: "admin.html", fail: "bgm.js" },
+      { page: "admin.html", fail: "broadcasts.js" },
     ]) {
       const p = await browser.newPage();
       const errors = [],
@@ -98,7 +97,7 @@ const root = path.resolve(__dirname, "../..");
         assert.equal(
           await p.evaluate(
             () =>
-              LinkBaseStartup.status().find((t) => t.name === "music").state,
+              LinkBaseStartup.status().find((t) => t.name === "broadcasts").state,
           ),
           "waiting",
         );
@@ -112,7 +111,7 @@ const root = path.resolve(__dirname, "../..");
         });
         await p.waitForFunction(
           () =>
-            LinkBaseStartup.status().find((t) => t.name === "music").state ===
+            LinkBaseStartup.status().find((t) => t.name === "broadcasts").state ===
             "ready",
         );
         assert.equal(
@@ -120,20 +119,10 @@ const root = path.resolve(__dirname, "../..");
           3,
           "one recovery after reconnect",
         );
-        assert.equal(await p.locator("#visitorMusicPanel").count(), 1);
+        assert.equal(await p.evaluate(()=>LinkBaseStartup.status().filter(t=>t.name==="broadcasts"&&t.state==="ready").length),1,"one recovered broadcasts task");
       }
-      if (!spec.permanent && spec.fail !== "startup-features.js")
-        assert.equal(
-          await p
-            .locator(
-              spec.page === "index.html"
-                ? "#visitorMusicPanel"
-                : "#adminMusicPanel .lb-music-player",
-            )
-            .count(),
-          1,
-          "single music initialization",
-        );
+      // Music is lazy and belongs to the current right sidebar, even when optional scripts fail.
+      assert.equal(await p.locator("#lbRightSiteFrameHost iframe").count(),0,"no music iframe before authorization and explicit open");
       if (spec.page === "index.html") {
         await p.locator("#sitePassword").fill("fixture-password");
         await p.locator("#loginForm").evaluate((form) => form.requestSubmit());
@@ -165,6 +154,14 @@ const root = path.resolve(__dirname, "../..");
           1,
           "one authentication request",
         );
+        await p.locator("#visitorMusicTab").evaluate(e=>e.click());
+        await p.waitForSelector("#lbRightSiteFrameHost iframe");
+        const before=await p.locator("#lbRightSiteFrameHost iframe").elementHandle();
+        await p.locator("#lbRightSiteToggle").evaluate(e=>e.click());
+        await p.locator("#visitorMusicTab").evaluate(e=>e.click());
+        assert.equal(await p.locator("#lbRightSiteFrameHost iframe").count(),1,"one music iframe");
+        assert.equal(await before.evaluate(e=>e===document.querySelector("#lbRightSiteFrameHost iframe")),true,"reopening preserves player");
+        await before.dispose();
         assert.deepEqual(errors, [], JSON.stringify(spec));
       }
       console.log("PASS startup", JSON.stringify(spec));

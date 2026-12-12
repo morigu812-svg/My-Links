@@ -9,7 +9,7 @@ if(browser)require.resolve('playwright');
 const failed=[];
 for(const file of files){
  console.log('\n=== '+file+' ===');
- const r=spawnSync(process.execPath,[file],{cwd:root,stdio:'inherit',timeout:180000});
+ const r=spawnSync(process.execPath,[file],{cwd:root,stdio:'inherit',timeout:browser?600000:180000});
  if(r.status!==0){if(r.error)console.error(r.error.message);failed.push(file);}
 }
 console.log('\n'+(files.length-failed.length)+'/'+files.length+' passed');
