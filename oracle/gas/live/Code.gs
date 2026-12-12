@@ -5937,7 +5937,7 @@ function oracleBuildMainHtml_(filename,serviceUrl) {
   html = html.replace(/<head([^>]*)>/i,'<head$1><base href="'+ORACLE_UI_ASSETS_+'" target="_top">');
   html = html.replace(/<script\b([^>]*?)\bsrc=["']\.\/([^"'?]+\.js)(?:\?[^"']*)?["']([^>]*)>\s*<\/script>/gi,
     function(_,before,path,after) {
-      const js = oracleNativeTransport_(oracleUiFetch_(path),path);
+      const js = oracleNativeTransport_(oracleUiFetch_(path),path).replace(/document\.currentScript\.src/g,'document.baseURI');
       // Inlined deferred scripts still run after the DOM is available.
       return '<script'+before.replace(/\b(?:defer|async)\b/g,'')+after.replace(/\b(?:defer|async)\b/g,'')+'>' +
         (/\b(?:defer|async)\b/.test(before+after)?'document.addEventListener("DOMContentLoaded",function(){\n'+js+'\n});':js)
@@ -5948,6 +5948,8 @@ function oracleBuildMainHtml_(filename,serviceUrl) {
   const pages = {'index.html':'index','admin.html':'admin','admin-audit.html':'audit','memos.html':'memos'};
   html = html.replace(/\.\/(index\.html|admin\.html|admin-audit\.html|memos\.html)(\?)?/g,
     function(_,path,query){return serviceUrl+'?page='+pages[path]+(query?'&':'');});
+  html = html.replace(/href=(["'])(index\.html|admin\.html|admin-audit\.html|memos\.html)(\?[^"']*)?\1/g,
+    function(_,quote,path,query){return 'href='+quote+serviceUrl+'?page='+pages[path]+(query?'&'+query.slice(1):'')+quote;});
   // Only thumbnail, font, music and game assets keep their existing host.
   // The main application is HTML served by GAS, never an external app frame.
   html = html.replace(/<iframe\b[^>]*id=["']gasBridge["'][^>]*>\s*<\/iframe>/gi,'<span id="gasBridge" hidden></span>');
