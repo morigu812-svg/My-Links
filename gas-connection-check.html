@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>LINK BASE | GAS接続診断</title><style>:root{color-scheme:light dark;font-family:system-ui,sans-serif}body{max-width:45rem;margin:48px auto;padding:0 20px;line-height:1.7}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;border:1px solid #999;border-radius:10px}a{color:inherit}button{padding:8px 14px;font:inherit}</style></head><body><h1>GAS接続診断</h1><p>パスワードや利用者情報は送信しません。通常のログインと同じ公開GASの接続準備完了通知だけを確認します。</p><p id="status" role="status">準備中</p><pre id="result"></pre><p><button type="button" onclick="location.reload()">再試行</button> <a id="direct" target="_blank" rel="noopener noreferrer">GASの公開URLを直接開く</a></p><iframe id="gas" title="GAS接続診断" hidden></iframe><script>(()=>{'use strict';
+const gas="https://script.google.com/macros/s/AKfycbwr6gUhjgC_zcazwXqDKOqHqiWt1t-NOjrz3IiOjP-NVaXvAJpKOKQ8Ez6It1qKvkxzFw/exec";
+const frame=document.getElementById('gas'),status=document.getElementById('status'),result=document.getElementById('result');
+let loads=0,ready=false,timer;
+function isGasOrigin(origin){try{const u=new URL(origin);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('.googleusercontent.com'))}catch{return false}}
+function isChild(source){try{for(let i=0;source&&source!==window&&i<12;i++){if(source===frame.contentWindow)return true;const parent=source.parent;if(parent===source)break;source=parent}}catch{}return false}
+function render(text){status.textContent=text;result.textContent='現在のオリジン: '+location.origin+'\niframe load通知: '+loads+'回\nGAS準備完了通知: '+(ready?'受信済み':'未受信')+'\n公開URL: '+gas}
+document.getElementById('direct').href=gas+'?mode=bridge';
+window.addEventListener('message',e=>{
+ if(e.data?.type!=='DAILY_CORE_BRIDGE_READY'||!isGasOrigin(e.origin)||!isChild(e.source))return;
+ ready=true;clearTimeout(timer);render('接続成功：GASのブリッジから準備完了通知を受信しました。');
+});
+frame.addEventListener('load',()=>{loads++;if(!ready)render('iframeの読み込み通知を受信。GASの準備完了通知を確認中…');else render('接続成功：GASのブリッジから準備完了通知を受信しました。')});
+if(window.top!==window.self){render('この診断ページを新しいタブで直接開いてください。');return}
+render('GASの準備完了通知を確認中…');timer=setTimeout(()=>render(loads?'接続失敗：iframeの読み込み通知はありましたが、準備完了通知が届きません。公開版の許可リスト、GASの公開権限、ブラウザの埋め込み制限を確認してください。':'接続失敗：iframeの読み込み通知がありません。通信環境やGASの公開状態を確認してください。'),30000);
+frame.src=gas+'?mode=bridge';
+})();</script></body></html>
