@@ -11,7 +11,7 @@
  const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null')}catch(_){return null}};
  const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true}catch(_){return false}};
  const remove=key=>{try{localStorage.removeItem(key)}catch(_){}};
- const supported=()=>typeof Notification!=='undefined'&&!!navigator.serviceWorker&&typeof PushManager!=='undefined';
+ const supported=()=>typeof Notification!=='undefined'&&!!navigator.serviceWorker;
  const revokeKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
  function bounded(p,ms,message){
   let timer;
@@ -33,13 +33,13 @@
    try{
     // Older Web Push-capable Safari versions lack AbortSignal.timeout.
     let signal;
-    if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')signal=AbortSignal.timeout(4500);
-    else{const controller=new AbortController();signal=controller.signal;timer=setTimeout(()=>controller.abort(),4500);}
+    if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')signal=AbortSignal.timeout(10000);
+    else{const controller=new AbortController();signal=controller.signal;timer=setTimeout(()=>controller.abort(),10000);}
     const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',keepalive:body.action==='revoke',signal});
     const type=response.headers.get('content-type')||'';
     if(!type.includes('application/json'))throw Error('通知APIの応答が不正です。');
     const result=await response.json();
-    if(!response.ok){const error=Error('通知サーバーに接続できません（'+response.status+'）。');error.authoritative=response.status!==404;throw error;}
+    if(!response.ok){const error=Error('通知サーバーに接続できません（'+response.status+'）。');error.authoritative=url===origin+endpoint||![404,405,408,502,503,504].includes(response.status);throw error;}
     return result;
    }catch(error){last=error;if(error.authoritative)throw error;}finally{if(timer!==undefined)clearTimeout(timer);}
   }
@@ -67,7 +67,7 @@
   const dialog=document.getElementById('lbDeviceChatDialog'),status=document.getElementById('lbDeviceChatStatus');
   const inputs=new Map(channels.map(channel=>[channel,document.getElementById('lbDeviceChat-'+channel)]));
   const previews=new Map(channels.map(channel=>[channel,document.getElementById('lbDeviceChatPreview-'+channel)]));
-  const busy=new Set();
+  const busy=new Set(),enabling=new Set();
   let generation=0,prepared=null,preparing=null,renewing=false,message='';
   function context(){
    const c=getContext();
@@ -82,11 +82,11 @@
    for(const [channel,input] of inputs){
     if(!input)continue;
     const r=own(channel,c);
-    input.checked=!!r;
+    input.checked=!!r||enabling.has(channel);
     // Keep the switch retryable; subscription still requires a fresh user gesture.
-    input.disabled=busy.has(channel)||renewing;
+    input.disabled=busy.size>0||renewing;
     const preview=previews.get(channel);
-    if(preview){preview.checked=r?.showPreview===true;preview.disabled=busy.has(channel)||renewing||!c||!available||denied||r?.state!=='active'||r.expiresAt<=Date.now();}
+    if(preview){preview.checked=r?.showPreview===true;preview.disabled=busy.size>0||renewing||!c||!available||denied||r?.state!=='active'||r.expiresAt<=Date.now();}
    }
    const records=channels.map(channel=>own(channel,c)).filter(Boolean);
    const pending=records.some(r=>r.state!=='active'||r.expiresAt<=Date.now());
@@ -94,7 +94,7 @@
      !available?'Web Push非対応のブラウザです。iPad・iPhoneではホーム画面に追加したWebアプリを使用してください。':
      denied?'端末の通知設定を許可してください。現在の通知登録は解除できます。':
      message||(pending?'通知登録を確認できていません。接続後に再試行します。':
-       !prepared?'通知設定を読み込み中…':'通知はページを開いている間も閉じている間も届きます。初期設定はオフです。');
+       !prepared?'通知の準備中です。オンにすると端末の許可確認を開始します。':'通知はページを開いている間も閉じている間も届きます。初期設定はオフです。');
   }
   const isPrepared=c=>!!c&&prepared?.token===c.token&&prepared.identity===c.identity;
   const sessionFor=c=>bounded(issueSession(c.token),15000,'チャットの認証に時間がかかっています。通信を確認し、再度お試しください。');
@@ -106,7 +106,8 @@
     const worker=navigator.serviceWorker;
     const workerError='通知機能の起動を確認できません。再読み込みしてお試しください。';
     let registration=await bounded(worker.getRegistration(),8000,workerError);
-    if(!registration?.active&&worker.ready)registration=await bounded(worker.ready,8000,workerError);
+    if(!registration&&typeof worker.register==='function')registration=await bounded(worker.register('./sw.js'),15000,workerError);
+    if(!registration?.active&&worker.ready)registration=await bounded(worker.ready,15000,workerError);
     if(!registration?.active||!registration.pushManager)throw Error(workerError);
     if(!same(c,epoch))throw Error('ログインが変更されました。');
     const session=await sessionFor(c);
@@ -119,13 +120,13 @@
    preparing=pending;
    try{return await task}finally{if(preparing===pending)preparing=null;}
   }
-  function retryPreparation(c,fromTap=false){
+  function retryPreparation(c){
    const epoch=generation;
-   if(!isPrepared(c))sync('通知の準備中です。完了後にもう一度オンにしてください。');
+   if(!isPrepared(c)&&!busy.size)sync('通知の準備中です。オンにすると端末の許可確認を開始します。');
    return prepare(c).then(()=>{
-    if(same(c,epoch))sync(fromTap?'通知の準備ができました。もう一度オンにしてください。':'');
+    if(same(c,epoch)&&!busy.size)sync('');
    }).catch(error=>{
-    if(same(c,epoch))sync((error?.message||'通知の準備に失敗しました。')+' オンのスイッチを押すと再試行できます。');
+    if(same(c,epoch)&&!busy.size)sync((error?.message||'通知の準備に失敗しました。')+' オンのスイッチを押すと再試行できます。');
    });
   }
   async function unsubscribeIfUnused(){
@@ -166,7 +167,7 @@
   }
   async function change(channel,input){
    const c=context();
-   if(!c||busy.has(channel)||renewing){sync();return;}
+   if(!c||busy.size||renewing){sync();return;}
    if(!input.checked){
     busy.add(channel);sync('通知を解除しています…');
     const ok=await revoke(channel);
@@ -176,13 +177,27 @@
     return;
    }
    if(!supported()||Notification.permission==='denied'){sync();return;}
-   if(!isPrepared(c)){void retryPreparation(c,true);return;}
-   const p=prepared,epoch=generation;
-   busy.add(channel);
+   const epoch=generation;
+   busy.add(channel);enabling.add(channel);
    let r;
    try{
-    // Call subscribe in the original user gesture, before any await.
-    const subscribing=p.registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:p.key});
+    let subscribing;
+    if(isPrepared(c)){
+     // Safari requires a direct gesture when permission is still undecided.
+     subscribing=prepared.registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:prepared.key});
+    }else{
+     // Do not discard the first tap while GAS or the worker is starting.
+     // Ask for OS permission synchronously in this gesture, then finish the
+     // subscription after permission is granted and the key is available.
+     const permission=Notification.permission==='granted'?Promise.resolve('granted'):Notification.requestPermission();
+     sync('端末の通知を許可してください…');
+     if(await permission!=='granted')throw Error('端末の通知が許可されませんでした。');
+     if(!same(c,epoch))return;
+     sync('通知の準備中です…');
+     const p=await prepare(c);
+     if(!same(c,epoch))return;
+     subscribing=p.registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:p.key});
+    }
     sync('端末の通知を登録しています…');
     const subscription=await subscribing;
     if(!same(c,epoch))return;
@@ -194,12 +209,12 @@
     r={identity:c.identity,revokeKey:old?.identity===c.identity?old.revokeKey:revokeKey(),state:'pending',expiresAt:0};
     if(!write(storageKey(role,channel),r))throw Error('通知設定を保存できません。');
     if(await register(channel,c,subscription,r,epoch))message='プッシュ通知をオンにしました。';
-   }catch(error){message=r?'登録を確認できません。次回接続時に再試行します。':error.message||'端末の通知を許可してください。';}
-   finally{busy.delete(channel);if(!same(c,epoch)&&!currentRecords().length)await unsubscribeIfUnused();sync();}
+   }catch(error){message=r?'登録未完了：'+(error?.message||'通知サーバーとの通信に失敗しました。')+' 接続後に再試行します。':(error?.message||'端末の通知を許可してください。');}
+   finally{enabling.delete(channel);busy.delete(channel);if(!same(c,epoch)&&!currentRecords().length)await unsubscribeIfUnused();sync();}
   }
   async function changePreview(channel,input){
    const c=context(),r=own(channel,c),desired=input.checked,epoch=generation;
-   if(!c||r?.state!=='active'||r.expiresAt<=Date.now()||busy.has(channel)||renewing){sync();return;}
+   if(!c||r?.state!=='active'||r.expiresAt<=Date.now()||busy.size||renewing){sync();return;}
    busy.add(channel);sync('本文表示の設定を保存しています…');
    try{
     const session=await sessionFor(c);
