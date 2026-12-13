@@ -13,6 +13,10 @@
  const remove=key=>{try{localStorage.removeItem(key)}catch(_){}};
  const supported=()=>typeof Notification!=='undefined'&&!!navigator.serviceWorker&&typeof PushManager!=='undefined';
  const revokeKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+ function bounded(p,ms,message){
+  let timer;
+  return Promise.race([Promise.resolve(p),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms)})]).finally(()=>clearTimeout(timer));
+ }
  function decodeKey(key){
   if(typeof key!=='string'||!/^B[A-Za-z0-9_-]{86}$/.test(key))throw Error('公開鍵が不正です。');
   return Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
@@ -25,14 +29,19 @@
   // only for transport failures or an absent rewrite. Registration is idempotent.
   let last;
   for(const url of ['/chat-api'+endpoint,origin+endpoint]){
+   let timer;
    try{
-    const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',keepalive:body.action==='revoke',signal:AbortSignal.timeout(4500)});
+    // Older Web Push-capable Safari versions lack AbortSignal.timeout.
+    let signal;
+    if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')signal=AbortSignal.timeout(4500);
+    else{const controller=new AbortController();signal=controller.signal;timer=setTimeout(()=>controller.abort(),4500);}
+    const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',keepalive:body.action==='revoke',signal});
     const type=response.headers.get('content-type')||'';
     if(!type.includes('application/json'))throw Error('通知APIの応答が不正です。');
     const result=await response.json();
     if(!response.ok){const error=Error('通知サーバーに接続できません（'+response.status+'）。');error.authoritative=response.status!==404;throw error;}
     return result;
-   }catch(error){last=error;if(error.authoritative)throw error;}
+   }catch(error){last=error;if(error.authoritative)throw error;}finally{if(timer!==undefined)clearTimeout(timer);}
   }
   throw last||Error('通知サーバーに接続できません。');
  }
@@ -74,7 +83,8 @@
     if(!input)continue;
     const r=own(channel,c);
     input.checked=!!r;
-    input.disabled=busy.has(channel)||renewing||!c||(!r&&(!available||denied||!prepared||prepared.token!==c.token));
+    // Keep the switch retryable; subscription still requires a fresh user gesture.
+    input.disabled=busy.has(channel)||renewing;
     const preview=previews.get(channel);
     if(preview){preview.checked=r?.showPreview===true;preview.disabled=busy.has(channel)||renewing||!c||!available||denied||r?.state!=='active'||r.expiresAt<=Date.now();}
    }
@@ -86,21 +96,37 @@
      message||(pending?'通知登録を確認できていません。接続後に再試行します。':
        !prepared?'通知設定を読み込み中…':'通知はページを開いている間も閉じている間も届きます。初期設定はオフです。');
   }
+  const isPrepared=c=>!!c&&prepared?.token===c.token&&prepared.identity===c.identity;
+  const sessionFor=c=>bounded(issueSession(c.token),15000,'チャットの認証に時間がかかっています。通信を確認し、再度お試しください。');
   async function prepare(c){
-   if(prepared?.token===c.token&&prepared.identity===c.identity)return prepared;
-   if(preparing)return preparing;
+   if(isPrepared(c))return prepared;
    const epoch=generation;
+   if(preparing?.token===c.token&&preparing.identity===c.identity&&preparing.epoch===epoch)return preparing.task;
    const task=(async()=>{
-    const registration=await navigator.serviceWorker.getRegistration();
-    if(!registration?.active||!registration.pushManager)throw Error('ページを再読み込みして通知機能を有効にしてください。');
-    const session=await issueSession(c.token);
+    const worker=navigator.serviceWorker;
+    const workerError='通知機能の起動を確認できません。再読み込みしてお試しください。';
+    let registration=await bounded(worker.getRegistration(),8000,workerError);
+    if(!registration?.active&&worker.ready)registration=await bounded(worker.ready,8000,workerError);
+    if(!registration?.active||!registration.pushManager)throw Error(workerError);
+    if(!same(c,epoch))throw Error('ログインが変更されました。');
+    const session=await sessionFor(c);
     const data=await request({action:'key',role,channel:channels[0]},session);
     if(!same(c,epoch))throw Error('ログインが変更されました。');
     prepared={token:c.token,identity:c.identity,registration,key:decodeKey(data.publicKey)};
     return prepared;
    })();
-   preparing=task;
-   try{return await task}finally{if(preparing===task)preparing=null;}
+   const pending={token:c.token,identity:c.identity,epoch,task};
+   preparing=pending;
+   try{return await task}finally{if(preparing===pending)preparing=null;}
+  }
+  function retryPreparation(c,fromTap=false){
+   const epoch=generation;
+   if(!isPrepared(c))sync('通知の準備中です。完了後にもう一度オンにしてください。');
+   return prepare(c).then(()=>{
+    if(same(c,epoch))sync(fromTap?'通知の準備ができました。もう一度オンにしてください。':'');
+   }).catch(error=>{
+    if(same(c,epoch))sync((error?.message||'通知の準備に失敗しました。')+' オンのスイッチを押すと再試行できます。');
+   });
   }
   async function unsubscribeIfUnused(){
    if(currentRecords().length||busy.size)return;
@@ -128,7 +154,7 @@
    return ok;
   }
   async function register(channel,c,subscription,r,epoch){
-   const session=await issueSession(c.token);
+   const session=await sessionFor(c);
    if(!same(c,epoch)||record(channel)?.revokeKey!==r.revokeKey){queueRevoke(r.revokeKey);await flushRevocations();return false;}
    const data=await request({action:'register',role,channel,subscription:subscription.toJSON(),revokeKey:r.revokeKey},session);
    if(!same(c,epoch)||record(channel)?.revokeKey!==r.revokeKey){
@@ -149,8 +175,9 @@
     sync(ok?'通知をオフにしました。':'サーバー側の解除を確認できません。次回接続時に再試行します。');
     return;
    }
+   if(!supported()||Notification.permission==='denied'){sync();return;}
+   if(!isPrepared(c)){void retryPreparation(c,true);return;}
    const p=prepared,epoch=generation;
-   if(!supported()||p?.token!==c.token||p.identity!==c.identity){sync('通知設定を開き直してください。');return;}
    busy.add(channel);
    let r;
    try{
@@ -175,7 +202,7 @@
    if(!c||r?.state!=='active'||r.expiresAt<=Date.now()||busy.has(channel)||renewing){sync();return;}
    busy.add(channel);sync('本文表示の設定を保存しています…');
    try{
-    const session=await issueSession(c.token);
+    const session=await sessionFor(c);
     if(!same(c,epoch)||record(channel)?.revokeKey!==r.revokeKey)return;
     const data=await request({action:'preview',role,channel,revokeKey:r.revokeKey,showPreview:desired},session);
     if(!same(c,epoch)||record(channel)?.revokeKey!==r.revokeKey)return;
@@ -212,7 +239,7 @@
    finally{renewing=false;if(dialog?.open)sync();}
   }
   async function reset(){
-   generation++;prepared=null;message='';
+   generation++;prepared=null;preparing=null;message='';
    if(dialog?.open)dialog.close();
    const results=await Promise.all(channels.map(channel=>revoke(channel)));
    if(results.some(ok=>!ok))await unsubscribeIfUnused();
@@ -221,7 +248,7 @@
    message='';sync();if(!dialog?.open)dialog?.showModal();
    const c=context();
    if(c&&supported()&&Notification.permission!=='denied'){
-    void prepare(c).then(()=>sync('')).catch(error=>sync(error.message));
+    void retryPreparation(c);
    }
    void flushRevocations();void renew(true);
   });
