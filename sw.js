@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-ui2';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -331,7 +331,7 @@ self.addEventListener('notificationclick', function(event){
   event.notification.close();
   if(!((data.role==='admin'&&(data.channel==='staff'||data.channel==='personal'))||
        (data.role==='visitor'&&data.channel==='personal')))return;
-  var target=new URL(data.role==='admin'?'./admin.html':'./index.html',self.registration.scope);
+  var target=new URL(data.role==='admin'?'https://link-base2.onrender.com/admin.html':'./index.html',self.registration.scope);
   event.waitUntil((async function(){
     var windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
     var client=windows.find(function(item){

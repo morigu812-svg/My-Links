@@ -9,6 +9,11 @@ function isPublic(file){
 }
 const required=['index.html','admin.html','admin-audit.html','bridge.html','memos.html','sw.js','manifest.webmanifest','index-page.js','admin-page.js','ui-qrcode-loader.js','ui-qrcode.js','audio/bgm/playlist.json','virtual/index.html','virtual/arcade/index.html'];
 function requiredAssets(files){const selected=new Set(files.filter(isPublic));for(const name of required)if(!selected.has(name))throw Error('Missing runtime file: '+name);return [...selected].sort();}
+function adminRedirect(host,file){
+ if(!host.endsWith('.onrender.com')||host==='link-base2.onrender.com')return null;
+ const url='https://link-base2.onrender.com/'+file;
+ return '<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url='+url+'"><title>LINK BASE</title></head><body><a href="'+url+'">管理者画面へ移動</a></body></html>';
+}
 function build(){
  const files=requiredAssets(execFileSync('git',['ls-files','-z'],{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024}).split('\0').filter(Boolean));
  const target=path.join(root,'dist');
@@ -16,6 +21,11 @@ function build(){
  const staging=fs.mkdtempSync(path.join(root,'.dist-stage-'));
  try{
   for(const file of files){const source=path.join(root,file),dest=path.join(staging,file);if(!fs.lstatSync(source).isFile())throw Error('Nonregular file: '+file);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(source,dest);}
+  const host=process.env.RENDER_EXTERNAL_HOSTNAME||(process.env.RENDER_EXTERNAL_URL?new URL(process.env.RENDER_EXTERNAL_URL).hostname:'');
+  for(const file of ['admin.html','admin-audit.html']){
+   const redirect=adminRedirect(host,file);
+   if(redirect)fs.writeFileSync(path.join(staging,file),redirect);
+  }
   if(process.env.LINK_BASE_PRODUCTION_ROUTING==='1'){
    const index=path.join(staging,'index.html');
    const html=fs.readFileSync(index,'utf8');
@@ -33,4 +43,4 @@ function build(){
   fs.renameSync(staging,target);console.log('Built dist: '+files.length+' runtime files');
  }finally{if(fs.existsSync(staging))fs.rmSync(staging,{recursive:true,force:true});}
 }
-module.exports={isPublic,requiredAssets,required};if(require.main===module)build();
+module.exports={adminRedirect,isPublic,requiredAssets,required};if(require.main===module)build();
