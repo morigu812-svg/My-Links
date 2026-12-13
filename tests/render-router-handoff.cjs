@@ -142,3 +142,21 @@ test('production routing is opt-in and preserves local fallback, deep links and 
   for(const options of [{search:'?routing=local'},{hash:'#chat'},{pathname:'/admin.html'}])assert.equal(run(url,true,options),undefined);
  }
 });
+
+test('routing failures replace the page with LINK BASE1 without forwarding private data',async()=>{
+ const fallback='https://link-base1.onrender.com/';
+ const html=fs.readFileSync('routing-live.html','utf8');
+ assert.doesNotMatch(html+src,/通常の画面へ戻る/);
+ for(const scenario of ['metrics_unavailable','no_migration_destination','network','receive','success']){
+  const urls=[],calls=[];
+  const ctx={TextEncoder,TextDecoder,URL,URLSearchParams,AbortController,setTimeout,clearTimeout,
+   location:{origin:scenario==='receive'?target:entry,search:'?entry=1',hash:'#invalid',replace:url=>urls.push(url)},
+   history:{replaceState(){}},document:{body:{dataset:{routingPage:scenario}},getElementById:()=>({})},
+   window:{LINK_BASE_ROUTER_ORIGIN:'https://link-base-router.onrender.com'},
+   fetch:async url=>{calls.push(url);if(scenario==='network')throw Error('network');
+    return {ok:scenario==='success',json:async()=>scenario==='success'?{destination:target,measuredAt:Date.now()}:{error:scenario}}}};
+  await vm.runInNewContext(src.replace('const state=await collect();','const state={settings:{},cookies:{},playlists:[],assets:[]};'),ctx);
+  assert.equal(calls.length,scenario==='receive'?0:1);
+  assert.deepEqual(urls,[scenario==='success'?target+'/':fallback]);
+ }
+});

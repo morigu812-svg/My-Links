@@ -2,8 +2,6 @@
 (async()=>{
 'use strict';
 const $=id=>document.getElementById(id);
-const productionEntries=['https://my-links-phdf.onrender.com','https://my-links-fzej.onrender.com'];
-let returnEntry='https://my-links-test.onrender.com';
 const targets=Array.from({length:6},(_,i)=>'https://link-base'+(i+1)+'.onrender.com');
 const ID='linkCoreNoticeBrowserIdV1',SECRET='linkCorePrivateChatSecretV1',SESSION='linkCoreVisitorSessionV1';
 const COOKIE_VALUES={linkBaseDisplayModeV2:['standard','luxury'],linkBaseWallpaperV1:["california","nordic","miami","ocean","aurora","amethyst","sunset","forest","ice","rose","midnight","lagoon","dune"],linkBaseSeasonEffectsV1:['off','on','calm','intense']};
@@ -281,11 +279,7 @@ function choice(label,handler){setRoutingBusy(false);const b=$('action');b.hidde
 async function entry(){
  if(new URLSearchParams(location.search).get('resetConsent')==='1')clearAuto();
  message('端末に保存されているデータを確認しています。');
- let state;
- try{state=await collect()}catch(e){
-  message(e.message==='payload_too_large'?'保存データが転送上限を超えています。元のサイトで引き続き利用できます。':'このブラウザの識別情報を安全に移行できません。元のサイトに戻れます。');
-  choice('通常の画面へ戻る',()=>location.replace('/?routing=local'));return;
- }
+ const state=await collect();
  const hasPersonal=!!state.identity||Object.keys(state.settings).length>0||Object.keys(state.cookies).length>0||state.playlists.length>0||state.omitted>0;
  const hasState=hasPersonal||state.assets.length>0;
  message('Renderの通信量と引き継ぎ可能な配信先を確認しています。');
@@ -307,11 +301,9 @@ async function entry(){
    if(!/^[A-Za-z0-9_-]{43}$/.test(r.code))throw Error('invalid code');
    if(remember&&state.identity)saveAuto(state.identity.id);
    const target=new URL('/routing-receive.html',route.destination);
-   const source=productionEntries.indexOf(location.origin);
-   if(source>=0)target.search='?entry='+source;
    target.hash='v=1&code='+r.code+'&key='+b64(key);
    location.replace(target.href);
-  }catch(e){setRoutingBusy(false);$('action').disabled=false;if(e.message==='payload_too_large'){message('保存データが転送上限を超えています。元のデータは変更していません。');choice('通常の画面へ戻る',()=>location.replace('/?routing=local'));return}message('引き継ぎに失敗しました。元のデータは変更していません。');choice('再試行',()=>location.reload())}
+  }catch{fallback()}
  }
  // Public cache hints and non-credential settings move automatically.
  // Private login identity/playlist data require explicit consent, which can be remembered for 30 days.
@@ -323,8 +315,6 @@ async function entry(){
 }
 async function receive(){
  if(!targets.includes(location.origin))throw Error('invalid receiver');
- const source=new URLSearchParams(location.search).get('entry');
- if(source==='0'||source==='1')returnEntry=productionEntries[Number(source)];
  const m=/^#v=1&code=([A-Za-z0-9_-]{43})&key=([A-Za-z0-9_-]{43})$/.exec(location.hash);
  // Remove capability from the current history entry before further work.
  history.replaceState(null,'',location.pathname);
@@ -335,11 +325,8 @@ async function receive(){
  const aes=await crypto.subtle.importKey('raw',unb64(m[2]),'AES-GCM',false,['decrypt']);
  const wire=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:encoder.encode(location.origin)},aes,unb64(r.ciphertext));
  const plain=await unpackPlain(new Uint8Array(wire));
- const p=sanitize(JSON.parse(decoder.decode(plain)));let restored;
- try{restored=restore(p)}catch(e){
-  message(e.message==='identity conflict'?'この配信先には別の利用者情報があります。上書きしていません。':'設定を保存できませんでした。元の情報を保持しています。');
-  choice('この配信先の既存データで開く',()=>openDestination(location.origin));return;
- }
+ const p=sanitize(JSON.parse(decoder.decode(plain)));
+ const restored=restore(p);
  message('公開キャッシュを準備しています。');
  const [playlistOK,warmed]=await Promise.all([p.playlists.length&&restored.personal?playlistStore(true,p.playlists):Promise.resolve(!p.playlists.length),warmAssets(p.assets)]);
  const issues=restored.skipped+p.omitted+(playlistOK?0:1);
@@ -352,32 +339,9 @@ async function receive(){
  openDestination(location.origin);
 }
 try{if(document.body.dataset.routingPage==='receive')await receive();else await entry()}
-catch(e){
- const errors={
-  router_not_configured:'振り分けサーバーの接続先が未設定です。',
-  router_invalid_config:'振り分けサーバーのURL設定が正しくありません。',
-  router_not_deployed:'指定した接続先に振り分けAPIが配信されていません。',
-  router_credentials_missing:'振り分けサーバーにRender APIキーが設定されていません。',
-  router_budgets_missing:'ワークスペースごとの通信量予算が未設定です。',
-  metrics_unavailable:'Renderの通信量を確認できません。APIの権限や計測データを確認してください。',
-  no_available_destination:'現在、安全に転送できる配信先がありません。',
-  no_migration_destination:'保存データを引き継げる配信先がまだありません。元のサイトから利用できます。',
-  router_timeout:'振り分けサーバーの応答に時間がかかっています。再試行してください。',
-  router_network:'振り分けサーバーとの通信に失敗しました。',
-  entry:'この入口からのアクセスは許可されていません。',
-  origin:'このサイトの接続が許可されていません。',
-  target:'この引き継ぎ先は許可されていません。',
-  expired_or_invalid:'引き継ぎコードが無効か期限切れです。入口からやり直してください。',
-  router_invalid_response:'配信先の応答が正しくありません。',
-  payload_too_large:'保存データが転送上限を超えています。元のサイトのデータは変更していません。',
-  compressed_payload_unsupported:'このブラウザは圧縮データの復元に対応していません。元のサイトで利用できます。'
- };
- const code=Object.hasOwn(errors,e?.message)?e.message:'router_unavailable';
- message(errors[code]||'振り分け処理が失敗しました。既存データは変更していません。');
- $('detail').textContent='エラーコード: '+code;
- if(document.body.dataset.routingPage==='receive'){
-  choice('入口に戻る',()=>location.replace(returnEntry+'/routing-live.html'));
- }else if(code==='no_migration_destination')choice('通常の画面へ戻る',()=>location.replace('/?routing=local'));
- else choice('再試行',()=>location.reload());
+catch{fallback()}
+function fallback(){
+ // Never forward the handoff fragment, query or credentials on failure.
+ location.replace('https://link-base1.onrender.com/');
 }
 })();
