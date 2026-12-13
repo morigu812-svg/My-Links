@@ -27,3 +27,15 @@ test('unapproved destination rejected',()=>assert.equal(pick([{origin:'https://e
 test('ties deterministic',()=>assert.equal(pick([node(2,5),node(1,5)],0).origin,target(1)));
 
 test('test-only grace accepts five-hour-old measured sample, default stays strict',()=>{const data=metric([point(end-5*hour,.5)]);assert.throws(()=>sumMetric(data,start,end,id));assert.equal(sumMetric(data,start,end,id,6*hour).total,500000000);assert.throws(()=>sumMetric(metric([point(end-6*hour-1,.5)]),start,end,id,6*hour));});
+
+test('overnight gap uses a bounded delayed reading with extra margin and fresh priority',()=>{
+ const {bandwidthMargin}=require('../routing/server.cjs');
+ const reading=sumMetric(metric([point(end-9*hour,0.5)]),start,end,id,24*hour);
+ const delayed={...node(1,0),...bandwidthMargin(5e9,reading.total,reading.latest,end)};
+ assert.equal(delayed.remaining,3.5e9);
+ assert.equal(pick([delayed],5e8),delayed);
+ assert.equal(pick([delayed,node(2,6e8)],5e8).origin,target(2));
+ assert.equal(pick([delayed],3.5e9),null);
+ assert.throws(()=>sumMetric(metric([point(end-24*hour-1,1)]),start,end,id,24*hour));
+ assert.throws(()=>sumMetric([],start,end,id,24*hour));
+});

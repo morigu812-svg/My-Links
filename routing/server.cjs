@@ -55,9 +55,15 @@ function sumMetric(raw,start,end,id,maxAge=4*HOUR){
  if(latest<end-maxAge||latest<=start)throw Error('Bandwidth data stale or missing this month');
  return {total,latest};
 }
+function bandwidthMargin(budget,total,latest,now){
+ const delayed=now-latest>4*HOUR;
+ // Keep an additional 20% of the monthly budget in reserve during reporting gaps.
+ const remaining=Math.max(0,budget-total-(delayed?budget*0.2:0));
+ return {remaining,delayed};
+}
 function pick(nodes,reserve,excluded=''){
  return nodes.filter(x=>TARGETS.includes(x.origin)&&x.origin!==excluded&&x.ready&&Number.isFinite(x.remaining)&&x.remaining>reserve)
-   .sort((a,b)=>b.remaining-a.remaining||a.origin.localeCompare(b.origin))[0]||null;
+   .sort((a,b)=>Number(!!a.delayed)-Number(!!b.delayed)||b.remaining-a.remaining||a.origin.localeCompare(b.origin))[0]||null;
 }
 async function api(key,endpoint,params={}){
  const u=new URL('https://api.render.com/v1/'+endpoint);
@@ -112,8 +118,8 @@ async function discover(cfg,now=Date.now()){
  if(!Object.keys(cfg.budgets).length)throw Error('router_budgets_missing');
  // List services directly, without requiring a separate /owners permission.
  const start=monthStart(now),groupsByOwner=new Map();
- // Bounded test-only grace for delayed provider samples. Production keeps its four-hour limit.
- const maxAge=cfg.entries?.length===1&&cfg.entries[0]===ENTRY_ALLOWED[0]?6*HOUR:4*HOUR;
+ // Quiet sites can have sparse hourly samples. Never infer a zero from a missing series.
+ const maxAge=24*HOUR;
  await mapLimit(cfg.keys,3,async key=>{
   const slot=cfg.keys.indexOf(key)+1;
   try{
@@ -155,8 +161,8 @@ async function discover(cfg,now=Date.now()){
     throw last||Error('Missing bandwidth series');
    });
    const total=readings.reduce((a,x)=>a+x.total,0),latest=Math.min(...readings.map(x=>x.latest));
-   const remaining=Math.max(0,cfg.budgets[owner]*GB-total);
-   const nodes=await mapLimit(candidates,3,async ({service:s})=>{const o=origin(s.serviceDetails.url);const ready=await health(o);return {origin:o,remaining,latest,ready,receiver:ready&&await health(o,true,cfg.publicOrigin)}});
+   const {remaining,delayed}=bandwidthMargin(cfg.budgets[owner]*GB,total,latest,now);
+   const nodes=await mapLimit(candidates,3,async ({service:s})=>{const o=origin(s.serviceDetails.url);const ready=await health(o);return {origin:o,remaining,delayed,latest,ready,receiver:ready&&await health(o,true,cfg.publicOrigin)}});
    diagnostic('workspace_measured',{workspace:owner,services:services.length,ready:nodes.filter(n=>n.ready).length,receivers:nodes.filter(n=>n.receiver).length,measuredAt:new Date(latest).toISOString(),ageMinutes:Math.round((now-latest)/60000),maxAgeHours:maxAge/HOUR});
    return nodes;
   }catch(e){diagnostic('workspace_excluded',{workspace:owner,reason:failureCode(e)});return []}
@@ -243,7 +249,7 @@ function createApp(cfg,{discoverNodes=discover,probeReceiver=o=>health(o,true,cf
   }catch(e){const code=['metrics_unavailable','router_credentials_missing','router_budgets_missing'].includes(e?.message)?e.message:'router_unavailable';return json(res,503,{error:code})}
  };
 }
-module.exports={sumMetric,pick,bytes,monthStart,createApp,discover};
+module.exports={bandwidthMargin,sumMetric,pick,bytes,monthStart,createApp,discover};
 if(require.main===module){
  const cfg=configuration(),server=http.createServer(createApp(cfg));
  server.requestTimeout=30000;server.headersTimeout=15000;server.listen(Number(env.PORT)||8080,'0.0.0.0',()=>console.log('LINK BASE router listening'));
