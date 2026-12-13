@@ -2224,6 +2224,20 @@ document.getElementById('authSubmit').disabled = false;
         cells.forEach(value => { row.insertCell().textContent = value; });
         if (history.key === 'banAppeals') addHistoryBanButton(row.insertCell(), log, history);
         if (history.key === 'linkReports') {
+          const urlCell = row.cells[1];
+          try {
+            const url = new URL(String(log.url || ''));
+            if (url.protocol === 'https:' || url.protocol === 'http:') {
+              const link = document.createElement('a');
+              link.href = url.href;
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              link.textContent = String(log.url);
+              link.style.textDecoration = 'underline';
+              link.style.overflowWrap = 'anywhere';
+              urlCell.replaceChildren(link);
+            }
+          } catch (_) { /* Keep invalid URLs as plain text. */ }
           const label=document.createElement('label'),check=document.createElement('input'),caption=document.createElement('span');label.className='report-check';check.type='checkbox';check.checked=!!log.checked;check.setAttribute('aria-label','このリンク報告を対応済みにする');caption.textContent=check.checked?'対応済み':'未対応';check.onchange=async()=>{const previous=!!log.checked;check.disabled=true;try{await serverCall('markLinkReportChecked',log.id,check.checked);log.checked=check.checked;caption.textContent=check.checked?'対応済み':'未対応';void refreshLinkReportBadge();}catch(error){check.checked=previous;$('otherHistoryStatus').textContent='対応状況を保存できませんでした：'+error.message;}finally{check.disabled=false;}};label.append(check,caption);row.insertCell().append(label);
         }
         if (history.key === 'visitorLogins') {
