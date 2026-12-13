@@ -675,7 +675,8 @@ visitorDmNotice.addEventListener('click', () => {
  viewerDirectChat.open();
  visitorDmNotice.hidden = true;
 });
-const visitorDeviceNotifications=window.LinkBaseChatDeviceNotifications?.create({
+let visitorDeviceNotifications;
+ const visitorDeviceOptions={
  role:'visitor',
  getContext:()=>{
   const saved=readVisitorSession();
@@ -684,7 +685,10 @@ const visitorDeviceNotifications=window.LinkBaseChatDeviceNotifications?.create(
  },
  issueSession:async token=>call('getChatRealtimeSession',token,await visitorIdentitySecret(),''),
  onOpen:()=>openVisitorPrivateChat()
-});
+};
+ const mountvisitorDeviceNotifications=()=>{visitorDeviceNotifications=window.LinkBaseChatDeviceNotifications.create(visitorDeviceOptions);};
+ if(window.LinkBaseChatDeviceNotifications)mountvisitorDeviceNotifications();
+ else window.LinkBaseStartup?.run('device-notifications',mountvisitorDeviceNotifications,[{src:'./chat-device-notifications.js?v=7',available:()=>typeof window.LinkBaseChatDeviceNotifications?.create==='function'}]);
 async function checkVisitorDmNotice() {
  if (!visitorToken || document.hidden || visitorDowntimeDialog.open) { visitorDmNotice.hidden = true; return; }
  if (visitorDmChecking) return;

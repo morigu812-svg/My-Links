@@ -4,7 +4,7 @@ const code=read('chat-device-notifications.js');
 const flush=async()=>{for(let i=0;i<50;i++)await Promise.resolve()};
 async function run(){
  let c={token:'token',identity:'browser-123456'},storage=new Map(),calls=[],events={},nodes=new Map(),subscriptions=0,opened=[],unsubscribed=0,offline=false,previewSetting=false,failPreview=false,failKey=false,permissions=0,permissionResult='granted',holdKey=null;
- const node=id=>{if(!nodes.has(id))nodes.set(id,{checked:false,disabled:false,open:false,textContent:'',events:{},addEventListener(k,f){this.events[k]=f},showModal(){this.open=true},close(){this.open=false}});return nodes.get(id)};
+ const node=id=>{if(!nodes.has(id))nodes.set(id,{checked:false,disabled:false,open:false,textContent:'',events:{},dataset:{},state:{},setAttribute(k,v){if(k==='aria-checked')this.checked=v==='true'},querySelector(){return this.state},addEventListener(k,f){this.events[k]=f},showModal(){this.open=true},close(){this.open=false}});return nodes.get(id)};
  const document={getElementById:node,hidden:false,addEventListener(){}},window={addEventListener(k,f){events[k]=f}};
  const Notification={permission:'default',requestPermission(){permissions++;this.permission=permissionResult;return Promise.resolve(permissionResult)}};
  const sub={unsubscribe:async()=>{unsubscribed++;return true},toJSON:()=>({endpoint:'https://fcm.googleapis.com/fcm/send/example',keys:{p256dh:'B'+'A'.repeat(86),auth:'A'.repeat(22)}})};
@@ -17,36 +17,36 @@ async function run(){
  api.resume();await flush();assert.equal(calls.length,0);assert.equal(subscriptions,0);
  failKey=true;
  node('lbDeviceChatSettings').events.click();
- const staff=node('lbDeviceChat-staff');
+ const staff=node('lbDeviceChat-staff');assert.equal(node('lbDeviceChatSettings').dataset.lbPushReady,'1');assert.equal(staff.state.textContent,'オフ');
  assert.equal(staff.disabled,false,'switch stays tappable while preparing');
  await flush();
  assert.equal(staff.checked,false);assert.equal(staff.disabled,false);assert.equal(subscriptions,0);
  assert.ok(node('lbDeviceChatStatus').textContent.includes('503'));
  assert.equal(calls.filter(x=>x.b.action==='key').length,2,'503 relay falls back to direct API');
- Notification.permission='denied';staff.checked=true;staff.events.change();assert.equal(staff.checked,false);assert.equal(subscriptions,0,'denied permission cannot be bypassed');
+ Notification.permission='denied';staff.events.click();assert.equal(staff.checked,false);assert.equal(subscriptions,0,'denied permission cannot be bypassed');
  Notification.permission='default';permissionResult='denied';
- staff.checked=true;staff.events.change();assert.equal(permissions,1,'first tap must invoke permission immediately');await flush();
+ staff.events.click();assert.equal(permissions,1,'first tap must invoke permission immediately');await flush();
  assert.equal(staff.checked,false);assert.equal(subscriptions,0);
  Notification.permission='default';permissionResult='granted';failKey=false;
  let releaseKey;holdKey=new Promise(resolve=>releaseKey=resolve);
- staff.checked=true;staff.events.change();assert.equal(permissions,2,'retry initiates permission immediately');assert.equal(staff.checked,true);assert.equal(staff.disabled,true);
+ staff.events.click();assert.equal(permissions,2,'retry initiates permission immediately');assert.equal(staff.checked,true);assert.equal(staff.disabled,true);
  await flush();assert.equal(subscriptions,0);
  releaseKey();holdKey=null;await flush();assert.equal(subscriptions,1,'same tap completes subscription when preparation finishes');
- assert.equal(staff.checked,true);assert.equal(staff.disabled,false);
+ assert.equal(staff.checked,true);assert.equal(staff.disabled,false);assert.equal(staff.state.textContent,'オン');
  assert.equal(JSON.parse(storage.get('linkBasePushV2:admin:staff')).state,'active');assert.equal(calls.filter(x=>x.b.action==='register').length,1);assert.ok(!JSON.stringify([...storage]).includes('jwt'));
  const preview=node('lbDeviceChatPreview-staff');
  assert.equal(preview.checked,false);assert.equal(preview.disabled,false);
- preview.checked=true;preview.events.change();await flush();
+ preview.events.click();await flush();
  assert.equal(previewSetting,true);assert.equal(JSON.parse(storage.get('linkBasePushV2:admin:staff')).showPreview,true);
  assert.equal(subscriptions,1,'preview toggle does not resubscribe');
  await api.renew(true);assert.equal(preview.checked,true);
- failPreview=true;preview.checked=false;preview.events.change();await flush();assert.equal(preview.checked,true,'failed off must not claim privacy setting saved');failPreview=false;
- preview.checked=false;preview.events.change();await flush();assert.equal(preview.checked,false);assert.equal(previewSetting,false);
- staff.checked=false;staff.events.change();await flush();assert.equal(storage.has('linkBasePushV2:admin:staff'),false);assert.equal(calls.at(-1).b.action,'revoke');
- const personal=node('lbDeviceChat-personal');personal.checked=true;personal.events.change();await flush();assert.ok(storage.has('linkBasePushV2:admin:personal'));await api.reset();assert.equal(storage.has('linkBasePushV2:admin:personal'),false);
+ failPreview=true;preview.events.click();await flush();assert.equal(preview.checked,true,'failed off must not claim privacy setting saved');failPreview=false;
+ preview.events.click();await flush();assert.equal(preview.checked,false);assert.equal(previewSetting,false);
+ staff.events.click();await flush();assert.equal(storage.has('linkBasePushV2:admin:staff'),false);assert.equal(calls.at(-1).b.action,'revoke');
+ const personal=node('lbDeviceChat-personal');personal.events.click();await flush();assert.ok(storage.has('linkBasePushV2:admin:personal'));await api.reset();assert.equal(storage.has('linkBasePushV2:admin:personal'),false);
  events.message({data:{kind:'lb-chat-device-open-v1',role:'admin',channel:'staff'}});assert.deepEqual(opened,['staff']);
  node('lbDeviceChatSettings').events.click();await flush();
- staff.checked=true;staff.events.change();await flush();offline=true;staff.checked=false;staff.events.change();await flush();assert.equal(unsubscribed,1,'offline opt-out unsubscribes if no other channels');assert.equal(storage.has('linkBasePushV2:admin:staff'),false);offline=false;
+ staff.events.click();await flush();offline=true;staff.events.click();await flush();assert.equal(unsubscribed,1,'offline opt-out unsubscribes if no other channels');assert.equal(storage.has('linkBasePushV2:admin:staff'),false);offline=false;
  c=null;events.message({data:{kind:'lb-chat-device-open-v1',role:'admin',channel:'staff'}});assert.equal(opened.length,1);
  const sw=read('sw.js'),i=sw.indexOf("self.addEventListener('push'");let handler,shown=[],wait;
  const self={addEventListener:(k,f)=>handler=f,registration:{scope:'https://lb.example/',showNotification:async(t,o)=>shown.push({t,o})}};
@@ -63,7 +63,7 @@ async function run(){
  await push({kind:'lb-chat-device-v1',role:'admin',channel:'staff',preview:'🙂'.repeat(220)});
  assert.equal(Array.from(shown.at(-1).o.body).length,181);
  assert.ok(!sw.slice(i).includes('clients.matchAll'),'foreground never suppresses notification');
- for(const html of ['admin.html','index.html']){const s=read(html);assert.ok(s.includes('chat-device-notifications.js?v=6'));assert.ok(!/<input[^>]+id="lbDeviceChat(?:Preview)?-[^"]+"[^>]+checked/.test(s));assert.ok(s.includes('lbDeviceChatPreview-personal'));}
+ for(const html of ['admin.html','index.html']){const s=read(html);assert.ok(s.includes('chat-device-notifications.js?v=7'));assert.ok(!/<input[^>]+id="lbDeviceChat(?:Preview)?-/.test(s));assert.ok(/<button type="button" id="lbDeviceChat-personal"[^>]+role="switch"/.test(s));assert.ok(s.includes('lbPushReady'));assert.ok(s.includes('lbDeviceChatPreview-personal'));}
  assert.ok(!read('admin-page.js').includes('checkStaffDeviceNotice'));assert.ok(!read('index-page.js').includes('visitorDeviceNotifications?.observe'));
  console.log('PASS: default off, direct gesture subscription, registration, revoke/logout, foreground and background push, explicit preview opt-in/off and renewal, bounded text, role routing, no old polling');
 }

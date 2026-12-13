@@ -3730,7 +3730,8 @@ $('closeChat').addEventListener('click', closeMainChat);
   $('adminChatNotices').prepend(personalChatNotice);
   let personalChatUnread = [];
   let personalChatChecking = false;
-  const adminDeviceNotifications = window.LinkBaseChatDeviceNotifications?.create({
+  let adminDeviceNotifications;
+ const adminDeviceOptions={
     role:'admin',
     getContext:()=>{
       const token=adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -3739,7 +3740,10 @@ $('closeChat').addEventListener('click', closeMainChat);
     },
     issueSession:token=>serverCall('getChatRealtimeSession',token,'',staffBrowserId),
     onOpen:channel=>{if(channel==='staff')$('sideStaffChat').click();else openVisitorPersonalChatList();}
-  });
+  };
+ const mountadminDeviceNotifications=()=>{adminDeviceNotifications=window.LinkBaseChatDeviceNotifications.create(adminDeviceOptions);};
+ if(window.LinkBaseChatDeviceNotifications)mountadminDeviceNotifications();
+ else window.LinkBaseStartup?.run('device-notifications',mountadminDeviceNotifications,[{src:'./chat-device-notifications.js?v=7',available:()=>typeof window.LinkBaseChatDeviceNotifications?.create==='function'}]);
   async function markVisitorPersonalRead(messages) {
     const ids = messages.filter(item => !item.own).map(item => String(item.id));
     if (!ids.length) return;

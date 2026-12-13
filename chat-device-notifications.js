@@ -70,29 +70,36 @@
   const busy=new Set(),enabling=new Set();
   let generation=0,prepared=null,preparing=null,renewing=false,message='';
   function context(){
-   const c=getContext();
+   let c;try{c=getContext();}catch(_){return null;}
    return c?.token&&typeof c.identity==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(c.identity)?c:null;
   }
   const same=(c,epoch)=>generation===epoch&&context()?.token===c.token&&context()?.identity===c.identity;
   const record=channel=>read(storageKey(role,channel));
   function own(channel,c=context()){const r=record(channel);return c&&r?.identity===c.identity?r:null;}
+  function paintSwitch(button,checked,label,disabled){
+   if(!button)return;
+   button.setAttribute('aria-checked',String(checked));
+   button.disabled=disabled;
+   const state=button.querySelector('.lb-device-switch-state');
+   if(state)state.textContent=label;
+  }
   function sync(text){
    if(text!==undefined)message=text;
    const c=context(),available=supported(),denied=available&&Notification.permission==='denied';
    for(const [channel,input] of inputs){
     if(!input)continue;
     const r=own(channel,c);
-    input.checked=!!r||enabling.has(channel);
-    // Keep the switch retryable; subscription still requires a fresh user gesture.
-    input.disabled=busy.size>0||renewing;
+    const active=r?.state==='active'&&r.expiresAt>Date.now();
+    const blocked=busy.size>0||renewing;
+    paintSwitch(input,!!r||enabling.has(channel),enabling.has(channel)?'登録中…':active?'オン':r?'登録未完了':'オフ',blocked);
     const preview=previews.get(channel);
-    if(preview){preview.checked=r?.showPreview===true;preview.disabled=busy.size>0||renewing||!c||!available||denied||r?.state!=='active'||r.expiresAt<=Date.now();}
+    paintSwitch(preview,r?.showPreview===true,r?.showPreview===true?'オン':'オフ',blocked||!c||!available||denied||!active);
    }
    const records=channels.map(channel=>own(channel,c)).filter(Boolean);
    const pending=records.some(r=>r.state!=='active'||r.expiresAt<=Date.now());
    status.textContent=!c?'ログインしてから設定してください。':
-     !available?'Web Push非対応のブラウザです。iPad・iPhoneではホーム画面に追加したWebアプリを使用してください。':
-     denied?'端末の通知設定を許可してください。現在の通知登録は解除できます。':
+     !available?'このブラウザではプッシュ通知を利用できません。iPad・iPhoneはSafariの共有ボタンから「ホーム画面に追加」し、追加したLINK BASEを開いてください。':
+     denied?'通知が端末の設定で拒否されています。端末の設定でLINK BASEの通知を許可してください。':
      message||(pending?'通知登録を確認できていません。接続後に再試行します。':
        !prepared?'通知の準備中です。オンにすると端末の許可確認を開始します。':'通知はページを開いている間も閉じている間も届きます。初期設定はオフです。');
   }
@@ -165,10 +172,10 @@
    if(!write(storageKey(role,channel),{...r,state:'active',expiresAt:data.expiresAt,showPreview:data.showPreview===true}))throw Error('通知設定を保存できません。');
    return true;
   }
-  async function change(channel,input){
+  async function change(channel,desired){
    const c=context();
    if(!c||busy.size||renewing){sync();return;}
-   if(!input.checked){
+   if(!desired){
     busy.add(channel);sync('通知を解除しています…');
     const ok=await revoke(channel);
     busy.delete(channel);
@@ -212,8 +219,8 @@
    }catch(error){message=r?'登録未完了：'+(error?.message||'通知サーバーとの通信に失敗しました。')+' 接続後に再試行します。':(error?.message||'端末の通知を許可してください。');}
    finally{enabling.delete(channel);busy.delete(channel);if(!same(c,epoch)&&!currentRecords().length)await unsubscribeIfUnused();sync();}
   }
-  async function changePreview(channel,input){
-   const c=context(),r=own(channel,c),desired=input.checked,epoch=generation;
+  async function changePreview(channel,desired){
+   const c=context(),r=own(channel,c),epoch=generation;
    if(!c||r?.state!=='active'||r.expiresAt<=Date.now()||busy.size||renewing){sync();return;}
    busy.add(channel);sync('本文表示の設定を保存しています…');
    try{
@@ -245,8 +252,8 @@
      if(r.identity!==c.identity||Notification.permission!=='granted'){await revoke(channel,r);continue;}
      const remaining=r.expiresAt-Date.now();
      if(!force&&r.state==='active'&&remaining>(role==='admin'?5*60000:60*60000))continue;
-     const registration=await navigator.serviceWorker.getRegistration();
-     const sub=await registration?.pushManager?.getSubscription();
+     const registration=await bounded(navigator.serviceWorker.getRegistration(),8000,'通知機能の起動が遅れています。');
+     const sub=await bounded(registration?.pushManager?.getSubscription(),8000,'端末の通知登録の確認が遅れています。');
      if(!sub){await revoke(channel,r);message='端末の購読が解除されています。通知をオンにし直してください。';continue;}
      try{await register(channel,c,sub,r,epoch);}catch(_){message='通知登録の更新を確認できません。';}
     }
@@ -259,16 +266,17 @@
    const results=await Promise.all(channels.map(channel=>revoke(channel)));
    if(results.some(ok=>!ok))await unsubscribeIfUnused();
   }
-  settings?.addEventListener('click',()=>{
-   message='';sync();if(!dialog?.open)dialog?.showModal();
+  function openSettings(){
+   message='';sync();if(dialog&&!dialog.open)dialog.showModal();
    const c=context();
-   if(c&&supported()&&Notification.permission!=='denied'){
-    void retryPreparation(c);
-   }
-   void flushRevocations();void renew(true);
-  });
-  for(const [channel,input] of inputs)input?.addEventListener('change',()=>void change(channel,input));
-  for(const [channel,input] of previews)input?.addEventListener('change',()=>void changePreview(channel,input));
+   if(c&&supported()&&Notification.permission!=='denied')void retryPreparation(c);
+   void flushRevocations();void renew();
+  }
+  if(settings)settings.dataset.lbPushReady='1';
+  settings?.addEventListener('click',openSettings);
+  for(const [channel,input] of inputs)input?.addEventListener('click',()=>void change(channel,!own(channel)));
+  for(const [channel,input] of previews)input?.addEventListener('click',()=>void changePreview(channel,own(channel)?.showPreview!==true));
+  if(dialog?.open)openSettings();else sync();
   // Only opted-in devices renew, and no unread polling is added.
   const resume=()=>{if(!document.hidden){void flushRevocations();void renew();}};
   document.addEventListener('visibilitychange',resume);
