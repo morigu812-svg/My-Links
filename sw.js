@@ -63,7 +63,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=zip25',
+ './admin-page.js?v=link-report1',
  './chat-device-notifications.js?v=4',
  './chat-device-notifications.css?v=2',
  './emoji-broadcast.js?v=public-chat-off1',

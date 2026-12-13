@@ -48,7 +48,7 @@ assert.ok(read('visitor-direct-chat.js').match(/fileInput\.accept = '[^']*\.zip/
 assert.ok(read('admin-page.js').includes('anchor.download = result.name'));
 assert.ok(read('visitor-direct-chat.js').includes('download.download = item.attachment.name'));
 const html=read('admin.html'),index=read('index.html'),sw=read('sw.js');
-assert.ok(html.includes('admin-page.js?v=zip25')&&html.includes('visitor-direct-chat.js?v=zip25'));
+assert.ok(html.includes('admin-page.js?v=link-report1')&&html.includes('visitor-direct-chat.js?v=zip25'));
 assert.ok(index.includes('visitor-direct-chat.js?v=zip25'));
-assert.ok(sw.includes('admin-page.js?v=zip25')&&sw.includes('visitor-direct-chat.js?v=zip25'));
+assert.ok(sw.includes('admin-page.js?v=link-report1')&&sw.includes('visitor-direct-chat.js?v=zip25'));
 console.log('PASS: ZIP metadata aliases, size caps, signature, inline transfer, first-chunk guard, both chat routes, existing download and version wiring');
