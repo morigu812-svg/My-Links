@@ -276,18 +276,63 @@ function restore(p){
 function openDestination(o){if(!targets.includes(o))throw Error('invalid destination');location.replace(o+'/')}
 function setRoutingBusy(busy){const p=$('routingProgress');if(p)p.hidden=!busy}
 function choice(label,handler){setRoutingBusy(false);const b=$('action');b.hidden=false;b.textContent=label;b.onclick=handler}
+// A completed assignment skips repeated transfers from a now-stale entry.
+const primary='https://my-links-phdf.onrender.com',secondary='https://my-links-fzej.onrender.com';
+function pinKey(){
+ let id;
+ try{id=localStorage.getItem(ID)}catch{}
+ return 'linkBaseRouteV1:'+(validId(id)?id:'guest');
+}
+function readPin(key){
+ try{const value=localStorage.getItem(key);if(targets.includes(value))return value}catch{}
+ return '';
+}
+function rememberPin(key,value){
+ if(!targets.includes(value))return;
+ try{localStorage.setItem(key,value)}catch{}
+}
+// Use a top-level visit once, so Safari does not need third-party storage.
+// Only a destination number crosses origins. No visitor IDs or login secrets.
+function viaPrimary(){
+ const match=/^#assigned-([1-6])$/.exec(location.hash);
+ if(match)return targets[Number(match[1])-1];
+ location.replace(primary+'/routing-live.html#choose-secondary');
+ return '';
+}
+function replyToSecondary(destination){
+ location.replace(secondary+'/routing-live.html#assigned-'+(targets.indexOf(destination)+1));
+}
+async function chooseForSecondary(){
+ const key=pinKey(),hint=key+':preferred';
+ let destination=readPin(key)||readPin(hint);
+ if(!destination){
+  try{
+   const route=await call('/api/route?receiver=1');
+   if(!targets.includes(route.destination)||!route.receiver||route.receiverVersion!==4)throw Error('invalid route');
+   destination=route.destination;
+  }catch{destination=targets[0]}
+  destination=readPin(key)||readPin(hint)||destination;
+  rememberPin(hint,destination);
+ }
+ replyToSecondary(destination);
+}
 async function entry(){
  if(new URLSearchParams(location.search).get('resetConsent')==='1')clearAuto();
+ if(location.origin===primary&&location.hash==='#choose-secondary')return chooseForSecondary();
+ const keyForVisitor=pinKey(),fixed=readPin(keyForVisitor);
+ if(fixed){openDestination(fixed);return}
+ const preferred=location.origin===secondary?viaPrimary():readPin(keyForVisitor+':preferred');
+ if(location.origin===secondary&&!preferred)return;
  message('端末に保存されているデータを確認しています。');
  const state=await collect();
  const hasPersonal=!!state.identity||Object.keys(state.settings).length>0||Object.keys(state.cookies).length>0||state.playlists.length>0||state.omitted>0;
  const hasState=hasPersonal||state.assets.length>0;
  message('Renderの通信量と引き継ぎ可能な配信先を確認しています。');
- const route=await call('/api/route'+(hasPersonal?'?receiver=1':''));
+ const route=preferred?{destination:preferred,receiver:true,receiverVersion:4}:await call('/api/route'+(hasPersonal?'?receiver=1':''));
  if(!targets.includes(route.destination)||route.destination===location.origin)throw Error('router_invalid_response');
- $('detail').textContent=route.destination.replace('https://','')+' ／ 計測 '+new Date(route.measuredAt).toLocaleString('ja-JP');
+ $('detail').textContent=preferred?preferred.slice(8):route.destination.replace('https://','')+' ／ 計測 '+new Date(route.measuredAt).toLocaleString('ja-JP');
  if(route.measurementDelayed)$('detail').textContent+=' ／ 計測遅延中（参考値）';
- if(!hasState||(!hasPersonal&&(!route.receiver||route.receiverVersion!==4))){openDestination(route.destination);return}
+ if(!hasState||(!hasPersonal&&(!route.receiver||route.receiverVersion!==4))){const chosen=readPin(keyForVisitor)||route.destination;rememberPin(keyForVisitor,chosen);openDestination(chosen);return}
  if(!route.receiver||route.receiverVersion!==4)throw Error('no_migration_destination');
  async function transfer(remember=false){
   $('action').disabled=true;setRoutingBusy(true);message('キャッシュと保存データを引き継いでいます。');
@@ -302,6 +347,9 @@ async function entry(){
    if(remember&&state.identity)saveAuto(state.identity.id);
    const target=new URL('/routing-receive.html',route.destination);
    target.hash='v=1&code='+r.code+'&key='+b64(key);
+   const concurrent=readPin(keyForVisitor);
+   if(concurrent){openDestination(concurrent);return}
+   rememberPin(keyForVisitor,route.destination);
    location.replace(target.href);
   }catch{fallback()}
  }
@@ -342,6 +390,7 @@ try{if(document.body.dataset.routingPage==='receive')await receive();else await 
 catch{fallback()}
 function fallback(){
  // Never forward the handoff fragment, query or credentials on failure.
+ if(document.body.dataset.routingPage==='entry'&&!readPin(pinKey()))rememberPin(pinKey(),targets[0]);
  location.replace('https://link-base1.onrender.com/');
 }
 })();

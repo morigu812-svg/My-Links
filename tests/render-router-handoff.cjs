@@ -160,3 +160,34 @@ test('routing failures replace the page with LINK BASE1 without forwarding priva
   assert.deepEqual(urls,[scenario==='success'?target+'/':fallback]);
  }
 });
+
+test('sticky destinations survive changing traffic, separate IDs, and share across production entrances',async()=>{
+ const a='https://my-links-phdf.onrender.com',b='https://my-links-fzej.onrender.com';
+ const stores={[a]:storage(),[b]:storage()};
+ let destination=target,requests=0,collections=0;
+ async function visit(url){
+  const u=new URL(url);let next='';
+  const ctx={TextEncoder,TextDecoder,URL,URLSearchParams,AbortController,setTimeout,clearTimeout,
+   localStorage:stores[u.origin],location:{origin:u.origin,search:u.search,hash:u.hash,replace:v=>next=v},
+   document:{body:{dataset:{routingPage:'entry'}},getElementById:()=>({})},window:{LINK_BASE_ROUTER_ORIGIN:'https://link-base-router.onrender.com'},
+   collectFake(){collections++;return {settings:{},cookies:{},playlists:[],assets:[]}},
+   fetch:async()=>{requests++;return {ok:true,json:async()=>({destination,receiver:true,receiverVersion:4,measuredAt:Date.now()})}}};
+  await vm.runInNewContext(src.replace('const state=await collect();','const state=collectFake();'),ctx);
+  return next;
+ }
+ assert.equal(await visit(await visit(await visit(b))),target+'/');
+ destination=other;
+ assert.equal(await visit(a),target+'/');
+ assert.equal(await visit(b),target+'/');
+ assert.equal(await visit(a),target+'/');
+ assert.equal(requests,1);assert.equal(collections,2);
+ stores[a].setItem(ID,'different-user');
+ assert.equal(await visit(a),other+'/');
+ stores[a].removeItem(ID);
+ assert.equal(await visit(a),target+'/');
+ stores[b]=storage();
+ assert.equal(await visit(await visit(await visit(b))),target+'/');
+ assert.equal(requests,2);
+ stores[a].setItem('linkBaseRouteV1:guest','https://example.org');
+ assert.equal(await visit(a),target+'/');
+});
