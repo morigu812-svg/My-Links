@@ -191,3 +191,17 @@ test('sticky destinations survive changing traffic, separate IDs, and share acro
  stores[a].setItem('linkBaseRouteV1:guest','https://example.org');
  assert.equal(await visit(a),target+'/');
 });
+
+test('legacy visitor tokens never migrate, while identity and game saves survive',()=>{
+ const legacy={token:'private-session',browserId:id,expiresAt:Date.now()+60000};
+ const x=client(),payload=fixture({session:legacy});
+ const safe=x.sanitize(payload);
+ assert.equal(Object.hasOwn(safe,'session'),false);
+ assert.ok(!JSON.stringify(safe).includes(legacy.token));
+ x.restore({...safe,session:legacy});
+ assert.equal(x.session.getItem(SESSION),null);
+ assert.equal(x.local.getItem(ID),id);
+ assert.equal(x.local.getItem(SECRET),secret);
+ assert.equal(x.local.getItem('blockBlastBest'),'1234');
+ assert.doesNotMatch(src,/sessionStorage\.getItem\(SESSION\)|sessionStorage\.setItem\(SESSION,/);
+});

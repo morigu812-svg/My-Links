@@ -128,7 +128,6 @@ function b64(a){const v=new Uint8Array(a);let s='';for(let i=0;i<v.length;i+=819
 function unb64(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw Error('invalid encoding');return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0))}
 function validId(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(v)}
 function validSecret(v){return typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)}
-function validSession(s,id){return s&&s.browserId===id&&typeof s.token==='string'&&s.token.length>0&&s.token.length<=2048&&Number.isFinite(s.expiresAt)&&s.expiresAt>Date.now()&&s.expiresAt<=Date.now()+14*3600000}
 function checkedRouter(){
  const configured=window.LINK_BASE_ROUTER_ORIGIN||(window.LINK_BASE_ROUTER_SAME_ORIGIN===true?location.origin:'');
  if(!configured)throw Error('router_not_configured');
@@ -195,13 +194,12 @@ function settingValid(k,v,id){
 }
 function sanitize(p){
  if(!p||![1,2].includes(p.v)||typeof p!=='object')throw Error('invalid payload');
- const out={v:2,identity:null,session:null,settings:{},cookies:{},assets:[],playlists:[],omitted:0};
+ const out={v:2,identity:null,settings:{},cookies:{},assets:[],playlists:[],omitted:0};
  if(p.identity!==null&&p.identity!==undefined){
   if(!validId(p.identity.id)||!validSecret(p.identity.secret))throw Error('invalid identity');
   out.identity={id:p.identity.id,secret:p.identity.secret};
  }
  const id=out.identity?.id;
- if(out.identity&&validSession(p.session,id))out.session={token:p.session.token,expiresAt:p.session.expiresAt,browserId:p.session.browserId};
  for(const [k,values] of Object.entries(COOKIE_VALUES))if(values.includes(p.cookies?.[k]))out.cookies[k]=p.cookies[k];
  out.assets=[...new Set(Array.isArray(p.assets)?p.assets.filter(publicAsset):[])].slice(0,MAX_HINTS);
  // Supported data is never silently dropped merely to meet the aggregate limit.
@@ -219,8 +217,7 @@ function sanitize(p){
 async function collect(){
  const id=localStorage.getItem(ID),secret=localStorage.getItem(SECRET);
  if((id||secret)&&(!validId(id)||!validSecret(secret)))throw Error('incomplete identity');
- const p={v:2,identity:id?{id,secret}:null,session:null,settings:{},cookies:{},assets:[],playlists:[]};
- if(id){try{p.session=JSON.parse(sessionStorage.getItem(SESSION)||'null')}catch{}}
+ const p={v:2,identity:id?{id,secret}:null,settings:{},cookies:{},assets:[],playlists:[]};
  const keys=Object.fromEntries(Array.from({length:localStorage.length},(_,i)=>[localStorage.key(i),true]));
  for(const k of savedKeys(keys,id)){const v=localStorage.getItem(k);if(v!==null)p.settings[k]=v}
  for(const pair of document.cookie.split(';')){const i=pair.indexOf('=');if(i<0)continue;const k=pair.slice(0,i).trim();if(Object.hasOwn(COOKIE_VALUES,k))p.cookies[k]=pair.slice(i+1)}
@@ -255,20 +252,15 @@ function restore(p){
   skipped++;
  }
  if(p.identity){writes[ID]=p.identity.id;writes[SECRET]=p.identity.secret}
- const before=new Map(Object.keys(writes).map(k=>[k,localStorage.getItem(k)])),oldSession=sessionStorage.getItem(SESSION);
+ const before=new Map(Object.keys(writes).map(k=>[k,localStorage.getItem(k)]));
  try{
   for(const [k,v] of Object.entries(writes))localStorage.setItem(k,v);
-  if(p.session&&p.identity&&validSession(p.session,p.identity.id)){
-   let existing;try{existing=JSON.parse(oldSession||'null')}catch{}
-   if(!validSession(existing,p.identity.id)||existing.expiresAt<p.session.expiresAt)sessionStorage.setItem(SESSION,JSON.stringify(p.session));
-  }
   for(const [k,v] of Object.entries(p.cookies)){
    if(document.cookie.split(';').some(x=>x.trim().startsWith(k+'='))){if(!document.cookie.split(';').some(x=>x.trim()===k+'='+v))skipped++;continue}
    document.cookie=k+'='+v+'; Max-Age=31536000; Path=/; SameSite=Lax; Secure';
   }
  }catch(e){
   for(const [k,v] of before){try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}
-  try{oldSession===null?sessionStorage.removeItem(SESSION):sessionStorage.setItem(SESSION,oldSession)}catch{}
   throw e;
  }
  return {skipped,personal:true};
@@ -375,6 +367,9 @@ async function receive(){
  const plain=await unpackPlain(new Uint8Array(wire));
  const p=sanitize(JSON.parse(decoder.decode(plain)));
  const restored=restore(p);
+ // Require a new visitor login only after an authenticated handoff has been restored.
+ sessionStorage.removeItem(SESSION);
+ sessionStorage.setItem('linkBaseSkipAdminSsoV1','1');
  message('公開キャッシュを準備しています。');
  const [playlistOK,warmed]=await Promise.all([p.playlists.length&&restored.personal?playlistStore(true,p.playlists):Promise.resolve(!p.playlists.length),warmAssets(p.assets)]);
  const issues=restored.skipped+p.omitted+(playlistOK?0:1);
