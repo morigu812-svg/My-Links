@@ -179,7 +179,7 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
 <details class="sidebar-log-folder" id="sidebarOperationsFolder"><summary class="side-item" data-lb-icon-tone="violet" aria-label="コンテンツ"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">コンテンツ</span><span class="lb-rail-label" aria-hidden="true">コンテンツ</span><span class="log-folder-chevron" aria-hidden="true">›</span></summary><div class="sidebar-log-items"><a class="side-item" id="sideVirtualGame" href="./virtual/" data-lb-icon-tone="violet" aria-label="LINK BASE GAMES"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M7 7h10c2.8 0 4.2 2.4 4.7 5.7l.3 2.2c.5 3.6-2.3 5-4.4 2.7L15 15H9l-2.6 2.6c-2.1 2.3-4.9.9-4.4-2.7l.3-2.2C2.8 9.4 4.2 7 7 7Z"/><path d="M7 10v5m-2.5-2.5h5"/><circle cx="16" cy="11" r=".85" fill="currentColor" stroke="none"/><circle cx="19" cy="14" r=".85" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">LINK BASE GAMES</span><span class="lb-rail-label" aria-hidden="true">ゲーム</span></a>
 <button class="side-item" type="button" id="sidebarMusicFolder" data-lb-icon-tone="violet" aria-label="曲"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="18" cy="15.5" rx="3" ry="2.5"/></svg></span><span class="lb-side-title">曲</span><span class="lb-rail-label" aria-hidden="true">曲</span></button>
 <button class="side-item" type="button" id="sideMemos" data-lb-icon-tone="blue" aria-label="メモ帳"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><span class="lb-side-title">メモ帳</span></button>
-<button class="side-item" type="button" id="openEmojiBroadcast" aria-haspopup="dialog" data-lb-icon-tone="amber" aria-label="絵文字配信"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="9" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r=".9" fill="currentColor" stroke="none"/><path d="M8 14a4.5 4.5 0 0 0 8 0"/></svg></span><span class="lb-side-title">絵文字配信</span></button></div></details>
+</div></details>
 <button class="side-item" type="button" id="sidebarSettingsFolder" data-lb-icon-tone="neutral" aria-label="設定" aria-controls="adminSettingsPanel"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 2.8h4l.7 3 2 .9 2.7-1.6 2 3.4-2.3 2 .1 2.3 2.2 2-2 3.4-2.7-1.5-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.5-2-3.4 2.2-2 .1-2.3-2.3-2 2-3.4 2.7 1.6 2-.9z"/><circle cx="12" cy="12" r="3.1"/></svg></span><span class="lb-side-title">設定</span><span class="lb-rail-label" aria-hidden="true">設定</span></button>
 </aside>
     <main class="finder-content">
@@ -503,8 +503,7 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
   <iframe id="memoFrame" class="memo-overlay-frame" title="メモ帳" src="about:blank"></iframe>
 </section>
 <link rel="stylesheet" href="./thumbnail-editor.css?v=1"><script src="./thumbnail-editor.js?v=720"></script>
-<script src="./emoji-broadcast.js?v=public-chat-off1"></script>
-<script src="./right-sidebar-usage.js?v=2"></script><link rel="stylesheet" href="./chat-device-notifications.css?v=3"><script>(()=>{const trigger=document.getElementById('lbDeviceChatSettings'),dialog=document.getElementById('lbDeviceChatDialog'),status=document.getElementById('lbDeviceChatStatus');function recover(){if(trigger.dataset.lbPushReady==='1')return;if(!dialog.open)dialog.showModal();status.textContent='通知機能の読み込みが完了していません。再試行しています。通信を確認してください。';window.LinkBaseStartup?.retry();}trigger.addEventListener('click',recover);dialog.addEventListener('click',event=>{if(event.target.closest?.('[data-lb-push-switch]'))recover();});})()</script><script src="./chat-device-notifications.js?v=7"></script><link rel="stylesheet" href="./improvement-requests.css?v=1"><script src="./improvement-requests.js?v=1"></script><link rel="stylesheet" href="./view-history.css?v=5"><script src="./view-history.js?v=6"></script><script src="./admin-page.js?v=profile-actions1"></script>
+<script src="./right-sidebar-usage.js?v=2"></script><link rel="stylesheet" href="./chat-device-notifications.css?v=3"><script>(()=>{const trigger=document.getElementById('lbDeviceChatSettings'),dialog=document.getElementById('lbDeviceChatDialog'),status=document.getElementById('lbDeviceChatStatus');function recover(){if(trigger.dataset.lbPushReady==='1')return;if(!dialog.open)dialog.showModal();status.textContent='通知機能の読み込みが完了していません。再試行しています。通信を確認してください。';window.LinkBaseStartup?.retry();}trigger.addEventListener('click',recover);dialog.addEventListener('click',event=>{if(event.target.closest?.('[data-lb-push-switch]'))recover();});})()</script><script src="./chat-device-notifications.js?v=7"></script><link rel="stylesheet" href="./improvement-requests.css?v=1"><script src="./improvement-requests.js?v=1"></script><link rel="stylesheet" href="./view-history.css?v=5"><script src="./view-history.js?v=6"></script><script src="./admin-page.js?v=no-emoji1"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=2">
 <div id="lc-page-guide-overlay" aria-hidden="true">
@@ -670,41 +669,9 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
 </script>
 
 <link rel="stylesheet" href="./display-mode.css?v=21">
-<link rel="stylesheet" href="./emoji-broadcast.css?v=2">
 <link rel="stylesheet" href="./ui-interaction.css?v=scroll3">
 
 <script src="./display-mode.js?v=bright1"></script>
-<dialog id="emojiBroadcastDialog" aria-labelledby="emojiBroadcastTitle">
- <form method="dialog">
-  <header><h2 id="emojiBroadcastTitle">絵文字配信</h2><button class="btn" type="submit">閉じる</button></header>
-  <fieldset id="emojiBroadcastSettings" disabled>
-   <legend>配信設定</legend>
-   <label for="emojiBroadcastValue">絵文字</label>
-   <input id="emojiBroadcastValue" maxlength="32" placeholder="❄️" autocomplete="off">
-   <fieldset class="lb-emoji-broadcast-screens">
-    <legend>配信先</legend>
-    <div class="lb-season-choices">
-     <label class="lb-season-choice"><input type="radio" name="emoji-broadcast-destination" value="non-chat" checked> チャット以外の全画面</label>
-     <label class="lb-season-choice"><input type="radio" name="emoji-broadcast-destination" value="chat"> チャット</label>
-    </div>
-   </fieldset>
-   <div id="emojiBroadcastChatField" hidden>
-    <label for="emojiBroadcastChat">どのチャット</label>
-    <select id="emojiBroadcastChat">
-     <option value="">チャットを選ぶ</option>
-     <option value="visitor-direct">利用者との個人トーク</option>
-     <option value="staff-group">管理者の全体トーク</option>
-     <option value="staff-direct">管理者の個別トーク</option>
-    </select>
-   </div>
-   <div class="lb-emoji-broadcast-actions">
-    <button id="emojiBroadcastPublish" type="button" class="btn">配信する</button>
-    <button id="emojiBroadcastStop" type="button" class="btn">配信を停止</button>
-   </div>
-  </fieldset>
-  <p id="emojiBroadcastStatus" role="status"></p>
- </form>
-</dialog>
 
 <link id="lb-terms-simulation-style" rel="stylesheet" href="./ui-admin-terms.css?v=1">
 <dialog id="lbTermsSimulation" aria-labelledby="lbTermsSimulationTitle">
