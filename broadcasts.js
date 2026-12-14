@@ -26,17 +26,14 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  const announcementPanel=!admin?el('section'):null;
  const announcementStatus=!admin?el('p','','lb-broadcast-status'):null;
  if(announcementPanel){announcementPanel.id='visitorAnnouncementsPanel';window.mountLinkBaseVisitorPanel(announcementPanel,'お知らせ一覧','visitorAnnouncementsTab');}
- const region=el('section',undefined,'lb-announcements');region.hidden=true;region.setAttribute('aria-label','管理者からのお知らせ');
- const strip=document.getElementById('visitorCounterStrip');if(!admin&&strip)strip.after(region);
- const notices=el('div',undefined,'lb-survey-notifications');notices.setAttribute('aria-label','アンケート通知');document.body.append(notices);
- // Align to the search field itself, including Safari safe areas and mobile toolbar wrapping.
+ const notices=el('div',undefined,'lb-survey-notifications');notices.setAttribute('aria-label','お知らせ・アンケート通知');notices.setAttribute('aria-live','polite');document.body.append(notices);
+ // The stack starts immediately below the search field and ends at the viewport's right safe edge.
  const searchBox=!admin?document.querySelector('#linksPanel .toolbar-search'):null;
  function alignSurveyNotices(){
   if(!searchBox||typeof searchBox.getBoundingClientRect!=='function')return;
   const r=searchBox.getBoundingClientRect();if(r.width<=0||r.height<=0)return;
   notices.style.top=Math.round(r.bottom+6)+'px';
-  notices.style.right=Math.max(8,Math.round(window.innerWidth-r.right))+'px';
-  notices.style.maxWidth=Math.max(0,Math.min(380,Math.round(r.right-12)))+'px';
+  // The right inset is controlled by CSS so the reload button never shifts the stack left.
  }
  if(searchBox&&typeof window.addEventListener==='function'){
   window.addEventListener('resize',alignSurveyNotices,{passive:true});
@@ -44,13 +41,13 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   if(typeof ResizeObserver==='function')new ResizeObserver(alignSurveyNotices).observe(searchBox);
  }
  function render(){
-  region.replaceChildren();notices.replaceChildren();region.hidden=true;
+  notices.replaceChildren();
   if(!getToken())return;
   let latestNoticeShown=false;
   for(const item of items.filter(i=>i.active)){
    if(item.kind==='notice'){
     if(latestNoticeShown)continue;latestNoticeShown=true;
-    region.hidden=false;const title=button(item.title,()=>showAnnouncements(item.id));title.classList.add('lb-notice-title-link');region.append(title);
+    const title=button(item.title,()=>showAnnouncements(item.id));title.classList.add('lb-notice-title-link');notices.append(title);
    }else if(!item.answered){notices.append(button('管理者からアンケートが届いています［'+item.title+'］',()=>answer(item)));}
   }
   alignSurveyNotices();

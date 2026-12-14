@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-inline-edit1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-login-edge1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -21,7 +21,7 @@ var STATIC_ASSETS = [
  './improvement-requests.js?v=1',
  './improvement-requests.css?v=1',
  './startup-features.js?v=startup-fix1',
- './right-site-panel.css?v=17',
+ './right-site-panel.css?v=18',
  './right-site-panel.js?v=9',
  './right-sidebar-usage.js?v=2',
  './sidebar-resize.js?v=3',
@@ -74,15 +74,15 @@ var STATIC_ASSETS = [
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=visitor-polish1',
+ './index-page.js?v=login-links1',
  './memos-page.css?v=3',
  './memos-page.js?v=navall3',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=navall2',
   './visitor-main-panels.js?v=navall1',
-  './broadcasts.js?v=survey-position1',
-  './broadcasts.css?v=5',
+  './broadcasts.js?v=edge-notices1',
+  './broadcasts.css?v=6',
   './virtual/arcade/core.mjs',
   './virtual/arcade/common-ranking.html',
   './virtual/arcade/common-ranking.mjs',

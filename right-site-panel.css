@@ -213,8 +213,14 @@ html body :is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.finder-c
  height:100%;min-height:0!important;overflow-y:auto!important;
  overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;
 }
-#loginPanel .lb-login-links{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:20px;font-size:12px}
-#loginPanel .lb-login-links a{position:static!important;display:inline-flex;align-items:center;min-height:36px;padding:0!important;margin:0!important;color:inherit!important}
+/* Login-only shortcut outside the lower-right edge of the Finder window. */
+html body #loginPanel.login-window{width:min(560px,100%)!important;max-width:560px!important}
+html body #loginPanel+.lb-login-links{box-sizing:border-box;display:flex;justify-content:flex-end;align-items:center;width:min(560px,100%);margin:6px auto 0;padding:0 4px max(4px,env(safe-area-inset-bottom,0px));font-size:13px}
+html body #loginPanel:is(.hidden,[hidden])+.lb-login-links{display:none!important}
+html body #loginPanel+.lb-login-links a{position:static!important;display:inline-flex;align-items:center;min-height:44px;padding:0 8px!important;margin:0!important;color:inherit!important;text-decoration:none}
+html body #loginPanel+.lb-login-links a:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:6px}
+@media(max-width:520px){html body #loginPanel.login-window{min-height:0!important;height:auto!important}}
+
 
 /* Join the left pane to the exact center of its draggable divider.
    The remaining half of the divider remains the resize hit target. */

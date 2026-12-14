@@ -18,3 +18,7 @@ html body .lb-survey-notifications button{
  box-shadow:0 3px 12px #0005!important;
 }
 @media(prefers-reduced-transparency:reduce){html body .lb-survey-notifications button{background:#09182d!important}}
+
+/* Announcements and unanswered surveys share the right-aligned notification stack. */
+html body .lb-survey-notifications{right:env(safe-area-inset-right,0px)!important;max-width:min(380px,calc(100vw - 12px - env(safe-area-inset-right,0px)))!important;margin:0!important}
+html body .lb-survey-notifications .lb-notice-title-link{width:100%;text-align:left!important;overflow-wrap:anywhere}
