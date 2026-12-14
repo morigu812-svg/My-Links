@@ -25,3 +25,32 @@ html body .sidebar .sidebar-customize-trigger{white-space:normal;font-size:14px}
 @media(max-width:400px){.sidebar-customize-dialog .sidebar-customize-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:5px}.sidebar-customize-dialog .sidebar-customize-row button{min-width:36px;padding-inline:6px}.sidebar-customize-dialog .sidebar-customize-actions>button{flex:1 1 auto;white-space:normal}}
 
 .sidebar-customize-dialog .order-item-label{flex:1;min-width:0;overflow-wrap:anywhere}
+
+/* iOS-style edit mode directly inside the existing sidebar, with a separate
+   pointer-following preview and a true insertion slot in the list. */
+html body :is(#linksPanel,#finderWindow) #mobileSidebar.lb-sidebar-editing>:not(.lb-sidebar-edit):not(.mobile-menu-close){display:none!important}
+html body :is(#linksPanel,#finderWindow) #mobileSidebar>.lb-sidebar-edit[hidden]{display:none!important}
+html body :is(#linksPanel,#finderWindow) #mobileSidebar>.lb-sidebar-edit{display:flex!important;flex-direction:column;gap:10px;flex:0 0 auto;width:100%;min-width:0;color:inherit;box-sizing:border-box;padding:0 3px 12px}
+.lb-sidebar-edit-head{display:flex;flex-direction:column;gap:8px;position:sticky;top:0;z-index:3;padding:7px 2px 10px;background:var(--lb-side-bg,#14273d);border-bottom:1px solid var(--lb-side-border,#355065)}
+.lb-sidebar-edit-head strong{font-size:15px;line-height:1.4}
+.lb-sidebar-edit-head small,.lb-sidebar-edit-status{font-size:11px;line-height:1.45;margin:0;overflow-wrap:anywhere}
+.lb-sidebar-edit-status:empty{display:none}
+.lb-sidebar-edit-actions{display:flex;flex-wrap:wrap;gap:5px}
+html body .lb-sidebar-edit :is(.lb-sidebar-edit-actions button,.lb-sidebar-edit-reset){flex:1 1 auto;min-height:36px;padding:5px 7px!important;border:1px solid currentColor!important;border-radius:9px!important;background:transparent!important;color:inherit!important;font:inherit;font-size:12px!important;white-space:normal;box-shadow:none!important}
+html body .lb-sidebar-edit .lb-edit-done{background:#3478f6!important;border-color:#3478f6!important;color:#fff!important}
+.lb-sidebar-edit-list{display:flex;flex-direction:column;gap:7px;min-width:0;padding:3px 1px;touch-action:pan-y}
+.lb-sidebar-edit-row{display:block;flex:0 0 auto;min-width:0;position:relative;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:11px}
+.lb-sidebar-edit-card{display:flex;align-items:center;gap:7px;box-sizing:border-box;width:100%;min-height:44px;min-width:0;padding:5px 6px;border:1px solid var(--lb-side-border,#54728c);border-radius:10px;background:var(--lb-side-bg,#14273d);color:inherit;transform-origin:50% 50%;animation:lb-sidebar-jiggle .19s ease-in-out infinite alternate;animation-delay:var(--lb-jiggle-delay,0s)}
+@keyframes lb-sidebar-jiggle{from{transform:rotate(-1.1deg)}to{transform:rotate(1.1deg)}}
+.lb-sidebar-edit-card .lb-side-icon,.lb-edit-fallback-icon{display:grid;place-items:center;flex:0 0 18px;width:18px;height:18px;font-size:18px}
+.lb-sidebar-edit-card .lb-side-icon svg{width:18px;height:18px}
+.lb-sidebar-edit-label{flex:1;min-width:0;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.lb-sidebar-edit-grip{flex:0 0 auto;font-size:19px;line-height:1;opacity:.72;cursor:grab}
+html body .lb-sidebar-edit-card .lb-sidebar-edit-visibility{flex:0 0 29px;min-width:29px!important;min-height:29px!important;width:29px!important;height:29px!important;border-radius:50%!important;border:1px solid currentColor!important;padding:0!important;display:grid!important;place-items:center;background:transparent!important;color:inherit!important;font-size:18px!important;line-height:1!important;box-shadow:none!important;touch-action:manipulation}
+.lb-edit-hidden .lb-sidebar-edit-label,.lb-edit-hidden .lb-side-icon{opacity:.48}
+.lb-edit-placeholder{outline:1px dashed #a6c8f3;outline-offset:-1px;background:#8bb6ef1b;min-height:44px}
+.lb-edit-placeholder>.lb-sidebar-edit-card{visibility:hidden;animation:none}
+.lb-edit-dragging .lb-sidebar-edit-card{animation-play-state:paused}
+html body>.lb-sidebar-edit-ghost{position:fixed!important;left:0;top:0;z-index:2147483000;pointer-events:none!important;will-change:transform;color:var(--lb-side-text,#eef6ff);font-family:inherit;box-sizing:border-box}
+.lb-sidebar-edit-ghost>.lb-sidebar-edit-card{animation:none!important;transform:none!important;height:100%;background:var(--lb-side-bg,#18334f);box-shadow:0 8px 22px #0006;border-color:#86b8ed}
+@media(prefers-reduced-motion:reduce){.lb-sidebar-edit-card{animation:none!important}}
