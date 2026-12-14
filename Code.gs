@@ -1514,7 +1514,7 @@ function saveLink(input, adminToken) {
       }
     }
 
-    if(Object.prototype.hasOwnProperty.call(input,'expectedUpdatedAt') && (targetRow ? input.expectedUpdatedAt!==toIso_(rowValues[columns['更新日時']-1]) : input.expectedUpdatedAt!==null)) throw new Error('別の変更が保存されています。入力を保持したまま最新の内容を確認してください。');
+
     let firstPublishedAt=targetRow ? (rowValues[columns['初回公開日時']-1]||'') : '未公開';
     if(firstPublishedAt==='未公開'&&input.visibleToVisitors!==false)firstPublishedAt=now;
     const action = targetRow ? '編集' : '追加';
@@ -1536,6 +1536,11 @@ function saveLink(input, adminToken) {
       '更新日時': now
     };
 
+    if(Object.prototype.hasOwnProperty.call(input,'expectedUpdatedAt') && (action==='編集' ? input.expectedUpdatedAt!==toIso_(rowValues[columns['更新日時']-1]) : input.expectedUpdatedAt!==null)) {
+      const same=action==='編集'&&Object.keys(valuesByHeader).filter(h=>!['作成日時','更新日時','初回公開日時'].includes(h)).every(h=>String(rowValues[columns[h]-1]??'')===String(valuesByHeader[h]??''));
+      if(same)return refreshLinksCacheFromSheet_(sheet);
+      throw new Error('別の変更が保存されています。入力を保持したまま最新の内容を確認してください。');
+    }
     Object.keys(valuesByHeader).forEach(header => {
       rowValues[columns[header] - 1] = valuesByHeader[header];
     });
@@ -1710,9 +1715,9 @@ function rowToTrashValues_(rowValues, columns) {
 function moveRowToTrash_(rowValues, columns) {
   const trashSheet = ensureTrashSheet_();
   const width = Math.max(TRASH_HEADERS.length, trashSheet.getLastColumn());
-  const values = rowToTrashValues_(rowValues, columns);
-  while (values.length < width) values.push('');
-  trashSheet.appendRow(values.slice(0, width));
+  const values = rowToTrashValues_(rowValues, columns), mapped=new Array(width).fill(''), trashColumns=getTrashColumnMap_(trashSheet);
+  TRASH_HEADERS.forEach((header,index)=>{mapped[trashColumns[header]-1]=values[index];});
+  trashSheet.appendRow(mapped);
 }
 
 function trashRowToItem_(row, columns) {

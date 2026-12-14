@@ -1087,6 +1087,7 @@ function openForm(link) {
       const saved=await serverCall('saveLink', input);
       if(!Array.isArray(saved?.links)||!saved.links.some(l=>String(l.id)===String(input.id)))throw new Error('保存結果を確認できませんでした。入力内容は保持されています。');
       if(saveToken!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
+      editingUpdatedAt=String(saved.links.find(l=>String(l.id)===String(input.id)).updatedAt||'');
       apply(saved);
       $('dlg').close();
       setStatus('保存しました。', '');
