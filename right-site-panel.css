@@ -251,3 +251,25 @@ html body :is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.finder-c
   border-bottom-width:0!important;
  }
 }
+
+/* The visitor sidebar follows the remaining viewport, not its content height. */
+@media(min-width:761px){
+ html body>main.wrap>#linksPanel.finder-window:not([hidden]):not(.hidden)>#lbFinderLayout.finder-layout{
+  flex:1 1 0!important;height:0!important;min-height:0!important;max-height:none!important;
+ }
+ html body #linksPanel#linksPanel>#lbFinderLayout.finder-layout:not(.lb-left-sidebar-hidden)>.sidebar{
+  box-sizing:border-box!important;position:relative!important;inset:auto!important;display:flex!important;
+  flex-direction:column!important;justify-content:flex-start!important;align-items:stretch!important;align-self:stretch!important;
+  height:100%!important;min-height:0!important;max-height:100%!important;overflow-x:hidden!important;overflow-y:auto!important;
+ }
+ html body #linksPanel#linksPanel>#lbFinderLayout.finder-layout>.sidebar>*{flex-shrink:0!important}
+}
+html body #linksPanel#linksPanel .sidebar .sidebar-account{
+ flex:0 0 auto!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ width:100%!important;position:static!important;inset:auto!important;gap:3px
+}
+html body #linksPanel .sidebar #visitorAdminLink{display:flex!important;flex:0 0 auto!important;align-items:center!important;text-decoration:none!important;width:100%!important}
+@media(max-width:760px){
+ html body #linksPanel#linksPanel>#lbFinderLayout.finder-layout{height:0!important;flex:1 1 0!important;min-height:0!important}
+ html body #linksPanel#linksPanel>#lbFinderLayout.finder-layout>.sidebar{height:100dvh!important;max-height:100dvh!important;min-height:0!important;overflow-y:auto!important;justify-content:flex-start!important}
+}

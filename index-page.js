@@ -1094,8 +1094,9 @@ async function refreshVisitorCounter() {
       throw new Error('来客数を取得できませんでした。');
     }
     $('visitorCounterToday').textContent = Number(stats.today).toLocaleString('ja-JP') + '人';
-    $('visitorCounterTotal').textContent = Number(stats.total).toLocaleString('ja-JP') + '人';
-    $('visitorCounterStatus').textContent = '1ブラウザにつき1日1回・日本時間で集計';
+    const estimated = stats.estimatedUsers;
+    $('visitorCounterTotal').textContent = Number.isSafeInteger(estimated)&&estimated>=0 ? estimated.toLocaleString('ja-JP') + '人' : '—';
+    $('visitorCounterStatus').textContent = Number.isSafeInteger(estimated)&&estimated>=0 ? '' : '推定ユーザー数はGAS更新後に表示されます。';
   } catch (error) {
     if (token !== visitorToken) return;
     $('visitorCounterStatus').textContent = '来客数を取得できません（GASの更新が必要な可能性があります）。';

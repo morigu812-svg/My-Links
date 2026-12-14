@@ -8,7 +8,8 @@ window.setupLinkBaseViewHistory=({root,read,restore,getSession,getRoute,canLeave
  const back=button('←','lb-history-arrow'),forward=button('→','lb-history-arrow');
  bar.classList.add('lb-view-navigation');
  for(const [b,label] of [[back,'前の画面に戻る'],[forward,'次の画面に進む']]){b.title=label;b.setAttribute('aria-label',label);bar.append(b);}
- for(const node of [...bar.children])if(node!==back&&node!==forward)node.hidden=true;
+ // Keep the original red, yellow and green window controls next to navigation.
+ for(const node of [...bar.children])if(node!==back&&node!==forward&&node.tagName==='SPAN')node.hidden=false;
  let session='',entries=[],index=-1,restoring=false,frame=0,scrollFrame=0,epoch=0;
  const selectors=['.finder-content','.sidebar','.workspace','.click-log-panel','.click-log-table-wrap','.chat-messages','.chat-table-wrap','.staff-message-scroll','.visitor-dm-thread','.visitor-dm-list','.admin-settings-page','.lb-visitor-main-panel','.official-panel','.filter-access-panel','.memo-overlay'];
  const panelSelector='.admin-settings-page,.lb-visitor-main-panel,.chat-main-panel,.chat-overlay,.official-panel,.click-log-panel,.filter-access-panel,.memo-overlay,.visitor-dm-main';
@@ -60,6 +61,7 @@ window.setupLinkBaseViewHistory=({root,read,restore,getSession,getRoute,canLeave
      const b=button('← 戻る','lb-screen-back');b.onclick=()=>move(-1,true);panel.prepend(b);
    }
    for(const dialog of document.querySelectorAll('dialog[open]:not(.visitor-dm-main),[role="dialog"][aria-modal="true"]')){
+     if(dialog.matches('#lc-share-dialog,#lc-page-guide-dialog,#lbVisitorTerms,#lbTermsSimulation')){dialog.querySelector(':scope > .lb-dialog-back')?.remove();continue;}
      if(!visible(dialog))continue;const target=cancelControl(dialog),existing=dialog.querySelector(':scope > .lb-dialog-back');
      if(existing){if(existing.hidden!==!target)existing.hidden=!target;if(existing.disabled!==!!target?.disabled)existing.disabled=!!target?.disabled;continue;}
      if(!target)continue;

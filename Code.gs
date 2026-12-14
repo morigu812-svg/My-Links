@@ -4002,16 +4002,19 @@ function getVisitorCounterStats(viewerToken) {
   const last = sheet ? sheet.getLastRow() : 0;
   const counts = Object.create(null);
   let total = 0;
+  const uniqueBrowsers = new Set();
   if (last >= 2) {
-    const values = sheet.getRange(2, 1, last - 1, 1).getValues();
+    const values = sheet.getRange(2, 1, last - 1, 2).getValues();
     values.forEach(row => {
       const day = visitorCounterDateKey_(row[0]);
       if (!day || day < VISITOR_COUNTER_MIN_DATE) return;
       counts[day] = (counts[day] || 0) + 1;
       total++;
+      const digest=String(row[1]||'').trim().toLowerCase();
+      if(/^[a-f0-9]{64}$/.test(digest))uniqueBrowsers.add(digest);
     });
   }
-  const result = {today: counts[today] || 0, total: total, date: today};
+  const result = {today: counts[today] || 0, total: total, date: today, estimatedUsers:uniqueBrowsers.size};
   if (isSessionValid_('ADMIN', viewerToken)) {
     // 直近30日については来客0の日も表示する。
     const keys = new Set(Object.keys(counts));

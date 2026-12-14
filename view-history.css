@@ -13,3 +13,18 @@ html body #memoOverlay>.lb-screen-back{position:absolute;left:12px;top:8px;z-ind
 @media(pointer:coarse){html body :is(.lb-screen-back,.lb-dialog-back){min-height:44px}}
 
 html body :is(.lb-screen-back,.lb-dialog-back){min-height:44px}
+
+html body :is(#linksPanel,#finderWindow)>.finder-toolbar>.traffic-lights.lb-view-navigation{
+ flex-wrap:nowrap!important;min-width:max-content!important;justify-content:flex-start!important
+}
+html body #linksPanel>.finder-toolbar>.traffic-lights.lb-view-navigation>span{
+ display:inline-block!important;flex:0 0 12px!important;width:12px!important;height:12px!important;min-width:12px!important;
+ border-radius:50%!important;visibility:visible!important;opacity:1!important;pointer-events:none!important
+}
+html body #linksPanel>.finder-toolbar>.traffic-lights.lb-view-navigation>.traffic-red{background:#ff5f57!important}
+html body #linksPanel>.finder-toolbar>.traffic-lights.lb-view-navigation>.traffic-yellow{background:#febc2e!important}
+html body #linksPanel>.finder-toolbar>.traffic-lights.lb-view-navigation>.traffic-green{background:#28c840!important}
+@media(max-width:760px){
+ html body :is(#linksPanel,#finderWindow)>.finder-toolbar:has(>.lb-view-navigation){grid-template-columns:max-content minmax(0,1fr) auto!important}
+ html body :is(#linksPanel,#finderWindow)>.finder-toolbar>.lb-view-navigation>button{width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important}
+}

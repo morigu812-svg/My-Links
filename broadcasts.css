@@ -7,3 +7,14 @@
 .lb-broadcast-dialog :is(input,textarea,select){min-width:0;max-width:100%}
 .lb-broadcast-dialog .lb-broadcast-actions>*{min-width:0;white-space:normal}
 @media(max-width:600px){.lb-broadcast-dialog,.finder-content>section.lb-broadcast-dialog{padding:16px}.lb-broadcast-dialog :is(input,textarea,select){font-size:16px}.lb-broadcast-dialog .lb-broadcast-actions>*{flex:1 1 120px}.lb-broadcast-card button{max-width:100%;white-space:normal}.lb-survey-notifications{right:max(12px,env(safe-area-inset-right));top:calc(72px + env(safe-area-inset-top));max-width:calc(100vw - 24px)}}
+
+/* Survey toast: translucent dark material with opaque, high contrast text. */
+html body .lb-survey-notifications{z-index:10024;gap:6px;overflow-y:auto;max-height:min(40dvh,300px)}
+html body .lb-survey-notifications button{
+ background:rgba(9,24,45,.90)!important;color:#fff!important;
+ border:1px solid rgba(180,218,255,.68)!important;border-radius:12px!important;
+ -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+ font-weight:600;opacity:1!important;text-shadow:0 1px 2px #001226;
+ box-shadow:0 3px 12px #0005!important;
+}
+@media(prefers-reduced-transparency:reduce){html body .lb-survey-notifications button{background:#09182d!important}}
