@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-no-overview1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-icon-rail1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -21,10 +21,10 @@ var STATIC_ASSETS = [
  './improvement-requests.js?v=1',
  './improvement-requests.css?v=1',
  './startup-features.js?v=startup-fix1',
- './right-site-panel.css?v=20',
+ './right-site-panel.css?v=21',
  './right-site-panel.js?v=9',
  './right-sidebar-usage.js?v=2',
- './sidebar-resize.js?v=3',
+ './sidebar-resize.js?v=4',
  './site-refresh.js?v=1',
  './thumbnail-editor.js?v=720',
  './thumbnail-editor.css?v=1',
@@ -81,7 +81,7 @@ var STATIC_ASSETS = [
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=navall2',
   './visitor-main-panels.js?v=navall1',
-  './broadcasts.js?v=admin-groups1',
+  './broadcasts.js?v=icon-rail1',
   './broadcasts.css?v=6',
   './virtual/arcade/core.mjs',
   './virtual/arcade/common-ranking.html',
