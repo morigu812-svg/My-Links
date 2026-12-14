@@ -1560,9 +1560,27 @@ window.setupRightSidebarUsage?.({getToken:()=>visitorToken,send:(records,token)=
 window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
 
 
-window.setupLinkBaseViewHistory?.({root:$('linksPanel'),getSession:()=>visitorToken,panels:['openChat','openPrivateChat','visitorMusicTab','visitorAnnouncementsTab'],
+window.setupLinkBaseViewHistory?.({root:$('linksPanel'),getSession:()=>visitorToken,
+ getRoute:()=>{
+   if(document.querySelector('#linksPanel .visitor-dm-main[open]'))return 'openPrivateChat';
+   if(chatOverlay.classList.contains('open'))return 'openChat';
+   return document.querySelector('#linksPanel [data-lb-history-route]:not([hidden])')?.dataset.lbHistoryRoute||'list';
+ },
  read:()=>({view,category:selectedCategory,query:$('search').value}),
- restore:(route,s)=>{if(route!=='list'){$(route)?.click();return;}document.querySelector('[data-view="'+(s.view||'all')+'"]')?.click();view=s.view;selectedCategory=s.category;$('search').value=s.query||'';render();}
+ canLeave:route=>{
+   if(visitorReplyLocked)return false;
+   if(route==='openPrivateChat')return viewerDirectChat.canNavigate();
+   if(route==='openChat'&&(chatSend.disabled||chatInput.value.trim()&&!confirm('入力中のメッセージを破棄しますか？')))return false;
+   return true;
+ },
+ restore:async(route,s)=>{
+   if(visitorReplyLocked)return;
+   if(route==='openChat'){await openChat();return;}
+   if(route==='openPrivateChat'){openVisitorPrivateChat();return;}
+   if(route!=='list'){$(route)?.click();return;}
+   document.querySelector('[data-view="'+(s.view||'all')+'"]')?.click();
+   view=s.view||'all';selectedCategory=s.category||'';$('search').value=s.query||'';render();
+ }
 });
 
 })();

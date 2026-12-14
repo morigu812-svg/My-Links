@@ -336,7 +336,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
 
   function mountAdminSettingsPanel(panel, title, sidebarId) {
-    panel.classList.add('admin-settings-page');
+    panel.classList.add('admin-settings-page');panel.dataset.lbHistoryRoute=sidebarId;
     panel.setAttribute('aria-label',title);
     panel.hidden=true;
     Object.defineProperty(panel,'open',{get:()=>!panel.hidden});
@@ -4027,6 +4027,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     updateChatSendStatus('staffChatSendStatus', '');
     if (room !== staffActiveRoom || reset) staffImagePreviews.clear();
     staffActiveRoom = room;
+    document.dispatchEvent(new Event('lb:navigation-change'));
     staffChat.dataset.emojiChat = room === null ? '' : room ? 'staff-direct' : 'staff-group';
     showStaffPeerPresence(null);
     if (room) void refreshStaffPresence();
@@ -4736,9 +4737,39 @@ window.setupLinkBaseEmojiBroadcast?.({
 
 
 
-window.setupLinkBaseViewHistory?.({root:$('finderWindow'),getSession:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',panels:['sideStaffChat','sideVisitorPersonalChat','sideChat','sidebarMusicFolder','sideOverview','sideLogDashboard','sideClickLogs','sideVisitorLogins','sideSecurityEvents','sideLinkOperations','sideFilterAccess','sideSchoolAccess','sideVisitorDirectory','sideVisitorWarning','sideVisitorDowntime','sidePageGroups','sideBanAppeals','sideLinkReports','sideImprovementRequests','sideTrash','sideDiagnosis','sideMemos'],
- read:()=>({view:state.view,category:state.category,query:$('search').value,directoryQuery:$('visitorDirectorySearch')?.value||'',directoryMode:$('visitorDirectoryState')?.value||'',directoryPage:visitorDirectoryPage}),
- restore:(route,s)=>{if(route!=='list'){$(route)?.click();if(route==='sideVisitorDirectory'){$('visitorDirectorySearch').value=s.directoryQuery||'';if($('visitorDirectoryState'))$('visitorDirectoryState').value=s.directoryMode||'';visitorDirectoryPage=s.directoryPage||0;filterVisitorDirectory(false);}return;}const target=document.querySelector('[data-view="'+(s.view||'all')+'"]');target?.click();state.view=s.view;state.category=s.category;state.query=s.query||'';$('search').value=state.query;updateSidebar();render();}
+window.setupLinkBaseViewHistory?.({root:$('finderWindow'),getSession:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',
+ getRoute:()=>{
+   if(memoOverlay.classList.contains('open'))return 'sideMemos';
+   if($('staffChatOverlay').classList.contains('open'))return 'sideStaffChat';
+   if($('chatOverlay').classList.contains('open'))return 'sideChat';
+   if(document.querySelector('#finderWindow .visitor-dm-main[open]'))return 'sideVisitorPersonalChat';
+   if(!clickLogPanel.hidden)return activeHistory?.side||'sideClickLogs';
+   if(!$('trashPanel').hidden)return 'sideTrash';
+   if(!$('diagnosisPanel').hidden)return 'sideDiagnosis';
+   if(filterAccessPanel?.open)return document.querySelector('#finderWindow .sidebar .selected[id]')?.id||'sideFilterAccess';
+   return document.querySelector('#finderWindow [data-lb-history-route]:not([hidden])')?.dataset.lbHistoryRoute||'list';
+ },
+ read:()=>({view:state.view,category:state.category,query:$('search').value,directoryQuery:$('visitorDirectorySearch')?.value||'',directoryMode:$('visitorDirectoryState')?.value||'',directoryPage:visitorDirectoryPage,staffRoom:staffActiveRoom,staffName:$('staffTalkTitle').textContent.replace(/とのトーク$/,''),dmTarget:adminVisitorDirectChat.navigationState().target,dmName:adminVisitorDirectChat.navigationState().name}),
+ canLeave:(route)=>{
+   if(state.busy)return false;
+   if(route==='sideStaffChat'){if($('staffChatSend').disabled)return false;if(staffInput.value.trim()||staffAttachmentInput.files.length)return confirm('入力中のメッセージと添付を破棄しますか？');}
+   if(route==='sideVisitorPersonalChat')return adminVisitorDirectChat.canNavigate();
+   return true;
+ },
+ restore:async(route,s)=>{
+   if(memoOverlay.classList.contains('open')&&route!=='sideMemos')closeIntegratedMemos();
+   if(route==='sideStaffChat'){if(!$('staffChatOverlay').classList.contains('open'))$('sideStaffChat').click();if(s.staffRoom!==staffActiveRoom)showStaffTalk(s.staffRoom,s.staffName||'',true);return;}
+   if(route==='sideVisitorPersonalChat'){adminVisitorDirectChat.open(s.dmTarget||'',s.dmName||'');return;}
+   if(route!=='list'){
+     if(route==='sideClickLogs'){activeHistory=null;openClickLogs();return;}
+     $(route)?.click();
+     if(route==='sideVisitorDirectory'){$('visitorDirectorySearch').value=s.directoryQuery||'';if($('visitorDirectoryState'))$('visitorDirectoryState').value=s.directoryMode||'';visitorDirectoryPage=s.directoryPage||0;filterVisitorDirectory(false);}
+     return;
+   }
+   document.querySelector('[data-view="'+(s.view||'all')+'"]')?.click();
+   state.view=s.view||'all';state.category=s.category||'';state.query=s.query||'';$('search').value=state.query;
+   updateSidebar();$('viewTitle').textContent=state.category|| (state.view==='recent'?'最近追加された項目':state.view==='official'?'公式リンク':'My Desktop');render();
+ }
 });
 
 window.setupRightSidebarUsage?.({getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',send:(records,token)=>serverCall('recordRightSidebarUsage',records,token)});

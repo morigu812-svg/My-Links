@@ -9,14 +9,14 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-bottom-edge2';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-navall1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
- './view-history.js?v=2',
- './view-history.css?v=1',
+ './view-history.js?v=3',
+ './view-history.css?v=2',
  './improvement-requests.js?v=1',
  './improvement-requests.css?v=1',
  './startup-features.js?v=startup-fix1',
@@ -67,19 +67,19 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=bottom2',
+ './admin-page.js?v=navall1',
  './chat-device-notifications.js?v=7',
  './chat-device-notifications.css?v=3',
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=bottom2',
+ './index-page.js?v=navall1',
  './memos-page.css?v=3',
  './memos-page.js?v=bridge-current1',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
- './visitor-direct-chat.js?v=profile5',
-  './visitor-main-panels.js?v=1',
+ './visitor-direct-chat.js?v=navall1',
+  './visitor-main-panels.js?v=navall1',
   './broadcasts.js?v=notice-policy2',
   './broadcasts.css?v=4',
   './virtual/arcade/core.mjs',
