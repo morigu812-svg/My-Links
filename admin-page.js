@@ -4743,7 +4743,7 @@ window.setupLinkBaseViewHistory?.({root:$('finderWindow'),getSession:()=>adminSe
    if($('staffChatOverlay').classList.contains('open'))return 'sideStaffChat';
    if($('chatOverlay').classList.contains('open'))return 'sideChat';
    if(document.querySelector('#finderWindow .visitor-dm-main[open]'))return 'sideVisitorPersonalChat';
-   if(!clickLogPanel.hidden)return activeHistory?.side||'sideClickLogs';
+   if(!clickLogPanel.hidden)return $('clickLogView').hidden?(activeHistory?.side||'sideClickLogs'):'sideClickLogs';
    if(!$('trashPanel').hidden)return 'sideTrash';
    if(!$('diagnosisPanel').hidden)return 'sideDiagnosis';
    if(filterAccessPanel?.open)return document.querySelector('#finderWindow .sidebar .selected[id]')?.id||'sideFilterAccess';
@@ -4759,9 +4759,9 @@ window.setupLinkBaseViewHistory?.({root:$('finderWindow'),getSession:()=>adminSe
  restore:async(route,s)=>{
    if(memoOverlay.classList.contains('open')&&route!=='sideMemos')closeIntegratedMemos();
    if(route==='sideStaffChat'){if(!$('staffChatOverlay').classList.contains('open'))$('sideStaffChat').click();if(s.staffRoom!==staffActiveRoom)showStaffTalk(s.staffRoom,s.staffName||'',true);return;}
-   if(route==='sideVisitorPersonalChat'){adminVisitorDirectChat.open(s.dmTarget||'',s.dmName||'');return;}
+   if(route==='sideVisitorPersonalChat'){if(!document.querySelector('#finderWindow .visitor-dm-main[open]'))$('sideVisitorPersonalChat').click();if(adminVisitorDirectChat.navigationState().target!==s.dmTarget)adminVisitorDirectChat.open(s.dmTarget||'',s.dmName||'');return;}
    if(route!=='list'){
-     if(route==='sideClickLogs'){activeHistory=null;openClickLogs();return;}
+     if(route==='sideClickLogs'){activeHistory=null;$('sideClickLogs').click();return;}
      $(route)?.click();
      if(route==='sideVisitorDirectory'){$('visitorDirectorySearch').value=s.directoryQuery||'';if($('visitorDirectoryState'))$('visitorDirectoryState').value=s.directoryMode||'';visitorDirectoryPage=s.directoryPage||0;filterVisitorDirectory(false);}
      return;

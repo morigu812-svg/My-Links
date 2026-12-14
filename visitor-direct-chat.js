@@ -685,7 +685,7 @@
     setInterval(() => { if (panel.open) void refresh(); }, 5000);
     setInterval(() => { void updatePresence(); }, 30000);
     window.addEventListener('pagehide', () => { mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); });
-    return {open, refresh, setBrowserName, navigationState:()=>({target:browser,name:browser?resolveBrowserName(browser):''}), canNavigate:()=>!sending&&(!input.value.trim()&&!fileInput.files?.length||window.confirm('入力中のメッセージを破棄しますか？')), close:() => { clickActivity?.close(); if (panel.open) panel.close(); }};
+    return {open, refresh, setBrowserName, navigationState:()=>({target:browser,name:browser?resolveBrowserName(browser):''}), canNavigate:()=>!sending&&(!input.value.trim()&&!selectedFile||window.confirm('入力中のメッセージを破棄しますか？')), close:() => { clickActivity?.close(); if (panel.open) panel.close(); }};
   };
 })();
 
