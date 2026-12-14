@@ -433,8 +433,10 @@ html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinder
   position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;
  }
  html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout:not(:is(:has(>.sidebar.lb-sidebar-editing),:has(>.sidebar>details[open]:not([hidden]):not(.sidebar-personal-hidden))))>.sidebar .lb-rail-label{
-  display:block!important;max-width:100%;min-width:0;flex:0 0 auto;font-size:10px!important;
-  font-weight:550;line-height:1.2!important;white-space:normal;overflow-wrap:anywhere;color:var(--lb-rail-text)!important;
+  /* Override the legacy 14-18px icon span width for the text label. */
+  display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;flex:0 0 auto;font-size:10px!important;
+  font-weight:550;line-height:1.2!important;writing-mode:horizontal-tb!important;text-align:center!important;
+  white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;overflow:hidden;text-overflow:ellipsis;color:var(--lb-rail-text)!important;
  }
  html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout:not(:is(:has(>.sidebar.lb-sidebar-editing),:has(>.sidebar>details[open]:not([hidden]):not(.sidebar-personal-hidden))))>.sidebar>details>summary::after,html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout:not(:is(:has(>.sidebar.lb-sidebar-editing),:has(>.sidebar>details[open]:not([hidden]):not(.sidebar-personal-hidden))))>.sidebar>details>summary .log-folder-chevron{
   display:none!important;

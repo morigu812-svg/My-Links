@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-icon-rail1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-icon-rail2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -21,7 +21,7 @@ var STATIC_ASSETS = [
  './improvement-requests.js?v=1',
  './improvement-requests.css?v=1',
  './startup-features.js?v=startup-fix1',
- './right-site-panel.css?v=21',
+ './right-site-panel.css?v=22',
  './right-site-panel.js?v=9',
  './right-sidebar-usage.js?v=2',
  './sidebar-resize.js?v=4',
