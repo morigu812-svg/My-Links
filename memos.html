@@ -28,16 +28,16 @@
 <div class="brand">LINK BASE / PRIVATE MEMOS</div>
 <section class="panel" id="loginPanel">
 <h1>メモ帳</h1><p>管理者ログイン後、独立したメモを追加・編集・削除できます。</p>
-<form id="loginForm"><label for="password">管理者パスワード</label><input id="password" type="password" autocomplete="current-password" required autofocus><div class="actions"><label for="memoPassword">メモ帳パスワード</label><input id="memoPassword" type="password" autocomplete="current-password" required><button id="loginButton" type="submit">ログイン</button><button class="secondary" type="button" onclick="location.href='./'">リンク一覧へ戻る</button></div><div class="error" id="loginError" role="alert"></div></form>
+<form id="loginForm"><label for="password">管理者パスワード</label><input id="password" type="password" autocomplete="current-password" required autofocus><div class="actions"><label for="memoPassword">メモ帳パスワード</label><input id="memoPassword" type="password" autocomplete="current-password" required><button id="loginButton" type="submit">ログイン</button><button class="secondary" id="memoLoginBack" type="button">← 戻る</button></div><div class="error" id="loginError" role="alert"></div></form>
 </section>
 <section class="panel hidden" id="appPanel">
 <div class="brand">MEMO WORKSPACE</div><h1>メモ帳</h1><p>メモはリンク一覧とは別の「Memos」シートに保存されます。</p>
 <div class="toolbar"><input id="search" type="search" placeholder="メモを検索" aria-label="メモを検索"><button id="newButton" type="button">＋ 新しいメモ</button></div>
 <div class="list" id="memoList" aria-live="polite" aria-busy="true"><div class="skeleton-card" aria-hidden="true"><div class="skeleton-line title"></div><div class="skeleton-line long"></div><div class="skeleton-line medium"></div><div class="skeleton-line short"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton-line title"></div><div class="skeleton-line long"></div><div class="skeleton-line medium"></div><div class="skeleton-line short"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton-line title"></div><div class="skeleton-line long"></div><div class="skeleton-line medium"></div><div class="skeleton-line short"></div></div></div>
 <div class="panel hidden" id="editor" style="margin-top:18px">
-<h2 id="editorHeading">新しいメモ</h2><form id="memoForm"><input id="memoId" type="hidden"><label for="memoTitle">タイトル</label><input id="memoTitle" maxlength="200" required placeholder="メモのタイトル"><label for="memoBody">本文</label><textarea id="memoBody" maxlength="20000" required placeholder="自由にメモを書いてください"></textarea><div class="actions"><button id="saveButton" type="submit">保存</button><button class="secondary" id="cancelButton" type="button">キャンセル</button></div><div class="status" id="saveStatus" role="status"></div></form>
-</div><div class="actions"><button class="secondary" id="logoutButton" type="button">ログアウト</button><button class="secondary" type="button" onclick="location.href='./'">リンク一覧へ戻る</button></div>
+<h2 id="editorHeading">新しいメモ</h2><form id="memoForm"><input id="memoId" type="hidden"><label for="memoTitle">タイトル</label><input id="memoTitle" maxlength="200" required placeholder="メモのタイトル"><label for="memoBody">本文</label><textarea id="memoBody" maxlength="20000" required placeholder="自由にメモを書いてください"></textarea><div class="actions"><button id="saveButton" type="submit">保存</button><button class="secondary" id="cancelButton" type="button">← 戻る</button></div><div class="status" id="saveStatus" role="status"></div></form>
+</div><div class="actions"><button class="secondary" id="logoutButton" type="button">ログアウト</button><button class="secondary" id="memoWorkspaceBack" type="button">← 戻る</button></div>
 </section><footer style="margin:22px 0;text-align:center;font-size:12px"><a href="./">← LINK BASE</a></footer>
 </main><iframe id="gasBridge" title="通信" hidden></iframe>
-<script src="./memos-page.js?v=bridge-current1"></script>
+<script src="./memos-page.js?v=navall3"></script>
 <script src="./display-mode.js?v=bright1"></script><script src="./emoji-broadcast.js?v=4"></script></body></html>

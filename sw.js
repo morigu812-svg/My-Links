@@ -9,12 +9,13 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-navall3';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-navall4';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+ './page-back.js?v=1',
  './view-history.js?v=4',
  './view-history.css?v=3',
  './improvement-requests.js?v=1',
@@ -75,7 +76,7 @@ var STATIC_ASSETS = [
  './index-page.css?v=4',
  './index-page.js?v=navall3',
  './memos-page.css?v=3',
- './memos-page.js?v=bridge-current1',
+ './memos-page.js?v=navall3',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=navall2',

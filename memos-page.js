@@ -157,6 +157,7 @@ $('memoList').addEventListener('click',async e=>{
   finally{finishMemoOperation(operation);}
  }
 });
+for(const id of ['memoLoginBack','memoWorkspaceBack'])$(id)?.addEventListener('click',()=>{if(memoOperation)return;if(!$('editor').classList.contains('hidden')){if(($('memoTitle').value||$('memoBody').value)&&!confirm('編集中のメモを破棄しますか？'))return;closeEditor();return;}if(embedded)window.parent.postMessage({type:'LINK_CORE_MEMO_CLOSE'},location.origin);else location.assign('./admin.html');});
 $('newButton').addEventListener('click',()=>openEditor(null));$('cancelButton').addEventListener('click',()=>{if(!memoOperation)closeEditor();});$('search').addEventListener('input',()=>{if($('memoList').getAttribute('aria-busy')!=='true')render();});
 function loginSessionDeadline(auth,startedAt) {
   const absolute=Number(auth.expiresAt),maxSeconds=14*3600;
