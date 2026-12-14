@@ -1426,7 +1426,7 @@ function openForm(link) {
   function hideMainChats() {
     closeVisitorProfile();
     document.querySelectorAll('.admin-settings-page').forEach(panel=>{panel.hidden=true;panel.classList.remove('open');});
-    for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups','sideOverview','sideImprovementRequests'])$(id)?.classList.remove('selected');
+    for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups','sideImprovementRequests'])$(id)?.classList.remove('selected');
     $('chatOverlay').classList.remove('open');
     $('staffChatOverlay').classList.remove('open');
     adminVisitorDirectChat?.close();
@@ -4745,17 +4745,6 @@ window.setupLinkBaseEmojiBroadcast?.({
 });
 {const start=()=>window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
 
-
-  const overviewPanel=document.createElement('div');
-  mountAdminSettingsPanel(overviewPanel,'概要','sideOverview');
-  $('sideOverview').addEventListener('click',async()=>{
-    const token=adminSession.getItem(ADMIN_TOKEN_KEY);if(!token)return;overviewPanel.showModal();overviewPanel.replaceChildren();
-    const title=document.createElement('h2');title.textContent='運営概要';overviewPanel.append(title);
-    const list=document.createElement('p');list.textContent='公開中のリンク：'+state.links.filter(x=>x.visibleToVisitors===true).length+'件';overviewPanel.append(list);
-    const report=document.createElement('p');report.textContent='未対応報告：取得中…';report.setAttribute('role','status');overviewPanel.append(report);
-    for(const [id,label] of [['sideLinkReports','リンク報告を見る'],['sideLogDashboard','アクセス集計を見る'],['sideVisitorDirectory','利用者情報を見る']]){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=label;b.onclick=()=>$(id)?.click();overviewPanel.append(b);}
-    try{const response=await serverCall('getLinkReports',{summary:true});if(token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;const total=Number(response?.unread);report.textContent=Number.isFinite(total)?'未対応報告：'+total+'件（'+new Date().toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+' 時点）':'未対応報告：取得結果を確認できません';}catch(error){report.textContent='未対応報告を取得できません';}
-  });
 
   const improvementPanel=document.createElement('div');
   mountAdminSettingsPanel(improvementPanel,'改善リクエスト','sideImprovementRequests');
