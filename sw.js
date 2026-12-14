@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-sidebar-spacing1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-admin-groups1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -21,7 +21,7 @@ var STATIC_ASSETS = [
  './improvement-requests.js?v=1',
  './improvement-requests.css?v=1',
  './startup-features.js?v=startup-fix1',
- './right-site-panel.css?v=19',
+ './right-site-panel.css?v=20',
  './right-site-panel.js?v=9',
  './right-sidebar-usage.js?v=2',
  './sidebar-resize.js?v=3',
@@ -81,7 +81,7 @@ var STATIC_ASSETS = [
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=navall2',
   './visitor-main-panels.js?v=navall1',
-  './broadcasts.js?v=edge-notices1',
+  './broadcasts.js?v=admin-groups1',
   './broadcasts.css?v=6',
   './virtual/arcade/core.mjs',
   './virtual/arcade/common-ranking.html',
@@ -140,7 +140,7 @@ var STATIC_ASSETS = [
   './chat-links.js?v=saved1',
   './chat-links.css?v=saved1',
   './sidebar-layout.js?v=2',
-  './sidebar-customize.js?v=inline-edit1',
+  './sidebar-customize.js?v=admin-groups1',
   './sidebar-customize.css?v=5',
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=thumb720-scroll1',

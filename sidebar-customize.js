@@ -173,7 +173,7 @@
     if (!sidebar || sidebar.dataset.personalizationReady === 'true') return;
     sidebar.dataset.personalizationReady = 'true';
     const original = Array.from(sidebar.children);
-    const settings = role === 'visitor' ? sidebar.querySelector('#displayModeSettings')?.closest('details') : null;
+    const settings = sidebar.querySelector('#displayModeSettings')?.closest('details');
     const fixedSettings = settings?.parentElement === sidebar ? settings : null;
     const settingsItems = fixedSettings?.querySelector('.sidebar-section-items');
     const entries = original.filter(node => node.matches('button.side-item,a.side-item,details')).map((node, index) => ({
@@ -197,7 +197,7 @@
     let activeKey = null, saved = [], editingKey = null;
     function key() {
       const identity = getIdentity();
-      return identity ? 'linkBaseSidebarV1:' + role + ':' + identity : null;
+      return identity ? (role === 'admin' ? 'linkBaseSidebarV2:admin:' + identity : 'linkBaseSidebarV1:' + role + ':' + identity) : null;
     }
     function normalize(value) {
       const result = [], seen = new Set();
@@ -341,6 +341,14 @@
       if (event.key === activeKey || event.key === null) sync(true);
     });
     window.addEventListener('pageshow', () => sync(true));
+    // Admin groups work as an accordion. Keep the active group's submenu reachable
+    // when in-app navigation restores a selected item, without forcing a user-opened group closed.
+    if(role==='admin'){
+      const groups=()=>Array.from(sidebar.children).filter(n=>n.matches('details'));
+      sidebar.addEventListener('toggle',event=>{const group=event.target;if(group.parentElement!==sidebar||!group.matches('details')||!group.open)return;for(const other of groups())if(other!==group&&other.open)other.open=false;},true);
+      const observer=new MutationObserver(records=>{for(const record of records){const node=record.target;if(!node.matches?.('button.side-item.selected')||record.oldValue?.split(/\s+/).includes('selected'))continue;const group=groups().find(d=>d.contains(node));if(group&&!group.open)group.open=true;}});
+      observer.observe(sidebar,{subtree:true,attributes:true,attributeFilter:['class'],attributeOldValue:true});
+    }
     // The existing visitor identity can be updated without a navigation.
     sync();
     window.setInterval(() => sync(), 1000);

@@ -322,3 +322,29 @@ html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinder
  margin-block:0!important;
  padding-block:0!important;
 }
+
+/* Admin navigation: eight primary entries, one expanded group at a time. */
+html body #finderWindow#finderWindow>#lbFinderLayout.finder-layout>.sidebar:not(.lb-sidebar-editing)>details>summary.side-item{
+ font-weight:600!important;
+}
+html body #finderWindow#finderWindow .sidebar .sidebar-log-folder:not([open])>.sidebar-log-items,
+html body #finderWindow#finderWindow .sidebar .sidebar-section:not([open])>.sidebar-section-items{
+ display:none!important;
+}
+html body #finderWindow#finderWindow .sidebar :is(.sidebar-log-folder,.sidebar-section)[open]>:is(.sidebar-log-items,.sidebar-section-items){
+ box-sizing:border-box!important;min-width:0!important;width:auto!important;
+ margin-inline:13px 0!important;padding-inline:7px 0!important;
+ border-inline-start:1px solid var(--lb-side-border,rgba(128,164,192,.25));
+}
+html body #finderWindow#finderWindow .sidebar :is(.sidebar-log-items,.sidebar-section-items)>.side-item{
+ font-size:13px!important;font-weight:500!important;
+}
+html body #finderWindow#finderWindow .sidebar .sidebar-log-folder:not([open])>summary:has(+.sidebar-log-items .side-item.selected),
+html body #finderWindow#finderWindow .sidebar .sidebar-section:not([open])>summary:has(+.sidebar-section-items .side-item.selected){
+ background:rgba(125,158,194,.15)!important;
+}
+html body #finderWindow .sidebar .lb-admin-group-alert{display:none;width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#f4ae45}
+html body #finderWindow .sidebar details:not([open]):has(.new-badge:not([hidden]):not(:empty))>summary>.lb-admin-group-alert{display:block}
+html body #finderWindow .sidebar #sidebarAccountActions{margin:0!important;flex:0 0 auto}
+html body #finderWindow .sidebar #sidebarAccountActions>summary{font-size:13px!important}
+html body #finderWindow .sidebar .lb-admin-settings-group>summary::after{flex:0 0 auto}
