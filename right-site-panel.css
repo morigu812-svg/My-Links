@@ -279,3 +279,46 @@ html body #linksPanel .sidebar #visitorAdminLink{display:flex!important;flex:0 0
  html body #linksPanel#linksPanel>#lbFinderLayout.finder-layout{height:0!important;flex:1 1 0!important;min-height:0!important}
  html body #linksPanel#linksPanel>#lbFinderLayout.finder-layout>.sidebar{height:100dvh!important;max-height:100dvh!important;min-height:0!important;overflow-y:auto!important;justify-content:flex-start!important}
 }
+
+/* Equal vertical rhythm for links and folder headings in both Finder sidebars. */
+html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.sidebar:not(.lb-sidebar-editing){
+ --lb-menu-row-height:44px;
+ --lb-menu-row-gap:4px;
+ flex-direction:column!important;
+ align-items:stretch!important;
+ justify-content:flex-start!important;
+ gap:var(--lb-menu-row-gap)!important;
+}
+html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.sidebar:not(.lb-sidebar-editing)>:is(button.side-item,a.side-item,details,.sidebar-account){
+ flex:0 0 auto!important;
+ margin-block:0!important;
+}
+html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.sidebar:not(.lb-sidebar-editing)>details:not([hidden]):not(.sidebar-personal-hidden){
+ display:block!important;
+ padding-block:0!important;
+}
+html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.sidebar:not(.lb-sidebar-editing) :is(.side-item,details>summary):not([hidden]){
+ box-sizing:border-box!important;
+ min-height:var(--lb-menu-row-height)!important;
+ margin-block:0!important;
+ padding-block:8px!important;
+ line-height:20px!important;
+}
+html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.sidebar:not(.lb-sidebar-editing)>:is(.side-item,details>summary),
+html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.sidebar:not(.lb-sidebar-editing)>details>summary,
+html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.sidebar:not(.lb-sidebar-editing)>.sidebar-account>.side-item{
+ font-size:14px!important;
+ align-items:center!important;
+}
+html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.sidebar:not(.lb-sidebar-editing) :is(.sidebar-section,.visitor-chat-folder,.sidebar-log-folder)[open]>:is(.sidebar-section-items,.visitor-chat-folder-items,.sidebar-log-items){
+ display:flex!important;
+ flex-direction:column!important;
+ gap:var(--lb-menu-row-gap)!important;
+ margin-block:var(--lb-menu-row-gap) 0!important;
+ padding-block:0!important;
+}
+html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.sidebar:not(.lb-sidebar-editing)>.sidebar-account{
+ gap:var(--lb-menu-row-gap)!important;
+ margin-block:0!important;
+ padding-block:0!important;
+}
