@@ -6,6 +6,15 @@ import {enterGameFullscreen,leaveGameFullscreen} from './fullscreen.mjs';
 import {setupMiniGameRanking} from './mini-game-ranking.mjs?v=3';
 const score=globalThis.ArcadeScore;
 let current=games.find(g=>g.id===score?.game);
+if(current&&!document.getElementById('lb-game-back')){
+ const isAdmin=new URLSearchParams(location.search).get('back')==='admin';
+ const mini=location.pathname.includes('/arcade/games/');
+ const destination=new URL(mini?'./index.html':isAdmin?'../index.html':'../visitor.html',import.meta.url);
+ if(mini&&isAdmin)destination.searchParams.set('back','admin');
+ const b=document.createElement('button');b.id='lb-game-back';b.type='button';b.textContent='← 戻る';b.setAttribute('aria-label','ゲーム一覧に戻る');
+ b.style.cssText='position:fixed;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));z-index:2147482999;min-width:76px;min-height:44px;padding:6px 10px;border:1px solid #71869b;border-radius:10px;background:#172433ed;color:#edf4fa;font:650 13px/1.4 system-ui,-apple-system,sans-serif;touch-action:manipulation;cursor:pointer;';
+ b.addEventListener('click',()=>{if(confirm('ゲーム一覧に戻りますか？保存されていない進行状況は失われる場合があります。'))location.assign(destination.href);});document.body.append(b);
+}
 if(current && divisionFor(current.id,current.defaultMode)){
  setupMiniGameRanking(score,current);
 }

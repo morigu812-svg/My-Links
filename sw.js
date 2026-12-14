@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-navall4';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-navall5';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -99,7 +99,7 @@ var STATIC_ASSETS = [
   './virtual/arcade/original-routes.mjs?v=1',
       './virtual/arcade/world-ranking.mjs?v=1',
   './virtual/arcade/original-score.js?v=4',
-  './virtual/arcade/original-host.mjs?v=4',
+  './virtual/arcade/original-host.mjs?v=8',
   './virtual/game-input.js?v=4',
   './virtual/game-interaction.js?v=2',
   './virtual/race/index.html',
