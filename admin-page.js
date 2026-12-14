@@ -155,7 +155,7 @@
   }
   function serverCallRaw(method, ...args) {
     const protectedMethods = ['submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'renameLinkFolder', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
-        'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'adminLoginSupport', 'adminGuestLoginSupport', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
+        'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'adminLoginSupport', 'listPreLoginSupportBrowsers', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY) || '';
       // 呼び出し元（埋め込みメモ帳など）が既にトークンを渡している場合は二重追加しない。
@@ -358,63 +358,52 @@ function watchSessionExpiry(deadline, onExpired) {
   const loginSupportPanel=document.createElement('section');
   loginSupportPanel.id='adminLoginSupportPanel';
   loginSupportPanel.className='lb-login-support-admin';
-  loginSupportPanel.innerHTML='<h2>ログイン前チャット</h2><p>指定したブラウザのログイン画面だけに個別チャットを表示します。通常のログイン権限は変更しません。チャットは開始から最長6時間、直近40件までの一時保存です。</p><form id="adminLoginSupportTarget"><label for="adminLoginSupportBrowser">ブラウザID / 招待チャットID</label><input id="adminLoginSupportBrowser" required maxlength="100" pattern="[A-Za-z0-9_-]{8,100}" autocomplete="off" spellcheck="false"><div class="lb-login-support-actions"><button type="submit">確認</button><button id="adminLoginSupportStart" type="button">チャットを開始</button><button id="adminGuestSupportCreate" type="button">未ログインの人を招待</button><button id="adminLoginSupportEnd" class="danger" type="button" disabled>終了する</button></div></form><section id="adminGuestInviteBox" class="lb-guest-invite" hidden><label for="adminGuestInviteLink">専用招待リンク（15分・1回限り）</label><div class="lb-login-support-actions"><input id="adminGuestInviteLink" type="text" readonly autocomplete="off"><button id="adminGuestInviteCopy" type="button">コピー</button></div><small>対象の人にだけ送ってください。開いたブラウザで本人がチャットできます。</small></section><p id="adminLoginSupportStatus" role="status" aria-live="polite"></p><div id="adminLoginSupportThread" class="lb-login-support-thread" hidden><div id="adminLoginSupportMessages" class="lb-login-support-messages" role="log" aria-label="ログイン前チャット"></div><form id="adminLoginSupportSend" class="lb-login-support-compose"><label for="adminLoginSupportText">メッセージ</label><textarea id="adminLoginSupportText" rows="2" maxlength="500" required placeholder="メッセージを入力"></textarea><button type="submit">送信</button></form></div>';
+  loginSupportPanel.innerHTML='<h2>ログイン前チャット</h2><p>指定したブラウザのログイン画面だけに個別チャットを表示します。通常のログイン権限は変更しません。チャットは開始から最長6時間、直近40件までの一時保存です。</p><section class="lb-login-support-presence"><h3>ログイン画面に接続中のブラウザ</h3><p>初めてサイトを開いた人も、こちらから選択できます。表示されるIDはログイン前チャット専用です。</p><label for="adminLoginSupportPresence">接続中のブラウザ</label><div class="lb-login-support-actions"><select id="adminLoginSupportPresence"><option value="">接続中のブラウザを選択</option></select><button type="button" id="adminLoginSupportRefresh">更新</button></div><small id="adminLoginSupportPresenceStatus" role="status"></small></section><form id="adminLoginSupportTarget"><label for="adminLoginSupportBrowser">対象のブラウザID</label><input id="adminLoginSupportBrowser" required maxlength="100" pattern="[A-Za-z0-9_-]{8,100}" autocomplete="off" spellcheck="false"><div class="lb-login-support-actions"><button type="submit">確認</button><button id="adminLoginSupportStart" type="button">チャットを開始</button><button id="adminLoginSupportEnd" class="danger" type="button" disabled>終了する</button></div></form><p id="adminLoginSupportStatus" role="status" aria-live="polite"></p><div id="adminLoginSupportThread" class="lb-login-support-thread" hidden><div id="adminLoginSupportMessages" class="lb-login-support-messages" role="log" aria-label="ログイン前チャット"></div><form id="adminLoginSupportSend" class="lb-login-support-compose"><label for="adminLoginSupportText">メッセージ</label><textarea id="adminLoginSupportText" rows="2" maxlength="500" required placeholder="メッセージを入力"></textarea><button type="submit">送信</button></form></div>';
   mountAdminSettingsPanel(loginSupportPanel,'ログイン前チャット','sideLoginSupport');
   let adminSupport={active:false},adminSupportBusy=false,adminSupportGeneration=0,adminSupportOwner='';
   const supportBrowser=$('adminLoginSupportBrowser'),supportStatus=$('adminLoginSupportStatus');
   const supportSend=$('adminLoginSupportSend'),supportText=$('adminLoginSupportText');
 
-  const guestSupportId=value=>/^guest-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-  let adminGuestInvite=null;
-  const inviteBox=$('adminGuestInviteBox'),inviteLink=$('adminGuestInviteLink');
-  function paintGuestInvite(){
-    const visible=adminSupport.active&&guestSupportId(supportBrowser.value)&&!adminSupport.connected&&adminGuestInvite?.room===supportBrowser.value&&adminGuestInvite.expiresAt>Date.now();
-    inviteBox.hidden=!visible;
-    inviteLink.value=visible?adminGuestInvite.url:'';
-    if(adminSupport.connected)adminGuestInvite=null;
-  }
-  async function createGuestSupport(){
+
+  const supportPresence=$('adminLoginSupportPresence'),supportPresenceStatus=$('adminLoginSupportPresenceStatus');
+  let supportPresenceBusy=false,supportPresenceEpoch=0;
+  async function refreshAdminSupportPresence(){
     const token=adminSession.getItem(ADMIN_TOKEN_KEY);
-    if(!token||!loginSupportPanel.open||adminSupportBusy)return;
-    if(adminSupport.active&&!confirm('現在のチャットは終了せず、新しい招待チャットに切り替えますか？'))return;
-    const gen=++adminSupportGeneration;
-    adminSupportBusy=true;supportBrowser.readOnly=true;
-    for(const button of loginSupportPanel.querySelectorAll('button'))button.disabled=true;
-    supportStatus.textContent='招待リンクを作成中…';
+    if(!token||!loginSupportPanel.open||document.hidden||supportPresenceBusy)return;
+    const epoch=supportPresenceEpoch;
+    supportPresenceBusy=true;
     try{
-      const result=await serverCall('adminGuestLoginSupport','','create','','');
-      if(gen!==adminSupportGeneration||token!==adminSession.getItem(ADMIN_TOKEN_KEY)||!loginSupportPanel.open)return;
-      if(!result?.active||!guestSupportId(result.roomId)||!/^[0-9a-f]{64}$/.test(result.inviteCode))throw Error('招待を作成できませんでした。');
-      const url=new URL('./index.html',location.href);
-      url.search='';url.hash='lb-login-support='+result.roomId+'.'+result.inviteCode;
-      adminGuestInvite={room:result.roomId,url:url.href,expiresAt:result.inviteUntil};
-      supportBrowser.value=result.roomId;supportText.value='';
-      paintAdminLoginSupport(result);
-      supportStatus.textContent='招待リンクを相手に送ってください（15分以内・1回限り）。チャットIDは再度開くときに使用できます。';
-    }catch(error){if(gen===adminSupportGeneration&&token===adminSession.getItem(ADMIN_TOKEN_KEY))supportStatus.textContent='招待の作成に失敗しました：'+(error.message||'通信エラー');}
-    finally{if(gen===adminSupportGeneration){adminSupportBusy=false;supportBrowser.readOnly=false;for(const button of loginSupportPanel.querySelectorAll('button'))button.disabled=false;paintAdminLoginSupport(adminSupport);}}
+      const result=await serverCall('listPreLoginSupportBrowsers');
+      if(epoch!==supportPresenceEpoch||token!==adminSession.getItem(ADMIN_TOKEN_KEY)||!loginSupportPanel.open)return;
+      if(!Array.isArray(result?.browsers))throw Error('一覧の応答形式が不正です。');
+      const rows=result.browsers.filter(row=>typeof row?.browserId==='string'&&/^pre-[0-9a-f]{64}$/.test(row.browserId)&&Number.isFinite(row.lastSeen));
+      const selected=supportPresence.value;
+      supportPresence.replaceChildren(new Option('接続中のブラウザを選択',''),...rows.map(row=>new Option('ID '+row.browserId+' ｜ '+new Date(row.lastSeen).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Asia/Tokyo'}),row.browserId)));
+      if(rows.some(row=>row.browserId===selected))supportPresence.value=selected;
+      supportPresenceStatus.textContent=rows.length?'直近2分以内の接続：'+rows.length+'件':'現在、接続中のブラウザはありません。';
+    }catch(error){if(epoch===supportPresenceEpoch&&token===adminSession.getItem(ADMIN_TOKEN_KEY)&&loginSupportPanel.open)supportPresenceStatus.textContent='接続一覧を取得できませんでした。GASの更新を確認してください。';}
+    finally{if(epoch===supportPresenceEpoch)supportPresenceBusy=false;}
   }
-  $('adminGuestSupportCreate').addEventListener('click',()=>void createGuestSupport());
-  $('adminGuestInviteCopy').addEventListener('click',async()=>{
-    if(inviteBox.hidden||!inviteLink.value)return;
-    const link=inviteLink.value,token=adminSession.getItem(ADMIN_TOKEN_KEY);
-    try{await navigator.clipboard.writeText(link);if(token===adminSession.getItem(ADMIN_TOKEN_KEY)&&!inviteBox.hidden&&inviteLink.value===link)supportStatus.textContent='招待リンクをコピーしました。';}
-    catch(_){inviteLink.focus();inviteLink.select();supportStatus.textContent='招待リンクを選択しました。手動でコピーしてください。';}
+  $('adminLoginSupportRefresh').addEventListener('click',()=>void refreshAdminSupportPresence());
+  supportPresence.addEventListener('change',()=>{
+    const value=supportPresence.value;
+    if(!value||adminSupportBusy)return;
+    supportBrowser.value=value;resetAdminLoginSupport();adminSupportOwner=adminSession.getItem(ADMIN_TOKEN_KEY)||'';
+    supportPresence.value=value;void adminLoginSupportAction('read');
   });
 
   function paintAdminLoginSupport(data){
     adminSupport=data?.active===true&&typeof data.sessionId==='string'?data:{active:false};
     $('adminLoginSupportThread').hidden=!adminSupport.active;
     $('adminLoginSupportEnd').disabled=adminSupportBusy||!adminSupport.active;
-    $('adminLoginSupportStart').disabled=adminSupportBusy||adminSupport.active||guestSupportId(supportBrowser.value);
-    $('adminGuestSupportCreate').disabled=adminSupportBusy;
-    paintGuestInvite();
+    $('adminLoginSupportStart').disabled=adminSupportBusy||adminSupport.active;
+    supportPresence.disabled=adminSupportBusy;
     if(!adminSupport.active){const host=$('adminLoginSupportMessages');host.replaceChildren();delete host.dataset.lbSupportMessages;return;}
     window.LinkBaseLoginSupport.render($('adminLoginSupportMessages'),adminSupport.messages,'admin');
   }
   function resetAdminLoginSupport(clearTarget=false){
     adminSupportGeneration++;adminSupportBusy=false;adminSupportOwner='';
-    if(clearTarget)adminGuestInvite=null;
+    if(clearTarget){supportPresenceEpoch++;supportPresenceBusy=false;supportPresence.replaceChildren(new Option('接続中のブラウザを選択',''));supportPresenceStatus.textContent='';}
     if(clearTarget)supportBrowser.value='';
     supportBrowser.readOnly=false;supportText.value='';supportStatus.textContent='';
     for(const button of loginSupportPanel.querySelectorAll('button'))button.disabled=false;
@@ -425,6 +414,7 @@ function watchSessionExpiry(deadline, onExpired) {
     resetAdminLoginSupport();if(browser)supportBrowser.value=browser;
     adminSupportOwner=adminSession.getItem(ADMIN_TOKEN_KEY);
     loginSupportPanel.showModal();
+    void refreshAdminSupportPresence();
     if(supportBrowser.checkValidity())void adminLoginSupportAction('read');
   }
   async function adminLoginSupportAction(action){
@@ -438,14 +428,11 @@ function watchSessionExpiry(deadline, onExpired) {
     for(const button of loginSupportPanel.querySelectorAll('button'))button.disabled=true;
     const draft=supportText.value;
     try{
-      const method=guestSupportId(browser)?'adminGuestLoginSupport':'adminLoginSupport';
-      const result=await serverCall(method,browser,action,action==='send'?draft:'',expected);
+      const result=await serverCall('adminLoginSupport',browser,action,action==='send'?draft:'',expected);
       if(!valid())return;
       if(action==='send'&&supportText.value===draft)supportText.value='';
       paintAdminLoginSupport(result);
-      if(!adminSupport.active){if(adminGuestInvite?.room===browser)adminGuestInvite=null;supportStatus.textContent='チャットは停止しています。';}
-      else if(guestSupportId(browser))supportStatus.textContent=adminSupport.connected?'接続済み：招待先のログイン画面でチャットできます。':'招待先の接続を待っています。';
-      else supportStatus.textContent='配信中：対象ブラウザのログイン画面で表示されます。';
+      supportStatus.textContent=adminSupport.active?'配信中：対象ブラウザのログイン画面で表示されます。':'チャットは停止しています。';
     }catch(error){if(valid())supportStatus.textContent='操作できませんでした：'+(error.message||'通信エラー');}
     finally{
       if(gen===adminSupportGeneration){adminSupportBusy=false;supportBrowser.readOnly=false;for(const button of loginSupportPanel.querySelectorAll('button'))button.disabled=false;paintAdminLoginSupport(adminSupport);}
@@ -456,14 +443,15 @@ function watchSessionExpiry(deadline, onExpired) {
   $('adminLoginSupportStart').addEventListener('click',()=>void adminLoginSupportAction('start'));
   $('adminLoginSupportEnd').addEventListener('click',()=>void adminLoginSupportAction('close'));
   supportSend.addEventListener('submit',event=>{event.preventDefault();void adminLoginSupportAction('send');});
-  supportBrowser.addEventListener('input',()=>{adminGuestInvite=null;resetAdminLoginSupport();adminSupportOwner=adminSession.getItem(ADMIN_TOKEN_KEY)||'';});
-  const adminSupportObserver=new MutationObserver(()=>{if(loginSupportPanel.hidden)resetAdminLoginSupport();});
+  supportBrowser.addEventListener('input',()=>{supportPresence.value='';resetAdminLoginSupport();adminSupportOwner=adminSession.getItem(ADMIN_TOKEN_KEY)||'';});
+  const adminSupportObserver=new MutationObserver(()=>{if(loginSupportPanel.hidden)resetAdminLoginSupport(true);});
   adminSupportObserver.observe(loginSupportPanel,{attributes:true,attributeFilter:['hidden']});
   setInterval(()=>{
     if(!loginSupportPanel.open||document.hidden)return;
     if(adminSupportOwner!==(adminSession.getItem(ADMIN_TOKEN_KEY)||'')){resetAdminLoginSupport(true);return;}
     if(adminSupport.active)void adminLoginSupportAction('read');
   },5000);
+  setInterval(()=>{if(loginSupportPanel.open&&!document.hidden)void refreshAdminSupportPresence();},15000);
 
   // Settings use the existing Finder navigation and keep the original controls and listeners.
   const adminSettingsPanel=$('adminSettingsPanel');

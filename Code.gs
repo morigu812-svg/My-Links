@@ -986,7 +986,7 @@ function checkViewerSession(token, browserId, browserSecret) {
   if (token === '' && typeof browserId === 'string') {
     const status={ok: true, banned: isVisitorBanned_(browserId), downtime:visitorDowntimeState_(browserId), warning:visitorWarning_(browserId)};
     if(typeof browserSecret==='string'&&!status.banned&&!status.downtime?.active&&!status.downtime?.invalid){
-      try{status.loginSupport=visitorLoginSupport(browserId,browserSecret,'read','','');}catch(_){/* Support availability must not interrupt ordinary login. */}
+      try{status.loginSupport=loginSupportStatusForBrowser_(browserId,browserSecret);}catch(_){/* Support availability must not interrupt ordinary login. */}
     }
     return status;
   }
@@ -7558,17 +7558,67 @@ function loginSupportAppend_(state,role,message) {
   if(last&&now-last.at<1000)throw Error('少し待ってから再送してください。');
   state.messages.push({id:Utilities.getUuid(),role,text:message.trim(),at:now});
 }
+
+/* Anonymous first-visit support presence. No authenticated site session or
+   normal browser identity is created; only an opaque support ID is listed. */
+const LOGIN_SUPPORT_PRESENCE_KEY_='LINK_BASE_LOGIN_SUPPORT_PRESENCE_V2';
+function preLoginSupportIdentity_(secret){
+  if(typeof secret!=='string'||!/^[0-9a-f]{64}$/.test(secret))return null;
+  const digest=prefix=>Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,prefix+secret,Utilities.Charset.UTF_8).map(b=>('0'+(b&255).toString(16)).slice(-2)).join('');
+  return {browser:'pre-'+digest('login-support-id-v2:'),inbox:'dm_'+digest('login-support-proof-v2:')};
+}
+function isPreLoginSupportId_(browser){return typeof browser==='string'&&/^pre-[0-9a-f]{64}$/.test(browser);}
+function loginSupportPresence_(){
+  try{
+    const rows=JSON.parse(CacheService.getScriptCache().get(LOGIN_SUPPORT_PRESENCE_KEY_)||'[]');
+    return Array.isArray(rows)?rows.filter(r=>r&&isPreLoginSupportId_(r.browser)&&/^dm_[0-9a-f]{64}$/.test(r.inbox)&&Number.isFinite(r.seenAt)&&r.seenAt>Date.now()-120000&&r.seenAt<=Date.now()+1000):[];
+  }catch(_){return [];}
+}
+function registerPreLoginSupport_(identity){
+  if(!identity)return;
+  const cache=CacheService.getScriptCache();
+  if(cache.get('LINK_BASE_LOGIN_SUPPORT_SEEN_'+identity.browser))return;
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(250))return;
+  try{
+    const rows=loginSupportPresence_().filter(r=>r.browser!==identity.browser);
+    rows.unshift({...identity,seenAt:Date.now()});
+    cache.put(LOGIN_SUPPORT_PRESENCE_KEY_,JSON.stringify(rows.slice(0,150)),120);
+    cache.put('LINK_BASE_LOGIN_SUPPORT_SEEN_'+identity.browser,'1',25);
+  }finally{lock.releaseLock();}
+}
+function listPreLoginSupportBrowsers(adminToken){
+  requireAdmin_(adminToken);
+  return {browsers:loginSupportPresence_().map(r=>({browserId:r.browser,lastSeen:r.seenAt}))};
+}
+function loginSupportStatusForBrowser_(browser,secret){
+  const identity=preLoginSupportIdentity_(secret);
+  if(!identity)return {active:false};
+  try{registerPreLoginSupport_(identity);}catch(_){}
+  let normal={active:false};
+  if(!isPreLoginSupportId_(browser)&&loginSupportLoad_(loginSupportKey_(browser))){
+    try{normal=visitorLoginSupport(browser,secret,'read','','');}catch(_){}
+  }
+  if(normal.active)return {...normal,targetBrowser:browser};
+  const guest=visitorLoginSupport(identity.browser,secret,'read','','');
+  return guest.active?{...guest,targetBrowser:identity.browser}:{active:false};
+}
+
 function adminLoginSupport(browser,action,message,expectedSession,adminToken) {
   requireAdmin_(adminToken,action==='read'?undefined:'adminLoginSupport');
   const key=loginSupportKey_(browser);
   if(!key||!['read','start','send','close'].includes(action))throw Error('操作またはブラウザIDが不正です。');
   if(action==='read')return loginSupportView_(loginSupportLoad_(key));
-  const inbox=action==='start'?loginSupportInbox_(browser):'';
-  if(action==='start'&&!inbox)throw Error('このブラウザの登録済み識別情報を確認できません。');
+  const preLogin=isPreLoginSupportId_(browser);
+  const registeredInbox=action==='start'&&!preLogin?loginSupportInbox_(browser):'';
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try {
     let state=loginSupportLoad_(key);
+    requireAdmin_(adminToken);
     if(action==='start'){
+      if(preLogin&&state)return loginSupportView_(state);
+      const inbox=preLogin?(loginSupportPresence_().find(r=>r.browser===browser)?.inbox||''):registeredInbox;
+      if(!inbox)throw Error('対象のブラウザを確認できません。ログイン画面を開いてから、接続中の一覧を更新してください。');
       if(state&&state.inbox===inbox)return loginSupportView_(state);
       state={id:Utilities.getUuid(),inbox,expiresAt:Date.now()+21600000,messages:[]};
       loginSupportSave_(key,state);return loginSupportView_(state);
@@ -7581,10 +7631,12 @@ function adminLoginSupport(browser,action,message,expectedSession,adminToken) {
 function visitorLoginSupport(browser,secret,action,message,expectedSession) {
   const key=loginSupportKey_(browser),state=loginSupportLoad_(key);
   if(!state||!['read','send'].includes(action))return {active:false};
-  // Browser ID alone never authenticates a visitor. Do not create or rebind identities.
-  const inbox=privateChatBrowserId_(secret);
+  // A public support ID cannot substitute for the secret.
+  const preLogin=isPreLoginSupportId_(browser),identity=preLogin?preLoginSupportIdentity_(secret):null;
+  if(preLogin&&identity?.browser!==browser)return {active:false};
+  const inbox=preLogin?identity?.inbox:privateChatBrowserId_(secret);
   if(!inbox||inbox!==state.inbox)return {active:false};
-  if(loginSupportInbox_(browser)!==inbox)return {active:false};
+  if(!preLogin&&loginSupportInbox_(browser)!==inbox)return {active:false};
   if(action==='read'){
     const latest=loginSupportLoad_(key);
     return latest&&latest.id===state.id?loginSupportView_(latest):{active:false};
@@ -7594,68 +7646,5 @@ function visitorLoginSupport(browser,secret,action,message,expectedSession) {
     const latest=loginSupportLoad_(key);
     if(!latest||latest.id!==state.id||latest.id!==expectedSession||latest.inbox!==inbox)return {active:false};
     loginSupportAppend_(latest,'visitor',message);loginSupportSave_(key,latest);return loginSupportView_(latest);
-  }finally{lock.releaseLock();}
-}
-
-
-/* Guest support invitations are independent of registered visitors, site
-   credentials, and ordinary direct messages. No visitor session is issued. */
-function guestSupportKey_(room){
-  return typeof room==='string'&&/^guest-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(room)?'LINK_BASE_GUEST_SUPPORT_V1_'+room:'';
-}
-function guestSupportLoad_(key){
-  const state=loginSupportLoad_(key);
-  if(!state||typeof state.claimed!=='boolean'||(!state.claimed&&!(state.inviteUntil>Date.now())))return null;
-  return state;
-}
-function guestSupportView_(room,state){
-  return state?{...loginSupportView_(state),roomId:room,connected:state.claimed,inviteUntil:state.claimed?null:state.inviteUntil}:{active:false};
-}
-function adminGuestLoginSupport(room,action,message,expectedSession,adminToken){
-  requireAdmin_(adminToken,action==='read'?undefined:'adminGuestLoginSupport');
-  if(!['create','read','send','close'].includes(action))throw Error('操作が不正です。');
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
-  try{
-    requireAdmin_(adminToken);
-    if(action==='create'){
-      const newRoom='guest-'+Utilities.getUuid();
-      const invite=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'').toLowerCase();
-      const state={id:Utilities.getUuid(),inbox:privateChatBrowserId_(invite),claimed:false,inviteUntil:Date.now()+900000,expiresAt:Date.now()+21600000,messages:[]};
-      loginSupportSave_(guestSupportKey_(newRoom),state);
-      return {...guestSupportView_(newRoom,state),inviteCode:invite};
-    }
-    const key=guestSupportKey_(room);
-    if(!key)throw Error('招待チャットIDが不正です。');
-    const state=guestSupportLoad_(key);
-    if(action==='read')return guestSupportView_(room,state);
-    if(!state||state.id!==expectedSession)throw Error('チャットが終了または更新されました。');
-    if(action==='close'){CacheService.getScriptCache().remove(key);return {active:false};}
-    loginSupportAppend_(state,'admin',message);loginSupportSave_(key,state);return guestSupportView_(room,state);
-  }finally{lock.releaseLock();}
-}
-function visitorGuestLoginSupport(room,secret,action,invite,message,expectedSession){
-  const key=guestSupportKey_(room);
-  if(!key||!['claim','read','send'].includes(action))return {active:false};
-  const proof=privateChatBrowserId_(secret);
-  if(!proof)return {active:false};
-  // A claimed room only accepts its dedicated random browser proof. The
-  // invitation is never returned by a visitor API and cannot be redeemed twice.
-  if(action==='read'){
-    const state=guestSupportLoad_(key);
-    return state&&state.claimed&&state.inbox===proof?guestSupportView_(room,state):{active:false};
-  }
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
-  try{
-    const state=guestSupportLoad_(key);
-    if(!state)return {active:false};
-    if(action==='claim'){
-      if(state.claimed)return state.inbox===proof?guestSupportView_(room,state):{active:false};
-      const digest=privateChatBrowserId_(invite);
-      if(!digest||digest!==state.inbox||proof===digest)return {active:false};
-      state.claimed=true;state.inbox=proof;delete state.inviteUntil;
-      loginSupportSave_(key,state);return guestSupportView_(room,state);
-    }
-    if(!state.claimed||state.inbox!==proof||state.id!==expectedSession)return {active:false};
-    loginSupportAppend_(state,'visitor',message);loginSupportSave_(key,state);return guestSupportView_(room,state);
   }finally{lock.releaseLock();}
 }
