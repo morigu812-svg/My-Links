@@ -22,7 +22,7 @@ window.setupLinkBaseViewHistory=({root,read,restore,getSession,getRoute,canLeave
  }
  function snapshot(){const route=current(),state=read(route);return {route,state,key:key(route,state),scroll:getScroll()};}
  function setScroll(saved){for(const item of saved||[]){const el=item.selector==='document'?document.scrollingElement:item.id?document.getElementById(item.id):document.querySelectorAll(item.selector)[item.n];if(visible(el)||el===document.scrollingElement){el.scrollLeft=item.x;el.scrollTop=item.y;}}}
- function paint(){const b=restoring||!session||(index<=0&&(current()==='audit'||current()==='list'&&!entries[index]?.state?.category&&!entries[index]?.state?.query&&!entries[index]?.state?.rightOpen)),f=restoring||!session||index>=entries.length-1;if(back.disabled!==b)back.disabled=b;if(forward.disabled!==f)forward.disabled=f;document.querySelectorAll('.lb-screen-back').forEach(button=>{const d=restoring||!session;if(button.disabled!==d)button.disabled=d;});}
+ function paint(){const b=restoring||!session||(index<=0&&(current()==='audit'||current()==='list'&&!entries[index]?.state?.category&&!entries[index]?.state?.query&&!entries[index]?.state?.rightOpen)),f=restoring||!session||index>=entries.length-1;if(back.disabled!==b)back.disabled=b;if(forward.disabled!==f)forward.disabled=f;}
  function sync(){const next=getSession()||'';if(next!==session){session=next;entries=[];index=-1;epoch++;restoring=false;}if(session&&index<0){entries=[snapshot()];index=0;}paint();}
  function remember(){sync();if(!session||restoring)return;const next=snapshot();if(entries[index]?.key===next.key)entries[index]=next;}
  function record(){
@@ -50,28 +50,9 @@ window.setupLinkBaseViewHistory=({root,read,restore,getSession,getRoute,canLeave
    finally{if(token===session&&generation===epoch){restoring=false;paint();}}
  }
  back.onclick=()=>move(-1,true);forward.onclick=()=>move(1);
- // Native dialogs are closed through their existing cancellation controls, never by
- // bypassing mandatory acknowledgements, authentication, or in-progress saves.
- function cancelControl(dialog){
-   return [...dialog.querySelectorAll('button')].find(b=>!b.classList.contains('lb-dialog-back')&&!b.hidden&&visible(b)&&[b.getAttribute('aria-label')||'',b.textContent.trim()].some(label=>/^(?:[←‹〈]\s*)?(?:閉じる|キャンセル|取り消し|取消|戻る|[^\n]{1,28}(?:に|へ)戻る)(?:\s*[×✕])?$/.test(label))&&!/submit/i.test(b.getAttribute('type')||''));
- }
- function installControls(){
-   for(const panel of document.querySelectorAll(panelSelector)){
-     if(!visible(panel)||panel.matches('dialog:not(.visitor-dm-main)')||panel.querySelector(':scope > .lb-screen-back'))continue;
-     const b=button('← 戻る','lb-screen-back');b.onclick=()=>move(-1,true);panel.prepend(b);
-   }
-   for(const dialog of document.querySelectorAll('dialog[open]:not(.visitor-dm-main),[role="dialog"][aria-modal="true"]')){
-     if(dialog.matches('#lc-share-dialog,#lc-page-guide-dialog,#lbVisitorTerms,#lbTermsSimulation')){dialog.querySelector(':scope > .lb-dialog-back')?.remove();continue;}
-     if(!visible(dialog))continue;const target=cancelControl(dialog),existing=dialog.querySelector(':scope > .lb-dialog-back');
-     if(existing){if(existing.hidden!==!target)existing.hidden=!target;if(existing.disabled!==!!target?.disabled)existing.disabled=!!target?.disabled;continue;}
-     if(!target)continue;
-     const b=button('← 戻る','lb-dialog-back');b.onclick=()=>{const close=cancelControl(dialog);if(close&&!close.disabled)close.click();};dialog.prepend(b);
-   }
-   paint();
- }
- function schedule(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;record();installControls();});}
- document.addEventListener('pointerdown',e=>{if(!restoring&&!bar.contains(e.target)&&!e.target.closest?.('.lb-screen-back,.lb-dialog-back')){epoch++;remember();}},{capture:true,passive:true});
- document.addEventListener('click',e=>{if(bar.contains(e.target)||e.target.closest?.('.lb-screen-back,.lb-dialog-back'))return;if(!restoring){remember();schedule();}},true);
+ function schedule(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;record();});}
+ document.addEventListener('pointerdown',e=>{if(!restoring&&!bar.contains(e.target)){epoch++;remember();}},{capture:true,passive:true});
+ document.addEventListener('click',e=>{if(bar.contains(e.target))return;if(!restoring){remember();schedule();}},true);
  document.addEventListener('input',()=>{if(!restoring)schedule();},true);
  document.addEventListener('change',()=>{if(!restoring)schedule();},true);
  document.addEventListener('scroll',()=>{if(!scrollFrame&&!restoring)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;remember();});},{capture:true,passive:true});
@@ -83,9 +64,9 @@ window.setupLinkBaseViewHistory=({root,read,restore,getSession,getRoute,canLeave
  document.addEventListener('close',schedule,true);
  document.addEventListener('click',e=>{if(restoring||!session)return;const b=e.target.closest?.('#closeChat,#closeStaffChat,#closeMemoOverlay,#downtimePeopleClose,.admin-settings-page [data-close]');if(!b||b.disabled||index<=0)return;e.preventDefault();e.stopImmediatePropagation();void move(-1,true);},true);
  const observer=new MutationObserver(records=>{
-   if(records.some(r=>r.type==='attributes'?(r.target.matches?.(panelSelector+',dialog,details,.workspace,.finder-window,.sidebar .side-item,#staffTalkRoom,#staffTalkList,#lbRightSitePanel,body')||r.target.closest?.('dialog[open]')&&r.attributeName==='disabled'):(r.target.matches?.(panelSelector)&&visible(r.target)&&!r.target.querySelector(':scope > .lb-screen-back'))||[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.(panelSelector+',dialog,[role="dialog"]')||n.querySelector?.(panelSelector+',dialog,[role="dialog"]')))))schedule();
+   if(records.some(r=>r.type==='attributes'?(r.target.matches?.(panelSelector+',dialog,details,.workspace,.finder-window,.sidebar .side-item,#staffTalkRoom,#staffTalkList,#lbRightSitePanel,body')||r.target.closest?.('dialog[open]')&&r.attributeName==='disabled'):(r.target.matches?.(panelSelector)&&visible(r.target))||[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.(panelSelector+',dialog,[role="dialog"]')||n.querySelector?.(panelSelector+',dialog,[role="dialog"]')))))schedule();
  });
  observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','open','class','aria-hidden','disabled']});
- sync();installControls();
+ sync();
 };
 })();

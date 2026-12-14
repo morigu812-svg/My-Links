@@ -9,15 +9,15 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-sidebar-clean1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-toolbar-back1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
  './page-back.js?v=1',
- './view-history.js?v=5',
- './view-history.css?v=4',
+ './view-history.js?v=6',
+ './view-history.css?v=5',
  './improvement-requests.js?v=1',
  './improvement-requests.css?v=1',
  './startup-features.js?v=startup-fix1',
