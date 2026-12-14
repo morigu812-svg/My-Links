@@ -728,11 +728,38 @@ function watchSessionExpiry(deadline, onExpired) {
     authField.focus();
   }
 
+  // A display-only Easter egg. The trigger is not a credential and never creates a session.
+  async function matchesAdminLoginPhotoTrigger_(value) {
+    if(typeof value!=='string'||value.length!==10||!globalThis.crypto?.subtle)return false;
+    const digest=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')==='238ad5f8c3d0e0ce375763307aec0425adef2960b9a1b04118827578f8128b88';
+  }
+  let adminLoginPhotoCheckPending=false;
+  $('adminLoginPhotoDialog')?.addEventListener('close',()=>{if(!authGate.classList.contains('is-hidden'))authField.focus();});
+
   authForm.addEventListener('submit', async event => {
     event.preventDefault();
+    if(adminLoginPhotoCheckPending)return;
     if (!staffAuthPilot && authField.value === 'MoriLinks') {
       location.assign('https://ea-deta.onrender.com/');
       return;
+    }
+    if(!staffAuthPilot && authField.value.length===10 && globalThis.crypto?.subtle){
+      const entered=authField.value;
+      let matched=false;
+      adminLoginPhotoCheckPending=true;
+      authSubmit.disabled=true;
+      try{matched=await matchesAdminLoginPhotoTrigger_(entered);}catch(_){/* normal login remains available */}
+      finally{adminLoginPhotoCheckPending=false;authSubmit.disabled=false;}
+      if(authField.value!==entered||authGate.classList.contains('is-hidden'))return;
+      if(matched){
+        authField.value='';
+        authError.textContent='';
+        const photoDialog=$('adminLoginPhotoDialog');
+        $('adminLoginPhoto').src='./admin-login-photo.webp';
+        if(!photoDialog.open)photoDialog.showModal();
+        return;
+      }
     }
     authError.textContent = '認証中…';
     authSubmit.disabled = true;

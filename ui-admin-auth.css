@@ -43,3 +43,16 @@ html body.night-mode #authForm input:focus {background:#141d29!important;border-
 @media(max-width:480px){html body #authGate{padding:18px!important}html body #authForm{padding:26px!important}html body #authTitle{font-size:24px!important}}
 
 html body.night-mode #authError {color:#ffbdc5!important}
+
+/* Display-only login surprise, independent of the authenticated Finder. */
+html body #authGate #adminLoginPhotoDialog{
+  box-sizing:border-box;width:min(88vw,720px);max-width:calc(100vw - 32px);
+  max-height:calc(100dvh - 32px);padding:12px;margin:auto;overflow:auto;
+  border:1px solid #dce1e7;border-radius:16px;background:#fff;color:#202630;
+}
+html body #adminLoginPhotoDialog:not([open]){display:none!important}
+html body #adminLoginPhotoDialog::backdrop{background:rgba(0,0,0,.78)}
+html body #adminLoginPhotoDialog img{display:block;width:100%;height:auto;max-height:calc(100dvh - 120px);object-fit:contain;border-radius:8px}
+html body #adminLoginPhotoDialog form{display:flex;justify-content:center;margin-top:12px}
+html body #adminLoginPhotoDialog form button{min-height:44px;padding:8px 24px;border:1px solid #ccd5df;border-radius:9px;background:#f2f5f8;color:#202630;font:600 14px system-ui,sans-serif;cursor:pointer}
+html body.night-mode #adminLoginPhotoDialog{background:#191f29;color:#e3e8ee;border-color:#303b49}
