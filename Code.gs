@@ -517,7 +517,7 @@ function approveVisitorIdentityRecovery(code, adminToken) {
   cache.remove('LINK_CORE_IDENTITY_RECOVERY_CURRENT_' + request.browserId);
   PropertiesService.getScriptProperties().setProperty('LINK_CORE_VISITOR_DM_VERSION_' + request.browserId,
     Utilities.getUuid());
-  securityEvent_('identity_recovered', 'VISITOR');
+  securityEvent_('identity_recovered', 'VISITOR', undefined, request.browserId);
   return {ok:true, browserId:request.browserId};
 }
 
@@ -729,13 +729,16 @@ function getVisitorDirectory(options, adminToken) {
   if (typeof options === 'string' && adminToken === undefined) { adminToken = options; options = null; }
   requireAdmin_(adminToken);
   if(options && Object.prototype.hasOwnProperty.call(options,'profileBrowserId'))return visitorProfileDetails_(options.profileBrowserId,options);
+  const lookup=options?.profileLookupBrowserId;
+  if(lookup!==undefined&&(typeof lookup!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(lookup)))throw Error('ブラウザIDが不正です。');
+  const selected=result=>lookup===undefined?result:{logs:result.logs.filter(item=>item.browserId===lookup)};
   const now = new Date();
   const dayNumber = date => Math.floor((new Date(date).getTime() + 9 * 3600000) / 86400000);
   const today = dayNumber(now);
   const cacheKey = 'LINK_CORE_VISITOR_DIRECTORY_V1_' + today;
   if (!options?.refresh) {
     const cached = readChunkedJsonCache_(cacheKey);
-    if (cached) return cached;
+    if (cached) return selected(cached);
   }
   const settings = PropertiesService.getScriptProperties().getProperties();
   const spreadsheetId = settings[SPREADSHEET_PROPERTY];
@@ -838,7 +841,7 @@ function getVisitorDirectory(options, adminToken) {
     a.visitor.browserId.localeCompare(b.visitor.browserId)).map(item => item.visitor);
   const result = {logs};
   writeChunkedJsonCache_(cacheKey, result, 20);
-  return result;
+  return selected(result);
 }
 
 /** Read one authorized browser's existing records. No credentials, anonymous data,
@@ -4692,7 +4695,7 @@ function visitorProfileBrowser_(browserId, token) {
   const bound = CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + token);
   if (!/^[A-Za-z0-9_-]{8,100}$/.test(String(bound || ''))) throw new Error('ログイン情報を確認できません。再ログインしてください。');
   if (browserId && browserId !== bound) {
-    securityEvent_('identity_mismatch', 'VISITOR');
+    securityEvent_('identity_mismatch', 'VISITOR', undefined, bound);
     throw new Error('ブラウザIDがログイン情報と一致しません。再ログインしてください。');
   }
   return bound;
@@ -5028,7 +5031,7 @@ function requireStaffSupabase_() {
 /* Security observations are indicators, not proof of an intrusion.
  * No caller-provided message, password, JWT or session token is persisted.
  */
-function securityEvent_(code, scope, count) {
+function securityEvent_(code, scope, count, verifiedRelatedBrowser) {
   const definitions = {
     auth_failed:['注意','認証に失敗'],
     auth_repeated:['警告','認証失敗が連続（15分の試行制限）'],
@@ -5044,7 +5047,10 @@ function securityEvent_(code, scope, count) {
   try {
     const state = getAuthRateState_('SECURITY');
     const actor = state.key.slice(-32);
-    const key = 'LINK_CORE_SEC_EVENT_' + code + '_' + scope + '_' + actor;
+    // Never link an unauthenticated claimed ID or reverse an anonymous actor.
+    // These two callers supply the validated session binding or approved recovery target.
+    const related = scope==='VISITOR'&&['identity_mismatch','identity_recovered'].includes(code)&&typeof verifiedRelatedBrowser==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(verifiedRelatedBrowser)?verifiedRelatedBrowser:'';
+    const key = 'LINK_CORE_SEC_EVENT_' + code + '_' + scope + '_' + actor + (related?'_'+related:'');
     if (state.cache.get(key)) return;
     console.warn('LINK_BASE_SECURITY', JSON.stringify({code:code,scope:scope,actor:actor}));
     lock = LockService.getScriptLock();
@@ -5055,9 +5061,12 @@ function securityEvent_(code, scope, count) {
     if (!spreadsheetId) return;
     const ss = SpreadsheetApp.openById(spreadsheetId);
     const sheet = ss.getSheetByName('SecurityEvents') || ss.insertSheet('SecurityEvents');
-    if (!sheet.getLastRow()) sheet.appendRow(['日時','重要度','種別','対象','説明','送信元の匿名識別子','検知時の失敗回数']);
+    if (!sheet.getLastRow()) sheet.appendRow(['日時','重要度','種別','対象','説明','送信元の匿名識別子','検知時の失敗回数','確認済み関連利用者ID']);
+    else if(related&&sheet.getLastColumn()<8){if(sheet.getMaxColumns()<8)sheet.insertColumnsAfter(sheet.getMaxColumns(),8-sheet.getMaxColumns());sheet.getRange(1,8).setValue('確認済み関連利用者ID');}
     const times = Number.isSafeInteger(count) && count > 0 ? Math.min(count,100000) : '';
-    sheet.appendRow([new Date(),definitions[code][0],code,scope,definitions[code][1],actor,times]);
+    const row=[new Date(),definitions[code][0],code,scope,definitions[code][1],actor,times];
+    if(related)row.push(related);
+    sheet.appendRow(row);
     state.cache.put(key,'1',600);
   } catch (_) {
     // Security logging must never grant access or replace the original rejection.
@@ -5074,10 +5083,11 @@ function getSecurityEvents(adminToken) {
   const last = sheet ? sheet.getLastRow() : 0;
   if (last < 2) return {logs:[]};
   const first = Math.max(2,last-199);
-  return {logs:sheet.getRange(first,1,last-first+1,7).getValues().reverse().map(row=>({
+  return {logs:sheet.getRange(first,1,last-first+1,Math.min(8,sheet.getLastColumn())).getValues().reverse().map(row=>({
     date:toIso_(row[0]),severity:String(row[1]),code:String(row[2]),scope:String(row[3]),
     authTarget:({ADMIN:'管理者用パスワード・認証',AUDIT:'最高管理者用パスワード（K:）',VISITOR:'利用者用パスワード・認証',MEMO:'メモ帳用パスワード',AUTH:'認証種別不明'})[String(row[3])]||'認証種別不明',
-    description:String(row[4]),actor:String(row[5]),failures:Number(row[6]) || 0
+    description:String(row[4]),actor:String(row[5]),failures:Number(row[6]) || 0,
+    relatedVisitorBrowserId:String(row[3])==='VISITOR'&&['identity_mismatch','identity_recovered'].includes(String(row[2]))&&/^[A-Za-z0-9_-]{8,100}$/.test(String(row[7]||''))?String(row[7]):''
   }))};
 }
 

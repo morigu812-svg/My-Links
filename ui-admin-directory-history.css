@@ -302,3 +302,11 @@ html body #visitorProfileDialog#visitorProfileDialog .vp-history-details>summary
 .visitor-profile-dialog .vp-history-details .vp-fact{grid-template-columns:minmax(0,34%) minmax(0,1fr)}
 .visitor-profile-dialog .vp-history-details button{margin-top:10px}
 html body #visitorProfileDialog#visitorProfileDialog button[hidden]{display:none!important}
+
+/* A compact, consistent profile shortcut across history and downtime views. */
+.visitor-profile-shortcut{display:inline-block;margin:5px 4px 3px 0;min-height:36px;white-space:normal;overflow-wrap:anywhere}
+.visitor-profile-unlinked{display:block;margin-top:5px;font-size:11px;opacity:.8}
+.downtime-visitor-row{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+.downtime-visitor-name{flex:1 1 220px;min-width:0;text-align:left;overflow-wrap:anywhere}
+.downtime-visitor-row .visitor-profile-shortcut{flex:0 0 auto;margin:0}
+@media(max-width:620px){.visitor-profile-shortcut{min-height:44px}}

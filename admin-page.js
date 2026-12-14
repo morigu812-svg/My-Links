@@ -482,22 +482,25 @@ function watchSessionExpiry(deadline, onExpired) {
   $('visitorWarningForm').onsubmit=event=>{event.preventDefault();void warningAction('send');};
   $('warningCheck').onclick=()=>void warningAction('check');$('warningClear').onclick=()=>void warningAction('clear');
 
-  const downtimeDialog=document.createElement('section');downtimeDialog.id='downtimeSettingsDialog';downtimeDialog.className='chat-profile-dialog';downtimeDialog.innerHTML='<form id="downtimeForm"><h2>利用者の休止時間</h2><p id="downtimePerson"></p><p>毎日、指定した時間帯はLINK BASEを利用できません。日本時間で設定します。</p><label><input id="downtimeEnabled" type="checkbox"> 休止時間を有効にする</label><label>開始時刻<input id="downtimeStart" type="time" required value="22:00"></label><label>終了時刻<input id="downtimeEnd" type="time" required value="07:00"></label><p>例：22:00〜07:00は翌朝7時まで。開始と終了を同じ時刻にはできません。</p><p id="downtimeSaveStatus" role="status"></p><button type="submit" id="downtimeSave">保存</button><button type="button" id="downtimeCancel">利用者選択に戻る</button></form>';mountAdminSettingsPanel(downtimeDialog,'休止時間','sideVisitorDowntime');
+  const downtimeDialog=document.createElement('section');downtimeDialog.id='downtimeSettingsDialog';downtimeDialog.className='chat-profile-dialog';downtimeDialog.innerHTML='<form id="downtimeForm"><h2>利用者の休止時間</h2><p id="downtimePerson"></p><div id="downtimeProfileAction"></div><p>毎日、指定した時間帯はLINK BASEを利用できません。日本時間で設定します。</p><label><input id="downtimeEnabled" type="checkbox"> 休止時間を有効にする</label><label>開始時刻<input id="downtimeStart" type="time" required value="22:00"></label><label>終了時刻<input id="downtimeEnd" type="time" required value="07:00"></label><p>例：22:00〜07:00は翌朝7時まで。開始と終了を同じ時刻にはできません。</p><p id="downtimeSaveStatus" role="status"></p><button type="submit" id="downtimeSave">保存</button><button type="button" id="downtimeCancel">利用者選択に戻る</button></form>';mountAdminSettingsPanel(downtimeDialog,'休止時間','sideVisitorDowntime');
 
   const downtimePeople=document.createElement('section');downtimePeople.id='downtimePeopleDialog';downtimePeople.className='chat-profile-dialog';downtimePeople.innerHTML='<h2>休止時間を設定する利用者</h2><label>利用者を検索<input type="search" id="downtimeSearch" placeholder="名前・ブラウザID・学校名"></label><p id="downtimePeopleStatus" role="status"></p><div id="downtimePeopleRows"></div><button type="button" id="downtimePeopleClose">閉じる</button>';mountAdminSettingsPanel(downtimePeople,'休止時間','sideVisitorDowntime');
-  let downtimeUsers=[];
+  let downtimeUsers=[],downtimeUsersToken='';
   $('downtimePeopleClose').onclick=()=>downtimePeople.close();
   function paintDowntimeUsers(){
     const host=$('downtimePeopleRows'),q=$('downtimeSearch').value.trim().toLowerCase();host.replaceChildren();
     for(const log of downtimeUsers.filter(item=>[item.browserName,item.browserId,item.school].join(' ').toLowerCase().includes(q))){
-      const button=document.createElement('button');button.type='button';button.className='btn';button.style.cssText='display:block;width:100%;margin:8px 0;text-align:left;overflow-wrap:anywhere';button.textContent=(log.browserName||'名前未設定')+' / '+log.browserId;button.onclick=()=>{downtimePeople.close();void openDowntimeSettings(log);};host.append(button);
+      const row=document.createElement('div');row.className='downtime-visitor-row';
+      const button=document.createElement('button');button.type='button';button.className='btn downtime-visitor-name';button.textContent=(log.browserName||log.nickname||'名前未設定')+' / '+log.browserId;button.onclick=()=>{if(downtimeUsersToken!==adminSession.getItem(ADMIN_TOKEN_KEY))return;downtimePeople.close();void openDowntimeSettings(log);};row.append(button);
+      appendVisitorProfileShortcut(row,log,()=>downtimePeople.open&&downtimeUsersToken===adminSession.getItem(ADMIN_TOKEN_KEY),message=>{$('downtimePeopleStatus').textContent=message;});host.append(row);
     }
     if(!host.childElementCount)host.textContent='該当する利用者がいません。';
   }
   $('downtimeSearch').oninput=paintDowntimeUsers;
   $('sideVisitorDowntime').onclick=async event=>{
     const button=event.currentTarget;if(button.disabled)return;button.disabled=true;downtimePeople.showModal();$('downtimePeopleRows').replaceChildren();$('downtimePeopleStatus').textContent='利用者を読み込み中…';
-    try{const result=await serverCall('getVisitorDirectory',{});downtimeUsers=result.logs||[];$('downtimeSearch').value='';paintDowntimeUsers();$('downtimePeopleStatus').textContent='利用者を選ぶと、休止時間の確認・変更ができます。';}
+    const token=adminSession.getItem(ADMIN_TOKEN_KEY);downtimeUsers=[];downtimeUsersToken='';
+    try{const result=await serverCall('getVisitorDirectory',{});if(!token||token!==adminSession.getItem(ADMIN_TOKEN_KEY)||!downtimePeople.open)return;downtimeUsers=result.logs||[];downtimeUsersToken=token;$('downtimeSearch').value='';paintDowntimeUsers();$('downtimePeopleStatus').textContent='利用者を選ぶと、休止時間の確認・変更ができます。';}
     catch(error){$('downtimePeopleStatus').textContent=error.message||'取得できませんでした。';}
     finally{button.disabled=false;}
   };
@@ -509,6 +512,9 @@ function watchSessionExpiry(deadline, onExpired) {
     const request=++downtimeRequest;downtimeBrowser=log.browserId;
     const current=()=>request===downtimeRequest&&downtimeBrowser===log.browserId&&downtimeDialog.open;
     $('downtimePerson').textContent=(log.browserName||'利用者')+' / ID: '+log.browserId;
+    const profileAction=$('downtimeProfileAction');
+    profileAction.replaceChildren();
+    appendVisitorProfileShortcut(profileAction,log,()=>current(),message=>{$('downtimeSaveStatus').textContent=message;});
     $('downtimeSaveStatus').textContent='読み込み中…';$('downtimeSave').disabled=true;
     for(const id of ['downtimeEnabled','downtimeStart','downtimeEnd'])$(id).disabled=true;
     downtimeDialog.showModal();
@@ -1449,6 +1455,11 @@ document.getElementById('authSubmit').disabled = false;
       }
     });
     browserCell.prepend(nameButton);
+    // The directory already has its own profile button in the actions column.
+    const sourceHistory=activeHistory;
+    if(viewId==='clickLogView'||sourceHistory?.key==='visitorLogins'){
+      appendVisitorProfileShortcut(browserCell,log,()=>!clickLogPanel.hidden&&!$(viewId).hidden&&(viewId==='clickLogView'||activeHistory===sourceHistory),message=>{$(statusId).textContent=message;});
+    }
   }
     return browserCell;
   }
@@ -1741,7 +1752,7 @@ document.getElementById('authSubmit').disabled = false;
   },()=>!!adminSession.getItem(ADMIN_TOKEN_KEY)&&Number(adminSession.getItem(ADMIN_EXPIRY_KEY))>Date.now());
   const otherHistories = [
     {key:'logDashboard',side:'sideLogDashboard',api:'getLogDashboard',title:'ログ分析',description:'直近30日の利用状況とセキュリティ検知をグラフで確認できます。',columns:['ログの集計']},
-    {key:'securityEvents',side:'sideSecurityEvents',api:'getSecurityEvents',title:'セキュリティ検知',description:'認証失敗・試行制限・権限のない操作・識別情報の不一致を表示します。期限切れや入力ミスも含むため、不正アクセスの確定を示すものではありません。同じ種類・対象・匿名識別子の記録は10分間隔にまとめます。直近200件。',columns:['日時','重要度','対象','検知内容','匿名識別子','失敗回数']},
+    {key:'securityEvents',side:'sideSecurityEvents',api:'getSecurityEvents',title:'セキュリティ検知',description:'認証失敗・試行制限・権限のない操作・識別情報の不一致を表示します。期限切れや入力ミスも含むため、不正アクセスの確定を示すものではありません。同じ種類・対象・匿名識別子の記録は10分間隔にまとめます。直近200件。本人確認済みの関連利用者がある記録のみプロフィールを表示します。',columns:['日時','重要度','対象','検知内容','匿名識別子・関連利用者','失敗回数']},
     {key:'visitorDirectory',side:'sideVisitorDirectory',api:'getVisitorDirectory',title:'利用者一覧',description:'ブラウザIDごとに表示します。ログイン日数は保存されている履歴を日本時間で集計します。',columns:['利用者・登録情報','状態・最終ログイン','操作・詳細']},
   {key:'banAppeals', side:'sideBanAppeals', api:'getBanAppeals', title:'異議申し立て', description:'利用停止の見直しを希望する利用者から届いた申し立てです（直近200件）。', columns:['受信日時','ブラウザID','理由','現在の状態','操作']},
   {key:'linkReports', side:'sideLinkReports', api:'getLinkReports', title:'リンク報告', description:'利用者から届いたリンクです。対応済みにチェックすると通知件数が減ります。チェックを外すと未対応に戻せます。', columns:['日時','URL','ブラウザID','状態']},
@@ -1908,7 +1919,42 @@ document.getElementById('authSubmit').disabled = false;
 
   // A single transient profile, using the already authorized directory snapshot.
   let visitorProfileDialog = null;
+  // A profile shortcut resolves the exact browser from an authenticated directory
+  // response, never a partial history row, display name or anonymous security actor.
+  let visitorProfileRequest = 0;
+  function visitorProfileShortcut(log, visible, status, label='プロフィール') {
+    if(!/^[A-Za-z0-9_-]{8,100}$/.test(String(log?.browserId||'')))return null;
+    const id=log.browserId,token=adminSession.getItem(ADMIN_TOKEN_KEY);
+    const button=document.createElement('button');
+    button.type='button';button.className='btn visitor-profile-shortcut';
+    button.textContent=label;button.setAttribute('aria-haspopup','dialog');
+    const valid=()=>!!token&&adminSession.getItem(ADMIN_TOKEN_KEY)===token&&visible();
+    button.addEventListener('click',async()=>{
+      if(!valid()||button.disabled)return;
+      closeVisitorProfile();
+      const request=++visitorProfileRequest;
+      button.disabled=true;button.textContent='読み込み中…';
+      try{
+        const result=await serverCall('getVisitorDirectory',{profileLookupBrowserId:id});
+        if(request!==visitorProfileRequest||!valid())return;
+        const profile=Array.isArray(result?.logs)?result.logs.find(item=>item.browserId===id):null;
+        if(!profile){status('この利用者のプロフィール記録はありません。');return;}
+        openVisitorProfile(profile,null,valid);
+      }catch(error){
+        if(request===visitorProfileRequest&&valid())status('プロフィールを取得できませんでした：'+(error.message||'通信エラー'));
+      }finally{button.disabled=false;button.textContent=label;}
+    });
+    return button;
+  }
+  function appendVisitorProfileShortcut(host,log,visible,status,label){
+    const button=visitorProfileShortcut(log,visible,status,label);
+    if(button)host.append(button);
+    return button;
+  }
+
+
   function closeVisitorProfile() {
+    visitorProfileRequest++;
     const dialog = visitorProfileDialog;
     visitorProfileDialog = null;
     if (!dialog) return;
@@ -1916,9 +1962,9 @@ document.getElementById('authSubmit').disabled = false;
     dialog.remove();
   }
 
-  function openVisitorProfile(log, history) {
-    if (!isVisitorDirectoryCurrent() || activeHistory !== history) return;
-    if (!visitorDirectoryEntries.some(entry => entry.log === log)) return;
+  function openVisitorProfile(log, history, externalGuard) {
+    const sourceCurrent=typeof externalGuard==='function'?externalGuard:()=>isVisitorDirectoryCurrent()&&activeHistory===history&&visitorDirectoryEntries.some(entry=>entry.log===log);
+    if (!sourceCurrent()) return;
     closeVisitorProfile();
     const make = (tag, className, value) => {
       const element = document.createElement(tag);
@@ -2037,7 +2083,7 @@ document.getElementById('authSubmit').disabled = false;
       const s=Math.round(seconds),h=Math.floor(s/3600),m=Math.floor(s%3600/60);
       return (h?h+'時間 ':'')+(m?m+'分 ':'')+(s%60)+'秒';
     };
-    const current=()=>visitorProfileDialog===dialog&&dialog.open&&isVisitorDirectoryCurrent()&&activeHistory===history&&visitorDirectoryEntries.some(entry=>entry.log===log);
+    const current=()=>visitorProfileDialog===dialog&&dialog.open&&sourceCurrent();
     const historyDefinitions={
       logins:['ログイン履歴',r=>[date(r.date),'ログイン']],
       clicks:['リンククリック履歴',r=>[date(r.date),[plain(r.title),'推定閲覧 '+duration(r.seconds),'戻った時刻 '+date(r.returnedAt)].join(' ／ ')]],
@@ -2169,14 +2215,14 @@ document.getElementById('authSubmit').disabled = false;
     const chat = make('button','btn','個人トークを開く');
     chat.type = 'button';
     chat.addEventListener('click',()=>{
-      if (!isVisitorDirectoryCurrent() || activeHistory !== history) return closeVisitorProfile();
+      if (!sourceCurrent()) return closeVisitorProfile();
       closeVisitorProfile();
       adminVisitorDirectChat.open(log.browserId,log.browserName || log.nickname || '');
     });
     const historyButton = make('button','btn','クリック履歴を開く');
     historyButton.type = 'button';
     historyButton.addEventListener('click',()=>{
-      if (!isVisitorDirectoryCurrent() || activeHistory !== history) return closeVisitorProfile();
+      if (!sourceCurrent()) return closeVisitorProfile();
       closeVisitorProfile();
       visitorClickHistory(log).click();
     });
@@ -2517,8 +2563,24 @@ document.getElementById('authSubmit').disabled = false;
         if (history.key === 'linkOperations') cells.push(log.action, log.title || log.linkId);
         if (history.key === 'linkReports') cells.push(log.url, log.browserId || '未記録');
         cells.forEach(value => { row.insertCell().textContent = value; });
-        if (history.key === 'banAppeals') addHistoryBanButton(row.insertCell(), log, history);
+        const profileVisible=()=>activeHistory===history&&!$('otherHistoryView').hidden&&!clickLogPanel.hidden;
+        const profileStatus=message=>{$('otherHistoryStatus').textContent=message;};
+        if (history.key === 'banAppeals') {
+          const action=row.insertCell();
+          appendVisitorProfileShortcut(action,log,profileVisible,profileStatus);
+          addHistoryBanButton(action, log, history);
+        }
+        if (history.key === 'securityEvents') {
+          // Only an explicit server-confirmed related visitor ID is usable.
+          const actorCell=row.cells[4];
+          if(log.scope==='VISITOR'&&log.relatedVisitorBrowserId){
+            appendVisitorProfileShortcut(actorCell,{browserId:log.relatedVisitorBrowserId},profileVisible,profileStatus,'関連利用者のプロフィール');
+          }else{
+            const note=document.createElement('small');note.className='visitor-profile-unlinked';note.textContent='匿名記録・紐付けなし';actorCell.append(note);
+          }
+        }
         if (history.key === 'linkReports') {
+          appendVisitorProfileShortcut(row.cells[2],log,profileVisible,profileStatus);
           const urlCell = row.cells[1];
           try {
             const url = new URL(String(log.url || ''));
@@ -2664,6 +2726,7 @@ document.getElementById('authSubmit').disabled = false;
   });
   function leaveClickLogs(){
     if(clickLogPanel.hidden)return;
+    closeVisitorProfile();
     if (activeHistory?.key === 'visitorDirectory') {
       resetVisitorDirectory();
       $('otherHistoryRows').replaceChildren();
