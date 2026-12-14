@@ -16,7 +16,9 @@
  const grips={left:leftGrip,right:rightGrip};
  const expanded=side=>(side==='right'?rightToggle:wide.matches?leftToggle:mobileToggle)?.getAttribute('aria-expanded')==='true';
  const available=()=>!root.hidden&&!root.inert&&!root.classList.contains('hidden')&&!body.classList.contains('auth-locked');
- const width=side=>panes[side].getBoundingClientRect().width;
+ // The left pane now visually extends half way into the divider track.
+ // Use the underlying track width for resizing to avoid a jump on drag.
+ const width=side=>Math.max(0,panes[side].getBoundingClientRect().width-(side==='left'&&wide.matches&&expanded('left')?(parseFloat(getComputedStyle(layout).getPropertyValue('--lb-edge-width'))||24)/2:0));
  const minimum=side=>side==='left'?140:180;
  let drag=null,dragFrame=0;
 
