@@ -1399,7 +1399,7 @@ function openForm(link) {
   function hideMainChats() {
     closeVisitorProfile();
     document.querySelectorAll('.admin-settings-page').forEach(panel=>{panel.hidden=true;panel.classList.remove('open');});
-    for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups'])$(id)?.classList.remove('selected');
+    for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups','sideOverview','sideImprovementRequests'])$(id)?.classList.remove('selected');
     $('chatOverlay').classList.remove('open');
     $('staffChatOverlay').classList.remove('open');
     adminVisitorDirectChat?.close();

@@ -41,14 +41,18 @@ assert.equal(result.links[0].url, 'https://example.com/page');
 assert.equal(result.links[0].title, '新しいリンク');
 assert.equal(result.links[0].visibleToVisitors, true);
 assert.equal(result.links[0].openMode, 'external');
+assert.ok(result.links[0].firstPublishedAt,'publication timestamp must be recorded');
 assert.deepEqual(calls, ['追加', 'invalidate']);
 ctx.saveLink(base, 'admin');
 assert.equal(rows.length, 2, 'a retry updates the same link');
 const edited = ctx.saveLink({...base,title:'編集後',thumbnailUrl:'https://example.com/image.jpg',excludedFilters:['学校A']}, 'admin');
 assert.equal(edited.links[0].title, '編集後');
+assert.equal(edited.links[0].firstPublishedAt,result.links[0].firstPublishedAt,'editing must not restart the recent-publication window');
 assert.equal(edited.links[0].thumbnailUrl, 'https://example.com/image.jpg');
 assert.equal(edited.links[0].excludedFilters[0], '学校A');
 assert.equal(rows.length, 2);
 assert.throws(() => ctx.saveLink({...base,id:'bad',url:'javascript://invalid'}, 'admin'), /URL/);
 assert.equal(rows.length, 2);
 console.log('PASS link save: create, read back, retry, edit, publication, thumbnail, validation and auth');
+
+const current=ctx.saveLink({...base,id:'conflict-test',expectedUpdatedAt:null},'admin').links.find(x=>x.id==='conflict-test');assert.ok(current);assert.throws(()=>ctx.saveLink({...base,id:'conflict-test',title:'stale edit',expectedUpdatedAt:'2000-01-01T00:00:00Z'},'admin'),/別の変更/);assert.equal(ctx.readLinksFromData_(rows).links.find(x=>x.id==='conflict-test').title,base.title);ctx.saveLink({...base,id:'conflict-test',expectedUpdatedAt:null},'admin');assert.equal(rows.filter(r=>r[0]==='conflict-test').length,1,'retries must not duplicate rows');

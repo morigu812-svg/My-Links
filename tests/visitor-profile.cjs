@@ -32,8 +32,8 @@ assert.ok(source.includes('function resetVisitorDirectory() {\n    closeVisitorP
 assert.ok(source.includes('profileButton.addEventListener(\'click\',()=>openVisitorProfile(log,history))'));
 assert.ok(read('Code.gs').includes("nickname:profile?.nickname || ''"));
 assert.ok(read('Code.gs').includes('setValue(safeCell_(name));\n    invalidateVisitorDirectory_();\n    return {nickname:name};'));
-assert.ok(read('admin.html').includes('admin-page.js?v=profile5'));
-assert.ok(read('sw.js').includes('admin-page.js?v=profile5'));
+assert.match(read('admin.html'),/admin-page\.js\?v=[a-zA-Z0-9_.-]+/);
+assert.ok(read('sw.js').includes(read('admin.html').match(/admin-page\.js\?v=[a-zA-Z0-9_.-]+/)[0]));
 assert.ok(read('ui-admin-directory-history.css').includes('.visitor-profile-dialog .vp-metrics'));
 const css=read('ui-admin-directory-history.css');
 assert.ok(css.includes('#visitorProfileDialog#visitorProfileDialog'));
