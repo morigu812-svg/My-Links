@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-profile4';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-profile5';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -63,7 +63,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=profile4',
+ './admin-page.js?v=profile5',
  './chat-device-notifications.js?v=7',
  './chat-device-notifications.css?v=3',
  './emoji-broadcast.js?v=public-chat-off1',
@@ -74,7 +74,7 @@ var STATIC_ASSETS = [
  './memos-page.js?v=bridge-current1',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
- './visitor-direct-chat.js?v=zip25',
+ './visitor-direct-chat.js?v=profile5',
   './visitor-main-panels.js?v=1',
   './broadcasts.js?v=notice-policy2',
   './broadcasts.css?v=4',
@@ -159,7 +159,7 @@ var STATIC_ASSETS = [
   './chat-preview.js?v=chunks1',
   './chat-preview.css',
   './visitor-direct-chat.js',
-  './visitor-direct-chat.css?v=click-activity1',
+  './visitor-direct-chat.css?v=profile5',
   './linkcore-knowledge.js',
   './memos.html',
   './bridge.html',

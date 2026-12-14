@@ -1243,6 +1243,10 @@ document.getElementById('authSubmit').disabled = false;
   const staffImagePreviews = window.createChatImagePreviews();
 
   function decorateVisitorBubble(item, card, bubble, line) {
+    if (!item.own && !item.private && item.author !== '管理者') {
+      const button=visitorProfileShortcut(null,()=>chatOverlay.classList.contains('open')&&lastVisitorChatMessages.some(message=>message.id===item.id&&!message.private&&message.author!=='管理者'),message=>{$('visitorChatStatus').textContent=message;},'プロフィール',item.id);
+      if(button){button.classList.add('visitor-chat-profile-trigger');const author=card.querySelector('.staff-message-author');if(author)author.append(button);else card.append(button);}
+    }
     if (adminVisitorReply) window.bindChatReply(bubble, item, adminVisitorReply, true, card);
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -1386,6 +1390,7 @@ document.getElementById('authSubmit').disabled = false;
     }
   }
   function hideMainChats() {
+    closeVisitorProfile();
     document.querySelectorAll('.admin-settings-page').forEach(panel=>{panel.hidden=true;panel.classList.remove('open');});
     for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups'])$(id)?.classList.remove('selected');
     $('chatOverlay').classList.remove('open');
@@ -1922,9 +1927,10 @@ document.getElementById('authSubmit').disabled = false;
   // A profile shortcut resolves the exact browser from an authenticated directory
   // response, never a partial history row, display name or anonymous security actor.
   let visitorProfileRequest = 0;
-  function visitorProfileShortcut(log, visible, status, label='プロフィール') {
-    if(!/^[A-Za-z0-9_-]{8,100}$/.test(String(log?.browserId||'')))return null;
-    const id=log.browserId,token=adminSession.getItem(ADMIN_TOKEN_KEY);
+  function visitorProfileShortcut(log, visible, status, label='プロフィール', publicMessageId='') {
+    const byMessage=!!publicMessageId;
+    if(byMessage?!/^[0-9a-f-]{36}$/i.test(publicMessageId):!/^[A-Za-z0-9_-]{8,100}$/.test(String(log?.browserId||'')))return null;
+    const id=log?.browserId,token=adminSession.getItem(ADMIN_TOKEN_KEY);
     const button=document.createElement('button');
     button.type='button';button.className='btn visitor-profile-shortcut';
     button.textContent=label;button.setAttribute('aria-haspopup','dialog');
@@ -1935,9 +1941,12 @@ document.getElementById('authSubmit').disabled = false;
       const request=++visitorProfileRequest;
       button.disabled=true;button.textContent='読み込み中…';
       try{
-        const result=await serverCall('getVisitorDirectory',{profileLookupBrowserId:id});
+        const result=await serverCall('getVisitorDirectory',byMessage?{profilePublicMessageId:publicMessageId}:{profileLookupBrowserId:id});
         if(request!==visitorProfileRequest||!valid())return;
-        const profile=Array.isArray(result?.logs)?result.logs.find(item=>item.browserId===id):null;
+        if(byMessage&&result?.profileMessageId!==publicMessageId){status('利用者チャットのプロフィール表示にはGASの更新が必要です。');return;}
+        const target=byMessage?result.profileBrowserId:id;
+        if(byMessage&&!/^[A-Za-z0-9_-]{8,100}$/.test(String(target||''))){status('この投稿は送信者の識別情報が記録されていません。');return;}
+        const profile=Array.isArray(result?.logs)?result.logs.find(item=>item.browserId===target):null;
         if(!profile){status('この利用者のプロフィール記録はありません。');return;}
         openVisitorProfile(profile,null,valid);
       }catch(error){
@@ -4065,6 +4074,8 @@ $('closeChat').addEventListener('click', closeMainChat);
   );
   const adminVisitorDirectChat = window.createVisitorDirectChat(params => serverCall('visitorDirectChatProxy', params), true, {
     getSession:()=>adminSession.getItem(ADMIN_TOKEN_KEY) || '',
+    createProfileShortcut:(id,visible,status)=>visitorProfileShortcut({browserId:id},visible,status),
+    onProfileContextChange:closeVisitorProfile,
     loadClickActivity:async browserId=>{
       const token=adminSession.getItem(ADMIN_TOKEN_KEY);
       if(!token)throw new Error('管理者ログインが必要です。');

@@ -266,3 +266,11 @@ html body .visitor-dm .visitor-dm-actions[open] button{margin:4px 0;white-space:
 html body .visitor-dm .visitor-dm-compose-tools{min-width:0}
 html body .visitor-dm .visitor-dm-compose-tools span{min-width:0;max-width:100%}
 @media(max-width:600px){html body .visitor-dm-main .visitor-dm-thread{min-height:min(220px,38dvh);max-height:48dvh}html body .visitor-dm textarea{min-height:72px;max-height:min(180px,30dvh)}html body .visitor-dm .visitor-dm-actions summary{min-width:28px;min-height:28px;display:grid;place-items:center}}
+
+/* Administrator profile entry points. */
+.visitor-dm .visitor-dm-profile-host{flex:none;min-width:0}
+html body .visitor-dm .visitor-dm-room-row{display:flex;align-items:center;gap:10px;min-width:0}
+html body .visitor-dm .visitor-dm-room-row .visitor-dm-room-open{flex:1;min-width:0;text-align:left}
+html body .visitor-dm .visitor-dm-room-row .visitor-profile-shortcut{flex:none;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:9px 12px;font-size:13px;white-space:normal}
+html body #chatOverlay .staff-message-author .visitor-chat-profile-trigger{display:inline-flex;align-items:center;margin:0 0 0 8px;min-height:30px;padding:4px 9px;font-size:12px;font-weight:500;vertical-align:middle}
+@media(max-width:620px){html body .visitor-dm .visitor-dm-room-row .visitor-profile-shortcut,html body #chatOverlay .staff-message-author .visitor-chat-profile-trigger{min-height:44px}.visitor-dm-main header{flex-wrap:wrap}}

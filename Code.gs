@@ -729,9 +729,13 @@ function getVisitorDirectory(options, adminToken) {
   if (typeof options === 'string' && adminToken === undefined) { adminToken = options; options = null; }
   requireAdmin_(adminToken);
   if(options && Object.prototype.hasOwnProperty.call(options,'profileBrowserId'))return visitorProfileDetails_(options.profileBrowserId,options);
-  const lookup=options?.profileLookupBrowserId;
+  const byMessage=!!options&&Object.prototype.hasOwnProperty.call(options,'profilePublicMessageId');
+  const messageId=byMessage?options.profilePublicMessageId:'';
+  if(byMessage&&(typeof messageId!=='string'||!/^[0-9a-f-]{36}$/i.test(messageId)))throw Error('メッセージIDが不正です。');
+  const lookup=byMessage?publicChatProfileBrowserByMessage_(messageId):options?.profileLookupBrowserId;
+  if(byMessage&&!lookup)return {profileMessageId:messageId,profileBrowserId:'',logs:[]};
   if(lookup!==undefined&&(typeof lookup!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(lookup)))throw Error('ブラウザIDが不正です。');
-  const selected=result=>lookup===undefined?result:{logs:result.logs.filter(item=>item.browserId===lookup)};
+  const selected=result=>lookup===undefined?result:{logs:result.logs.filter(item=>item.browserId===lookup),...(byMessage?{profileMessageId:messageId,profileBrowserId:lookup}:{})};
   const now = new Date();
   const dayNumber = date => Math.floor((new Date(date).getTime() + 9 * 3600000) / 86400000);
   const today = dayNumber(now);
@@ -2281,7 +2285,8 @@ function sendChatReply(message, chatType, destination, targetId, browserId, mess
     requireChatWritable_();
     try {
       supabaseChatRequest_('post','link_core_chat',{kind:chatType,id:messageId,
-        created_at:new Date().toISOString(),author:chatType==='public'?publicChatAuthor_(viewerToken):'管理者',body,recipient,sender,reply_to:targetId},'return=minimal');
+        created_at:new Date().toISOString(),author:chatType==='public'?publicChatAuthor_(viewerToken):'管理者',body,recipient,sender,reply_to:targetId,
+        public_visitor_browser_id:chatType==='public'?publicChatVisitorBrowser_(viewerToken):null},'return=minimal');
     } catch (error) {
       const committed = supabaseChatRows_({kind:'eq.'+chatType,id:'eq.'+messageId,
         select:'body,recipient,sender,reply_to',limit:1})[0];
@@ -2463,6 +2468,37 @@ function getChatScreenshot(messageId, viewerToken) {
 
 // Keep the author role distinct from the nickname: visitor names must never
 // become the privileged "管理者" author used by chat moderation and unread logic.
+// Server-verified browser binding; never trust a nickname or a caller-supplied ID.
+function publicChatVisitorBrowser_(viewerToken) {
+  if(isSessionValid_('ADMIN',viewerToken))return null;
+  try {
+    const browser=visitorProfileBrowser_('',viewerToken);
+    return /^[A-Za-z0-9_-]{8,100}$/.test(String(browser||''))?browser:null;
+  }catch(_){return null;}
+}
+
+// Internal only: getVisitorDirectory authenticates administrators before calling.
+// The public chat read/RPC responses do not contain this field.
+function publicChatProfileBrowserByMessage_(messageId) {
+  if(typeof messageId!=='string'||!/^[0-9a-f-]{36}$/i.test(messageId))return '';
+  let browser='',author='';
+  if(supabaseChatMode_()==='supabase'){
+    const row=supabaseChatRows_({kind:'eq.public',id:'eq.'+messageId,select:'author,public_visitor_browser_id',limit:1})[0];
+    browser=row?.public_visitor_browser_id;author=row?.author;
+  }else{
+    const sheet=ensureChatSheet_(),last=sheet.getLastRow();
+    if(last<2)return '';
+    const headers=sheet.getRange(1,1,1,sheet.getLastColumn()).getDisplayValues()[0];
+    const idColumn=headers.indexOf('ID')+1,browserColumn=headers.indexOf('送信元ブラウザID')+1,authorColumn=headers.indexOf('投稿者')+1;
+    if(!idColumn||!browserColumn||!authorColumn)return '';
+    const found=sheet.getRange(2,idColumn,last-1,1).createTextFinder(messageId).matchEntireCell(true).matchCase(true).findNext();
+    if(!found)return '';
+    const row=sheet.getRange(found.getRow(),1,1,headers.length).getDisplayValues()[0];
+    browser=row[browserColumn-1];author=row[authorColumn-1];
+  }
+  return typeof browser==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(browser)&&typeof author==='string'&&author.startsWith('利用者')?browser:'';
+}
+
 function publicChatAuthor_(viewerToken) {
   if (isSessionValid_('ADMIN', viewerToken)) return '管理者';
   // A valid visitor can still send when a legacy session has no browser binding
@@ -2489,12 +2525,17 @@ function postPublicChat_(message, viewerToken, image) {
     if(cache.get(rateKey))throw new Error('連続送信はできません。少し待ってから送信してください。');
     requireChatWritable_();
     if (supabaseChatMode_() === 'supabase') {
-      supabaseChatInsert_('public', {author:publicChatAuthor_(viewerToken), body, image});
+      supabaseChatInsert_('public', {author:publicChatAuthor_(viewerToken), body, image, public_visitor_browser_id:publicChatVisitorBrowser_(viewerToken)});
       cache.put(rateKey,'1',3);
       return {ok:true};
     }
     const sheet=ensureChatSheet_();
     const headers=sheet.getRange(1,1,1,sheet.getLastColumn()).getDisplayValues()[0];
+    const verifiedBrowser=publicChatVisitorBrowser_(viewerToken);
+    if(verifiedBrowser&&!headers.includes('送信元ブラウザID')){
+      const col=headers.length+1;if(col>sheet.getMaxColumns())sheet.insertColumnsAfter(sheet.getMaxColumns(),col-sheet.getMaxColumns());
+      sheet.getRange(1,col).setValue('送信元ブラウザID');headers.push('送信元ブラウザID');
+    }
     if (image) {
       const missing = CHAT_IMAGE_HEADERS.filter(header=>!headers.includes(header));
       if (missing.length) {
@@ -2510,6 +2551,7 @@ function postPublicChat_(message, viewerToken, image) {
     headers.forEach((h,i)=>{if(h)col[h]=i;});
     const row=new Array(headers.length).fill('');
     row[col['ID']]=Utilities.getUuid();row[col['投稿者']]=publicChatAuthor_(viewerToken);
+    if(verifiedBrowser&&col['送信元ブラウザID']!==undefined)row[col['送信元ブラウザID']]=safeCell_(verifiedBrowser);
     row[col['メッセージ']]=safeCell_(body);row[col['送信日時']]=new Date();
     if (image) CHAT_IMAGE_HEADERS.forEach((header,i)=>{
       const chunk = image.slice(i*CHAT_IMAGE_CHUNK_LENGTH,(i+1)*CHAT_IMAGE_CHUNK_LENGTH);
@@ -5763,7 +5805,7 @@ function sendChatHtmlDocument(payload, viewerToken) {
     if(cache.get(key))throw new Error('少し待ってから送信してください。');
     created=staffAttachmentFolder_().createFile(Utilities.newBlob(file.bytes,'text/html',file.filename));
     try {
-      supabaseChatRequest_('post','link_core_chat',{kind:'public',id,author:publicChatAuthor_(viewerToken),body,image:'',created_at:new Date().toISOString(),file_id:created.getId(),file_name:file.filename,file_mime:'text/html',file_size:file.size},'return=minimal');
+      supabaseChatRequest_('post','link_core_chat',{kind:'public',id,author:publicChatAuthor_(viewerToken),body,image:'',created_at:new Date().toISOString(),file_id:created.getId(),file_name:file.filename,file_mime:'text/html',file_size:file.size,public_visitor_browser_id:publicChatVisitorBrowser_(viewerToken)},'return=minimal');
     }catch(error){
       let saved;
       try { saved=supabaseChatRows_({kind:'eq.public',id:'eq.'+id,select:'file_id',limit:1})[0]; }
