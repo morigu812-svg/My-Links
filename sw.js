@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-profile5';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-profile6';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -159,7 +159,7 @@ var STATIC_ASSETS = [
   './chat-preview.js?v=chunks1',
   './chat-preview.css',
   './visitor-direct-chat.js',
-  './visitor-direct-chat.css?v=profile5',
+  './visitor-direct-chat.css?v=profile6',
   './linkcore-knowledge.js',
   './memos.html',
   './bridge.html',
