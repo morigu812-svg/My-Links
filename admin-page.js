@@ -155,7 +155,7 @@
   }
   function serverCallRaw(method, ...args) {
     const protectedMethods = ['submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
-        'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
+        'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'adminLoginSupport', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY) || '';
       // 呼び出し元（埋め込みメモ帳など）が既にトークンを渡している場合は二重追加しない。
@@ -352,6 +352,73 @@ function watchSessionExpiry(deadline, onExpired) {
     document.querySelector('.finder-content').append(panel);
   }
 
+
+
+  // Login-screen support is separate from regular direct chats and normal authentication.
+  const loginSupportPanel=document.createElement('section');
+  loginSupportPanel.id='adminLoginSupportPanel';
+  loginSupportPanel.className='lb-login-support-admin';
+  loginSupportPanel.innerHTML='<h2>ログイン前チャット</h2><p>指定したブラウザのログイン画面だけに個別チャットを表示します。通常のログイン権限は変更しません。チャットは開始から最長6時間、直近40件までの一時保存です。</p><form id="adminLoginSupportTarget"><label for="adminLoginSupportBrowser">対象のブラウザID</label><input id="adminLoginSupportBrowser" required maxlength="100" pattern="[A-Za-z0-9_-]{8,100}" autocomplete="off" spellcheck="false"><div class="lb-login-support-actions"><button type="submit">確認</button><button id="adminLoginSupportStart" type="button">チャットを開始</button><button id="adminLoginSupportEnd" class="danger" type="button" disabled>終了する</button></div></form><p id="adminLoginSupportStatus" role="status" aria-live="polite"></p><div id="adminLoginSupportThread" class="lb-login-support-thread" hidden><div id="adminLoginSupportMessages" class="lb-login-support-messages" role="log" aria-label="ログイン前チャット"></div><form id="adminLoginSupportSend" class="lb-login-support-compose"><label for="adminLoginSupportText">メッセージ</label><textarea id="adminLoginSupportText" rows="2" maxlength="500" required placeholder="メッセージを入力"></textarea><button type="submit">送信</button></form></div>';
+  mountAdminSettingsPanel(loginSupportPanel,'ログイン前チャット','sideLoginSupport');
+  let adminSupport={active:false},adminSupportBusy=false,adminSupportGeneration=0,adminSupportOwner='';
+  const supportBrowser=$('adminLoginSupportBrowser'),supportStatus=$('adminLoginSupportStatus');
+  const supportSend=$('adminLoginSupportSend'),supportText=$('adminLoginSupportText');
+  function paintAdminLoginSupport(data){
+    adminSupport=data?.active===true&&typeof data.sessionId==='string'?data:{active:false};
+    $('adminLoginSupportThread').hidden=!adminSupport.active;
+    $('adminLoginSupportEnd').disabled=adminSupportBusy||!adminSupport.active;
+    $('adminLoginSupportStart').disabled=adminSupportBusy||adminSupport.active;
+    if(!adminSupport.active){$('adminLoginSupportMessages').replaceChildren();return;}
+    window.LinkBaseLoginSupport.render($('adminLoginSupportMessages'),adminSupport.messages,'admin');
+  }
+  function resetAdminLoginSupport(clearTarget=false){
+    adminSupportGeneration++;adminSupportBusy=false;adminSupportOwner='';
+    if(clearTarget)supportBrowser.value='';
+    supportBrowser.readOnly=false;supportText.value='';supportStatus.textContent='';
+    for(const button of loginSupportPanel.querySelectorAll('button'))button.disabled=false;
+    paintAdminLoginSupport(null);
+  }
+  function openAdminLoginSupport(browser=''){
+    if(!adminSession.getItem(ADMIN_TOKEN_KEY))return;
+    resetAdminLoginSupport();if(browser)supportBrowser.value=browser;
+    adminSupportOwner=adminSession.getItem(ADMIN_TOKEN_KEY);
+    loginSupportPanel.showModal();
+    if(supportBrowser.checkValidity())void adminLoginSupportAction('read');
+  }
+  async function adminLoginSupportAction(action){
+    const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+    if(!token||!loginSupportPanel.open||adminSupportBusy||!supportBrowser.reportValidity())return;
+    const browser=supportBrowser.value,gen=++adminSupportGeneration,expected=adminSupport.sessionId||'';
+    const valid=()=>gen===adminSupportGeneration&&token===adminSession.getItem(ADMIN_TOKEN_KEY)&&loginSupportPanel.open&&supportBrowser.value===browser;
+    if(action==='send'&&!supportText.value.trim())return;
+    if(action==='close'&&!confirm('このブラウザとのログイン前チャットを終了しますか？'))return;
+    adminSupportBusy=true;supportBrowser.readOnly=true;
+    for(const button of loginSupportPanel.querySelectorAll('button'))button.disabled=true;
+    const draft=supportText.value;
+    try{
+      const result=await serverCall('adminLoginSupport',browser,action,action==='send'?draft:'',expected);
+      if(!valid())return;
+      if(action==='send'&&supportText.value===draft)supportText.value='';
+      paintAdminLoginSupport(result);
+      supportStatus.textContent=adminSupport.active?'配信中：対象ブラウザのログイン画面で表示されます。':'チャットは停止しています。';
+    }catch(error){if(valid())supportStatus.textContent='操作できませんでした：'+(error.message||'通信エラー');}
+    finally{
+      if(gen===adminSupportGeneration){adminSupportBusy=false;supportBrowser.readOnly=false;for(const button of loginSupportPanel.querySelectorAll('button'))button.disabled=false;paintAdminLoginSupport(adminSupport);}
+    }
+  }
+  $('sideLoginSupport').addEventListener('click',()=>openAdminLoginSupport());
+  $('adminLoginSupportTarget').addEventListener('submit',event=>{event.preventDefault();void adminLoginSupportAction('read');});
+  $('adminLoginSupportStart').addEventListener('click',()=>void adminLoginSupportAction('start'));
+  $('adminLoginSupportEnd').addEventListener('click',()=>void adminLoginSupportAction('close'));
+  supportSend.addEventListener('submit',event=>{event.preventDefault();void adminLoginSupportAction('send');});
+  supportBrowser.addEventListener('input',()=>{resetAdminLoginSupport();adminSupportOwner=adminSession.getItem(ADMIN_TOKEN_KEY)||'';});
+  const adminSupportObserver=new MutationObserver(()=>{if(loginSupportPanel.hidden)resetAdminLoginSupport();});
+  adminSupportObserver.observe(loginSupportPanel,{attributes:true,attributeFilter:['hidden']});
+  setInterval(()=>{
+    if(!loginSupportPanel.open||document.hidden)return;
+    if(adminSupportOwner!==(adminSession.getItem(ADMIN_TOKEN_KEY)||'')){resetAdminLoginSupport(true);return;}
+    if(adminSupport.active)void adminLoginSupportAction('read');
+  },5000);
 
   // Settings use the existing Finder navigation and keep the original controls and listeners.
   const adminSettingsPanel=$('adminSettingsPanel');
@@ -702,6 +769,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
   let resumeLinkEdit = false;
   function showAdminReauthentication(message) {
+    resetAdminLoginSupport(true);
     globalThis.LinkBaseChatDeviceNotifications?.reset();
     clearAdminCounter();
     adminVisitorDirectChat.close();
@@ -1467,7 +1535,7 @@ function openForm(link) {
   function hideMainChats() {
     closeVisitorProfile();
     document.querySelectorAll('.admin-settings-page').forEach(panel=>{panel.hidden=true;panel.classList.remove('open');});
-    for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups','sideImprovementRequests','sidebarSettingsFolder'])$(id)?.classList.remove('selected');
+    for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups','sideImprovementRequests','sidebarSettingsFolder','sideLoginSupport'])$(id)?.classList.remove('selected');
     $('adminSettingsPanel')?.querySelectorAll('.lb-settings-row.selected').forEach(row=>row.classList.remove('selected'));
     $('chatOverlay').classList.remove('open');
     $('staffChatOverlay').classList.remove('open');
@@ -2367,7 +2435,9 @@ function openForm(link) {
     });
     banControl.append(banTitle,banDescription,banButton,banStatus);
     cards.append(banControl);
-    footer.append(chat,historyButton);
+    const supportButton=make('button','btn','ログイン前チャット');supportButton.type='button';
+    supportButton.addEventListener('click',()=>{if(!sourceCurrent())return;closeVisitorProfile();openAdminLoginSupport(log.browserId);});
+    footer.append(chat,historyButton,supportButton);
     dialog.append(header,scroll,footer);
     dialog.addEventListener('close',()=>{
       if (visitorProfileDialog === dialog) visitorProfileDialog = null;

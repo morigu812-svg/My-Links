@@ -982,9 +982,13 @@ function logoutCurrentSession(token) {
   return { ok: true };
 }
 
-function checkViewerSession(token, browserId) {
+function checkViewerSession(token, browserId, browserSecret) {
   if (token === '' && typeof browserId === 'string') {
-    return {ok: true, banned: isVisitorBanned_(browserId), downtime:visitorDowntimeState_(browserId), warning:visitorWarning_(browserId)};
+    const status={ok: true, banned: isVisitorBanned_(browserId), downtime:visitorDowntimeState_(browserId), warning:visitorWarning_(browserId)};
+    if(typeof browserSecret==='string'&&!status.banned&&!status.downtime?.active&&!status.downtime?.invalid){
+      try{status.loginSupport=visitorLoginSupport(browserId,browserSecret,'read','','');}catch(_){/* Support availability must not interrupt ordinary login. */}
+    }
+    return status;
   }
   requireLinkViewer_(token);
   const browser=CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_'+token);
@@ -7451,5 +7455,79 @@ function reviewImprovementRequest(input,token){
     if(i<0)throw new Error('申請が見つかりません。');
     if(String(input.expectedUpdatedAt)!==toIso_(rows[i][5]))throw new Error('別の回答が保存されています。再読み込みしてください。');
     const now=new Date();sheet.getRange(i+2,5,1,2).setValues([[JSON.stringify(review),now]]);return improvementPublicRow_([ ...rows[i].slice(0,4),JSON.stringify(review),now ]);
+  }finally{lock.releaseLock();}
+}
+
+
+/* Temporary login-screen support: no site session is granted by these methods. */
+function loginSupportKey_(browser) {
+  if(typeof browser!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(browser))return '';
+  return 'LINK_BASE_LOGIN_SUPPORT_V1_'+browser;
+}
+function loginSupportInbox_(browser) {
+  if(supabaseChatMode_()!=='supabase')return '';
+  const rows=supabaseChatRequest_('get','link_core_visitor_chat_identity?browser_id=eq.'+encodeURIComponent(browser)+'&select=inbox&limit=1');
+  const inbox=Array.isArray(rows)&&rows.length===1?rows[0].inbox:'';
+  return /^dm_[0-9a-f]{64}$/.test(inbox)?inbox:'';
+}
+function loginSupportLoad_(key) {
+  if(!key)return null;
+  try {
+    const state=JSON.parse(CacheService.getScriptCache().get(key)||'null');
+    return state&&state.expiresAt>Date.now()&&typeof state.id==='string'&&/^dm_[0-9a-f]{64}$/.test(state.inbox)&&Array.isArray(state.messages)?state:null;
+  }catch(_){return null;}
+}
+function loginSupportSave_(key,state) {
+  const seconds=Math.min(21600,Math.ceil((state.expiresAt-Date.now())/1000));
+  if(seconds<=0)throw Error('チャットの期限が切れました。');
+  while(state.messages.length>40||JSON.stringify(state).length>24000)state.messages.shift();
+  CacheService.getScriptCache().put(key,JSON.stringify(state),seconds);
+}
+function loginSupportView_(state) {
+  return state?{active:true,sessionId:state.id,expiresAt:state.expiresAt,messages:state.messages}:{active:false};
+}
+function loginSupportAppend_(state,role,message) {
+  if(typeof message!=='string'||!message.trim()||message.trim().length>500)throw Error('メッセージは1〜500文字で入力してください。');
+  const now=Date.now();
+  const last=state.messages.slice().reverse().find(row=>row.role===role);
+  if(last&&now-last.at<1000)throw Error('少し待ってから再送してください。');
+  state.messages.push({id:Utilities.getUuid(),role,text:message.trim(),at:now});
+}
+function adminLoginSupport(browser,action,message,expectedSession,adminToken) {
+  requireAdmin_(adminToken,action==='read'?undefined:'adminLoginSupport');
+  const key=loginSupportKey_(browser);
+  if(!key||!['read','start','send','close'].includes(action))throw Error('操作またはブラウザIDが不正です。');
+  if(action==='read')return loginSupportView_(loginSupportLoad_(key));
+  const inbox=action==='start'?loginSupportInbox_(browser):'';
+  if(action==='start'&&!inbox)throw Error('このブラウザの登録済み識別情報を確認できません。');
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try {
+    let state=loginSupportLoad_(key);
+    if(action==='start'){
+      if(state&&state.inbox===inbox)return loginSupportView_(state);
+      state={id:Utilities.getUuid(),inbox,expiresAt:Date.now()+21600000,messages:[]};
+      loginSupportSave_(key,state);return loginSupportView_(state);
+    }
+    if(!state||state.id!==expectedSession)throw Error('チャットの状態が変わりました。再確認してください。');
+    if(action==='close'){CacheService.getScriptCache().remove(key);return {active:false};}
+    loginSupportAppend_(state,'admin',message);loginSupportSave_(key,state);return loginSupportView_(state);
+  }finally{lock.releaseLock();}
+}
+function visitorLoginSupport(browser,secret,action,message,expectedSession) {
+  const key=loginSupportKey_(browser),state=loginSupportLoad_(key);
+  if(!state||!['read','send'].includes(action))return {active:false};
+  // Browser ID alone never authenticates a visitor. Do not create or rebind identities.
+  const inbox=privateChatBrowserId_(secret);
+  if(!inbox||inbox!==state.inbox)return {active:false};
+  if(loginSupportInbox_(browser)!==inbox)return {active:false};
+  if(action==='read'){
+    const latest=loginSupportLoad_(key);
+    return latest&&latest.id===state.id?loginSupportView_(latest):{active:false};
+  }
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try {
+    const latest=loginSupportLoad_(key);
+    if(!latest||latest.id!==state.id||latest.id!==expectedSession||latest.inbox!==inbox)return {active:false};
+    loginSupportAppend_(latest,'visitor',message);loginSupportSave_(key,latest);return loginSupportView_(latest);
   }finally{lock.releaseLock();}
 }

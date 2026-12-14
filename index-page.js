@@ -1432,13 +1432,62 @@ $('visitorBanAppealForm').addEventListener('submit', async event => {
   }
 });
 $('visitorBanRetry').addEventListener('click', () => location.reload());
+
+/* Mount support UI only after a server-verified invitation for this exact browser. */
+let loginSupportSession=null,loginSupportHost=null,loginSupportBusy=false,loginSupportEpoch=0;
+const loginSupportEligible=()=>!visitorToken&&!$('loginPanel').classList.contains('hidden')&&$('visitorBanPanel').hidden&&!visitorDowntimeDialog.open;
+function clearLoginSupport(){
+ if(!loginSupportSession&&!loginSupportHost)return;
+ loginSupportEpoch++;loginSupportSession=null;loginSupportHost?.remove();loginSupportHost=null;loginSupportBusy=false;
+}
+function loginSupportProof(){
+ const browser=getNoticeBrowserId(),secret=readNoticeStorage('linkCorePrivateChatSecretV1')||'';
+ return /^[0-9a-f]{64}$/.test(secret)?{browser,secret}:null;
+}
+function paintLoginSupport(data){
+ if(!loginSupportEligible()||data?.active!==true||typeof data.sessionId!=='string'||!(data.expiresAt>Date.now())){clearLoginSupport();return;}
+ if(loginSupportSession&&loginSupportSession.sessionId!==data.sessionId)clearLoginSupport();
+ loginSupportSession=data;
+ if(!loginSupportHost){
+  loginSupportHost=document.createElement('section');loginSupportHost.id='visitorLoginSupport';loginSupportHost.className='lb-login-support-visitor';
+  loginSupportHost.innerHTML='<header><h2>管理者とのチャット</h2><p>あなたのブラウザ宛ての個別チャットです。サイトのパスワードは送信しないでください。</p></header><div class="lb-login-support-messages" role="log" aria-label="管理者とのチャット"></div><form class="lb-login-support-compose"><label for="visitorLoginSupportText">メッセージ</label><textarea id="visitorLoginSupportText" rows="2" maxlength="500" required placeholder="メッセージを入力"></textarea><button type="submit">送信</button></form><p class="lb-login-support-status" role="status" aria-live="polite"></p>';
+  $('loginPanel').querySelector('.login-body').append(loginSupportHost);
+  loginSupportHost.querySelector('form').addEventListener('submit',event=>{event.preventDefault();void exchangeLoginSupport('send');});
+ }
+ window.LinkBaseLoginSupport.render(loginSupportHost.querySelector('.lb-login-support-messages'),data.messages,'visitor');
+}
+async function exchangeLoginSupport(action){
+ if(!loginSupportEligible()||!loginSupportSession||loginSupportSession.expiresAt<=Date.now()){clearLoginSupport();return;}
+ if(loginSupportBusy||document.hidden)return;
+ const proof=loginSupportProof(),sessionId=loginSupportSession.sessionId,host=loginSupportHost,epoch=loginSupportEpoch;
+ if(!proof){clearLoginSupport();return;}
+ const input=host.querySelector('textarea'),button=host.querySelector('button'),status=host.querySelector('.lb-login-support-status');
+ const draft=input.value;
+ if(action==='send'&&!draft.trim())return;
+ const valid=()=>epoch===loginSupportEpoch&&loginSupportEligible()&&loginSupportHost===host&&loginSupportProof()?.browser===proof.browser&&loginSupportProof()?.secret===proof.secret;
+ loginSupportBusy=true;if(action==='send')button.disabled=true;
+ try{
+  const result=await call('visitorLoginSupport',proof.browser,proof.secret,action,action==='send'?draft:'',sessionId);
+  if(!valid())return;
+  if(action==='send'&&result?.active&&input.value===draft)input.value='';
+  paintLoginSupport(result);if(loginSupportHost===host)status.textContent='';
+ }catch(error){if(valid())status.textContent='通信を確認できませんでした。再試行してください。';}
+ finally{if(epoch===loginSupportEpoch){loginSupportBusy=false;button.disabled=false;}}
+}
+const loginSupportObserver=new MutationObserver(()=>{if(!loginSupportEligible())clearLoginSupport();});
+loginSupportObserver.observe($('loginPanel'),{attributes:true,attributeFilter:['class','hidden']});
+setInterval(()=>{if(loginSupportSession){if(!loginSupportEligible()||loginSupportSession.expiresAt<=Date.now())clearLoginSupport();else if(!document.hidden)void exchangeLoginSupport('read');}},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&loginSupportEligible()){if(loginSupportSession)void exchangeLoginSupport('read');else void checkVisitorBanStatus();}});
+
 let checkingVisitorBanStatus=false;
 async function checkVisitorBanStatus() {
   if (visitorToken || !$('visitorBanPanel').hidden || checkingVisitorBanStatus || visitorDowntimeDialog.open) return;
   checkingVisitorBanStatus=true;
   try {
-    const status = await call('checkViewerSession', '', getNoticeBrowserId());
+    const proof=!loginSupportSession&&loginSupportEligible()?loginSupportProof():null;
+    const status = proof?await call('checkViewerSession','',proof.browser,proof.secret):await call('checkViewerSession','',getNoticeBrowserId());
     if(visitorToken)return; // Login completed while this pre-login request was pending.
+    if(proof&&loginSupportEligible()&&loginSupportProof()?.browser===proof.browser&&loginSupportProof()?.secret===proof.secret)paintLoginSupport(status?.loginSupport);
     if (status?.banned && !visitorToken) showVisitorBan();
     else if(status?.downtime?.invalid)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME_CONFIG_ERROR'));
     else if(status?.downtime?.active)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME:'+status.downtime.until));
