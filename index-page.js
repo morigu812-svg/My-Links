@@ -502,8 +502,9 @@ function showVisitorBan() {
   $('visitorBanPanel').hidden = false;
   $('visitorBanTitle').focus();
 }
-function showVisitorLogin(message){
-  globalThis.LinkBaseChatDeviceNotifications?.reset();
+function showVisitorLogin(message, preserveNotifications=false){
+  // Keep an opted-in subscription on the scheduled login timeout only.
+  if(!preserveNotifications)globalThis.LinkBaseChatDeviceNotifications?.reset();
   visitorTermsReadyToken='';visitorTermsAccepted=false;
   if(visitorTermsGate)visitorTermsGate.finish(false);
   if(visitorTermsDialog.open)visitorTermsDialog.close();
@@ -1202,7 +1203,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
   saveVisitorSession(auth.token, expiresAt);
   stopViewerExpiry();
   stopViewerExpiry = watchSessionExpiry(expiresAt, () => {
-    showVisitorLogin();
+    showVisitorLogin(undefined,true);
   });
   const list = $('list');
   const loading = document.createElement('p');

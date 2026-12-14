@@ -276,8 +276,9 @@ function watchSessionExpiry(deadline, onExpired) {
   }
 
 
-  function reloadAfterAdminLogout() {
-    void globalThis.LinkBaseChatDeviceNotifications?.reset();
+  function reloadAfterAdminLogout(revokeNotifications = true) {
+    // An automatic login timeout is not an explicit notification opt-out.
+    if (revokeNotifications) void globalThis.LinkBaseChatDeviceNotifications?.reset();
     adminChatRealtime?.stop();
     adminSession.removeItem(ADMIN_EXPIRY_KEY);
     adminSession.removeItem(ADMIN_TOKEN_KEY);
@@ -318,7 +319,7 @@ function watchSessionExpiry(deadline, onExpired) {
     adminSession.removeItem(ADMIN_EXPIRY_KEY);
   }
   if (adminSession.getItem(AUTH_KEY) === 'yes' && adminSession.getItem(ADMIN_TOKEN_KEY)) {
-    stopAdminExpiry = watchSessionExpiry(savedExpiry, reloadAfterAdminLogout);
+    stopAdminExpiry = watchSessionExpiry(savedExpiry, () => reloadAfterAdminLogout(false));
     document.body.classList.remove('auth-locked');
     if (authGate) authGate.classList.add('is-hidden');
 
@@ -759,7 +760,7 @@ function watchSessionExpiry(deadline, onExpired) {
       adminSession.setItem(ADMIN_TOKEN_KEY, authResult.token);
       adminSession.setItem(ADMIN_ROLE_PROTOCOL_KEY, '2');
       stopAdminExpiry();
-      stopAdminExpiry = watchSessionExpiry(expiry, reloadAfterAdminLogout);
+      stopAdminExpiry = watchSessionExpiry(expiry, () => reloadAfterAdminLogout(false));
       adminSession.setItem(AUTH_KEY, 'yes');
     } catch (error) {
       adminSession.removeItem(ADMIN_TOKEN_KEY);

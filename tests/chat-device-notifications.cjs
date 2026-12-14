@@ -11,7 +11,7 @@ async function run(){
  const reg={active:{},pushManager:{subscribe(){subscriptions++;Notification.permission='granted';return Promise.resolve(sub)},getSubscription:async()=>sub},getNotifications:async()=>[]};
  const serviceWorker={getRegistration:async()=>reg,addEventListener(k,f){events[k]=f}};
  const localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
- const fetch=async(url,opts)=>{const b=JSON.parse(opts.body);calls.push({url,b});if(holdKey&&b.action==='key')await holdKey;if(failKey&&b.action==='key')return {ok:false,status:503,headers:{get:()=>'application/json'},json:async()=>({error:'not ready'})};if(offline&&b.action==='revoke'||failPreview&&b.action==='preview')throw Error('offline');if(b.action==='preview')previewSetting=b.showPreview;return {ok:true,status:200,headers:{get:()=>'application/json'},json:async()=>b.action==='key'?{publicKey:'B'+'A'.repeat(86)}:b.action==='register'?{ok:true,expiresAt:Date.now()+1800000,showPreview:previewSetting}:b.action==='preview'?{ok:true,showPreview:previewSetting}:{ok:true}}};
+ const fetch=async(url,opts)=>{const b=JSON.parse(opts.body);calls.push({url,b});if(holdKey&&b.action==='key')await holdKey;if(failKey&&b.action==='key')return {ok:false,status:503,headers:{get:()=>'application/json'},json:async()=>({error:'not ready'})};if(offline&&b.action==='revoke'||failPreview&&b.action==='preview')throw Error('offline');if(b.action==='preview')previewSetting=b.showPreview;return {ok:true,status:200,headers:{get:()=>'application/json'},json:async()=>b.action==='key'?{publicKey:'B'+'A'.repeat(86)}:b.action==='register'?{ok:true,expiresAt:8640000000000000,showPreview:previewSetting}:b.action==='preview'?{ok:true,showPreview:previewSetting}:{ok:true}}};
  new Function('window','document','navigator','Notification','PushManager','localStorage','fetch','crypto','atob','AbortSignal','setInterval',code)(window,document,{serviceWorker},Notification,function(){},localStorage,fetch,{getRandomValues:a=>a.fill(4)},()=>String.fromCharCode(...Array(65).fill(4)),{timeout:()=>undefined},()=>{});
  const api=window.LinkBaseChatDeviceNotifications.create({role:'admin',getContext:()=>c,issueSession:async()=>({direct:true,url:'https://bskmgytpfhmjhrclcohf.supabase.co',key:'anon',token:'jwt'}),onOpen:k=>opened.push(k)});
  api.resume();await flush();assert.equal(calls.length,0);assert.equal(subscriptions,0);
@@ -34,6 +34,9 @@ async function run(){
  releaseKey();holdKey=null;await flush();assert.equal(subscriptions,1,'same tap completes subscription when preparation finishes');
  assert.equal(staff.checked,true);assert.equal(staff.disabled,false);assert.equal(staff.state.textContent,'オン');
  assert.equal(JSON.parse(storage.get('linkBasePushV2:admin:staff')).state,'active');assert.equal(calls.filter(x=>x.b.action==='register').length,1);assert.ok(!JSON.stringify([...storage]).includes('jwt'));
+ assert.equal(JSON.parse(storage.get('linkBasePushV2:admin:staff')).expiresAt,8640000000000000);
+ const registrationCount=calls.filter(x=>x.b.action==='register').length;
+ await api.renew();assert.equal(calls.filter(x=>x.b.action==='register').length,registrationCount,'permanent registrations need no scheduled renewal');
  const preview=node('lbDeviceChatPreview-staff');
  assert.equal(preview.checked,false);assert.equal(preview.disabled,false);
  preview.events.click();await flush();
@@ -65,6 +68,13 @@ async function run(){
  assert.ok(!sw.slice(i).includes('clients.matchAll'),'foreground never suppresses notification');
  for(const html of ['admin.html','index.html']){const s=read(html);assert.ok(s.includes('chat-device-notifications.js?v=7'));assert.ok(!/<input[^>]+id="lbDeviceChat(?:Preview)?-/.test(s));assert.ok(/<button type="button" id="lbDeviceChat-personal"[^>]+role="switch"/.test(s));assert.ok(s.includes('lbPushReady'));assert.ok(s.includes('lbDeviceChatPreview-personal'));}
  assert.ok(!read('admin-page.js').includes('checkStaffDeviceNotice'));assert.ok(!read('index-page.js').includes('visitorDeviceNotifications?.observe'));
- console.log('PASS: default off, direct gesture subscription, registration, revoke/logout, foreground and background push, explicit preview opt-in/off and renewal, bounded text, role routing, no old polling');
+ const admin=read('admin-page.js'),visitor=read('index-page.js');
+ assert.ok(admin.includes('watchSessionExpiry(savedExpiry, () => reloadAfterAdminLogout(false))'));
+ assert.ok(admin.includes('watchSessionExpiry(expiry, () => reloadAfterAdminLogout(false))'));
+ assert.ok(admin.includes('if (revokeNotifications) void globalThis.LinkBaseChatDeviceNotifications?.reset()'));
+ assert.ok(visitor.includes('showVisitorLogin(undefined,true)'));
+ assert.ok(visitor.includes('if(!preserveNotifications)globalThis.LinkBaseChatDeviceNotifications?.reset()'));
+ for(const p of ['supabase/chat-push.sql','supabase/chat-push-preview.sql']){const sql=read(p);assert.ok(sql.includes("deadline timestamptz:='infinity'::timestamptz"));assert.ok(sql.includes('8640000000000000::bigint'));}
+ console.log('PASS: permanent registration and session-timeout separation, default off, direct gesture subscription, registration, revoke/logout, foreground and background push, explicit preview opt-in/off and renewal, bounded text, role routing, no old polling');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

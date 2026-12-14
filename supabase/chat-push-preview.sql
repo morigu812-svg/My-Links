@@ -6,7 +6,8 @@ create or replace function public.link_base_push_register(role_arg text,channel_
  endpoint_arg text,key_arg text,auth_arg text,revoke_arg text)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare existing link_base_push.subscriptions; hashed bytea;
- deadline timestamptz:=now()+case when role_arg='admin' then interval '30 minutes' else interval '12 hours' end;
+ -- Store real infinity; existing clients require a finite expiresAt in milliseconds.
+ deadline timestamptz:='infinity'::timestamptz;
 begin
  if endpoint_arg is null or length(endpoint_arg)>2048 or endpoint_arg !~ '^https://' or
  key_arg is null or key_arg !~ '^B[A-Za-z0-9_-]{86}$' or
@@ -23,7 +24,7 @@ begin
    then raise exception 'subscription already registered';end if;
   if existing.identity=identity_arg and existing.revoke_hash=hashed then
    update link_base_push.subscriptions set expires_at=deadline,p256dh=key_arg,auth_key=auth_arg where id=existing.id;
-   return jsonb_build_object('expiresAt',extract(epoch from deadline)*1000,'showPreview',existing.show_preview);
+   return jsonb_build_object('expiresAt',8640000000000000::bigint,'showPreview',existing.show_preview);
   end if;
   delete from link_base_push.subscriptions where id=existing.id;
  end if;
@@ -32,7 +33,7 @@ begin
   then raise exception 'too many active devices';end if;
  insert into link_base_push.subscriptions(role_name,channel,identity,endpoint,p256dh,auth_key,revoke_hash,expires_at)
  values(role_arg,channel_arg,identity_arg,endpoint_arg,key_arg,auth_arg,hashed,deadline);
- return jsonb_build_object('expiresAt',extract(epoch from deadline)*1000,'showPreview',false);
+ return jsonb_build_object('expiresAt',8640000000000000::bigint,'showPreview',false);
 end
 $$;
 
