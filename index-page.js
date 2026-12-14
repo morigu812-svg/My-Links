@@ -1559,7 +1559,7 @@ document.addEventListener('DOMContentLoaded', () => {
 window.setupRightSidebarUsage?.({getToken:()=>visitorToken,send:(records,token)=>call('recordRightSidebarUsage',records,token)});
 window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
 
-$('lbResetList')?.addEventListener('click',()=>document.querySelector('[data-view="all"]')?.click());
+
 window.setupLinkBaseViewHistory?.({root:$('linksPanel'),getSession:()=>visitorToken,panels:['openChat','openPrivateChat','visitorMusicTab','visitorAnnouncementsTab'],
  read:()=>({view,category:selectedCategory,query:$('search').value}),
  restore:(route,s)=>{if(route!=='list'){$(route)?.click();return;}document.querySelector('[data-view="'+(s.view||'all')+'"]')?.click();view=s.view;selectedCategory=s.category;$('search').value=s.query||'';render();}

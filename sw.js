@@ -9,18 +9,18 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-bottom-edge1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-bottom-edge2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
- './view-history.js?v=1',
+ './view-history.js?v=2',
  './view-history.css?v=1',
  './improvement-requests.js?v=1',
  './improvement-requests.css?v=1',
  './startup-features.js?v=startup-fix1',
- './right-site-panel.css?v=13',
+ './right-site-panel.css?v=14',
  './right-site-panel.js?v=8',
  './right-sidebar-usage.js?v=2',
  './sidebar-resize.js?v=2',
@@ -67,13 +67,13 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=improvements4',
+ './admin-page.js?v=bottom2',
  './chat-device-notifications.js?v=7',
  './chat-device-notifications.css?v=3',
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=improvements3',
+ './index-page.js?v=bottom2',
  './memos-page.css?v=3',
  './memos-page.js?v=bridge-current1',
  './chat-html.js?v=1',

@@ -28,8 +28,8 @@ window.setupLinkBaseViewHistory=({root,read,restore,getSession,panels=[]})=>{
  root.addEventListener('pointerdown',cancel,{passive:true});root.addEventListener('touchstart',cancel,{passive:true});root.addEventListener('wheel',cancel,{passive:true});root.addEventListener('keydown',cancel,true);
  root.addEventListener('click',event=>{
    if(restoring||event.defaultPrevented||event.isTrusted===false)return;
-   const t=event.target.closest?.('[data-view],[data-open-folder],[data-folder-back],#lbResetList,.sidebar button[id]');if(!t||bar.contains(t))return;
-   const nextRoute=t.matches('[data-view],[data-open-folder],[data-folder-back],#lbResetList')?'list':panels.includes(t.id)?t.id:null;if(!nextRoute)return;
+   const t=event.target.closest?.('[data-view],[data-open-folder],[data-folder-back],.sidebar button[id]');if(!t||bar.contains(t))return;
+   const nextRoute=t.matches('[data-view],[data-open-folder],[data-folder-back]')?'list':panels.includes(t.id)?t.id:null;if(!nextRoute)return;
    sync();if(!session)return;route=actualRoute();const previous=snapshot(),generation=++epoch;
    queueMicrotask(()=>{if(restoring||generation!==epoch||getSession()!==session)return;route=nextRoute;const next=snapshot();if(previous.route===next.route&&JSON.stringify(previous.state)===JSON.stringify(next.state))return;entries[index]=previous;entries.splice(index+1);entries.push(next);if(entries.length>100)entries.shift();index=entries.length-1;scroll(next.scroll,true);entries[index]=snapshot();paint();});
  },true);

@@ -4735,7 +4735,7 @@ window.setupLinkBaseEmojiBroadcast?.({
   $('sideImprovementRequests').addEventListener('click',()=>{if(!adminSession.getItem(ADMIN_TOKEN_KEY))return;improvementPanel.showModal();loadImprovement?.();});
 
 
-$('lbResetList')?.addEventListener('click',()=>document.querySelector('[data-view="all"]')?.click());
+
 window.setupLinkBaseViewHistory?.({root:$('finderWindow'),getSession:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',panels:['sideStaffChat','sideVisitorPersonalChat','sideChat','sidebarMusicFolder','sideOverview','sideLogDashboard','sideClickLogs','sideVisitorLogins','sideSecurityEvents','sideLinkOperations','sideFilterAccess','sideSchoolAccess','sideVisitorDirectory','sideVisitorWarning','sideVisitorDowntime','sidePageGroups','sideBanAppeals','sideLinkReports','sideImprovementRequests','sideTrash','sideDiagnosis','sideMemos'],
  read:()=>({view:state.view,category:state.category,query:$('search').value,directoryQuery:$('visitorDirectorySearch')?.value||'',directoryMode:$('visitorDirectoryState')?.value||'',directoryPage:visitorDirectoryPage}),
  restore:(route,s)=>{if(route!=='list'){$(route)?.click();if(route==='sideVisitorDirectory'){$('visitorDirectorySearch').value=s.directoryQuery||'';if($('visitorDirectoryState'))$('visitorDirectoryState').value=s.directoryMode||'';visitorDirectoryPage=s.directoryPage||0;filterVisitorDirectory(false);}return;}const target=document.querySelector('[data-view="'+(s.view||'all')+'"]');target?.click();state.view=s.view;state.category=s.category;state.query=s.query||'';$('search').value=state.query;updateSidebar();render();}
