@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const source=read('admin-page.js'),start=source.indexOf('  let visitorProfileDialog = null;'),end=source.indexOf('  function buildVisitorDirectoryRow(',start);
+assert.ok(start>=0&&end>start);
+class El {
+ constructor(tag){this.tag=tag;this.children=[];this.events={};this.textContent='';this.open=false;this.removed=false;}
+ append(...items){this.children.push(...items);}
+ setAttribute(k,v){this[k]=v;}
+ addEventListener(k,v){this.events[k]=v;}
+ showModal(){this.open=true;}
+ close(){this.open=false;this.events.close?.();}
+ remove(){this.removed=true;}
+ get text(){return this.textContent+' '+this.children.map(c=>c.text).join(' ');}
+ find(text){if(this.textContent===text)return this;for(const c of this.children){const found=c.find(text);if(found)return found;}return null;}
+}
+const history={key:'visitorDirectory'},log={browserId:'browser-123456',browserName:'<img src=x>',nickname:'本人の名前',school:'学校名',filter:'フィルター名',deviceInfo:{device:'iPad',browser:'Safari'},loginDays:5,loginCount:12,loginStreak:3,clickCount:19,loginDayNumber:6,reports:2,appeals:0,requiredReplies:1,banned:false,schoolCorrectionRequired:true,filterCorrectionRequired:false,lastSeen:'2026-12-14T01:00:00Z',firstLogin:'2026-12-10T01:00:00Z',lastLogin:'2026-12-14T01:00:00Z',lastClick:'2026-12-14T01:00:00Z',lastClickTitle:'公開リンク'};
+let allowed=true,chatArgs=null,clicked=false;
+const body=new El('body'),ctx={document:{createElement:t=>new El(t),body},activeHistory:history,visitorDirectoryEntries:[{log}],isVisitorDirectoryCurrent:()=>allowed,directoryDate:v=>v,adminVisitorDirectChat:{open(...args){chatArgs=args}},visitorClickHistory:()=>({click(){clicked=true;}})};
+const api=new Function('c','with(c){'+source.slice(start,end)+';return {openVisitorProfile,closeVisitorProfile};}')(ctx);
+api.openVisitorProfile(log,history);const dialog=body.children[0];assert.ok(dialog.open);
+for(const value of ['利用者プロフィール','<img src=x>','本人の名前','学校名','フィルター名','iPad','Safari','5日','12回','19回','公開リンク','再入力待ち','0件'])assert.ok(dialog.text.includes(value),value);
+assert.equal(dialog['aria-labelledby'],'visitorProfileTitle');
+assert.ok(!source.slice(start,end).includes('innerHTML'));
+dialog.find('個人トークを開く').events.click();assert.deepEqual(chatArgs,['browser-123456','<img src=x>']);assert.ok(dialog.removed);
+api.openVisitorProfile(log,history);const next=body.children.at(-1);next.find('クリック履歴を開く').events.click();assert.ok(clicked&&next.removed);
+api.openVisitorProfile(log,history);api.closeVisitorProfile();assert.ok(body.children.at(-1).removed);
+const n=body.children.length;allowed=false;api.openVisitorProfile(log,history);assert.equal(body.children.length,n);
+allowed=true;api.openVisitorProfile({...log},history);assert.equal(body.children.length,n,'stale snapshot must not open');
+assert.ok(source.includes('function resetVisitorDirectory() {\n    closeVisitorProfile();'));
+assert.ok(source.includes('profileButton.addEventListener(\'click\',()=>openVisitorProfile(log,history))'));
+assert.ok(read('Code.gs').includes("nickname:profile?.nickname || ''"));
+assert.ok(read('Code.gs').includes('setValue(safeCell_(name));\n    invalidateVisitorDirectory_();\n    return {nickname:name};'));
+assert.ok(read('admin.html').includes('admin-page.js?v=profile1'));
+assert.ok(read('sw.js').includes('admin-page.js?v=profile1'));
+assert.ok(read('ui-admin-directory-history.css').includes('.visitor-profile-dialog .vp-metrics'));
+console.log('PASS: visitor profile fields, plain-text rendering, existing actions, close and authorization isolation');

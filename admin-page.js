@@ -1818,6 +1818,7 @@ document.getElementById('authSubmit').disabled = false;
   }
 
   function resetVisitorDirectory() {
+    closeVisitorProfile();
     clearTimeout(visitorDirectorySearchTimer);
     visitorDirectorySearchTimer = 0;
     visitorDirectoryEntries = [];
@@ -1878,10 +1879,11 @@ document.getElementById('authSubmit').disabled = false;
   }
 
   function setVisitorDirectoryLogs(logs, token) {
+    closeVisitorProfile();
     visitorDirectoryToken = token;
     visitorDirectoryEntries = logs.map(log => {
       if (log.browserId && typeof log.browserName === 'string') visitorBrowserNames.set(log.browserId,log.browserName);
-      return {log,search:[log.browserName,log.browserId,log.school,log.filter,log.deviceInfo?.device,log.deviceInfo?.browser].join(' ').toLowerCase()};
+      return {log,search:[log.browserName,log.nickname,log.browserId,log.school,log.filter,log.deviceInfo?.device,log.deviceInfo?.browser].join(' ').toLowerCase()};
     });
     filterVisitorDirectory(false);
   }
@@ -1903,6 +1905,137 @@ document.getElementById('authSubmit').disabled = false;
     clearTimeout(visitorDirectorySearchTimer);
     visitorDirectorySearchTimer = setTimeout(()=>filterVisitorDirectory(true),100);
   });
+
+  // A single transient profile, using the already authorized directory snapshot.
+  let visitorProfileDialog = null;
+  function closeVisitorProfile() {
+    const dialog = visitorProfileDialog;
+    visitorProfileDialog = null;
+    if (!dialog) return;
+    if (dialog.open) dialog.close();
+    dialog.remove();
+  }
+
+  function openVisitorProfile(log, history) {
+    if (!isVisitorDirectoryCurrent() || activeHistory !== history) return;
+    if (!visitorDirectoryEntries.some(entry => entry.log === log)) return;
+    closeVisitorProfile();
+    const make = (tag, className, value) => {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      if (value !== undefined) element.textContent = String(value);
+      return element;
+    };
+    const plain = value => typeof value === 'string' && value.trim() ? value : '未登録';
+    const count = (value, unit) => typeof value === 'number' && Number.isFinite(value) && value >= 0
+      ? value.toLocaleString('ja-JP') + unit : '記録なし';
+    const date = value => value && Number.isFinite(new Date(value).getTime()) ? directoryDate(value) : '記録なし';
+    const flag = value => value === true ? '再入力待ち' : value === false ? '要求なし' : '未取得';
+    const alias = plain(log.browserName);
+    const displayName = log.browserName || log.nickname || '名前未設定の利用者';
+    const dialog = make('dialog','visitor-profile-dialog');
+    dialog.setAttribute('aria-labelledby','visitorProfileTitle');
+    const header = make('header','vp-header');
+    const heading = make('div','vp-heading');
+    heading.append(make('p','vp-kicker','利用者一覧 / プロフィール'));
+    const title = make('h2','', '利用者プロフィール');
+    title.id = 'visitorProfileTitle';
+    heading.append(title);
+    const close = make('button','btn vp-close','閉じる');
+    close.type = 'button';
+    close.addEventListener('click',closeVisitorProfile);
+    header.append(heading,close);
+
+    const scroll = make('div','vp-scroll');
+    const hero = make('section','vp-hero');
+    const avatar = make('div','vp-avatar',Array.from(String(displayName).trim())[0] || '利');
+    avatar.setAttribute('aria-hidden','true');
+    const identity = make('div','vp-identity');
+    identity.append(make('h3','vp-name',displayName));
+    identity.append(make('p','vp-subtitle', 'ブラウザ単位の登録プロフィール'));
+    const badges = make('div','vp-badges');
+    badges.append(make('span', log.lastSeen ? 'vp-badge is-online' : 'vp-badge',log.lastSeen?'オンライン':'オフライン'));
+    badges.append(make('span',log.banned?'vp-badge is-blocked':'vp-badge',log.banned?'利用停止中':'利用停止なし'));
+    if (log.schoolCorrectionRequired || log.filterCorrectionRequired) badges.append(make('span','vp-badge is-pending','登録情報の再入力待ち'));
+    identity.append(badges);
+    hero.append(avatar,identity);
+    scroll.append(hero);
+
+    const metrics = make('div','vp-metrics');
+    for (const [label,value] of [
+      ['ログイン日数',count(log.loginDays,'日')],['ログイン回数',count(log.loginCount,'回')],
+      ['連続ログイン',count(log.loginStreak,'日')],['リンククリック',count(log.clickCount,'回')]
+    ]) {
+      const metric = make('div','vp-metric');
+      metric.append(make('span','vp-label',label),make('strong','vp-value',value));
+      metrics.append(metric);
+    }
+    scroll.append(metrics);
+    const cards = make('div','vp-grid');
+    function section(title, facts, wide = false) {
+      const card = make('section',wide?'vp-card vp-wide':'vp-card');
+      card.append(make('h3','',title));
+      const list = make('dl','vp-facts');
+      for (const [label,value] of facts) {
+        const row = make('div','vp-fact');
+        row.append(make('dt','',label),make('dd','',value));
+        list.append(row);
+      }
+      card.append(list);
+      cards.append(card);
+    }
+    section('基本情報',[
+      ['管理者が設定した名前',alias],
+      ['利用者のニックネーム',typeof log.nickname === 'string' ? plain(log.nickname) : '未取得'],
+      ['学校名',plain(log.school)],['フィルター',plain(log.filter)],
+      ['ブラウザID',plain(log.browserId)],['登録情報の更新',plain(log.profileUpdatedAt)]
+    ]);
+    section('端末・接続',[
+      ['端末の種類',plain(log.deviceInfo?.device)],['ブラウザ',plain(log.deviceInfo?.browser)],
+      ['現在の接続状態',log.lastSeen?'オンライン':'オフライン'],
+      ['オンライン時の最終確認',date(log.lastSeen)]
+    ]);
+    section('ログイン・利用状況',[
+      ['初回ログイン',date(log.firstLogin)],['最終ログイン',date(log.lastLogin)],
+      ['初回ログインから',log.loginDayNumber>0?count(log.loginDayNumber,'日目'):'記録なし'],
+      ['ログイン日数',count(log.loginDays,'日')],['ログイン回数',count(log.loginCount,'回')],
+      ['連続ログイン',count(log.loginStreak,'日')],['リンククリック数',count(log.clickCount,'回')],
+      ['最終クリック日時',date(log.lastClick)],['最終クリックしたリンク',plain(log.lastClickTitle)]
+    ]);
+    section('サポート・管理状況',[
+      ['利用停止（BAN）',log.banned?'利用停止中':'利用停止なし'],
+      ['学校名の再入力',flag(log.schoolCorrectionRequired)],['フィルターの再入力',flag(log.filterCorrectionRequired)],
+      ['リンク報告',count(log.reports,'件')],['異議申し立て',count(log.appeals,'件')],
+      ['必須返信待ち',count(log.requiredReplies,'件')]
+    ]);
+    scroll.append(cards);
+    scroll.append(make('p','vp-note','既存の利用者一覧の記録を表示しています。ログイン日数などは保存されている履歴を日本時間で集計しています。未取得の項目は推測しません。同じ人が別端末を使用すると、別のブラウザの記録になる場合があります。'));
+
+    const footer = make('footer','vp-footer');
+    const chat = make('button','btn','個人トークを開く');
+    chat.type = 'button';
+    chat.addEventListener('click',()=>{
+      if (!isVisitorDirectoryCurrent() || activeHistory !== history) return closeVisitorProfile();
+      closeVisitorProfile();
+      adminVisitorDirectChat.open(log.browserId,log.browserName || log.nickname || '');
+    });
+    const historyButton = make('button','btn','クリック履歴を開く');
+    historyButton.type = 'button';
+    historyButton.addEventListener('click',()=>{
+      if (!isVisitorDirectoryCurrent() || activeHistory !== history) return closeVisitorProfile();
+      closeVisitorProfile();
+      visitorClickHistory(log).click();
+    });
+    footer.append(chat,historyButton);
+    dialog.append(header,scroll,footer);
+    dialog.addEventListener('close',()=>{
+      if (visitorProfileDialog === dialog) visitorProfileDialog = null;
+      dialog.remove();
+    });
+    document.body.append(dialog);
+    visitorProfileDialog = dialog;
+    try { dialog.showModal(); } catch (error) { closeVisitorProfile(); throw error; }
+  }
 
   function buildVisitorDirectoryRow(log, history, status) {
     const row = document.createElement('tr');
@@ -2073,7 +2206,13 @@ document.getElementById('authSubmit').disabled = false;
     direct.addEventListener('click', () => adminVisitorDirectChat.open(log.browserId, log.browserName));
     const shortcuts = document.createElement('div');
     shortcuts.className = 'directory-corrections';
-    shortcuts.append(direct);
+    const profileButton = document.createElement('button');
+    profileButton.type = 'button';
+    profileButton.className = 'btn';
+    profileButton.textContent = 'プロフィール';
+    profileButton.setAttribute('aria-haspopup','dialog');
+    profileButton.addEventListener('click',()=>openVisitorProfile(log,history));
+    shortcuts.append(profileButton,direct);
 
     addHistoryBanButton(shortcuts, log, history);
     shortcuts.append(visitorClickHistory(log));

@@ -751,7 +751,7 @@ function getVisitorDirectory(options, adminToken) {
     if (!visitors.has(browserId)) {
       const profile = profiles.get(browserId);
       visitors.set(browserId, {
-        browserId, browserName:names.get(browserId) || '', school:profile?.school || '',
+        browserId, browserName:names.get(browserId) || '', nickname:profile?.nickname || '', school:profile?.school || '',
         filter:profile?.filter || '', profileUpdatedAt:profile?.updatedAt || '', deviceInfo:profile?.deviceInfo || null,
         schoolCorrectionRequired:!!profile?.schoolCorrectionRequired, filterCorrectionRequired:!!profile?.filterCorrectionRequired,
         firstLogin:'', lastLogin:'', loginCount:0, loginDays:0, loginDayNumber:0,
@@ -5161,6 +5161,7 @@ function setVisitorNickname(browserId, nickname, visitorToken) {
     if (!found) throw new Error('先に学校情報とフィルターを設定してください。');
     sheet.getRange(1,7).setValue('ニックネーム');
     sheet.getRange(found.getRow(),7).setValue(safeCell_(name));
+    invalidateVisitorDirectory_();
     return {nickname:name};
   } finally { lock.releaseLock(); }
 }
