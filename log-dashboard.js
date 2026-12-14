@@ -21,7 +21,7 @@
     }
     root.append(grid);container.append(root);
   };
-  window.renderLogDashboard=(container,data)=>{
+  window.renderLogDashboard=(container,data,{createProfileShortcut}={})=>{
     container.replaceChildren();
     const root=make('div',undefined,'log-dashboard');
     const description=make('p','直近30日・日本時間。集計は最大60秒キャッシュします。日別来客数の合計は延べブラウザ日数です。同じブラウザの別日の訪問は重複します。');
@@ -89,7 +89,10 @@
         if(!matches.length){const row=make('tr'),cell=make('td','該当する利用者の表示記録がありません。');cell.colSpan=5;row.append(cell);body.append(row);}
         for(const {item,index} of matches){
           const row=make('tr'),user=make('td');
-          user.append(make('strong',item.name||'名前未設定'),make('small',item.browserId,'log-sidebar-browser-id'));
+          const label=item.name||'名前未設定';
+          const identity=typeof createProfileShortcut==='function'?createProfileShortcut(item,label):null;
+          if(identity){identity.classList.add('visitor-profile-name','log-sidebar-profile-name');identity.title='利用者プロフィールを開く';identity.setAttribute('aria-label',label+'のプロフィールを開く');}
+          user.append(identity||make('strong',label),make('small',item.browserId,'log-sidebar-browser-id'));
           row.append(make('td',String(index+1)),user,make('td',formatTime(item.todayMs)),make('td',formatTime(item.totalMs)),make('td',String(item.activeDays)+'日'));
           body.append(row);
         }

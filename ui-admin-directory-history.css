@@ -310,3 +310,26 @@ html body #visitorProfileDialog#visitorProfileDialog button[hidden]{display:none
 .downtime-visitor-name{flex:1 1 220px;min-width:0;text-align:left;overflow-wrap:anywhere}
 .downtime-visitor-row .visitor-profile-shortcut{flex:0 0 auto;margin:0}
 @media(max-width:620px){.visitor-profile-shortcut{min-height:44px}}
+
+/* Direct profile links on chat sender labels and per-visitor access rows. */
+html body #finderWindow button.visitor-profile-name{
+ appearance:none!important;-webkit-appearance:none!important;display:inline-block!important;
+ width:auto!important;max-width:100%!important;min-width:0!important;min-height:32px!important;height:auto!important;
+ padding:3px 4px!important;margin:0!important;border:0!important;border-radius:5px!important;
+ background:transparent!important;color:inherit!important;box-shadow:none!important;text-shadow:none!important;
+ text-align:start!important;font:inherit!important;font-weight:650!important;line-height:1.4!important;
+ text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:3px;
+ white-space:normal!important;overflow-wrap:anywhere!important;cursor:pointer;
+}
+html body #finderWindow .staff-message-author button.visitor-profile-name{font-size:inherit!important}
+html body #finderWindow .log-sidebar-profile-name{font-size:14px!important}
+html body #finderWindow button.visitor-profile-name:focus-visible{outline:2px solid currentColor!important;outline-offset:2px}
+html body #finderWindow button.visitor-profile-name:disabled{opacity:.6!important}
+@media(pointer:coarse){html body #finderWindow button.visitor-profile-name{min-height:44px!important}}
+html body #visitorProfileDialog .vp-ban-control{display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+html body #visitorProfileDialog .vp-ban-control h3{margin:0!important}
+html body #visitorProfileDialog .vp-ban-control p{margin:0!important}
+html body #visitorProfileDialog .vp-ban-button{min-height:44px!important;padding:10px 18px!important;white-space:normal!important}
+html body #visitorProfileDialog .vp-ban-button.danger{background:#b83a45!important;border:1px solid #b83a45!important;color:#fff!important}
+html body #visitorProfileDialog .vp-ban-status{font-size:12px;overflow-wrap:anywhere}
+html body #visitorProfileDialog .vp-ban-status:empty{display:none}

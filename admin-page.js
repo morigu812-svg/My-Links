@@ -1313,8 +1313,14 @@ function openForm(link) {
 
   function decorateVisitorBubble(item, card, bubble, line) {
     if (!item.own && !item.private && item.author !== '管理者') {
-      const button=visitorProfileShortcut(null,()=>chatOverlay.classList.contains('open')&&lastVisitorChatMessages.some(message=>message.id===item.id&&!message.private&&message.author!=='管理者'),message=>{$('visitorChatStatus').textContent=message;},'プロフィール',item.id);
-      if(button){button.classList.add('visitor-chat-profile-trigger');const author=card.querySelector('.staff-message-author');if(author)author.append(button);else card.append(button);}
+      const author=card.querySelector('.staff-message-author');
+      const label=author?.textContent||item.author||'利用者';
+      const button=visitorProfileShortcut(null,()=>chatOverlay.classList.contains('open')&&lastVisitorChatMessages.some(message=>message.id===item.id&&!message.private&&message.author!=='管理者'),message=>{$('visitorChatStatus').textContent=message;},label,item.id);
+      if(button){
+        button.classList.add('visitor-chat-profile-trigger','visitor-profile-name');
+        button.title='利用者プロフィールを開く';button.setAttribute('aria-label',label+'のプロフィールを開く');
+        if(author)author.replaceChildren(button);else card.prepend(button);
+      }
     }
     if (adminVisitorReply) window.bindChatReply(bubble, item, adminVisitorReply, true, card);
     const remove = document.createElement('button');
@@ -2085,7 +2091,8 @@ function openForm(link) {
     identity.append(make('p','vp-subtitle', 'ブラウザ単位の登録プロフィール'));
     const badges = make('div','vp-badges');
     badges.append(make('span', log.lastSeen ? 'vp-badge is-online' : 'vp-badge',log.lastSeen?'オンライン':'オフライン'));
-    badges.append(make('span',log.banned?'vp-badge is-blocked':'vp-badge',log.banned?'利用停止中':'利用停止なし'));
+    const banBadge=make('span',log.banned?'vp-badge is-blocked':'vp-badge',typeof log.banned==='boolean'?(log.banned?'利用停止中':'利用停止なし'):'BAN状態未取得');
+    badges.append(banBadge);
     if (log.schoolCorrectionRequired || log.filterCorrectionRequired) badges.append(make('span','vp-badge is-pending','登録情報の再入力待ち'));
     identity.append(badges);
     hero.append(avatar,identity);
@@ -2136,7 +2143,7 @@ function openForm(link) {
       ['最終クリック日時',date(log.lastClick)],['最終クリックしたリンク',plain(log.lastClickTitle)]
     ]);
     section('サポート・管理状況',[
-      ['利用停止（BAN）',log.banned?'利用停止中':'利用停止なし'],
+      ['利用停止（BAN）',typeof log.banned==='boolean'?(log.banned?'利用停止中':'利用停止なし'):'未取得'],
       ['学校名の再入力',flag(log.schoolCorrectionRequired)],['フィルターの再入力',flag(log.filterCorrectionRequired)],
       ['リンク報告',count(log.reports,'件')],['異議申し立て',count(log.appeals,'件')],
       ['必須返信待ち',count(log.requiredReplies,'件')]
@@ -2309,6 +2316,57 @@ function openForm(link) {
       closeVisitorProfile();
       visitorClickHistory(log).click();
     });
+    const banControl=make('section','vp-card vp-wide vp-ban-control');
+    const banTitle=make('h3','','利用制限');
+    const banDescription=make('p','vp-note','このブラウザIDの利用を停止、または解除します。実行前に現在の状態を確認します。');
+    const banStatus=make('p','vp-ban-status');banStatus.setAttribute('role','status');banStatus.setAttribute('aria-live','polite');
+    const banButton=make('button','btn vp-ban-button');banButton.type='button';
+    let banned=typeof log.banned==='boolean'?log.banned:null;
+    const paintBan=()=>{
+      const label=banned===null?'BAN状態を確認':banned?'BAN解除':'BANする';
+      banButton.textContent=label;banButton.classList.toggle('danger',banned!==true);
+      banBadge.textContent=banned===null?'BAN状態未取得':banned?'利用停止中':'利用停止なし';
+      banBadge.classList.toggle('is-blocked',banned===true);
+      const field=basicFields.get('利用停止（BAN）');if(field)field.textContent=banned===null?'未取得':banned?'利用停止中':'利用停止なし';
+    };
+    function syncBan(value){
+      banned=value;log.banned=value;
+      const cached=visitorDirectoryEntries.find(entry=>entry.log.browserId===log.browserId)?.log;
+      if(cached)cached.banned=value;
+      for(const record of clickHistoryLogs)if(record.browserId===log.browserId)record.banned=value;
+      paintBan();
+    }
+    paintBan();
+    banButton.addEventListener('click',async()=>{
+      const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+      if(!token||!current()||banButton.disabled)return;
+      const sameSession=()=>token===adminSession.getItem(ADMIN_TOKEN_KEY);
+      banButton.disabled=true;banStatus.textContent='現在のBAN状態を確認中…';
+      try{
+        // The directory can be cached; confirm using the current server-side BAN list.
+        const state=await serverCall('getBanVisitors');
+        if(!sameSession()||!current())return;
+        if(!Array.isArray(state?.logs))throw Error('現在のBAN状態を確認できませんでした。');
+        const match=state.logs.find(row=>row.browserId===log.browserId);
+        if(match&&typeof match.banned!=='boolean')throw Error('現在のBAN状態を確認できませんでした。');
+        syncBan(match?match.banned:false);
+        const next=!banned,label=next?'BAN':'BAN解除';
+        banStatus.textContent='';
+        if(!confirm(displayName+'（'+log.browserId+'）を'+label+'しますか？'+(next?' このブラウザの利用を停止します。':'')))return;
+        if(!sameSession()||!current())return;
+        banStatus.textContent=label+'を実行中…';
+        const result=await serverCall('setVisitorBan',log.browserId,next);
+        if(!result?.ok||result.banned!==next)throw Error('変更を確認できませんでした。');
+        if(!sameSession())return;
+        syncBan(next);clickLogsLoaded=false;
+        if(current())banStatus.textContent=label+'しました。';
+        // Keep the original screen and profile open; reload rows after closing.
+        if(isVisitorDirectoryCurrent())filterVisitorDirectory(false);
+      }catch(error){if(sameSession()&&current())banStatus.textContent='BAN設定に失敗しました：'+(error.message||'通信エラー');}
+      finally{banButton.disabled=false;}
+    });
+    banControl.append(banTitle,banDescription,banButton,banStatus);
+    cards.append(banControl);
     footer.append(chat,historyButton);
     dialog.append(header,scroll,footer);
     dialog.addEventListener('close',()=>{
@@ -2603,7 +2661,13 @@ function openForm(link) {
         const row = document.createElement('tr');
         const cell = row.insertCell();
         cell.colSpan = history.columns.length;
-        window.renderLogDashboard(cell, result);
+        window.renderLogDashboard(cell,result,{
+          createProfileShortcut:(item,label)=>visitorProfileShortcut(
+            {browserId:item.browserId},
+            ()=>token===adminSession.getItem(ADMIN_TOKEN_KEY)&&activeHistory===history&&!$('otherHistoryView').hidden&&!clickLogPanel.hidden&&cell.isConnected,
+            message=>{status.textContent=message;},label
+          )
+        });
         $('otherHistoryRows').replaceChildren(row);
         status.textContent = '直近30日の集計（日本時間）';
         return;

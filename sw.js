@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-settings-pages1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-profile-actions1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -29,7 +29,7 @@ var STATIC_ASSETS = [
  './thumbnail-editor.js?v=720',
  './thumbnail-editor.css?v=1',
  './ui-admin-auth.css?v=login-photo1',
- './ui-admin-directory-history.css?v=profile4',
+ './ui-admin-directory-history.css?v=profile5',
  './ui-admin-finder-chat.css?v=5',
  './ui-admin-guide-share.css?v=2',
  './ui-admin-history-card.css?v=1',
@@ -68,7 +68,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=3',
- './admin-page.js?v=settings-pages1',
+ './admin-page.js?v=profile-actions1',
  './chat-device-notifications.js?v=7',
  './chat-device-notifications.css?v=3',
  './emoji-broadcast.js?v=public-chat-off1',
@@ -145,7 +145,7 @@ var STATIC_ASSETS = [
   './sidebar-layout.css?v=2',
   './site-thumbnails.js?v=thumb720-scroll1',
   './site-thumbnails.css?v=6',
-  './log-dashboard.js?v=sidebar-usage2',
+  './log-dashboard.js?v=profile-actions1',
   './log-dashboard.css?v=sidebar-usage2',
   './mobile-layout.css?v=2',
   './mobile-layout.js?v=1',
