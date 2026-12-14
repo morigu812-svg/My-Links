@@ -441,7 +441,8 @@ function watchSessionExpiry(deadline, onExpired) {
   const identityPanel=document.createElement('section');identityPanel.id='visitorIdentityRecoveryPanel';
   identityPanel.innerHTML='<h2>ブラウザ識別情報の復旧</h2><p>利用者の画面に表示された復旧コードを入力してください。本人とブラウザIDを確認してから承認します。</p><form id="identityRecoveryForm"><label>復旧コード<input id="identityRecoveryCode" required pattern="[0-9a-f]{32}" maxlength="32" autocomplete="off" spellcheck="false"></label><button type="submit">申請を確認</button></form><p id="identityRecoveryStatus" role="status" aria-live="polite"></p><div id="identityRecoveryReview" hidden><p>対象ブラウザID: <strong id="identityRecoveryBrowser"></strong></p><p>承認すると、このブラウザIDの個人トークを新しい識別情報に紐づけ直します。以前の端末からは再ログインが必要になります。</p><button id="identityRecoveryApprove" type="button">本人を確認して承認</button></div><button id="identityRecoveryClose" type="button">閉じる</button>';
   mountAdminSettingsPanel(identityPanel,'ブラウザ識別情報の復旧','sideIdentityRecovery');
-  $('sideIdentityRecovery').onclick=()=>identityPanel.showModal();
+  const identityRecoveryTrigger=$('sideIdentityRecovery');
+  if(identityRecoveryTrigger)identityRecoveryTrigger.onclick=()=>identityPanel.showModal();
   $('identityRecoveryClose').onclick=()=>identityPanel.close();
   let reviewedRecoveryCode='';
   $('identityRecoveryCode').addEventListener('input',()=>{reviewedRecoveryCode='';$('identityRecoveryReview').hidden=true;});
