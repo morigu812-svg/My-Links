@@ -173,9 +173,11 @@
     if (!sidebar || sidebar.dataset.personalizationReady === 'true') return;
     sidebar.dataset.personalizationReady = 'true';
     const original = Array.from(sidebar.children);
-    const settings = sidebar.querySelector('#displayModeSettings')?.closest('details');
+    const adminSettingsPage = role === 'admin' ? root.querySelector('#adminSettingsPanel') : null;
+    const customizePage = adminSettingsPage ? root.querySelector('#adminSidebarCustomizePage') : null;
+    const settings = customizePage ? sidebar.querySelector('#sidebarSettingsFolder') : sidebar.querySelector('#displayModeSettings')?.closest('details');
     const fixedSettings = settings?.parentElement === sidebar ? settings : null;
-    const settingsItems = fixedSettings?.querySelector('.sidebar-section-items');
+    const settingsItems = customizePage ? adminSettingsPage.querySelector('#lbAdminCustomizeRows') : fixedSettings?.querySelector('.sidebar-section-items');
     const entries = original.filter(node => node.matches('button.side-item,a.side-item,details')).map((node, index) => ({
       node, id: node.id || node.dataset.view || 'folder-' + index,
       label: (node.querySelector(':scope > summary > .lb-side-title') || node.querySelector(':scope > .lb-side-title') || node.querySelector(':scope > summary') || node).textContent.trim().replace(/\s+/g, ' ')
@@ -186,6 +188,7 @@
     trigger.className = 'side-item sidebar-customize-trigger';
     if (settingsItems) {
       trigger.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">カスタマイズ</span>';
+      if(customizePage){trigger.id='adminSidebarCustomize';trigger.className='lb-settings-row sidebar-customize-trigger';trigger.dataset.lbIconTone='neutral';trigger.setAttribute('aria-label','サイドバーのカスタマイズ');trigger.querySelector('.lb-side-title').textContent='サイドバーのカスタマイズ';}
       settingsItems.append(trigger);
     } else {
       trigger.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">サイドバーをカスタマイズ</span>';
@@ -253,7 +256,8 @@
     const status=document.createElement('p');status.className='lb-sidebar-edit-status';status.setAttribute('role','status');
     editHead.append(heading,actions,hint,status);
     const list=document.createElement('div');list.className='lb-sidebar-edit-list';list.setAttribute('role','list');
-    reset.className='lb-sidebar-edit-reset';editHost.append(editHead,list,reset);sidebar.append(editHost);
+    reset.className='lb-sidebar-edit-reset';editHost.append(editHead,list,reset);(customizePage||sidebar).append(editHost);
+    const scrollHost=customizePage?editHost:sidebar;
     const entryFor=id=>entries.find(e=>e.id===id);
     const rowFor=id=>Array.from(list.children).find(e=>e.dataset.entryId===id);
     function moveItem(id,to){
@@ -292,9 +296,9 @@
     }
     function scrollDrag(){
       scrollFrame=0;if(!drag)return;
-      const r=sidebar.getBoundingClientRect(),header=editHead.getBoundingClientRect(),top=Math.max(r.top,header.bottom),edge=44;
+      const r=scrollHost.getBoundingClientRect(),header=editHead.getBoundingClientRect(),top=Math.max(r.top,header.bottom),edge=44;
       const speed=drag.y<top+edge?-Math.min(18,Math.ceil((top+edge-drag.y)/3)):drag.y>r.bottom-edge?Math.min(18,Math.ceil((drag.y-r.bottom+edge)/3)):0;
-      if(speed){const before=sidebar.scrollTop;sidebar.scrollTop+=speed;if(before!==sidebar.scrollTop)updateDrag(drag.x,drag.y);}
+      if(speed){const before=scrollHost.scrollTop;scrollHost.scrollTop+=speed;if(before!==scrollHost.scrollTop)updateDrag(drag.x,drag.y);}
       scrollFrame=requestAnimationFrame(scrollDrag);
     }
     function finishDrag(cancelled=false){
@@ -328,15 +332,16 @@
       saved=next;editor.close();apply();
     }
     const editor={
-      open(items){if(!editHost.hidden)return;oldScroll=sidebar.scrollTop;draft=items.map(i=>({...i}));status.textContent='';paintEdit();sidebar.classList.add('lb-sidebar-editing');editHost.hidden=false;trigger.setAttribute('aria-expanded','true');sidebar.scrollTop=0;},
-      close(){finishDrag(true);if(editHost.hidden)return;editHost.hidden=true;sidebar.classList.remove('lb-sidebar-editing');trigger.setAttribute('aria-expanded','false');sidebar.scrollTop=oldScroll;editingKey=null;}
+      open(items){if(!editHost.hidden&&(!customizePage||!customizePage.hidden))return;if(customizePage)customizePage.showModal();oldScroll=scrollHost.scrollTop;draft=items.map(i=>({...i}));status.textContent='';paintEdit();if(!customizePage)sidebar.classList.add('lb-sidebar-editing');editHost.hidden=false;trigger.setAttribute('aria-expanded','true');scrollHost.scrollTop=0;},
+      close(returnToSettings=true){finishDrag(true);if(editHost.hidden)return;editHost.hidden=true;if(!customizePage)sidebar.classList.remove('lb-sidebar-editing');trigger.setAttribute('aria-expanded','false');scrollHost.scrollTop=oldScroll;editingKey=null;if(customizePage&&returnToSettings&&!customizePage.hidden)adminSettingsPage.showModal();}
     };
+    if(customizePage){const observer=new MutationObserver(()=>{if(customizePage.hidden)editor.close(false);});observer.observe(customizePage,{attributes:true,attributeFilter:['hidden']});}
     trigger.addEventListener('click',e=>{
       e.preventDefault();e.stopPropagation();sync();editingKey=activeKey;
       if(!activeKey)return;
       editor.open(saved);
     });
-    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!editHost.hidden&&sidebar.contains(document.activeElement)){e.preventDefault();e.stopPropagation();editor.close();}},true);
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!editHost.hidden&&(customizePage||sidebar).contains(document.activeElement)){e.preventDefault();e.stopPropagation();editor.close();}},true);
     window.addEventListener('storage', event => {
       if (event.key === activeKey || event.key === null) sync(true);
     });

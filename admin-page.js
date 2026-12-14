@@ -353,6 +353,40 @@ function watchSessionExpiry(deadline, onExpired) {
   }
 
 
+  // Settings use the existing Finder navigation and keep the original controls and listeners.
+  const adminSettingsPanel=$('adminSettingsPanel');
+  mountAdminSettingsPanel(adminSettingsPanel,'設定','sidebarSettingsFolder');
+  $('sidebarSettingsFolder').addEventListener('click',()=>{
+    if(adminSession.getItem(ADMIN_TOKEN_KEY))adminSettingsPanel.showModal();
+  });
+  for(const [panelId,title,triggerId] of [
+    ['displayModeDialog','表示設定','displayModeSettings'],
+    ['lbDeviceChatDialog','通知設定','lbDeviceChatSettings'],
+    ['staffBrowserDialog','サブブラウザを設定','staffBrowserSettings'],
+    ['adminHelp','管理者機能の使い方','openAdminHelp'],
+    ['adminSidebarCustomizePage','サイドバーのカスタマイズ','adminSidebarCustomize'],
+    ['adminBulkLogoutPage','一括ログアウト','adminBulkLogoutSettings']
+  ]){
+    const panel=$(panelId);
+    mountAdminSettingsPanel(panel,title,triggerId);
+    const show=panel.showModal;
+    panel.showModal=()=>{
+      if(!adminSession.getItem(ADMIN_TOKEN_KEY))return;
+      show();
+      $('sidebarSettingsFolder').classList.add('selected');
+      panel.querySelector('input:not([disabled]):not([hidden]),button:not([disabled]):not([hidden])')?.focus({preventScroll:true});
+    };
+    // Programmatic closes during logout must never reopen an authenticated screen.
+    panel.close=()=>{if(panel.hidden)return;panel.hidden=true;panel.classList.remove('open');};
+    panel.querySelectorAll('form[data-lb-settings-complete]').forEach(form=>form.addEventListener('submit',event=>{
+      event.preventDefault();
+      if(adminSession.getItem(ADMIN_TOKEN_KEY))adminSettingsPanel.showModal();
+    }));
+  }
+  $('adminBulkLogoutSettings').addEventListener('click',()=>$('adminBulkLogoutPage').showModal());
+
+
+
 
   const pageGroupsPanel=document.createElement('section');pageGroupsPanel.id='pageGroupsPanel';
   pageGroupsPanel.innerHTML='<h2>同じページの集計設定</h2><p>URLが違っても同じページを開くリンクを選び、共通の集計ページ名を設定します。過去のログ分析にも適用します。</p><p>例：リンクAが3回、Bが5回なら、同じページとして8回に合算します。クリック履歴やリンク先URLは変更しません。</p><div class="page-group-toolbar"><label>リンクを検索<input id="pageGroupSearch" type="search" placeholder="タイトル・URL・集計ページ名"></label><button id="pageGroupsReload" type="button">再読み込み</button></div><div id="pageGroupFilters"><button type="button" data-group-filter="all" aria-pressed="true">すべて</button><button type="button" data-group-filter="ungrouped" aria-pressed="false">未設定</button><button type="button" data-group-filter="grouped" aria-pressed="false">設定済み</button><button type="button" data-group-filter="selected" aria-pressed="false">選択中だけ</button></div><div class="page-group-editor"><label>集計ページ名<input id="pageGroupName" maxlength="80" list="pageGroupNames" placeholder="例：いつものゲーム"><datalist id="pageGroupNames"></datalist></label><button id="pageGroupSave" type="button">選択したリンクをまとめる</button><button id="pageGroupRemove" type="button">選択したリンクの設定を解除</button><button id="pageGroupClear" type="button">選択をクリア</button></div><p id="pageGroupStatus" role="status"></p><p id="pageGroupSelected"></p><div class="page-group-table-wrap"><table><thead><tr><th><input id="pageGroupSelectVisible" type="checkbox" aria-label="検索結果のリンクを選択"></th><th>リンク</th><th>集計ページ名</th><th>個別の閲覧数</th></tr></thead><tbody id="pageGroupRows"></tbody></table></div><h3>ページごとの累計閲覧数</h3><p>下の件数は保存済みの閲覧数の合計です。ログ分析のランキングは直近30日のクリックで集計します。</p><div id="pageGroupTotals"></div>';
@@ -1427,7 +1461,8 @@ function openForm(link) {
   function hideMainChats() {
     closeVisitorProfile();
     document.querySelectorAll('.admin-settings-page').forEach(panel=>{panel.hidden=true;panel.classList.remove('open');});
-    for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups','sideImprovementRequests'])$(id)?.classList.remove('selected');
+    for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups','sideImprovementRequests','sidebarSettingsFolder'])$(id)?.classList.remove('selected');
+    $('adminSettingsPanel')?.querySelectorAll('.lb-settings-row.selected').forEach(row=>row.classList.remove('selected'));
     $('chatOverlay').classList.remove('open');
     $('staffChatOverlay').classList.remove('open');
     adminVisitorDirectChat?.close();

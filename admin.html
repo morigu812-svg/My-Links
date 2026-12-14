@@ -55,7 +55,7 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
 <link rel="stylesheet" href="./filter-access.css?v=9">
 <script src="./filter-access.js?v=10"></script>
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="./log-dashboard.css?v=sidebar-usage2"><script src="./log-dashboard.js?v=sidebar-usage2"></script><link rel="stylesheet" href="./ui-admin-settings.css?v=3"><script src="./admin-activity.js?v=2"></script><link rel="stylesheet" href="./site-thumbnails.css?v=6"><script src="./site-thumbnails.js?v=thumb720-scroll1" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./sidebar-customize.js?v=admin-groups1"></script><link rel="stylesheet" href="./sidebar-customize.css?v=5"><link rel="stylesheet" href="./sidebar-layout.css?v=2"><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=6"><script src="./startup-features.js?v=startup-fix1"></script><script src="./broadcasts.js?v=icon-rail1"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./admin-ux.css?v=1"><script src="./visitor-main-panels.js?v=navall1"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=10">
+<link rel="stylesheet" href="./log-dashboard.css?v=sidebar-usage2"><script src="./log-dashboard.js?v=sidebar-usage2"></script><link rel="stylesheet" href="./ui-admin-settings.css?v=4"><script src="./admin-activity.js?v=2"></script><link rel="stylesheet" href="./site-thumbnails.css?v=6"><script src="./site-thumbnails.js?v=thumb720-scroll1" defer></script><script src="./sidebar-layout.js?v=2"></script><script src="./sidebar-customize.js?v=settings-pages1"></script><link rel="stylesheet" href="./sidebar-customize.css?v=5"><link rel="stylesheet" href="./sidebar-layout.css?v=2"><script src="./admin-visitor-session.js?v=1"></script><link rel="stylesheet" href="./broadcasts.css?v=6"><script src="./startup-features.js?v=startup-fix1"></script><script src="./broadcasts.js?v=icon-rail1"></script><script src="./link-card-click.js?v=1" defer></script><style>.lc-link-card{cursor:pointer}.lc-link-card button{cursor:pointer}.lc-link-card .memo{cursor:text}</style><link rel="stylesheet" href="./admin-ux.css?v=1"><script src="./visitor-main-panels.js?v=navall1"></script><script src="./chat-html.js?v=1"></script><link rel="stylesheet" href="./chat-html.css?v=1"><link rel="stylesheet" href="buttons.css?v=10">
 <link rel="stylesheet" href="./admin-navigation.css?v=2">
 
 <style>#authTitle.offline-title-taps{touch-action:manipulation;-webkit-user-select:none;user-select:none}</style>
@@ -180,14 +180,7 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
 <button class="side-item" type="button" id="sidebarMusicFolder" data-lb-icon-tone="violet" aria-label="曲"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="18" cy="15.5" rx="3" ry="2.5"/></svg></span><span class="lb-side-title">曲</span><span class="lb-rail-label" aria-hidden="true">曲</span></button>
 <button class="side-item" type="button" id="sideMemos" data-lb-icon-tone="blue" aria-label="メモ帳"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><span class="lb-side-title">メモ帳</span></button>
 <button class="side-item" type="button" id="openEmojiBroadcast" aria-haspopup="dialog" data-lb-icon-tone="amber" aria-label="絵文字配信"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="9" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r=".9" fill="currentColor" stroke="none"/><path d="M8 14a4.5 4.5 0 0 0 8 0"/></svg></span><span class="lb-side-title">絵文字配信</span></button></div></details>
-<details class="sidebar-section lb-admin-settings-group" id="sidebarSettingsFolder"><summary class="side-item" data-lb-icon-tone="neutral" aria-label="設定・ヘルプ"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 2.8h4l.7 3 2 .9 2.7-1.6 2 3.4-2.3 2 .1 2.3 2.2 2-2 3.4-2.7-1.5-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.5-2-3.4 2.2-2 .1-2.3-2.3-2 2-3.4 2.7 1.6 2-.9z"/><circle cx="12" cy="12" r="3.1"/></svg></span><span class="lb-side-title">設定・ヘルプ</span><span class="lb-rail-label" aria-hidden="true">設定</span></summary><div class="sidebar-section-items"><button class="side-item" type="button" id="displayModeSettings" aria-haspopup="dialog" data-lb-icon-tone="neutral" aria-label="表示設定"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="3" width="18" height="14" rx="2.5"/><path d="M8 21h8m-4-4v4M6 13l4-4 3 3 4-5"/></svg></span><span class="lb-side-title">表示設定</span></button>
-<button class="side-item" type="button" id="lbDeviceChatSettings" aria-haspopup="dialog" data-lb-icon-tone="amber" aria-label="通知設定"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21h4"/></svg></span><span class="lb-side-title">通知設定</span></button>
-<button class="side-item" type="button" id="staffBrowserSettings" aria-haspopup="dialog" data-lb-icon-tone="neutral" aria-label="サブブラウザを設定"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M6 6.5h.1m3 0h.1M14 12v5m-2.5-2.5h5"/></svg></span><span class="lb-side-title">サブブラウザを設定</span></button>
-<button class="side-item" type="button" id="openAdminHelp" aria-haspopup="dialog" data-lb-icon-tone="neutral" aria-label="管理者機能の使い方"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.5 1-2 1.5-2 3.3"/><circle cx="12" cy="17.5" r=".9" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">管理者機能の使い方</span></button>
-<button class="side-item" type="button" data-site-refresh title="サイトの最新バージョンを読み込む" data-lb-icon-tone="neutral" aria-label="サイト再読み込み"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20 11a8 8 0 1 0-2 6m3-13v7h-7"/></svg></span><span class="lb-side-title">サイト再読み込み</span></button>
-<button class="side-item" type="button" id="adminLogout" data-lb-icon-tone="neutral" aria-label="ログアウト"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M8 12h13m-5-5 5 5-5 5"/></svg></span><span class="lb-side-title">ログアウト</span></button>
-<details class="sidebar-log-folder sidebar-danger-group" id="sidebarAccountActions"><summary class="side-item" data-lb-icon-tone="red" aria-label="一括ログアウト"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M8 12h13m-5-5 5 5-5 5"/></svg></span><span class="lb-side-title">一括ログアウト</span><span class="lb-rail-label" aria-hidden="true">一括ログアウト</span><span class="log-folder-chevron" aria-hidden="true">›</span></summary><div class="sidebar-log-items"><button class="side-item side-danger" type="button" id="logoutAllVisitors" data-lb-icon-tone="red" aria-label="利用者を全員ログアウト"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M8 12h13m-5-5 5 5-5 5"/></svg></span><span class="lb-side-title">利用者を全員ログアウト</span></button>
-<button class="side-item side-danger" type="button" id="logoutAllBrowsers" data-lb-icon-tone="red" aria-label="全ブラウザをログアウト"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M8 12h13m-5-5 5 5-5 5"/></svg></span><span class="lb-side-title">全ブラウザをログアウト</span></button></div></details></div></details>
+<button class="side-item" type="button" id="sidebarSettingsFolder" data-lb-icon-tone="neutral" aria-label="設定" aria-controls="adminSettingsPanel"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 2.8h4l.7 3 2 .9 2.7-1.6 2 3.4-2.3 2 .1 2.3 2.2 2-2 3.4-2.7-1.5-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.5-2-3.4 2.2-2 .1-2.3-2.3-2 2-3.4 2.7 1.6 2-.9z"/><circle cx="12" cy="12" r="3.1"/></svg></span><span class="lb-side-title">設定</span><span class="lb-rail-label" aria-hidden="true">設定</span></button>
 </aside>
     <main class="finder-content">
   <section class="workspace" aria-label="リンク一覧">
@@ -359,14 +352,61 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
         <button class="btn primary" type="submit">＋ 追加</button>
       </form>
     </section>
-    </main>
-  </div>
-  </div>
-  
-</div>
-
-<div id="undoToast" class="undo-toast" hidden role="status" aria-live="polite"><span id="undoToastText"></span><button id="undoToastRestore" type="button">元に戻す</button><button id="undoToastClose" type="button" aria-label="閉じる">×</button></div>
-<dialog id="adminHelp" aria-labelledby="adminHelpTitle">
+    <section id="adminSettingsPanel" class="lb-admin-settings-index" aria-labelledby="adminSettingsTitle" hidden><header class="lb-settings-heading"><h2 id="adminSettingsTitle">設定</h2><p>LINK BASEの表示や通知、アカウントを管理します。</p></header><section class="lb-settings-group"><h3>表示と操作</h3><div class="lb-settings-rows" id="lbAdminCustomizeRows"><button class="lb-settings-row" type="button" id="displayModeSettings" data-lb-icon-tone="blue" aria-label="表示設定"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="3" width="18" height="14" rx="2.5"/><path d="M8 21h8m-4-4v4M6 13l4-4 3 3 4-5"/></svg></span><span class="lb-settings-copy"><span class="lb-side-title">表示設定</span><small>テーマ・壁紙・季節の背景</small></span></button>
+<button class="lb-settings-row lb-settings-danger" type="button" id="lbDeviceChatSettings" data-lb-icon-tone="red" aria-label="通知設定"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21h4"/></svg></span><span class="lb-settings-copy"><span class="lb-side-title">通知設定</span><small>チャットのプッシュ通知</small></span></button></div></section><section class="lb-settings-group"><h3>ブラウザ</h3><div class="lb-settings-rows"><button class="lb-settings-row" type="button" id="staffBrowserSettings" data-lb-icon-tone="violet" aria-label="サブブラウザを設定"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M6 6.5h.1m3 0h.1M14 12v5m-2.5-2.5h5"/></svg></span><span class="lb-settings-copy"><span class="lb-side-title">サブブラウザを設定</span><small>管理者専用チャットの連携</small></span></button></div></section><section class="lb-settings-group"><h3>サポート</h3><div class="lb-settings-rows"><button class="lb-settings-row" type="button" id="openAdminHelp" data-lb-icon-tone="neutral" aria-label="管理者機能の使い方"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.5 1-2 1.5-2 3.3"/><circle cx="12" cy="17.5" r=".9" fill="currentColor" stroke="none"/></svg></span><span class="lb-settings-copy"><span class="lb-side-title">管理者機能の使い方</span><small>機能と操作方法</small></span></button>
+<button class="lb-settings-row lb-settings-action" type="button" data-site-refresh title="サイトの最新バージョンを読み込む" data-lb-icon-tone="blue" aria-label="サイト再読み込み"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20 11a8 8 0 1 0-2 6m3-13v7h-7"/></svg></span><span class="lb-settings-copy"><span class="lb-side-title">サイト再読み込み</span><small>最新バージョンを読み込む</small></span></button></div></section><section class="lb-settings-group"><h3>アカウント</h3><div class="lb-settings-rows"><button class="lb-settings-row lb-settings-action lb-settings-danger" type="button" id="adminLogout" data-lb-icon-tone="red" aria-label="ログアウト"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M8 12h13m-5-5 5 5-5 5"/></svg></span><span class="lb-settings-copy"><span class="lb-side-title">ログアウト</span><small>現在の管理者セッションを終了</small></span></button>
+<button class="lb-settings-row lb-settings-danger" type="button" id="adminBulkLogoutSettings" data-lb-icon-tone="red" aria-label="一括ログアウト"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M8 12h13m-5-5 5 5-5 5"/></svg></span><span class="lb-side-title">一括ログアウト</span></button></div></section></section>
+<section id="adminSidebarCustomizePage" class="lb-admin-setting-detail" aria-label="サイドバーのカスタマイズ" hidden><h2>サイドバーのカスタマイズ</h2></section>
+<section id="adminBulkLogoutPage" class="lb-admin-setting-detail" aria-label="一括ログアウト" hidden><h2>一括ログアウト</h2><p>対象のセッションを終了します。実行前に確認画面が表示されます。</p><section class="lb-settings-group"><h3>対象</h3><div class="lb-settings-rows"><button class="lb-settings-row lb-settings-action lb-settings-danger" type="button" id="logoutAllVisitors" data-lb-icon-tone="red" aria-label="利用者を全員ログアウト"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M8 12h13m-5-5 5 5-5 5"/></svg></span><span class="lb-settings-copy"><span class="lb-side-title">利用者を全員ログアウト</span><small>利用者のセッションを終了</small></span></button>
+<button class="lb-settings-row lb-settings-action lb-settings-danger" type="button" id="logoutAllBrowsers" data-lb-icon-tone="red" aria-label="全ブラウザをログアウト"><span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M8 12h13m-5-5 5 5-5 5"/></svg></span><span class="lb-settings-copy"><span class="lb-side-title">全ブラウザをログアウト</span><small>管理者と利用者のセッションを終了</small></span></button></div></section></section>
+<section class="lb-admin-setting-detail" hidden id="displayModeDialog" aria-labelledby="displayModeTitle">
+ <form data-lb-settings-complete class="lb-display-form">
+  <header class="lb-display-header"><div><p class="lb-display-eyebrow">LINK BASE / APPEARANCE</p><h2 id="displayModeTitle">表示設定</h2></div><button type="submit" class="lb-display-close" aria-label="閉じる" hidden>×</button></header>
+  <p class="lb-display-intro">端末の性能や好みに合わせて表示モードを選択できます。機能やデータは変わりません。</p>
+  <fieldset class="lb-display-options"><legend>表示モード</legend>
+   <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="standard"><span class="lb-display-preview lb-display-preview-standard" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>通常モード</strong><small>今まで通りのデザイン。軽快な動作を優先します。</small></span></label>
+   <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="luxury" checked><span class="lb-display-preview lb-display-preview-luxury" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>豪華モード <em>LIQUID GLASS</em></strong><small>背景がくっきり透けるクリアガラス。控えめな輪郭、浮かぶナビゲーション、ぷるんと弾む操作感。</small></span></label>
+  </fieldset>
+  <fieldset id="lbSeasonSettings" class="lb-wallpaper-options">
+   <legend>季節の背景（豪華モード）</legend>
+   <div class="lb-season-choices">
+    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="off" checked> オフ</label>
+    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="calm"> おとなしい</label>
+    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="intense"> 激しい</label>
+   </div>
+  </fieldset>
+  <fieldset id="lbWallpaperSettings" class="lb-wallpaper-options"><legend>壁紙（豪華モード）</legend><div id="lbWallpaperChoices" class="lb-wallpaper-grid"></div><p class="lb-wallpaper-hint">壁紙は即時反映され、同じブラウザに保存されます。</p></fieldset>
+  <p class="lb-display-note">豪華モードではGPU・バッテリーの使用量が増える場合があります。動作が重いときは通常モードへ戻してください。暗所モードや端末の視差効果を減らす設定が優先されます。</p>
+  <p id="displayModeStatus" role="status" aria-live="polite"></p>
+  <button class="lb-display-done" type="submit">完了</button>
+ </form>
+</section>
+<section class="lb-admin-setting-detail" hidden id="lbDeviceChatDialog" aria-labelledby="lbDeviceChatTitle"><form data-lb-settings-complete><h2 id="lbDeviceChatTitle">通知設定</h2><p>この端末で受け取るチャット通知を選択します。通知登録に有効期限はありません。ログインの自動タイムアウトでは解除されません。「メッセージ内容を表示」をオンにすると本文の一部がロック画面にも表示される場合があります。初期設定はオフです。</p><button type="button" id="lbDeviceChat-staff" class="lb-device-switch" role="switch" aria-checked="false" data-lb-push-switch><span>管理者専用チャット</span><span class="lb-device-switch-state" aria-hidden="true">オフ</span></button><button type="button" id="lbDeviceChatPreview-staff" class="lb-device-switch lb-device-preview" role="switch" aria-checked="false" data-lb-push-switch disabled><span>メッセージ内容を表示</span><span class="lb-device-switch-state" aria-hidden="true">オフ</span></button><button type="button" id="lbDeviceChat-personal" class="lb-device-switch" role="switch" aria-checked="false" data-lb-push-switch><span>利用者個人チャット</span><span class="lb-device-switch-state" aria-hidden="true">オフ</span></button><button type="button" id="lbDeviceChatPreview-personal" class="lb-device-switch lb-device-preview" role="switch" aria-checked="false" data-lb-push-switch disabled><span>メッセージ内容を表示</span><span class="lb-device-switch-state" aria-hidden="true">オフ</span></button><p id="lbDeviceChatStatus" role="status" aria-live="polite"></p><p>サイトを開いているときも閉じているときも、新着をプッシュ通知します。iPad・iPhoneではホーム画面に追加したWebアプリからオンにしてください。安全のため通知登録には有効期限があり、ログアウトすると解除されます。</p><div class="lb-device-actions" hidden><button class="btn" type="submit">閉じる</button></div></form></section>
+<section class="lb-admin-setting-detail" hidden id="staffBrowserDialog" aria-labelledby="staffBrowserTitle">
+  <form id="staffBrowserForm">
+    <h2 id="staffBrowserTitle">サブブラウザを設定</h2>
+    <details id="staffBrowserInstructions">
+      <summary style="cursor:pointer"><span aria-hidden="true">ⓘ</span> 使い方</summary>
+      <ol>
+        <li>メインブラウザで「サブブラウザを設定」を開き、「このブラウザの連携コード」をコピーします。</li>
+        <li>サブブラウザでも管理者としてログインし、同じ設定画面を開きます。</li>
+        <li>「メインブラウザのコード」に貼り付けて、「サブとして登録」を押します。</li>
+      </ol>
+      <p>連携すると、管理者専用チャットでニックネーム・既読・オンライン状態を共有します。元に戻すには、サブブラウザで「連携を解除」を押してください。</p>
+    </details>
+    <label for="staffBrowserCode">このブラウザの連携コード</label>
+    <input id="staffBrowserCode" type="text" readonly autocomplete="off">
+    <label for="staffBrowserLink">メインブラウザのコード</label>
+    <input id="staffBrowserLink" type="text" required pattern="staff-[0-9a-f]{32}" maxlength="38" autocomplete="off" spellcheck="false">
+    <p id="staffBrowserStatus" role="status"></p>
+    <div class="foot">
+      <button type="button" class="btn" id="staffBrowserClose" hidden>閉じる</button>
+      <button type="button" class="btn" id="staffBrowserUnlink">連携を解除</button>
+      <button type="submit" class="btn primary">サブとして登録</button>
+    </div>
+  </form>
+</section>
+<section class="lb-admin-setting-detail" hidden id="adminHelp" aria-labelledby="adminHelpTitle">
   <h2 id="adminHelpTitle">管理者機能の使い方</h2>
   <p>知りたい機能を選ぶと、操作手順が開きます。</p>
   <details><summary>リンクの追加・編集</summary><p>「リンクを追加」を押し、タイトルとURLを入力します。フォルダーを階層にする場合は「勉強/数学」のように指定します。登録済みのリンクはカードの「編集」から変更できます。</p></details>
@@ -382,8 +422,16 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
   <details><summary>利用者ログイン履歴</summary><p>「ログ」→「利用者ログイン履歴」で、ログイン成功日時とブラウザIDを確認できます。各行の「削除」で1件ずつ、表の上のボタンですべて削除できます。</p></details>
   <details><summary>クリック履歴</summary><p>「ログ」→「クリック履歴」で、利用者が開いたリンクと日時、ブラウザIDを確認できます。各行の削除と全件削除ができます。</p></details>
   <details><summary>共有とログアウト</summary><p>「このページを共有」で利用者画面のURLやQRコードを共有できます。「ログアウト」は現在のセッションを終了し、「全ブラウザをログアウト」は管理者と利用者の発行済みセッションを一括で失効させます。</p></details>
-  <form method="dialog" class="foot"><button class="btn" type="submit" autofocus>閉じる</button></form>
-</dialog>
+  <form data-lb-settings-complete class="foot" hidden><button class="btn" type="submit" autofocus>閉じる</button></form>
+</section>
+</main>
+  </div>
+  </div>
+  
+</div>
+
+<div id="undoToast" class="undo-toast" hidden role="status" aria-live="polite"><span id="undoToastText"></span><button id="undoToastRestore" type="button">元に戻す</button><button id="undoToastClose" type="button" aria-label="閉じる">×</button></div>
+
 <style>
 #adminHelp { width:min(680px,calc(100% - 24px)); max-height:85vh; overflow:auto; }
 #adminHelp details { border-bottom:1px solid #28485c; padding:10px 0; }
@@ -439,30 +487,7 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
 <div id="adminChatNotices"><button id="visitorChatNotice" type="button" hidden><strong>利用者チャット</strong><span id="visitorChatNoticeText"></span></button>
 <button id="staffChatNotice" type="button" hidden><strong>管理者専用チャット</strong><span id="staffChatNoticeText"></span></button></div>
 
-<dialog id="staffBrowserDialog" aria-labelledby="staffBrowserTitle">
-  <form id="staffBrowserForm">
-    <h2 id="staffBrowserTitle">サブブラウザを設定</h2>
-    <details id="staffBrowserInstructions">
-      <summary style="cursor:pointer"><span aria-hidden="true">ⓘ</span> 使い方</summary>
-      <ol>
-        <li>メインブラウザで「サブブラウザを設定」を開き、「このブラウザの連携コード」をコピーします。</li>
-        <li>サブブラウザでも管理者としてログインし、同じ設定画面を開きます。</li>
-        <li>「メインブラウザのコード」に貼り付けて、「サブとして登録」を押します。</li>
-      </ol>
-      <p>連携すると、管理者専用チャットでニックネーム・既読・オンライン状態を共有します。元に戻すには、サブブラウザで「連携を解除」を押してください。</p>
-    </details>
-    <label for="staffBrowserCode">このブラウザの連携コード</label>
-    <input id="staffBrowserCode" type="text" readonly autocomplete="off">
-    <label for="staffBrowserLink">メインブラウザのコード</label>
-    <input id="staffBrowserLink" type="text" required pattern="staff-[0-9a-f]{32}" maxlength="38" autocomplete="off" spellcheck="false">
-    <p id="staffBrowserStatus" role="status"></p>
-    <div class="foot">
-      <button type="button" class="btn" id="staffBrowserClose">閉じる</button>
-      <button type="button" class="btn" id="staffBrowserUnlink">連携を解除</button>
-      <button type="submit" class="btn primary">サブとして登録</button>
-    </div>
-  </form>
-</dialog>
+
 <dialog id="staffNicknameDialog" aria-labelledby="staffNicknameTitle">
   <h2 id="staffNicknameTitle">ニックネームを設定</h2>
   <form id="staffNicknameForm">
@@ -479,7 +504,7 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
 </section>
 <link rel="stylesheet" href="./thumbnail-editor.css?v=1"><script src="./thumbnail-editor.js?v=720"></script>
 <script src="./emoji-broadcast.js?v=public-chat-off1"></script>
-<script src="./right-sidebar-usage.js?v=2"></script><link rel="stylesheet" href="./chat-device-notifications.css?v=3"><dialog id="lbDeviceChatDialog" aria-labelledby="lbDeviceChatTitle"><form method="dialog"><h2 id="lbDeviceChatTitle">通知設定</h2><p>この端末で受け取るチャット通知を選択します。通知登録に有効期限はありません。ログインの自動タイムアウトでは解除されません。「メッセージ内容を表示」をオンにすると本文の一部がロック画面にも表示される場合があります。初期設定はオフです。</p><button type="button" id="lbDeviceChat-staff" class="lb-device-switch" role="switch" aria-checked="false" data-lb-push-switch><span>管理者専用チャット</span><span class="lb-device-switch-state" aria-hidden="true">オフ</span></button><button type="button" id="lbDeviceChatPreview-staff" class="lb-device-switch lb-device-preview" role="switch" aria-checked="false" data-lb-push-switch disabled><span>メッセージ内容を表示</span><span class="lb-device-switch-state" aria-hidden="true">オフ</span></button><button type="button" id="lbDeviceChat-personal" class="lb-device-switch" role="switch" aria-checked="false" data-lb-push-switch><span>利用者個人チャット</span><span class="lb-device-switch-state" aria-hidden="true">オフ</span></button><button type="button" id="lbDeviceChatPreview-personal" class="lb-device-switch lb-device-preview" role="switch" aria-checked="false" data-lb-push-switch disabled><span>メッセージ内容を表示</span><span class="lb-device-switch-state" aria-hidden="true">オフ</span></button><p id="lbDeviceChatStatus" role="status" aria-live="polite"></p><p>サイトを開いているときも閉じているときも、新着をプッシュ通知します。iPad・iPhoneではホーム画面に追加したWebアプリからオンにしてください。安全のため通知登録には有効期限があり、ログアウトすると解除されます。</p><div class="lb-device-actions"><button class="btn" type="submit">閉じる</button></div></form></dialog><script>(()=>{const trigger=document.getElementById('lbDeviceChatSettings'),dialog=document.getElementById('lbDeviceChatDialog'),status=document.getElementById('lbDeviceChatStatus');function recover(){if(trigger.dataset.lbPushReady==='1')return;if(!dialog.open)dialog.showModal();status.textContent='通知機能の読み込みが完了していません。再試行しています。通信を確認してください。';window.LinkBaseStartup?.retry();}trigger.addEventListener('click',recover);dialog.addEventListener('click',event=>{if(event.target.closest?.('[data-lb-push-switch]'))recover();});})()</script><script src="./chat-device-notifications.js?v=7"></script><link rel="stylesheet" href="./improvement-requests.css?v=1"><script src="./improvement-requests.js?v=1"></script><link rel="stylesheet" href="./view-history.css?v=5"><script src="./view-history.js?v=6"></script><script src="./admin-page.js?v=sidebar-clean1"></script>
+<script src="./right-sidebar-usage.js?v=2"></script><link rel="stylesheet" href="./chat-device-notifications.css?v=3"><script>(()=>{const trigger=document.getElementById('lbDeviceChatSettings'),dialog=document.getElementById('lbDeviceChatDialog'),status=document.getElementById('lbDeviceChatStatus');function recover(){if(trigger.dataset.lbPushReady==='1')return;if(!dialog.open)dialog.showModal();status.textContent='通知機能の読み込みが完了していません。再試行しています。通信を確認してください。';window.LinkBaseStartup?.retry();}trigger.addEventListener('click',recover);dialog.addEventListener('click',event=>{if(event.target.closest?.('[data-lb-push-switch]'))recover();});})()</script><script src="./chat-device-notifications.js?v=7"></script><link rel="stylesheet" href="./improvement-requests.css?v=1"><script src="./improvement-requests.js?v=1"></script><link rel="stylesheet" href="./view-history.css?v=5"><script src="./view-history.js?v=6"></script><script src="./admin-page.js?v=settings-pages1"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=2">
 <div id="lc-page-guide-overlay" aria-hidden="true">
@@ -647,28 +672,7 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
 <link rel="stylesheet" href="./display-mode.css?v=21">
 <link rel="stylesheet" href="./emoji-broadcast.css?v=2">
 <link rel="stylesheet" href="./ui-interaction.css?v=scroll3">
-<dialog id="displayModeDialog" aria-labelledby="displayModeTitle">
- <form method="dialog" class="lb-display-form">
-  <header class="lb-display-header"><div><p class="lb-display-eyebrow">LINK BASE / APPEARANCE</p><h2 id="displayModeTitle">表示設定</h2></div><button type="submit" class="lb-display-close" aria-label="閉じる">×</button></header>
-  <p class="lb-display-intro">端末の性能や好みに合わせて表示モードを選択できます。機能やデータは変わりません。</p>
-  <fieldset class="lb-display-options"><legend>表示モード</legend>
-   <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="standard"><span class="lb-display-preview lb-display-preview-standard" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>通常モード</strong><small>今まで通りのデザイン。軽快な動作を優先します。</small></span></label>
-   <label class="lb-display-option"><input type="radio" name="lb-display-mode" value="luxury" checked><span class="lb-display-preview lb-display-preview-luxury" aria-hidden="true"><i></i><i></i><i></i></span><span class="lb-display-copy"><strong>豪華モード <em>LIQUID GLASS</em></strong><small>背景がくっきり透けるクリアガラス。控えめな輪郭、浮かぶナビゲーション、ぷるんと弾む操作感。</small></span></label>
-  </fieldset>
-  <fieldset id="lbSeasonSettings" class="lb-wallpaper-options">
-   <legend>季節の背景（豪華モード）</legend>
-   <div class="lb-season-choices">
-    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="off" checked> オフ</label>
-    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="calm"> おとなしい</label>
-    <label class="lb-season-choice"><input type="radio" name="lb-season-effect" value="intense"> 激しい</label>
-   </div>
-  </fieldset>
-  <fieldset id="lbWallpaperSettings" class="lb-wallpaper-options"><legend>壁紙（豪華モード）</legend><div id="lbWallpaperChoices" class="lb-wallpaper-grid"></div><p class="lb-wallpaper-hint">壁紙は即時反映され、同じブラウザに保存されます。</p></fieldset>
-  <p class="lb-display-note">豪華モードではGPU・バッテリーの使用量が増える場合があります。動作が重いときは通常モードへ戻してください。暗所モードや端末の視差効果を減らす設定が優先されます。</p>
-  <p id="displayModeStatus" role="status" aria-live="polite"></p>
-  <button class="lb-display-done" type="submit">完了</button>
- </form>
-</dialog>
+
 <script src="./display-mode.js?v=bright1"></script>
 <dialog id="emojiBroadcastDialog" aria-labelledby="emojiBroadcastTitle">
  <form method="dialog">
