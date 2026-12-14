@@ -284,6 +284,7 @@ function openedLinks(items){
    .sort((a,b)=>b.openedAt-a.openedAt)
    .map(item=>item.link);
 }
+function recentPublishedLinks(items){const now=Date.now();return items.filter(x=>{const time=Date.parse(x.firstPublishedAt||'');return x.visibleToVisitors===true&&Number.isFinite(time)&&time<=now&&now-time<7*86400000;}).sort((a,b)=>Date.parse(b.firstPublishedAt)-Date.parse(a.firstPublishedAt));}
 function sortLinksByPopularity(items, counts, mode='popular') {
  const rank = value => Number.isFinite(value) ? Math.max(0,value) : null;
  const stamp = link => String(link.createdAt||'');
@@ -322,7 +323,7 @@ function reorderLinkCards(list, orderedLinks, idKey) {
 }
 function orderVisitorLinks(items){
  if(view==='history')return items;
- if(view==='recent')return items.slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+ if(view==='recent')return recentPublishedLinks(items);
  return sortLinksByPopularity(items,visitorViewCounts,visitorLinkSortMode);
 }
 function visibleLinks(){
@@ -360,7 +361,7 @@ function render({preservePanels=false}={}){
   renderedNewLinkCount = readNewLinkIds.size;
  }
  document.querySelectorAll('[data-view]').forEach(btn=>btn.classList.toggle('selected',!selectedCategory&&btn.dataset.view===view));
- const titles={blocked:'制限されているリンク',desktop:'My Desktop',all:'すべてのリンク',favorites:'お気に入り',history:'過去に開いたリンク',recent:'最近追加した項目'};
+ const titles={blocked:'制限されているリンク',desktop:'My Desktop',all:'すべてのリンク',favorites:'お気に入り',history:'過去に開いたリンク',recent:'最近追加された項目'};
  const query=$('search').value.trim();
  $('viewTitle').textContent=query?'リンクの検索結果':selectedCategory==='__uncategorized__'?'未分類':(selectedCategory||titles[view]||'すべてのリンク');
  if(!selectedCategory&&(view==='desktop'||view==='all')&&!query){

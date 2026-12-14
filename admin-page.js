@@ -154,7 +154,7 @@
     return request;
   }
   function serverCallRaw(method, ...args) {
-    const protectedMethods = ['uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
+    const protectedMethods = ['submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
         'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'saveEmojiBroadcast', 'getVisitorWarning', 'setVisitorWarning', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY) || '';
@@ -892,7 +892,8 @@ document.getElementById('authSubmit').disabled = false;
       name, key: prefix + name, count: counts.get(name)
     }));
   }
-  function sortLinksByPopularity(items, counts, mode='popular') {
+  function recentPublishedLinks(items){const now=Date.now();return items.filter(x=>{const time=Date.parse(x.firstPublishedAt||'');return x.visibleToVisitors===true&&Number.isFinite(time)&&time<=now&&now-time<7*86400000;}).sort((a,b)=>Date.parse(b.firstPublishedAt)-Date.parse(a.firstPublishedAt));}
+function sortLinksByPopularity(items, counts, mode='popular') {
    const rank = value => Number.isFinite(value) ? Math.max(0,value) : null;
    const stamp = link => String(link.createdAt||'');
    return items.slice().sort((a,b) => {
@@ -933,7 +934,7 @@ document.getElementById('authSubmit').disabled = false;
     const items = state.links
       .filter(link => state.category === '__uncategorized__' ? !folderPath(link.category) : (!state.category || folderPath(link.category) === state.category))
       .filter(link => !q || [link.title, link.url, link.memo, link.category].some(text => String(text || '').toLowerCase().includes(q)));
-    if(state.view==='recent')return items.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+    if(state.view==='recent')return recentPublishedLinks(items);
     syncAdminViewCountSession();
     return sortLinksByPopularity(items,adminViewCounts,adminLinkSortMode);
   }
@@ -962,7 +963,7 @@ document.getElementById('authSubmit').disabled = false;
     const links = visibleLinks();
     const folderChildren = state.category && state.category !== '__uncategorized__' ? childFolders(state.category, state.links) : [];
     const folderName = state.category === '__uncategorized__' ? '未分類' : state.category;
-    const titles = { recent: '最近追加した項目' };
+    const titles = { recent: '最近追加された項目' };
     $('viewTitle').textContent = folderName || titles[state.view] || 'My Desktop';
     const back = state.category ? `<div class="folder-toolbar"><button type="button" data-folder-back>‹ ${state.category !== '__uncategorized__' && folderParent(state.category) ? '親フォルダーに戻る' : 'フォルダー一覧に戻る'}</button><span>My Desktop　›　${esc(state.category === '__uncategorized__' ? '未分類' : state.category.split('/').join('　›　'))}</span></div>` : '';
     const childHtml = folderChildren.map(folder => folderButton(folder.name, folder.key, folder.count)).join('');
@@ -1014,9 +1015,11 @@ document.getElementById('authSubmit').disabled = false;
   $('addExcludedFilter').addEventListener('click',()=>{const name=$('fCustomFilter').value.trim();if(!name)return;let option=[...$('fExcludedFilters').options].find(o=>o.value===name);if(!option){option=new Option(name,name);$('fExcludedFilters').append(option);}option.selected=true;$('fCustomFilter').value='';});
   const thumbnailEditor=window.createLinkBaseThumbnailEditor(base64=>serverCall('uploadLinkThumbnail',base64));
   $('dlg').addEventListener('close',()=>thumbnailEditor.close());
-  function openForm(link) {
+  let editingUpdatedAt=null;
+function openForm(link) {
     if (state.busy) return;
     $('form').reset();
+  editingUpdatedAt=link?String(link.updatedAt||''):null;
     $('linkSaveStatus').textContent = '';
     $('fId').value = link ? link.id : '';
     $('fTitle').value = link ? link.title : '';
@@ -1053,6 +1056,7 @@ document.getElementById('authSubmit').disabled = false;
     if (!idField.value) idField.value = (crypto.randomUUID && crypto.randomUUID()) || ('link-' + Date.now() + '-' + Math.random().toString(36).slice(2));
     const input = {
       id: idField.value,
+      expectedUpdatedAt:editingUpdatedAt,
       title: $('fTitle').value,
       url: $('fUrl').value,
       category: $('fCat').value,
@@ -1081,6 +1085,7 @@ document.getElementById('authSubmit').disabled = false;
       if(thumbnailUrl!==undefined)input.thumbnailUrl=thumbnailUrl;
       status.textContent='リンクを保存中…';
       const saved=await serverCall('saveLink', input);
+      if(!Array.isArray(saved?.links)||!saved.links.some(l=>String(l.id)===String(input.id)))throw new Error('保存結果を確認できませんでした。入力内容は保持されています。');
       if(saveToken!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
       apply(saved);
       $('dlg').close();
@@ -1128,7 +1133,7 @@ document.getElementById('authSubmit').disabled = false;
     state.view = button.dataset.view;
     state.category = '';
     const isOfficial = state.view === 'official';
-    $('viewTitle').textContent = state.view === 'recent' ? '最近追加した項目' : 'My Desktop';
+    $('viewTitle').textContent = state.view === 'recent' ? '最近追加された項目' : 'My Desktop';
     // officialPanel is inside finder-content; hide only the workspace, never its parent.
     document.querySelector('.workspace').hidden = isOfficial;
     $('clickLogPanel').hidden = true;
@@ -4705,6 +4710,12 @@ window.setupLinkBaseEmojiBroadcast?.({
  saveBroadcast:input=>serverCall('saveEmojiBroadcast',input)
 });
 {const start=()=>window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
+
+  const improvementPanel=document.createElement('div');
+  mountAdminSettingsPanel(improvementPanel,'改善リクエスト','sideImprovementRequests');
+  const loadImprovement=window.setupLinkBaseImprovementRequests?.({panel:improvementPanel,call:(method,...args)=>serverCall(method,...args),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||''});
+  $('sideImprovementRequests').addEventListener('click',()=>{if(!adminSession.getItem(ADMIN_TOKEN_KEY))return;improvementPanel.showModal();loadImprovement?.();});
+
 window.setupRightSidebarUsage?.({getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',send:(records,token)=>serverCall('recordRightSidebarUsage',records,token)});
 
 })();

@@ -16,7 +16,8 @@ const HEADERS = [
   '開き方',
   'NEWラベル',
   '非公開フィルター',
-  'サムネイルURL'
+  'サムネイルURL',
+  '初回公開日時'
 ];
 
 /**
@@ -207,6 +208,7 @@ function rowToLink_(row, columns) {
     openMode: String(get('開き方') || 'internal').toLowerCase() === 'external' ? 'external' : 'internal',
     isNew: get('NEWラベル') === true || String(get('NEWラベル')).toLowerCase() === 'true',
     createdAt: toIso_(get('作成日時')),
+    firstPublishedAt: get('初回公開日時')==='未公開'?'':toIso_(get('初回公開日時')),
     updatedAt: toIso_(get('更新日時'))
   };
 }
@@ -298,7 +300,7 @@ function readLinksFromData_(data) {
   const columns = {};
   headers.forEach((header, index) => { if (header) columns[header] = index + 1; });
   HEADERS.forEach(header => {
-    if (header!=='非公開フィルター'&&header!=='サムネイルURL'&&!columns[header]) throw new Error('必要な列がありません: ' + header + '。管理者画面を開いてシート構成を確認してください。');
+    if (header!=='非公開フィルター'&&header!=='サムネイルURL'&&header!=='初回公開日時'&&!columns[header]) throw new Error('必要な列がありません: ' + header + '。管理者画面を開いてシート構成を確認してください。');
   });
   const links = data.slice(1)
     .filter(row => row[columns['ID'] - 1] !== '' && row[columns['ID'] - 1] != null)
@@ -1512,6 +1514,9 @@ function saveLink(input, adminToken) {
       }
     }
 
+    if(Object.prototype.hasOwnProperty.call(input,'expectedUpdatedAt') && (targetRow ? input.expectedUpdatedAt!==toIso_(rowValues[columns['更新日時']-1]) : input.expectedUpdatedAt!==null)) throw new Error('別の変更が保存されています。入力を保持したまま最新の内容を確認してください。');
+    let firstPublishedAt=targetRow ? (rowValues[columns['初回公開日時']-1]||'') : '未公開';
+    if(firstPublishedAt==='未公開'&&input.visibleToVisitors!==false)firstPublishedAt=now;
     const action = targetRow ? '編集' : '追加';
     if (!targetRow) targetRow = lastRow + 1;
 
@@ -1527,6 +1532,7 @@ function saveLink(input, adminToken) {
       '開き方': input.openMode === 'external' ? 'external' : 'internal',
       'NEWラベル': input.isNew === true,
       '作成日時': createdAt,
+      '初回公開日時': firstPublishedAt,
       '更新日時': now
     };
 
@@ -1656,7 +1662,7 @@ function deleteLink(id, adminToken) {
 /* ゴミ箱：削除したリンクを Trash シートへ退避し、復元・完全削除できるようにする。
    対象は通常リンクのみ。公式リンク（OfficialLinks）の削除は従来どおり即削除のまま。 */
 const TRASH_SHEET_NAME = 'Trash';
-const TRASH_HEADERS = ['ID', 'タイトル', 'URL', 'カテゴリ', 'メモ', 'お気に入り', '作成日時', '更新日時', '利用者に公開', '開き方', 'NEWラベル', '削除日時', '非公開フィルター', 'サムネイルURL'];
+const TRASH_HEADERS = ['ID', 'タイトル', 'URL', 'カテゴリ', 'メモ', 'お気に入り', '作成日時', '更新日時', '利用者に公開', '開き方', 'NEWラベル', '削除日時', '非公開フィルター', 'サムネイルURL', '初回公開日時'];
 
 function ensureTrashSheet_() {
   const spreadsheetId = PropertiesService
@@ -1696,12 +1702,8 @@ function getTrashColumnMap_(sheet) {
 }
 
 function rowToTrashValues_(rowValues, columns) {
-  const get = header => rowValues[columns[header] - 1];
-  return [
-    get('ID'), get('タイトル'), get('URL'), get('カテゴリ'), get('メモ'),
-    get('お気に入り'), get('作成日時'), get('更新日時'), get('利用者に公開'),
-    get('開き方'), get('NEWラベル'), new Date(), get('非公開フィルター')||''
-  ];
+  const get=header=>rowValues[columns[header]-1];
+  return TRASH_HEADERS.map(header=>header==='削除日時'?new Date():(get(header)??''));
 }
 
 /** Links の1行分を Trash シートへ追加する。deleteLink 内（ロック取得中）から呼ぶ。 */
@@ -1729,6 +1731,7 @@ function trashRowToItem_(row, columns) {
     openMode: String(get('開き方') || 'internal').toLowerCase() === 'external' ? 'external' : 'internal',
     isNew: get('NEWラベル') === true || String(get('NEWラベル')).toLowerCase() === 'true',
     createdAt: toIso_(get('作成日時')),
+    firstPublishedAt: get('初回公開日時')==='未公開'?'':toIso_(get('初回公開日時')),
     updatedAt: toIso_(get('更新日時')),
     deletedAt: toIso_(get('削除日時'))
   };
@@ -7390,4 +7393,55 @@ function rankingResponse_(payload, callback) {
     .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   return ContentService.createTextOutput(callback ? '/**/' + callback + '(' + safe + ');' : safe)
     .setMimeType(callback ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
+}
+
+
+/** 改善リクエスト。一般管理者は受付キーのある申請のみ閲覧、回答は最高管理者専用。 */
+function improvementRequestSheet_(){
+  const book=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
+  let sheet=book.getSheetByName('AdminImprovementRequests');
+  if(!sheet){sheet=book.insertSheet('AdminImprovementRequests');sheet.appendRow(['ID','受付キーハッシュ','受付日時','申請JSON','回答JSON','更新日時']);}
+  return sheet;
+}
+function improvementKeyHash_(key){
+  if(typeof key!=='string'||!/^[-a-zA-Z0-9]{32,128}$/.test(key))throw new Error('受付キーが無効です。');
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,key,Utilities.Charset.UTF_8).map(b=>('0'+(b&255).toString(16)).slice(-2)).join('');
+}
+function improvementText_(v,max,required){
+  const s=String(v??'').trim();if((required&&!s)||s.length>max)throw new Error('必須項目または文字数を確認してください。');return s;
+}
+function improvementRequestRows_(sheet){return sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,6).getValues():[];}
+function improvementPublicRow_(r){return {id:String(r[0]),createdAt:toIso_(r[2]),request:JSON.parse(r[3]),review:JSON.parse(r[4]),updatedAt:toIso_(r[5])};}
+function submitImprovementRequest(input,token){
+  requireAdmin_(token);const hash=improvementKeyHash_(input.key);
+  const request={title:improvementText_(input.title,100,true),target:improvementText_(input.target,100,true),body:improvementText_(input.body,4000,true),steps:improvementText_(input.steps,2000,false)};
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{const sheet=improvementRequestSheet_(),rows=improvementRequestRows_(sheet),existing=rows.find(r=>r[1]===hash);if(existing)return improvementPublicRow_(existing);
+    const now=new Date(),id=Utilities.getUuid(),review={status:'受付',assignee:'',plan:'',due:'',reason:'',alternative:'',verification:''};
+    const row=[id,hash,now,JSON.stringify(request),JSON.stringify(review),now];sheet.appendRow(row);return improvementPublicRow_(row);
+  }finally{lock.releaseLock();}
+}
+function getMyImprovementRequests(keys,token){
+  requireAdmin_(token);if(!Array.isArray(keys)||keys.length>300)throw new Error('受付キーの形式が無効です。');
+  const hashes=new Set(keys.map(improvementKeyHash_));const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{return improvementRequestRows_(improvementRequestSheet_()).filter(r=>hashes.has(r[1])).reverse().map(improvementPublicRow_);}finally{lock.releaseLock();}
+}
+function getImprovementRequests(token){
+  requireAdminAudit_(token);const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{return improvementRequestRows_(improvementRequestSheet_()).reverse().map(improvementPublicRow_);}finally{lock.releaseLock();}
+}
+function reviewImprovementRequest(input,token){
+  requireAdminAudit_(token);
+  const statuses=['受付','確認中','対応予定','保留','見送り','完了'];
+  if(!statuses.includes(input.status))throw new Error('対応状況を確認してください。');
+  const review={status:input.status,assignee:improvementText_(input.assignee,100,false),plan:improvementText_(input.plan,4000,false),due:improvementText_(input.due,100,false),reason:improvementText_(input.reason,2000,false),alternative:improvementText_(input.alternative,2000,false),verification:improvementText_(input.verification,2000,false)};
+  if(review.status==='対応予定'&&(!review.assignee||!review.plan||!review.due))throw new Error('担当・対応内容・予定を入力してください。');
+  if(['保留','見送り'].includes(review.status)&&(!review.reason||!review.alternative))throw new Error('理由と代替案（ない場合はその旨）を入力してください。');
+  if(review.status==='完了'&&(!review.plan||!review.verification))throw new Error('対応内容と確認結果を入力してください。');
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{const sheet=improvementRequestSheet_(),rows=improvementRequestRows_(sheet),i=rows.findIndex(r=>r[0]===input.id);
+    if(i<0)throw new Error('申請が見つかりません。');
+    if(String(input.expectedUpdatedAt)!==toIso_(rows[i][5]))throw new Error('別の回答が保存されています。再読み込みしてください。');
+    const now=new Date();sheet.getRange(i+2,5,1,2).setValues([[JSON.stringify(review),now]]);return improvementPublicRow_([ ...rows[i].slice(0,4),JSON.stringify(review),now ]);
+  }finally{lock.releaseLock();}
 }
