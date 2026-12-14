@@ -482,7 +482,7 @@ function watchSessionExpiry(deadline, onExpired) {
   $('visitorWarningForm').onsubmit=event=>{event.preventDefault();void warningAction('send');};
   $('warningCheck').onclick=()=>void warningAction('check');$('warningClear').onclick=()=>void warningAction('clear');
 
-  const downtimeDialog=document.createElement('section');downtimeDialog.id='downtimeSettingsDialog';downtimeDialog.className='chat-profile-dialog';downtimeDialog.innerHTML='<form id="downtimeForm"><h2>利用者の休止時間</h2><p id="downtimePerson"></p><div id="downtimeProfileAction"></div><p>毎日、指定した時間帯はLINK BASEを利用できません。日本時間で設定します。</p><label><input id="downtimeEnabled" type="checkbox"> 休止時間を有効にする</label><label>開始時刻<input id="downtimeStart" type="time" required value="22:00"></label><label>終了時刻<input id="downtimeEnd" type="time" required value="07:00"></label><p>例：22:00〜07:00は翌朝7時まで。開始と終了を同じ時刻にはできません。</p><p id="downtimeSaveStatus" role="status"></p><button type="submit" id="downtimeSave">保存</button><button type="button" id="downtimeCancel">利用者選択に戻る</button></form>';mountAdminSettingsPanel(downtimeDialog,'休止時間','sideVisitorDowntime');
+  const downtimeDialog=document.createElement('section');downtimeDialog.id='downtimeSettingsDialog';downtimeDialog.className='chat-profile-dialog';downtimeDialog.innerHTML='<form id="downtimeForm"><h2>利用者の休止時間</h2><p id="downtimePerson"></p><div id="downtimeProfileAction"></div><p>毎日、指定した時間帯はLINK BASEを利用できません。日本時間で設定します。</p><label><input id="downtimeEnabled" type="checkbox"> 休止時間を有効にする</label><label>開始時刻<input id="downtimeStart" type="time" required value="22:00"></label><label>終了時刻<input id="downtimeEnd" type="time" required value="07:00"></label><p>例：22:00〜07:00は翌朝7時まで。開始と終了を同じ時刻にはできません。</p><p id="downtimeSaveStatus" role="status"></p><button type="submit" id="downtimeSave">保存</button><button type="button" id="downtimeCancel">利用者選択に戻る</button></form>';mountAdminSettingsPanel(downtimeDialog,'休止時間','sideVisitorDowntime');downtimeDialog.dataset.lbHistoryRoute='downtimeDetail';
 
   const downtimePeople=document.createElement('section');downtimePeople.id='downtimePeopleDialog';downtimePeople.className='chat-profile-dialog';downtimePeople.innerHTML='<h2>休止時間を設定する利用者</h2><label>利用者を検索<input type="search" id="downtimeSearch" placeholder="名前・ブラウザID・学校名"></label><p id="downtimePeopleStatus" role="status"></p><div id="downtimePeopleRows"></div><button type="button" id="downtimePeopleClose">閉じる</button>';mountAdminSettingsPanel(downtimePeople,'休止時間','sideVisitorDowntime');
   let downtimeUsers=[],downtimeUsersToken='';
@@ -4740,6 +4740,7 @@ window.setupLinkBaseEmojiBroadcast?.({
 window.setupLinkBaseViewHistory?.({root:$('finderWindow'),getSession:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',
  getRoute:()=>{
    if(memoOverlay.classList.contains('open'))return 'sideMemos';
+   if(downtimeDialog.open)return 'downtimeDetail';
    if($('staffChatOverlay').classList.contains('open'))return 'sideStaffChat';
    if($('chatOverlay').classList.contains('open'))return 'sideChat';
    if(document.querySelector('#finderWindow .visitor-dm-main[open]'))return 'sideVisitorPersonalChat';
@@ -4749,17 +4750,28 @@ window.setupLinkBaseViewHistory?.({root:$('finderWindow'),getSession:()=>adminSe
    if(filterAccessPanel?.open)return document.querySelector('#finderWindow .sidebar .selected[id]')?.id||'sideFilterAccess';
    return document.querySelector('#finderWindow [data-lb-history-route]:not([hidden])')?.dataset.lbHistoryRoute||'list';
  },
- read:()=>({view:state.view,category:state.category,query:$('search').value,directoryQuery:$('visitorDirectorySearch')?.value||'',directoryMode:$('visitorDirectoryState')?.value||'',directoryPage:visitorDirectoryPage,staffRoom:staffActiveRoom,staffName:$('staffTalkTitle').textContent.replace(/とのトーク$/,''),dmTarget:adminVisitorDirectChat.navigationState().target,dmName:adminVisitorDirectChat.navigationState().name}),
+ read:()=>({view:state.view,category:state.category,query:$('search').value,directoryQuery:$('visitorDirectorySearch')?.value||'',directoryMode:$('visitorDirectoryState')?.value||'',directoryPage:visitorDirectoryPage,downtimeTarget:downtimeBrowser,downtimeQuery:$('downtimeSearch').value,rightOpen:$('lbRightSiteToggle')?.getAttribute('aria-expanded')==='true',staffRoom:staffActiveRoom,staffName:$('staffTalkTitle').textContent.replace(/とのトーク$/,''),dmTarget:adminVisitorDirectChat.navigationState().target,dmName:adminVisitorDirectChat.navigationState().name}),
  canLeave:(route)=>{
    if(state.busy)return false;
+   if(route==='downtimeDetail'&&$('downtimeSaveStatus').textContent==='保存中…')return false;
    if(route==='sideStaffChat'){if($('staffChatSend').disabled)return false;if(staffInput.value.trim()||staffAttachmentInput.files.length)return confirm('入力中のメッセージと添付を破棄しますか？');}
    if(route==='sideVisitorPersonalChat')return adminVisitorDirectChat.canNavigate();
    return true;
  },
  restore:async(route,s)=>{
+   window.LinkBaseRightPaneNavigation?.setOpen(!!s.rightOpen);
    if(memoOverlay.classList.contains('open')&&route!=='sideMemos')closeIntegratedMemos();
    if(route==='sideStaffChat'){if(!$('staffChatOverlay').classList.contains('open'))$('sideStaffChat').click();if(s.staffRoom!==staffActiveRoom)showStaffTalk(s.staffRoom,s.staffName||'',true);return;}
    if(route==='sideVisitorPersonalChat'){if(!document.querySelector('#finderWindow .visitor-dm-main[open]'))$('sideVisitorPersonalChat').click();if(adminVisitorDirectChat.navigationState().target!==s.dmTarget)adminVisitorDirectChat.open(s.dmTarget||'',s.dmName||'');return;}
+   if(route==='downtimeDetail'){
+     let log=downtimeUsersToken===adminSession.getItem(ADMIN_TOKEN_KEY)?downtimeUsers.find(x=>x.browserId===s.downtimeTarget):null;
+     if(!log){await $('sideVisitorDowntime').onclick({currentTarget:$('sideVisitorDowntime')});log=downtimeUsersToken===adminSession.getItem(ADMIN_TOKEN_KEY)?downtimeUsers.find(x=>x.browserId===s.downtimeTarget):null;}
+     if(log)await openDowntimeSettings(log);return;
+   }
+   if(route==='sideVisitorDowntime'){
+     if(downtimeUsersToken===adminSession.getItem(ADMIN_TOKEN_KEY)){downtimePeople.showModal();$('downtimeSearch').value=s.downtimeQuery||'';paintDowntimeUsers();}
+     else{await $('sideVisitorDowntime').onclick({currentTarget:$('sideVisitorDowntime')});$('downtimeSearch').value=s.downtimeQuery||'';paintDowntimeUsers();}return;
+   }
    if(route!=='list'){
      if(route==='sideClickLogs'){activeHistory=null;$('sideClickLogs').click();return;}
      $(route)?.click();

@@ -11,3 +11,5 @@ html body :is(.lb-screen-back,.lb-dialog-back):disabled{opacity:.45;cursor:defau
 html body :is(.lb-screen-back,.lb-dialog-back):focus-visible{outline:2px solid currentColor!important;outline-offset:2px}
 html body #memoOverlay>.lb-screen-back{position:absolute;left:12px;top:8px;z-index:4}
 @media(pointer:coarse){html body :is(.lb-screen-back,.lb-dialog-back){min-height:44px}}
+
+html body :is(.lb-screen-back,.lb-dialog-back){min-height:44px}

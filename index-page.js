@@ -1566,7 +1566,7 @@ window.setupLinkBaseViewHistory?.({root:$('linksPanel'),getSession:()=>visitorTo
    if(chatOverlay.classList.contains('open'))return 'openChat';
    return document.querySelector('#linksPanel [data-lb-history-route]:not([hidden])')?.dataset.lbHistoryRoute||'list';
  },
- read:()=>({view,category:selectedCategory,query:$('search').value}),
+ read:()=>({view,category:selectedCategory,query:$('search').value,rightOpen:$('lbRightSiteToggle')?.getAttribute('aria-expanded')==='true'}),
  canLeave:route=>{
    if(visitorReplyLocked)return false;
    if(route==='openPrivateChat')return viewerDirectChat.canNavigate();
@@ -1575,6 +1575,7 @@ window.setupLinkBaseViewHistory?.({root:$('linksPanel'),getSession:()=>visitorTo
  },
  restore:async(route,s)=>{
    if(visitorReplyLocked)return;
+   window.LinkBaseRightPaneNavigation?.setOpen(!!s.rightOpen);
    if(route==='openChat'){await openChat();return;}
    if(route==='openPrivateChat'){openVisitorPrivateChat();return;}
    if(route!=='list'){$(route)?.click();return;}
