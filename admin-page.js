@@ -154,7 +154,7 @@
     return request;
   }
   function serverCallRaw(method, ...args) {
-    const protectedMethods = ['submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
+    const protectedMethods = ['submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'renameLinkFolder', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
         'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'adminLoginSupport', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY) || '';
@@ -657,6 +657,26 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return token;
   }
+
+  // Count every link once per ancestor; descendants are included in their parent folder.
+  function adminFolderViewTotals(links,counts){
+    const totals=new Map();
+    const add=(key,id)=>{
+      const total=totals.get(key)||{count:0,known:true};
+      const value=counts.get(String(id));
+      if(Number.isFinite(value)&&value>=0)total.count+=value;
+      else total.known=false;
+      totals.set(key,total);
+    };
+    for(const link of links){
+      const parts=folderParts(link.category);
+      if(!parts.length){add('__uncategorized__',link.id);continue;}
+      let path='';
+      for(const part of parts){path=path?path+'/'+part:part;add(path,link.id);}
+    }
+    return totals;
+  }
+
   function paintAdminCardViewCounts(){
     const token=syncAdminViewCountSession();
     const list=$('list'),cards=list.querySelectorAll('.lc-link-card[data-id]');
@@ -671,6 +691,15 @@ function watchSessionExpiry(deadline, onExpired) {
       const label='閲覧数 '+count.toLocaleString('ja-JP')+'回';
       if(node.textContent!==label)node.textContent=label;
     }
+    const folders=list.querySelectorAll('[data-folder-views]');
+    if(folders.length){
+      const totals=adminFolderViewTotals(state.links,token?adminViewCounts:new Map());
+      for(const node of folders){
+        const total=totals.get(node.dataset.folderViews);
+        const label=total?.known?'閲覧数 '+total.count.toLocaleString('ja-JP')+'回':'閲覧数 —';
+        if(node.textContent!==label)node.textContent=label;
+      }
+    }
     if(token&&state.view!=='recent'&&cards.length>1)reorderLinkCards(list,visibleLinks(),'id');
   }
   function fetchAdminViewCounts(force=false){
@@ -678,6 +707,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!token)return Promise.resolve([]);
     if(adminViewCountsPending)return adminViewCountsPending;
     if(!force&&Date.now()-adminViewCountsAt<30000)return Promise.resolve(adminViewItems);
+    if($('lbCountStatus')&&!adminViewCountsAt)$('lbCountStatus').textContent='閲覧数を読み込み中…';
     const request=serverCall('getLinkViewCounts').then(result=>{
       if(token!==adminSession.getItem(ADMIN_TOKEN_KEY)||token!==adminViewCountsToken)return [];
       if(!Array.isArray(result?.links))throw new Error('閲覧数の応答形式が不正です。');
@@ -692,7 +722,7 @@ function watchSessionExpiry(deadline, onExpired) {
     return request;
   }
   function refreshAdminCardViewCounts(){
-    if(document.hidden||document.querySelector('.workspace')?.hidden||!$('list').querySelector('.lc-link-card[data-id]'))return;
+    if(document.hidden||document.querySelector('.workspace')?.hidden||!$('list').querySelector('.lc-link-card[data-id], [data-folder-views]'))return;
     void fetchAdminViewCounts().catch(()=>{});
   }
   setInterval(refreshAdminCardViewCounts,30000);
@@ -916,6 +946,8 @@ function watchSessionExpiry(deadline, onExpired) {
     setStatus('認証完了。リンクを読み込んでいます…', '');
 
     try {
+      // Start all link-count reads at initial login, in parallel with the link list.
+      void fetchAdminViewCounts().catch(()=>{});
       const hasInitialLinks = Array.isArray(authResult.links) && Array.isArray(authResult.categories);
       const result = hasInitialLinks ? authResult : await serverCall('getLinks');
       if (!result || !Array.isArray(result.links) || !Array.isArray(result.categories)) {
@@ -993,7 +1025,7 @@ document.getElementById('authSubmit').disabled = false;
 
     state.links = data.links;window.LinkBaseChatLinks?.setLinks(state.links);
     state.categories = data.categories;
-    adminViewCountsAt=0;
+    if(state.links.some(link=>!adminViewCounts.has(String(link.id))))adminViewCountsAt=0;
     if (state.category === '__uncategorized__') {
       if (!state.links.some(link => !folderPath(link.category))) state.category = '';
     } else if (state.category) {
@@ -1075,7 +1107,7 @@ function sortLinksByPopularity(items, counts, mode='popular') {
     $('list').setAttribute('aria-busy', 'false');
     $('list').classList.remove('loading-skeleton');
     const folderIcon = "<svg class=\"folder-icon\" viewBox=\"0 0 64 52\" aria-hidden=\"true\"><path d=\"M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z\" fill=\"currentColor\" opacity=\".72\"/><path d=\"M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z\" fill=\"currentColor\"/><path d=\"M4 22h56\" stroke=\"#fff\" stroke-opacity=\".35\" stroke-width=\"2\"/></svg>";
-    const folderButton = (name, key, count) => `<button type="button" class="folder-card" data-open-folder="${esc(key)}">${folderIcon}<span class="folder-card-name">${esc(name)}</span><span class="folder-card-count">${count} 個のリンク</span></button>`;
+    const folderButton = (name, key, count) => `<div class="folder-card"><button type="button" class="folder-card-open" data-open-folder="${esc(key)}">${folderIcon}<span class="folder-card-name">${esc(name)}</span><span class="folder-card-count">${count} 個のリンク</span><span class="folder-card-views" data-folder-views="${esc(key)}">閲覧数 —</span></button>${key==='__uncategorized__'?'':`<button class="folder-card-rename" type="button" data-rename-folder="${esc(key)}" aria-label="${esc(name)}の名前を変更" title="フォルダ名を変更"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15l-1 5z"/></svg><span>名前を変更</span></button>`}</div>`;
     if (renderedLinks !== state.links || renderedCategories !== state.categories || renderedCategory !== state.category) {
       $('catList').innerHTML = state.categories.map(c => `<option value="${esc(c)}">`).join('');
       renderedLinks = state.links;
@@ -1089,6 +1121,8 @@ function sortLinksByPopularity(items, counts, mode='popular') {
       $('viewTitle').textContent = 'My Desktop';
       $('resultCount').textContent = folders.length + ' フォルダ';
       $('list').innerHTML = folders.length ? folders.map(folder => folderButton(folder.name, folder.key, folder.count)).join('') : '<div class="empty">フォルダがありません。「リンクを追加」から登録できます。</div>';
+      paintAdminCardViewCounts();
+      refreshAdminCardViewCounts();
       return;
     }
     const links = visibleLinks();
@@ -4821,7 +4855,39 @@ $('closeChat').addEventListener('click', closeMainChat);
   });
   renderOfficialLinks();
 
+
+  async function renameAdminFolder(path){
+    const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+    if(!token||state.busy||!path||path==='__uncategorized__')return;
+    const name=folderParts(path).pop();
+    const input=window.prompt('フォルダの新しい名前を入力してください。',name);
+    if(input===null)return;
+    const next=input.trim();
+    if(next===name)return;
+    if(!next||next.includes('/')||/[\u0000-\u001f\u007f]/.test(next)||next==='__uncategorized__'){
+      setStatus('フォルダ名が不正です。','error');return;
+    }
+    const target=folderParent(path)?folderParent(path)+'/'+next:next;
+    if(state.links.some(link=>{const p=folderPath(link.category);return p===target||p.startsWith(target+'/');})){
+      setStatus('同じ階層に同名のフォルダがあります。','error');return;
+    }
+    if(state.links.some(link=>{const p=folderPath(link.category);return (p===path||p.startsWith(path+'/'))&&(target+p.slice(path.length)).length>50;})){
+      setStatus('子フォルダを含めて50文字以内にしてください。','error');return;
+    }
+    setBusy(true);setStatus('フォルダ名を変更しています…');
+    try{
+      const result=await serverCall('renameLinkFolder',path,next);
+      if(token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
+      if(result?.renamedFolder!==target||!Array.isArray(result.links)||!Array.isArray(result.categories))throw Error('変更を確認できませんでした。');
+      if(state.category===path||state.category.startsWith(path+'/'))state.category=target+state.category.slice(path.length);
+      apply(result);setStatus('フォルダ名を変更しました。','');
+    }catch(error){if(token===adminSession.getItem(ADMIN_TOKEN_KEY))setStatus('フォルダ名の変更に失敗しました：'+(error.message||'通信エラー'),'error');}
+    finally{setBusy(false);}
+  }
+
   $('list').addEventListener('click', event => {
+    const rename=event.target.closest('[data-rename-folder]');
+    if(rename){void renameAdminFolder(rename.dataset.renameFolder);return;}
     const folder = event.target.closest('[data-open-folder]');
     if (folder) { state.category = folder.dataset.openFolder; state.view = 'all'; $('viewTitle').textContent = state.category === '__uncategorized__' ? '未分類' : state.category; updateSidebar(); render(); return; }
     if (event.target.closest('[data-folder-back]')) { state.category = state.category === '__uncategorized__' ? '' : folderParent(state.category); state.view = 'all'; $('viewTitle').textContent = state.category || 'My Desktop'; updateSidebar(); render(); return; }
@@ -4875,6 +4941,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       bridgeMs = performance.now() - bridgeStartedAt;
       setStatus('GASに接続しました。リンクを読み込んでいます…', '');
       const fetchStartedAt = performance.now();
+      void fetchAdminViewCounts().catch(()=>{});
       const result = await serverCall('getLinks');
       fetchMs = performance.now() - fetchStartedAt;
       if (!result || !Array.isArray(result.links) || !Array.isArray(result.categories)) {

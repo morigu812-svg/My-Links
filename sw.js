@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-login-support1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-folder-views1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -67,8 +67,8 @@ var STATIC_ASSETS = [
  './admin-navigation.css?v=1',
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
- './admin-page.css?v=3',
- './admin-page.js?v=login-support1',
+ './admin-page.css?v=4',
+ './admin-page.js?v=folder-views1',
  './login-support.js?v=1',
  './login-support.css?v=1',
  './chat-device-notifications.js?v=7',

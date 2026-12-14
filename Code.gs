@@ -1559,6 +1559,71 @@ function saveLink(input, adminToken) {
   }
 }
 
+
+/** Rename a real category and all its descendants without changing link IDs or URLs. */
+function planLinkFolderRename_(rows,source,newName){
+  const path=value=>String(value||'').split('/').map(part=>part.trim()).filter(Boolean).join('/');
+  if(typeof source!=='string'||source!==path(source)||!source||source==='__uncategorized__'||typeof newName!=='string')throw Error('フォルダ名が不正です。');
+  const name=newName.trim();
+  if(!name||name.includes('/')||/[\u0000-\u001f\u007f]/.test(name)||name==='__uncategorized__')throw Error('フォルダ名に使用できない文字が含まれています。');
+  const parts=source.split('/');parts.pop();parts.push(name);
+  const destination=parts.join('/');
+  if(destination.length>50)throw Error('フォルダの階層を含めて50文字以内にしてください。');
+  if(destination===source)return {destination,changes:[]};
+  const contains=(value,prefix)=>value===prefix||value.startsWith(prefix+'/');
+  if(rows.some(row=>contains(path(row.category),destination)))throw Error('同じ階層に同名のフォルダがあります。');
+  const changes=[];
+  rows.forEach(row=>{
+    const old=path(row.category);
+    if(!contains(old,source))return;
+    const category=destination+old.slice(source.length);
+    if(category.length>50)throw Error('子フォルダを含めた名前が50文字を超えます。');
+    changes.push({row:row.row,category});
+  });
+  if(!changes.length)throw Error('対象のフォルダが見つかりません。画面を更新してください。');
+  return {destination,changes};
+}
+function renameLinkFolder(source,newName,adminToken){
+  requireAdmin_(adminToken,'renameLinkFolder');
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  let writing=false;
+  try{
+    requireAdmin_(adminToken);
+    const sheet=ensureSheet_(),columns=getColumnMap_(sheet),last=sheet.getLastRow();
+    if(last<2)throw Error('対象のフォルダが見つかりません。');
+    const catCol=columns['カテゴリ'],updatedCol=columns['更新日時'],idCol=columns['ID'];
+    const categories=sheet.getRange(2,catCol,last-1,1).getValues();
+    const ids=sheet.getRange(2,idCol,last-1,1).getValues();
+    const rows=categories.map((r,i)=>({row:i+2,category:r[0]})).filter(r=>ids[r.row-2][0]!==''&&ids[r.row-2][0]!=null);
+    const plan=planLinkFolderRename_(rows,source,newName);
+    if(!plan.changes.length)return {...refreshLinksCacheFromSheet_(sheet),renamedFolder:plan.destination,renamedCount:0};
+    // Use a single category-column write for the entire rename. Preserve formulas and values on all untouched rows.
+    const first=plan.changes[0].row,end=plan.changes[plan.changes.length-1].row;
+    const range=sheet.getRange(first,catCol,end-first+1,1),formulas=range.getFormulas();
+    const changed=new Map(plan.changes.map(x=>[x.row,x.category]));
+    const literal=value=>typeof value==='string'?(value.startsWith("'")?"'"+value:safeCell_(value)):value;
+    const values=categories.slice(first-2,end-1).map((row,i)=>[changed.has(first+i)?literal(changed.get(first+i)):(formulas[i][0]||literal(row[0]))]);
+    const columnLetter=n=>{let s='';for(;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;};
+    const updatedLetter=columnLetter(updatedCol),updatedRanges=[];
+    let start=first,prev=first;
+    for(const item of plan.changes.slice(1)){
+      if(item.row===prev+1){prev=item.row;continue;}
+      updatedRanges.push(updatedLetter+start+':'+updatedLetter+prev);start=prev=item.row;
+    }
+    updatedRanges.push(updatedLetter+start+':'+updatedLetter+prev);
+    writing=true;
+    range.setValues(values);
+    sheet.getRangeList(updatedRanges).setValue(new Date());
+    SpreadsheetApp.flush();
+    invalidateLinksCache_();
+    recordLinkOperation_(sheet,'フォルダ名変更','',source+' → '+plan.destination);
+    return {...refreshLinksCacheFromSheet_(sheet),renamedFolder:plan.destination,renamedCount:plan.changes.length};
+  }finally{
+    if(writing)invalidateLinksCache_();
+    lock.releaseLock();
+  }
+}
+
 const VISITOR_FAVORITES_SHEET = 'VisitorFavorites';
 const CLICK_BROWSER_NAMES_SHEET = 'ClickBrowserNames';
 
