@@ -20,6 +20,7 @@ const api=new Function('c','with(c){'+source.slice(start,end)+';return {openVisi
 api.openVisitorProfile(log,history);const dialog=body.children[0];assert.ok(dialog.open);
 for(const value of ['利用者プロフィール','<img src=x>','本人の名前','学校名','フィルター名','iPad','Safari','5日','12回','19回','公開リンク','再入力待ち','0件'])assert.ok(dialog.text.includes(value),value);
 assert.equal(dialog['aria-labelledby'],'visitorProfileTitle');
+assert.equal(dialog.id,'visitorProfileDialog');
 assert.ok(!source.slice(start,end).includes('innerHTML'));
 dialog.find('個人トークを開く').events.click();assert.deepEqual(chatArgs,['browser-123456','<img src=x>']);assert.ok(dialog.removed);
 api.openVisitorProfile(log,history);const next=body.children.at(-1);next.find('クリック履歴を開く').events.click();assert.ok(clicked&&next.removed);
@@ -30,7 +31,15 @@ assert.ok(source.includes('function resetVisitorDirectory() {\n    closeVisitorP
 assert.ok(source.includes('profileButton.addEventListener(\'click\',()=>openVisitorProfile(log,history))'));
 assert.ok(read('Code.gs').includes("nickname:profile?.nickname || ''"));
 assert.ok(read('Code.gs').includes('setValue(safeCell_(name));\n    invalidateVisitorDirectory_();\n    return {nickname:name};'));
-assert.ok(read('admin.html').includes('admin-page.js?v=profile1'));
-assert.ok(read('sw.js').includes('admin-page.js?v=profile1'));
+assert.ok(read('admin.html').includes('admin-page.js?v=profile2'));
+assert.ok(read('sw.js').includes('admin-page.js?v=profile2'));
 assert.ok(read('ui-admin-directory-history.css').includes('.visitor-profile-dialog .vp-metrics'));
+const css=read('ui-admin-directory-history.css');
+assert.ok(css.includes('#visitorProfileDialog#visitorProfileDialog'));
+assert.ok(css.includes('--vp-surface:#111b2b'));
+assert.ok(css.includes('data-lb-wallpaper-tone="light"'));
+assert.ok(css.includes('background:var(--vp-surface)!important'));
+assert.ok(css.includes('-webkit-text-fill-color:var(--vp-ink)!important'));
+assert.ok(read('admin.html').includes('ui-admin-directory-history.css?v=profile2'));
+assert.ok(read('sw.js').includes('ui-admin-directory-history.css?v=profile2'));
 console.log('PASS: visitor profile fields, plain-text rendering, existing actions, close and authorization isolation');

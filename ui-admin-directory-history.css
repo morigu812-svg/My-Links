@@ -138,7 +138,7 @@ html body .sidebar .side-danger:hover:where(html[data-lc-hover="true"] *){backgr
 
 /* Admin-only visitor profile: one lazily created, scrollable native dialog. */
 html body .visitor-profile-dialog{
-  --vp-surface:#fff;--vp-card:#f7f8fa;--vp-line:#e0e4e9;--vp-ink:#20252d;--vp-muted:#646c77;
+  --vp-surface:#111b2b;--vp-card:#192638;--vp-line:#2d3b4e;--vp-ink:#f1f5fa;--vp-muted:#aab8ca;
   box-sizing:border-box;width:min(920px,calc(100% - 32px));max-width:920px;
   max-height:88vh;max-height:88dvh;margin:auto;padding:0;overflow:hidden;
   border:1px solid var(--vp-line);border-radius:18px;background:var(--vp-surface);
@@ -193,4 +193,101 @@ body.night-mode .visitor-profile-dialog .vp-badge.is-pending{background:#41351e;
   .visitor-profile-dialog .vp-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .visitor-profile-dialog .vp-grid{grid-template-columns:minmax(0,1fr);gap:10px}
   .visitor-profile-dialog .vp-footer .btn{flex:1 1 130px;min-height:44px}
+}
+
+/* Profile surfaces use one palette per display mode. The scoped ID deliberately
+   outranks the shared modal/button !important rules, without affecting other dialogs. */
+html body #visitorProfileDialog#visitorProfileDialog {
+  --vp-surface:#111b2b;--vp-card:#192638;--vp-line:#2d3b4e;
+  --vp-ink:#f1f5fa;--vp-muted:#aab8ca;--vp-button:#26374b;--vp-button-hover:#31465f;
+  --vp-accent:#86b9ef;--vp-avatar:#263e59;--vp-avatar-text:#c5dfff;
+  --vp-online-bg:#203a31;--vp-online-text:#9ddbb9;
+  --vp-blocked-bg:#442a32;--vp-blocked-text:#ffc1c8;
+  --vp-pending-bg:#40351f;--vp-pending-text:#efd29a;
+  color-scheme:dark!important;
+  background:var(--vp-surface)!important;color:var(--vp-ink)!important;
+  border:1px solid var(--vp-line)!important;border-radius:16px!important;
+  box-shadow:0 12px 44px #0005!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+html body.night-mode #visitorProfileDialog#visitorProfileDialog {
+  --vp-surface:#191a1d;--vp-card:#24262a;--vp-line:#383b41;
+  --vp-ink:#f1f2f4;--vp-muted:#b0b4bd;--vp-button:#30333a;--vp-button-hover:#3c414a;
+  --vp-accent:#a9c8f0;--vp-avatar:#343943;--vp-avatar-text:#dce7f5;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #visitorProfileDialog#visitorProfileDialog {
+  --vp-surface:#10233e;--vp-card:#1a3454;--vp-line:#34516d;
+  --vp-ink:#f0f6ff;--vp-muted:#bbcee3;--vp-button:#294769;--vp-button-hover:#35577b;
+  --vp-accent:#a9d4ff;--vp-avatar:#28496e;--vp-avatar-text:#d5eaff;
+}
+html[data-lb-display="luxury"][data-lb-wallpaper-tone="light"] body.lb-glass-active #visitorProfileDialog#visitorProfileDialog {
+  --vp-surface:#f3f6fa;--vp-card:#fff;--vp-line:#d7e0eb;
+  --vp-ink:#233348;--vp-muted:#53677c;--vp-button:#e6edf6;--vp-button-hover:#d8e5f3;
+  --vp-accent:#245b92;--vp-avatar:#dce9f8;--vp-avatar-text:#285984;
+  --vp-online-bg:#e1f2e8;--vp-online-text:#226447;
+  --vp-blocked-bg:#f9e5e7;--vp-blocked-text:#962f40;
+  --vp-pending-bg:#fcf0d9;--vp-pending-text:#805710;
+  color-scheme:light!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog :is(.vp-header,.vp-footer,.vp-scroll,.vp-hero,.vp-identity,.vp-heading) {
+  background:var(--vp-surface)!important;color:var(--vp-ink)!important;
+  box-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog :is(.vp-header,.vp-footer,.vp-fact) {
+  border-color:var(--vp-line)!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog :is(.vp-card,.vp-metric) {
+  background:var(--vp-card)!important;border-color:var(--vp-line)!important;
+  color:var(--vp-ink)!important;box-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog :is(h2,h3,.vp-name,.vp-value,dd) {
+  color:var(--vp-ink)!important;-webkit-text-fill-color:var(--vp-ink)!important;
+  text-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog :is(.vp-label,.vp-kicker,.vp-subtitle,.vp-note,dt) {
+  color:var(--vp-muted)!important;-webkit-text-fill-color:var(--vp-muted)!important;
+  text-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog .vp-avatar {
+  background:var(--vp-avatar)!important;color:var(--vp-avatar-text)!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog .vp-badge {
+  background:var(--vp-card)!important;color:var(--vp-muted)!important;
+  border:1px solid var(--vp-line)!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog .vp-badge.is-online {
+  background:var(--vp-online-bg)!important;color:var(--vp-online-text)!important;
+  border-color:transparent!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog .vp-badge.is-blocked {
+  background:var(--vp-blocked-bg)!important;color:var(--vp-blocked-text)!important;
+  border-color:transparent!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog .vp-badge.is-pending {
+  background:var(--vp-pending-bg)!important;color:var(--vp-pending-text)!important;
+  border-color:transparent!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog button.btn {
+  background:var(--vp-button)!important;color:var(--vp-ink)!important;
+  -webkit-text-fill-color:var(--vp-ink)!important;border:1px solid var(--vp-line)!important;
+  border-radius:9px!important;box-shadow:none!important;text-shadow:none!important;
+  filter:none!important;opacity:1!important;transform:none!important;
+  padding:9px 15px!important;min-height:40px!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog button.btn:hover:where(html[data-lc-hover="true"] *) {
+  background:var(--vp-button-hover)!important;box-shadow:none!important;transform:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog button.btn:focus {
+  outline:none!important;box-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog button.btn:focus-visible {
+  outline:2px solid var(--vp-accent)!important;outline-offset:2px!important;box-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog button.btn:disabled{opacity:.55!important}
+html body #visitorProfileDialog#visitorProfileDialog::backdrop {
+  background:rgba(4,10,20,.62)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+@media(max-width:620px){
+  html body #visitorProfileDialog#visitorProfileDialog{border-radius:12px!important}
+  html body #visitorProfileDialog#visitorProfileDialog button.btn{min-height:44px!important}
 }

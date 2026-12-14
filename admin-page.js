@@ -1934,6 +1934,7 @@ document.getElementById('authSubmit').disabled = false;
     const alias = plain(log.browserName);
     const displayName = log.browserName || log.nickname || '名前未設定の利用者';
     const dialog = make('dialog','visitor-profile-dialog');
+    dialog.id = 'visitorProfileDialog';
     dialog.setAttribute('aria-labelledby','visitorProfileTitle');
     const header = make('header','vp-header');
     const heading = make('div','vp-heading');
