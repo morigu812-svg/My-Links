@@ -5,6 +5,7 @@ assert.ok(start>=0&&end>start);
 class El {
  constructor(tag){this.tag=tag;this.children=[];this.events={};this.textContent='';this.open=false;this.removed=false;}
  append(...items){this.children.push(...items);}
+ replaceChildren(...items){this.children=items;}
  setAttribute(k,v){this[k]=v;}
  addEventListener(k,v){this.events[k]=v;}
  showModal(){this.open=true;}
@@ -15,7 +16,7 @@ class El {
 }
 const history={key:'visitorDirectory'},log={browserId:'browser-123456',browserName:'<img src=x>',nickname:'本人の名前',school:'学校名',filter:'フィルター名',deviceInfo:{device:'iPad',browser:'Safari'},loginDays:5,loginCount:12,loginStreak:3,clickCount:19,loginDayNumber:6,reports:2,appeals:0,requiredReplies:1,banned:false,schoolCorrectionRequired:true,filterCorrectionRequired:false,lastSeen:'2026-12-14T01:00:00Z',firstLogin:'2026-12-10T01:00:00Z',lastLogin:'2026-12-14T01:00:00Z',lastClick:'2026-12-14T01:00:00Z',lastClickTitle:'公開リンク'};
 let allowed=true,chatArgs=null,clicked=false;
-const body=new El('body'),ctx={document:{createElement:t=>new El(t),body},activeHistory:history,visitorDirectoryEntries:[{log}],isVisitorDirectoryCurrent:()=>allowed,directoryDate:v=>v,adminVisitorDirectChat:{open(...args){chatArgs=args}},visitorClickHistory:()=>({click(){clicked=true;}})};
+const body=new El('body'),ctx={document:{createElement:t=>new El(t),body},activeHistory:history,visitorDirectoryEntries:[{log}],isVisitorDirectoryCurrent:()=>allowed,directoryDate:v=>v,serverCall:async()=>({browserId:log.browserId,histories:{}}),adminVisitorDirectChat:{open(...args){chatArgs=args}},visitorClickHistory:()=>({click(){clicked=true;}})};
 const api=new Function('c','with(c){'+source.slice(start,end)+';return {openVisitorProfile,closeVisitorProfile};}')(ctx);
 api.openVisitorProfile(log,history);const dialog=body.children[0];assert.ok(dialog.open);
 for(const value of ['利用者プロフィール','<img src=x>','本人の名前','学校名','フィルター名','iPad','Safari','5日','12回','19回','公開リンク','再入力待ち','0件'])assert.ok(dialog.text.includes(value),value);
@@ -31,8 +32,8 @@ assert.ok(source.includes('function resetVisitorDirectory() {\n    closeVisitorP
 assert.ok(source.includes('profileButton.addEventListener(\'click\',()=>openVisitorProfile(log,history))'));
 assert.ok(read('Code.gs').includes("nickname:profile?.nickname || ''"));
 assert.ok(read('Code.gs').includes('setValue(safeCell_(name));\n    invalidateVisitorDirectory_();\n    return {nickname:name};'));
-assert.ok(read('admin.html').includes('admin-page.js?v=profile2'));
-assert.ok(read('sw.js').includes('admin-page.js?v=profile2'));
+assert.ok(read('admin.html').includes('admin-page.js?v=profile3'));
+assert.ok(read('sw.js').includes('admin-page.js?v=profile3'));
 assert.ok(read('ui-admin-directory-history.css').includes('.visitor-profile-dialog .vp-metrics'));
 const css=read('ui-admin-directory-history.css');
 assert.ok(css.includes('#visitorProfileDialog#visitorProfileDialog'));
@@ -40,6 +41,13 @@ assert.ok(css.includes('--vp-surface:#111b2b'));
 assert.ok(css.includes('data-lb-wallpaper-tone="light"'));
 assert.ok(css.includes('background:var(--vp-surface)!important'));
 assert.ok(css.includes('-webkit-text-fill-color:var(--vp-ink)!important'));
-assert.ok(read('admin.html').includes('ui-admin-directory-history.css?v=profile2'));
-assert.ok(read('sw.js').includes('ui-admin-directory-history.css?v=profile2'));
-console.log('PASS: visitor profile fields, plain-text rendering, existing actions, close and authorization isolation');
+assert.ok(read('admin.html').includes('ui-admin-directory-history.css?v=profile3'));
+assert.ok(read('sw.js').includes('ui-admin-directory-history.css?v=profile3'));
+(async()=>{
+ ctx.serverCall=async()=>({browserId:log.browserId,histories:{logins:{total:1,items:[{date:'2026-12-14T01:00:00Z'}],nextOffset:null}},registration:{nickname:'最新ニックネーム',school:'新しい学校',filter:'新しいフィルター',deviceInfo:{device:'iPad',browser:'Safari'},updatedAt:'2026/12/14'},terms:{version:'1.0',accepted:true,acceptedAt:'2026-12-14T01:00:00Z'},sidebar:{totalMs:123000,todayMs:123000,last30DaysMs:123000,activeDays:1}});
+ api.openVisitorProfile(log,history);const dialog=body.children.at(-1);
+ for(let i=0;i<8;i++)await Promise.resolve();
+ assert.ok(dialog.text.includes('最新ニックネーム'));assert.ok(dialog.text.includes('同意済み'));assert.ok(dialog.text.includes('2分 3秒'));assert.ok(dialog.text.includes('ログイン履歴（1件）'));
+ api.closeVisitorProfile();
+ console.log('PASS: visitor profile fields, async details, plain-text rendering, existing actions, close and authorization isolation');
+})().catch(e=>{console.error(e);process.exitCode=1});

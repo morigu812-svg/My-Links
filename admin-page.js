@@ -1973,13 +1973,16 @@ document.getElementById('authSubmit').disabled = false;
     }
     scroll.append(metrics);
     const cards = make('div','vp-grid');
+    const basicFields=new Map();
     function section(title, facts, wide = false) {
       const card = make('section',wide?'vp-card vp-wide':'vp-card');
       card.append(make('h3','',title));
       const list = make('dl','vp-facts');
       for (const [label,value] of facts) {
         const row = make('div','vp-fact');
-        row.append(make('dt','',label),make('dd','',value));
+        const field=make('dd','',value);
+        row.append(make('dt','',label),field);
+        basicFields.set(label,field);
         list.append(row);
       }
       card.append(list);
@@ -2012,6 +2015,156 @@ document.getElementById('authSubmit').disabled = false;
     scroll.append(cards);
     scroll.append(make('p','vp-note','既存の利用者一覧の記録を表示しています。ログイン日数などは保存されている履歴を日本時間で集計しています。未取得の項目は推測しません。同じ人が別端末を使用すると、別のブラウザの記録になる場合があります。'));
 
+    // Additional history is loaded only for the selected profile. Existing GAS
+    // deployments may not yet implement the option; use their scoped APIs where possible.
+    const extra = make('div','vp-grid vp-extra');
+    const loadStatus = make('p','vp-note','追加の利用者情報を読み込み中…');
+    loadStatus.setAttribute('role','status');
+    scroll.append(loadStatus,extra);
+    function detailSection(title,facts){
+      const card=make('section','vp-card');
+      card.append(make('h3','',title));
+      const list=make('dl','vp-facts');
+      for(const [label,value] of facts){
+        const row=make('div','vp-fact');
+        row.append(make('dt','',label),make('dd','',value));
+        list.append(row);
+      }
+      card.append(list);extra.append(card);return card;
+    }
+    const duration=seconds=>{
+      if(typeof seconds!=='number'||!Number.isFinite(seconds)||seconds<0)return '未計測';
+      const s=Math.round(seconds),h=Math.floor(s/3600),m=Math.floor(s%3600/60);
+      return (h?h+'時間 ':'')+(m?m+'分 ':'')+(s%60)+'秒';
+    };
+    const current=()=>visitorProfileDialog===dialog&&dialog.open&&isVisitorDirectoryCurrent()&&activeHistory===history&&visitorDirectoryEntries.some(entry=>entry.log===log);
+    const historyDefinitions={
+      logins:['ログイン履歴',r=>[date(r.date),'ログイン']],
+      clicks:['リンククリック履歴',r=>[date(r.date),[plain(r.title),'推定閲覧 '+duration(r.seconds),'戻った時刻 '+date(r.returnedAt)].join(' ／ ')]],
+      reports:['リンク報告履歴',r=>[date(r.date),[plain(r.url),r.checked?'確認済み '+date(r.checkedAt):'未確認'].join(' ／ ')]],
+      appeals:['異議申し立て履歴',r=>[date(r.date),plain(r.message)]],
+      filterReports:['フィルター報告履歴',r=>[date(r.date),[plain(r.title),r.result==='allowed'?'閲覧可能':'閲覧制限',plain(r.filter),plain(r.school)].join(' ／ ')]],
+      consents:['利用規約の同意履歴',r=>[date(r.date),'バージョン '+plain(r.version)]],
+      noticeReads:['お知らせの既読記録',r=>[date(r.date),'お知らせID '+plain(r.noticeId)]],
+      sidebarDays:['右サイドバーの日別利用時間',r=>[plain(r.date),duration(r.ms/1000)]]
+    };
+    function historyCard(kind,historyPage,legacy=false){
+      const definition=historyDefinitions[kind];if(!definition||!historyPage||!Array.isArray(historyPage.items))return;
+      const [label,format]=definition;
+      const card=make('section','vp-card vp-history-card');
+      const details=make('details','vp-history-details');
+      details.append(make('summary','',label+'（'+(legacy?'取得分 ':'')+historyPage.total+'件）'));
+      const list=make('dl','vp-facts');
+      function paint(page){
+        for(const item of page.items){
+          const [time,value]=format(item);
+          const row=make('div','vp-fact');row.append(make('dt','',time),make('dd','',value));list.append(row);
+        }
+      }
+      paint(historyPage);
+      if(!historyPage.items.length)list.append(make('p','vp-note','記録はありません。'));
+      details.append(list);
+      const more=make('button','btn','以前の記録を表示');more.type='button';
+      let next=historyPage.nextOffset;more.hidden=next==null||legacy;
+      more.addEventListener('click',async()=>{
+        if(!current()||next==null||more.disabled)return;
+        more.disabled=true;
+        try{
+          const result=await serverCall('getVisitorDirectory',{profileBrowserId:log.browserId,profileHistory:kind,offset:next});
+          if(!current())return;
+          const page=result?.histories?.[kind];
+          if(result.browserId!==log.browserId||!page||!Array.isArray(page.items))throw Error('履歴を確認できません。');
+          paint(page);next=page.nextOffset;more.hidden=next==null;
+        }catch(_){if(current())more.textContent='取得に失敗しました。再試行';}
+        finally{more.disabled=false;}
+      });
+      details.append(more);card.append(details);extra.append(card);
+    }
+    function renderExtra(data,legacy=false){
+      if(!current())return;
+      extra.replaceChildren();
+      if(data.registration){
+        const r=data.registration;
+        for(const [key,value] of [['利用者のニックネーム',r.nickname],['学校名',r.school],['フィルター',r.filter],['端末の種類',r.deviceInfo?.device],['ブラウザ',r.deviceInfo?.browser],['登録情報の更新',r.updatedAt]]){
+          const field=basicFields.get(key);if(field)field.textContent=plain(value);
+        }
+      }
+      const ca=data.clickActivity;
+      if(ca){
+        detailSection('閲覧時間・アクセス統計',[
+          ['推定閲覧時間の合計',ca.measured?duration(ca.totalSeconds):'未計測'],
+          ['計測済みクリック',count(ca.measured,'件')],['平均推定閲覧時間',duration(ca.averageSeconds)],
+          ['今日のクリック',count(ca.today,'回')],['直近30日のクリック',count(ca.last30Days,'回')],['利用したリンクの種類',count(ca.distinctLinks,'件')]
+        ]);
+        if(ca.topLinks?.length)detailSection('よく利用したリンク（上位10件）',ca.topLinks.map((r,i)=>[(i+1)+'. '+plain(r.title),count(r.count,'回')]));
+      }
+      if(data.loginActivity)detailSection('最近のログイン',[
+        ['今日',count(data.loginActivity.today,'回')],['直近30日',count(data.loginActivity.last30Days,'回')],['直近30日の利用日数',count(data.loginActivity.activeDays30,'日')]
+      ]);
+      if('sidebar' in data){const r=data.sidebar;detailSection('右サイドバー利用時間',r?[
+        ['累計表示時間',duration(r.totalMs/1000)],['今日の表示時間',duration(r.todayMs/1000)],['直近30日',duration(r.last30DaysMs/1000)],['計測日数',count(r.activeDays,'日')]
+      ]:[['記録','個別計測された記録なし']]);}
+      if('sidebar30' in data)detailSection('右サイドバー利用時間（直近30日の集計）',data.sidebar30?[
+        ['今日の表示時間',duration(data.sidebar30.todayMs/1000)],['直近30日の表示時間',duration(data.sidebar30.last30DaysMs/1000)],['計測日数',count(data.sidebar30.activeDays,'日')]
+      ]:[['記録','個別計測された記録なし']]);
+      if(data.terms)detailSection('利用規約',[
+        ['現在のバージョン',plain(data.terms.version)],['同意状態',data.terms.accepted?'同意済み':'同意記録なし'],['同意日時',date(data.terms.acceptedAt)],['同意の要求',data.terms.accepted?'不要':log.loginDayNumber>=4?'必要':'開始前']
+      ]);
+      if(data.downtime)detailSection('利用休止時間',[
+        ['設定',data.downtime.enabled?'有効':'無効'],['開始（日本時間）',plain(data.downtime.start)],['終了（日本時間）',plain(data.downtime.end)],
+        ['現在',data.downtime.invalid?'設定不正':data.downtime.active?'休止時間中':'休止時間外']
+      ]);
+      if('warning' in data)detailSection('警告',data.warning?[
+        ['状態','有効'],['警告文',plain(data.warning.message)],['発行日時',plain(data.warning.issuedAt)]
+      ]:[['状態','有効な警告なし']]);
+      if(data.filterActivity)detailSection('フィルター報告集計',[
+        ['閲覧可能',count(data.filterActivity.allowed,'件')],['閲覧制限',count(data.filterActivity.blocked,'件')]
+      ]);
+      if(typeof data.uncheckedReports==='number')detailSection('リンク報告の対応状況',[['未確認',count(data.uncheckedReports,'件')]]);
+      for(const kind of Object.keys(historyDefinitions))historyCard(kind,data.histories?.[kind],legacy);
+      loadStatus.textContent=legacy?'追加情報の一部を既存APIから取得しました。全項目を表示するにはGASの更新が必要です。':'追加情報を取得しました。履歴は展開すると閲覧でき、50件ずつ追加表示できます。閲覧時間は記録された推定値です。';
+      if(data.errors?.length)loadStatus.textContent+=' 取得できなかった項目：'+data.errors.join('、')+'。';
+    }
+    async function loadExtras(){
+      try{
+        const data=await serverCall('getVisitorDirectory',{profileBrowserId:log.browserId});
+        if(!current())return;
+        if(data?.browserId===log.browserId&&data.histories){renderExtra(data);return;}
+      }catch(_){if(!current())return;}
+      // Before the matching GAS is deployed, still show the existing per-browser
+      // warnings, downtime and paged click data, without treating missing fields as zero.
+      const items=await Promise.allSettled([
+        serverCall('getVisitorDowntime',log.browserId),
+        serverCall('getVisitorWarning',log.browserId),
+        serverCall('getClickLogs',{browserId:log.browserId}),
+        serverCall('getVisitorLoginLogs'),
+        serverCall('getLinkReports',{}),
+        serverCall('getBanAppeals'),
+        serverCall('getFilterAccessSummary'),
+        serverCall('getLogDashboard')
+      ]);
+      if(!current())return;
+      const data={histories:{},errors:[]};
+      const value=(i,label)=>{if(items[i].status==='fulfilled')return items[i].value;data.errors.push(label);return null;};
+      const downtime=value(0,'休止時間');if(downtime?.config)data.downtime={...downtime.config,...downtime.state};
+      const warning=value(1,'警告');if(warning&&Object.prototype.hasOwnProperty.call(warning,'warning'))data.warning=warning.warning;
+      const clicks=value(2,'クリック履歴');
+      const legacyPage=(rows)=>({items:rows,total:rows.length,nextOffset:null});
+      if(Array.isArray(clicks?.logs))data.histories.clicks=legacyPage(clicks.logs.filter(r=>r.browserId===log.browserId).map(r=>({date:r.clickedAt,title:r.title,seconds:r.estimatedViewSeconds,returnedAt:r.returnedAt})));
+      const logins=value(3,'ログイン履歴');if(Array.isArray(logins?.logs))data.histories.logins=legacyPage(logins.logs.filter(r=>r.browserId===log.browserId).map(r=>({date:r.date})));
+      const reports=value(4,'リンク報告');if(Array.isArray(reports?.reports))data.histories.reports=legacyPage(reports.reports.filter(r=>r.browserId===log.browserId));
+      const appeals=value(5,'異議申し立て');if(Array.isArray(appeals?.logs))data.histories.appeals=legacyPage(appeals.logs.filter(r=>r.browserId===log.browserId));
+      const filter=value(6,'フィルター報告');if(Array.isArray(filter?.reports)){
+        const own=filter.reports.filter(r=>r.browser===log.browserId).map(r=>({date:r.updatedAt,filter:r.filter,school:r.school,result:r.result,title:r.title}));
+        data.histories.filterReports={...legacyPage(own.slice(0,50)),total:own.length};data.filterActivity={allowed:own.filter(r=>r.result==='allowed').length,blocked:own.filter(r=>r.result==='blocked').length};
+      }
+      const dashboard=value(7,'右サイドバー利用時間');if(Array.isArray(dashboard?.rightSidebarByVisitor)){
+        const r=dashboard.rightSidebarByVisitor.find(item=>item.browserId===log.browserId);
+        data.sidebar30=r?{todayMs:r.todayMs,last30DaysMs:r.totalMs,activeDays:r.activeDays}:null;
+      }
+      renderExtra(data,true);
+    }
+
     const footer = make('footer','vp-footer');
     const chat = make('button','btn','個人トークを開く');
     chat.type = 'button';
@@ -2036,6 +2189,7 @@ document.getElementById('authSubmit').disabled = false;
     document.body.append(dialog);
     visitorProfileDialog = dialog;
     try { dialog.showModal(); } catch (error) { closeVisitorProfile(); throw error; }
+    void loadExtras().catch(()=>{if(current())loadStatus.textContent='追加情報を取得できませんでした。プロフィールを開き直してください。';});
   }
 
   function buildVisitorDirectoryRow(log, history, status) {

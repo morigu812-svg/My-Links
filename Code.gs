@@ -728,6 +728,7 @@ function getVisitorDirectory(options, adminToken) {
   // Older admin pages only pass the token.
   if (typeof options === 'string' && adminToken === undefined) { adminToken = options; options = null; }
   requireAdmin_(adminToken);
+  if(options && Object.prototype.hasOwnProperty.call(options,'profileBrowserId'))return visitorProfileDetails_(options.profileBrowserId,options);
   const now = new Date();
   const dayNumber = date => Math.floor((new Date(date).getTime() + 9 * 3600000) / 86400000);
   const today = dayNumber(now);
@@ -839,6 +840,98 @@ function getVisitorDirectory(options, adminToken) {
   writeChunkedJsonCache_(cacheKey, result, 20);
   return result;
 }
+
+/** Read one authorized browser's existing records. No credentials, anonymous data,
+ * raw session tokens or private chat contents are joined into this response. */
+function visitorProfileDetails_(browser, options) {
+  if(typeof browser!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(browser))throw Error('ブラウザIDが不正です。');
+  const ss=visitorAccessSpreadsheet_(),now=Date.now();
+  const iso=value=>{if(value==null||value==='')return '';const d=new Date(value);return Number.isFinite(d.getTime())?d.toISOString():'';};
+  const day=value=>{const stamp=iso(value);return stamp?new Date(Date.parse(stamp)+32400000).toISOString().slice(0,10):'';};
+  const today=day(now), cutoff=day(now-29*86400000);
+  // Only return rows for the exact selected browser. Legacy anonymous rows stay anonymous.
+  // Scan in bounded chunks, then send at most 50 rows of each history per response.
+  const pageSize=50;
+  function matching(name,width,idCol,visit) {
+    const sheet=ss.getSheetByName(name),last=sheet?sheet.getLastRow():0;
+    if(last<2||sheet.getLastColumn()<idCol)return;
+    const columns=Math.min(width,sheet.getLastColumn());
+    for(let start=2;start<=last;start+=5000){
+      const data=sheet.getRange(start,1,Math.min(5000,last-start+1),columns).getValues();
+      for(const row of data)if(String(row[idCol-1]||'')===browser)visit(row);
+    }
+  }
+  const kind=options.profileHistory||'',offset=Number.isSafeInteger(options.offset)?options.offset:0;
+  const kinds=['logins','clicks','reports','appeals','filterReports','consents','noticeReads','sidebarDays'];
+  if((kind&&!kinds.includes(kind))||offset<0||offset>1000000)throw Error('履歴の指定が不正です。');
+  const out={browserId:browser,generatedAt:iso(now),histories:{}};
+  const sorted=(rows,key='date')=>rows.sort((a,b)=>String(b[key]||'').localeCompare(String(a[key]||'')));
+  function page(name,rows,key='date'){
+    sorted(rows,key);const start=kind===name?offset:0;
+    out.histories[name]={total:rows.length,offset:start,items:rows.slice(start,start+pageSize),nextOffset:start+pageSize<rows.length?start+pageSize:null};
+  }
+  const want=name=>!kind||kind===name;
+  if(want('logins')){
+    const rows=[];matching('VisitorLoginLogs',2,2,row=>{const date=iso(row[0]);if(date)rows.push({date});});
+    page('logins',rows);
+    if(!kind){
+      const days=new Set(rows.map(r=>day(r.date)).filter(Boolean));
+      out.loginActivity={today:rows.filter(r=>day(r.date)===today).length,last30Days:rows.filter(r=>day(r.date)>=cutoff&&day(r.date)<=today).length,activeDays30:Array.from(days).filter(d=>d>=cutoff&&d<=today).length};
+    }
+  }
+  if(want('clicks')){
+    const rows=[],links=new Map();let seconds=0,measured=0,todayClicks=0,monthClicks=0;
+    matching(CLICK_LOG_SHEET_NAME,8,6,row=>{
+      const date=iso(row[4]);if(!date)return;
+      const duration=row[6]!==''&&row[6]!=null&&Number.isFinite(Number(row[6]))&&Number(row[6])>=0&&Number(row[6])<=86400?Number(row[6]):null;
+      const title=String(row[2]||''),linkId=String(row[1]||'');
+      rows.push({date,title,seconds:duration,returnedAt:iso(row[7])});
+      if(duration!==null){seconds+=duration;measured++;}
+      const d=day(date);if(d===today)todayClicks++;if(d>=cutoff&&d<=today)monthClicks++;
+      const key=linkId||title;if(key){const item=links.get(key)||{title,count:0};item.count++;links.set(key,item);}
+    });
+    page('clicks',rows);
+    if(!kind)out.clickActivity={totalSeconds:seconds,measured,averageSeconds:measured?Math.round(seconds/measured):null,today:todayClicks,last30Days:monthClicks,distinctLinks:links.size,topLinks:Array.from(links.values()).sort((a,b)=>b.count-a.count).slice(0,10)};
+  }
+  if(want('reports')){
+    const rows=[];matching('LinkReports',5,4,row=>{if(row[0])rows.push({date:iso(row[1]),url:String(row[2]||''),checked:!!row[4],checkedAt:iso(row[4])});});page('reports',rows);
+    if(!kind)out.uncheckedReports=rows.filter(r=>!r.checked).length;
+  }
+  if(want('appeals')){
+    const rows=[];matching('BAN異議申し立て',3,2,row=>rows.push({date:iso(row[0]),message:String(row[2]||'')}));page('appeals',rows);
+  }
+  if(want('filterReports')){
+    const rows=[];matching('FilterAccessReports',9,1,row=>{if(['allowed','blocked'].includes(row[4]))rows.push({date:iso(row[5]),filter:String(row[2]||''),school:String(row[3]||''),result:row[4],title:String(row[6]||'')});});page('filterReports',rows);
+    if(!kind)out.filterActivity={allowed:rows.filter(r=>r.result==='allowed').length,blocked:rows.filter(r=>r.result==='blocked').length};
+  }
+  if(want('consents')){
+    const rows=[];matching('VisitorTermsConsents',3,1,row=>rows.push({date:iso(row[2]),version:typeof row[1]==='number'&&row[1]===1?'1.0':String(row[1]||'')}));page('consents',rows);
+    if(!kind)out.terms={version:VISITOR_TERMS_VERSION_,accepted:rows.some(r=>r.version===VISITOR_TERMS_VERSION_),acceptedAt:rows.find(r=>r.version===VISITOR_TERMS_VERSION_)?.date||''};
+  }
+  if(want('noticeReads')){
+    const rows=[];matching('NoticeReads',3,2,row=>{if(row[0])rows.push({date:iso(row[2]),noticeId:String(row[0])});});page('noticeReads',rows);
+  }
+  if(want('sidebarDays')){
+    const days=new Map();
+    matching('RightSidebarUsage',5,5,row=>{
+      const d=day(row[1]),ms=Number(row[3]);if(row[2]!=='VISITOR'||!d||!Number.isFinite(ms)||ms<0||ms>86400000)return;
+      days.set(d,(days.get(d)||0)+ms);
+    });
+    const rows=Array.from(days,([date,ms])=>({date,ms}));
+    page('sidebarDays',rows);
+    if(!kind)out.sidebar=rows.length?{totalMs:rows.reduce((sum,r)=>sum+r.ms,0),todayMs:days.get(today)||0,last30DaysMs:rows.filter(r=>r.date>=cutoff&&r.date<=today).reduce((sum,r)=>sum+r.ms,0),activeDays:rows.length}:null;
+  }
+  if(!kind){
+    const config=visitorDowntimeConfig_(browser),state=downtimeWindow_(config,now);
+    out.downtime={enabled:config.enabled,start:config.start,end:config.end,active:state.active,invalid:!!state.invalid};
+    const warning=visitorWarning_(browser);
+    out.warning=warning?{message:warning.message,issuedAt:warning.issuedAt}:null;
+    const profile=visitorChatProfilesByBrowser_(ss).get(browser);
+    out.registration=profile?{nickname:profile.nickname,school:profile.school,filter:profile.filter,deviceInfo:profile.deviceInfo,updatedAt:profile.updatedAt}:null;
+  }
+  return out;
+}
+
 
 function storeSession_(role,token,generation,options) {
   const opts=options||{}, now=Date.now(), parent=opts.parentAdminToken||'';

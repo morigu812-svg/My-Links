@@ -291,3 +291,14 @@ html body #visitorProfileDialog#visitorProfileDialog::backdrop {
   html body #visitorProfileDialog#visitorProfileDialog{border-radius:12px!important}
   html body #visitorProfileDialog#visitorProfileDialog button.btn{min-height:44px!important}
 }
+
+/* Keep extended history in the same palette; collapsed sections remain compact. */
+.visitor-profile-dialog .vp-extra{margin-top:14px}
+.visitor-profile-dialog .vp-history-card{min-width:0}
+html body #visitorProfileDialog#visitorProfileDialog .vp-history-details>summary{
+  color:var(--vp-ink)!important;background:transparent!important;font-weight:650;cursor:pointer;padding:4px 0;
+}
+.visitor-profile-dialog .vp-history-details[open]>summary{margin-bottom:10px}
+.visitor-profile-dialog .vp-history-details .vp-fact{grid-template-columns:minmax(0,34%) minmax(0,1fr)}
+.visitor-profile-dialog .vp-history-details button{margin-top:10px}
+html body #visitorProfileDialog#visitorProfileDialog button[hidden]{display:none!important}
