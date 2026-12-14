@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-folder-views1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-guest-support1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -68,15 +68,15 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=4',
- './admin-page.js?v=folder-views1',
+ './admin-page.js?v=guest-support1',
  './login-support.js?v=1',
- './login-support.css?v=1',
+ './login-support.css?v=2',
  './chat-device-notifications.js?v=7',
  './chat-device-notifications.css?v=3',
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=login-support1',
+ './index-page.js?v=guest-support1',
  './memos-page.css?v=3',
  './memos-page.js?v=navall3',
  './chat-html.js?v=1',

@@ -1440,6 +1440,55 @@ function clearLoginSupport(){
  if(!loginSupportSession&&!loginSupportHost)return;
  loginSupportEpoch++;loginSupportSession=null;loginSupportHost?.remove();loginSupportHost=null;loginSupportBusy=false;
 }
+
+/* A dedicated secret belongs only to the invited support room, not to the
+   normal browser login identity. Ordinary visits do not create this state. */
+const guestSupportStorageKey='linkBaseGuestSupportV1';
+function loadGuestSupport(){
+  const validRoom=v=>typeof v==='string'&&/^guest-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  let stored=null;
+  try{stored=JSON.parse(sessionStorage.getItem(guestSupportStorageKey)||'null');}catch(_){}
+  if(!stored||!validRoom(stored.room)||!/^[0-9a-f]{64}$/.test(stored.secret)||!(stored.expiresAt>Date.now()))stored=null;
+  const match=location.hash.match(/^#lb-login-support=(guest-[0-9a-f-]{36})\.([0-9a-f]{64})$/i);
+  if(match&&validRoom(match[1])){
+    const room=match[1],invite=match[2].toLowerCase();
+    if(!stored||stored.room!==room){
+      try{stored={room,secret:Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join(''),invite,expiresAt:Date.now()+21600000};}
+      catch(_){return null;}
+    }
+    // Strip the invitation fragment; preserve the proof across a same-tab reload.
+    try{sessionStorage.setItem(guestSupportStorageKey,JSON.stringify(stored));}catch(_){}
+    try{history.replaceState(history.state,'',location.pathname+location.search);}catch(_){}
+  }
+  return stored;
+}
+let guestSupport=loadGuestSupport(),guestSupportBusy=false;
+function forgetGuestSupport(){
+  guestSupport=null;
+  try{sessionStorage.removeItem(guestSupportStorageKey);}catch(_){}
+  if(loginSupportSession?.roomId)clearLoginSupport();
+}
+function rememberGuestClaim(result,proof){
+  if(!result?.active||result.roomId!==proof.room)return;
+  proof.invite='';proof.expiresAt=result.expiresAt;
+  try{sessionStorage.setItem(guestSupportStorageKey,JSON.stringify(proof));}catch(_){}
+}
+async function refreshGuestSupport(){
+  const proof=guestSupport;
+  if(!proof||guestSupportBusy||loginSupportBusy||!loginSupportEligible()||document.hidden)return;
+  if(proof.expiresAt<=Date.now()){forgetGuestSupport();return;}
+  guestSupportBusy=true;
+  try{
+    const action=proof.invite?'claim':'read';
+    const result=await call('visitorGuestLoginSupport',proof.room,proof.secret,action,proof.invite||'','','');
+    if(guestSupport!==proof)return;
+    if(result?.active!==true||result.roomId!==proof.room){forgetGuestSupport();return;}
+    rememberGuestClaim(result,proof);
+    if(loginSupportEligible())paintLoginSupport(result);
+  }catch(_){/* An older GAS deployment or a connection error must not block login. */}
+  finally{guestSupportBusy=false;}
+}
+
 function loginSupportProof(){
  const browser=getNoticeBrowserId(),secret=readNoticeStorage('linkCorePrivateChatSecretV1')||'';
  return /^[0-9a-f]{64}$/.test(secret)?{browser,secret}:null;
@@ -1459,17 +1508,19 @@ function paintLoginSupport(data){
 async function exchangeLoginSupport(action){
  if(!loginSupportEligible()||!loginSupportSession||loginSupportSession.expiresAt<=Date.now()){clearLoginSupport();return;}
  if(loginSupportBusy||document.hidden)return;
- const proof=loginSupportProof(),sessionId=loginSupportSession.sessionId,host=loginSupportHost,epoch=loginSupportEpoch;
+ const isGuest=!!loginSupportSession.roomId;
+ const proof=isGuest?guestSupport:loginSupportProof(),sessionId=loginSupportSession.sessionId,host=loginSupportHost,epoch=loginSupportEpoch;
  if(!proof){clearLoginSupport();return;}
  const input=host.querySelector('textarea'),button=host.querySelector('button'),status=host.querySelector('.lb-login-support-status');
  const draft=input.value;
  if(action==='send'&&!draft.trim())return;
- const valid=()=>epoch===loginSupportEpoch&&loginSupportEligible()&&loginSupportHost===host&&loginSupportProof()?.browser===proof.browser&&loginSupportProof()?.secret===proof.secret;
+ const valid=()=>epoch===loginSupportEpoch&&loginSupportEligible()&&loginSupportHost===host&&(isGuest?guestSupport===proof:loginSupportProof()?.browser===proof.browser&&loginSupportProof()?.secret===proof.secret);
  loginSupportBusy=true;if(action==='send')button.disabled=true;
  try{
-  const result=await call('visitorLoginSupport',proof.browser,proof.secret,action,action==='send'?draft:'',sessionId);
+  const result=isGuest?await call('visitorGuestLoginSupport',proof.room,proof.secret,action,'',action==='send'?draft:'',sessionId):await call('visitorLoginSupport',proof.browser,proof.secret,action,action==='send'?draft:'',sessionId);
   if(!valid())return;
   if(action==='send'&&result?.active&&input.value===draft)input.value='';
+  if(isGuest&&(!result?.active||result.roomId!==proof.room)){forgetGuestSupport();return;}
   paintLoginSupport(result);if(loginSupportHost===host)status.textContent='';
  }catch(error){if(valid())status.textContent='通信を確認できませんでした。再試行してください。';}
  finally{if(epoch===loginSupportEpoch){loginSupportBusy=false;button.disabled=false;}}
@@ -1484,13 +1535,14 @@ async function checkVisitorBanStatus() {
   if (visitorToken || !$('visitorBanPanel').hidden || checkingVisitorBanStatus || visitorDowntimeDialog.open) return;
   checkingVisitorBanStatus=true;
   try {
-    const proof=!loginSupportSession&&loginSupportEligible()?loginSupportProof():null;
+    const proof=!guestSupport&&!loginSupportSession&&loginSupportEligible()?loginSupportProof():null;
     const status = proof?await call('checkViewerSession','',proof.browser,proof.secret):await call('checkViewerSession','',getNoticeBrowserId());
     if(visitorToken)return; // Login completed while this pre-login request was pending.
     if(proof&&loginSupportEligible()&&loginSupportProof()?.browser===proof.browser&&loginSupportProof()?.secret===proof.secret)paintLoginSupport(status?.loginSupport);
     if (status?.banned && !visitorToken) showVisitorBan();
     else if(status?.downtime?.invalid)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME_CONFIG_ERROR'));
     else if(status?.downtime?.active)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME:'+status.downtime.until));
+    else if(guestSupport&&!loginSupportSession)void refreshGuestSupport();
   } catch (_) {
     // Older GAS deployments still detect bans on login.
   } finally {checkingVisitorBanStatus=false;}

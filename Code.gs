@@ -7596,3 +7596,66 @@ function visitorLoginSupport(browser,secret,action,message,expectedSession) {
     loginSupportAppend_(latest,'visitor',message);loginSupportSave_(key,latest);return loginSupportView_(latest);
   }finally{lock.releaseLock();}
 }
+
+
+/* Guest support invitations are independent of registered visitors, site
+   credentials, and ordinary direct messages. No visitor session is issued. */
+function guestSupportKey_(room){
+  return typeof room==='string'&&/^guest-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(room)?'LINK_BASE_GUEST_SUPPORT_V1_'+room:'';
+}
+function guestSupportLoad_(key){
+  const state=loginSupportLoad_(key);
+  if(!state||typeof state.claimed!=='boolean'||(!state.claimed&&!(state.inviteUntil>Date.now())))return null;
+  return state;
+}
+function guestSupportView_(room,state){
+  return state?{...loginSupportView_(state),roomId:room,connected:state.claimed,inviteUntil:state.claimed?null:state.inviteUntil}:{active:false};
+}
+function adminGuestLoginSupport(room,action,message,expectedSession,adminToken){
+  requireAdmin_(adminToken,action==='read'?undefined:'adminGuestLoginSupport');
+  if(!['create','read','send','close'].includes(action))throw Error('操作が不正です。');
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{
+    requireAdmin_(adminToken);
+    if(action==='create'){
+      const newRoom='guest-'+Utilities.getUuid();
+      const invite=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'').toLowerCase();
+      const state={id:Utilities.getUuid(),inbox:privateChatBrowserId_(invite),claimed:false,inviteUntil:Date.now()+900000,expiresAt:Date.now()+21600000,messages:[]};
+      loginSupportSave_(guestSupportKey_(newRoom),state);
+      return {...guestSupportView_(newRoom,state),inviteCode:invite};
+    }
+    const key=guestSupportKey_(room);
+    if(!key)throw Error('招待チャットIDが不正です。');
+    const state=guestSupportLoad_(key);
+    if(action==='read')return guestSupportView_(room,state);
+    if(!state||state.id!==expectedSession)throw Error('チャットが終了または更新されました。');
+    if(action==='close'){CacheService.getScriptCache().remove(key);return {active:false};}
+    loginSupportAppend_(state,'admin',message);loginSupportSave_(key,state);return guestSupportView_(room,state);
+  }finally{lock.releaseLock();}
+}
+function visitorGuestLoginSupport(room,secret,action,invite,message,expectedSession){
+  const key=guestSupportKey_(room);
+  if(!key||!['claim','read','send'].includes(action))return {active:false};
+  const proof=privateChatBrowserId_(secret);
+  if(!proof)return {active:false};
+  // A claimed room only accepts its dedicated random browser proof. The
+  // invitation is never returned by a visitor API and cannot be redeemed twice.
+  if(action==='read'){
+    const state=guestSupportLoad_(key);
+    return state&&state.claimed&&state.inbox===proof?guestSupportView_(room,state):{active:false};
+  }
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{
+    const state=guestSupportLoad_(key);
+    if(!state)return {active:false};
+    if(action==='claim'){
+      if(state.claimed)return state.inbox===proof?guestSupportView_(room,state):{active:false};
+      const digest=privateChatBrowserId_(invite);
+      if(!digest||digest!==state.inbox||proof===digest)return {active:false};
+      state.claimed=true;state.inbox=proof;delete state.inviteUntil;
+      loginSupportSave_(key,state);return guestSupportView_(room,state);
+    }
+    if(!state.claimed||state.inbox!==proof||state.id!==expectedSession)return {active:false};
+    loginSupportAppend_(state,'visitor',message);loginSupportSave_(key,state);return guestSupportView_(room,state);
+  }finally{lock.releaseLock();}
+}
