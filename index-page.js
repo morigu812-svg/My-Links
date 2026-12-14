@@ -330,11 +330,11 @@ function visibleLinks(){
  const q=$('search').value.trim().toLowerCase();
  let source=links.filter(x=>view==='blocked'?browserBlockedLinks.has(x.id):!browserBlockedLinks.has(x.id));
  if(view==='history')source=openedLinks(source);
- if(q)return orderVisitorLinks(source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q))));
  let items=source;
  if(selectedCategory==='__uncategorized__')items=items.filter(x=>!folderPath(x.category));
  else if(selectedCategory)items=items.filter(x=>folderPath(x.category)===selectedCategory);
  else if(view==='favorites')items=items.filter(x=>isVisitorFavorite(x.id));
+ if(q){const term=q.normalize('NFKC');items=items.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').normalize('NFKC').toLowerCase().includes(term)));}
  return orderVisitorLinks(items);
 }
 let renderedCategories, renderedCategory, renderedNewLinkCount, renderedSidebarLinks;
@@ -349,6 +349,7 @@ function render({preservePanels=false}={}){
  const personalPanel = document.querySelector('#linksPanel .visitor-dm-main');
  if (personalPanel?.open) { personalPanel.classList.remove('open'); personalPanel.close(); }
  }
+ if($('lbListSort'))$('lbListSort').textContent='並び順：'+(view==='recent'?'初回公開日が新しい順':view==='history'?'最後に開いた順':({popular:'閲覧数が多い順',least:'閲覧数が少ない順',newest:'追加日が新しい順',oldest:'追加日が古い順',title:'名前順'})[visitorLinkSortMode]||'閲覧数順');
  $('list').setAttribute('aria-busy','false');
  $('list').classList.remove('loading-skeleton');
  const folderIcon="<svg class=\"folder-icon\" viewBox=\"0 0 64 52\" aria-hidden=\"true\"><path d=\"M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z\" fill=\"currentColor\" opacity=\".72\"/><path d=\"M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z\" fill=\"currentColor\"/><path d=\"M4 22h56\" stroke=\"#fff\" stroke-opacity=\".35\" stroke-width=\"2\"/></svg>";
@@ -779,8 +780,8 @@ async function refreshLinkViewCounts(force=false){
   visitorLinkSortMode=['popular','least','newest','oldest','title'].includes(result?.sortMode)?result.sortMode:'popular';
   visitorViewCounts.clear();
   for(const item of result.links||[])if(Number.isFinite(item.count))visitorViewCounts.set(String(item.id),item.count);
-  viewCountsFetchedToken=token;viewCountsFetchedAt=Date.now();paintVisitorViewCounts();
- }catch(error){if(token===visitorToken&&isVisitorAuthError(error))showVisitorLogin();}
+  viewCountsFetchedToken=token;viewCountsFetchedAt=Date.now();paintVisitorViewCounts();if(typeof $==='function'&&$('lbCountStatus'))$('lbCountStatus').textContent='閲覧数更新 '+new Date(viewCountsFetchedAt).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'});
+ }catch(error){if(token===visitorToken){if(isVisitorAuthError(error))showVisitorLogin();else if(typeof $==='function'&&$('lbCountStatus'))$('lbCountStatus').textContent=viewCountsFetchedAt?'閲覧数：最終取得 '+new Date(viewCountsFetchedAt).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'}):'閲覧数を取得できません';}}
  finally{if(viewCountsBusyToken===token)viewCountsBusyToken='';}
 }
 const nicknameDialog=document.createElement('dialog');nicknameDialog.id='visitorNicknameDialog';nicknameDialog.className='chat-profile-dialog';nicknameDialog.innerHTML='<form><h2>ニックネームを設定</h2><p>このブラウザの利用者名として保存します。</p><label>ニックネーム<input id="visitorNicknameInput" maxlength="24" required autocomplete="nickname"></label><p id="visitorNicknameStatus" role="status"></p><button type="submit">保存</button><button type="button" id="visitorNicknameCancel">キャンセル</button></form>';document.body.append(nicknameDialog);
@@ -1557,6 +1558,13 @@ document.addEventListener('DOMContentLoaded', () => {
 {const start=()=>window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="visitor-main-panels.js"]')?.src||'./visitor-main-panels.js',available:()=>typeof window.mountLinkBaseVisitorPanel==='function'}, {src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
 window.setupRightSidebarUsage?.({getToken:()=>visitorToken,send:(records,token)=>call('recordRightSidebarUsage',records,token)});
 window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
+
+$('lbResetList')?.addEventListener('click',()=>document.querySelector('[data-view="all"]')?.click());
+window.setupLinkBaseViewHistory?.({root:$('linksPanel'),getSession:()=>visitorToken,panels:['openChat','openPrivateChat','visitorMusicTab','visitorAnnouncementsTab'],
+ read:()=>({view,category:selectedCategory,query:$('search').value}),
+ restore:(route,s)=>{if(route!=='list'){$(route)?.click();return;}document.querySelector('[data-view="'+(s.view||'all')+'"]')?.click();view=s.view;selectedCategory=s.category;$('search').value=s.query||'';render();}
+});
+
 })();
 
 /* Dismiss search focus when the user taps anywhere outside the search control (including iOS Safari). */
