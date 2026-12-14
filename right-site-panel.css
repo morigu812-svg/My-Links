@@ -233,3 +233,21 @@ html body :is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout>.finder-c
  }
  html body #lbLeftSidebarResize:not([hidden]):is(:hover,:focus-visible)::before{width:2px}
 }
+
+/* Flush connection between the toolbar and the left pane.
+   The outer Finder frame keeps its rounding; the inner joint is square. */
+@media(min-width:761px){
+ html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout{
+  padding:0!important;
+  row-gap:0!important;
+  margin-top:0!important;
+ }
+ html body :is(#finderWindow,#linksPanel):is(#finderWindow,#linksPanel)>#lbFinderLayout.finder-layout:not(.lb-left-sidebar-hidden)>.sidebar{
+  align-self:stretch!important;
+  margin-top:0!important;
+  border-radius:0!important;
+  border-top-width:0!important;
+  border-left-width:0!important;
+  border-bottom-width:0!important;
+ }
+}
