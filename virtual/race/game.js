@@ -54,6 +54,13 @@ function car(color){const root=new THREE.Group(),paint=new THREE.MeshStandardMat
 function part(x,y,z,w,h,d,mat){const m=new THREE.Mesh(box,mat);m.position.set(x,y,z);m.scale.set(w,h,d);root.add(m);return m;}
 part(0,1,0,4.3,1.1,8.6,paint);part(0,1.9,.2,2.7,1.3,4.3,materials.glass);part(0,.65,-4,3.2,.6,2,paint);part(0,.45,1.4,7.7,.32,3.5,paint);part(0,1,3.9,6.5,.3,1,paint);
 for(const x of [-2.6,2.6]){part(x,.3,.5,.65,.7,6.8,materials.dark);part(x,.65,-2.9,.8,.2,1.5,white);part(x,.5,2.9,.7,.3,1.8,lit);}part(0,.45,-4.5,2.9,.18,.3,white);part(0,.6,4.4,3.6,.25,.2,lit);
+// Batch rigid panels sharing a material, keeping movable jets separate.
+for(const material of [paint,materials.dark,white,lit]){
+ const panels=root.children.filter(m=>m.material===material);
+ const group=new THREE.InstancedMesh(box,material,panels.length);
+ panels.forEach((m,i)=>{m.updateMatrix();group.setMatrixAt(i,m.matrix);root.remove(m);});
+ root.add(group);
+}
 const jets=[];for(const x of [-1.4,1.4]){const jet=new THREE.Mesh(new THREE.ConeGeometry(.6,6,8),lit);jet.rotation.x=Math.PI/2;jet.position.set(x,.5,7);root.add(jet);jets.push(jet);}root.userData.jets=jets;return root;}
 const player=sportHover(0x7652bb);scene.add(player);
 const previousPace=recentTimes.length?recentTimes.reduce((a,b)=>a+b,0)/recentTimes.length:savedRace?.records?.bestLap>8?savedRace.records.bestLap*.72:0;function calculateCpuPace(times){if(!times.length)return previousPace?THREE.MathUtils.clamp(length/previousPace*.99,135,345):195;const avg=times.reduce((a,b)=>a+b,0)/times.length;return THREE.MathUtils.clamp(length/(avg*.7+Math.min(...times)*.3)*.99,135,345);}let cpuPace=calculateCpuPace(recentTimes);
@@ -162,7 +169,7 @@ addEventListener('pagehide',persistRace);
 const map=$('map').getContext('2d');const mapPts=Array.from({length:161},(_,i)=>track.getPointAt(i/160));const bounds={minX:Math.min(...mapPts.map(p=>p.x)),maxX:Math.max(...mapPts.map(p=>p.x)),minZ:Math.min(...mapPts.map(p=>p.z)),maxZ:Math.max(...mapPts.map(p=>p.z))};function mapPos(p){return [15+(p.x-bounds.minX)/(bounds.maxX-bounds.minX)*170,10+(p.z-bounds.minZ)/(bounds.maxZ-bounds.minZ)*135];}
 function drawMap(){map.clearRect(0,0,200,160);map.beginPath();mapPts.forEach((p,i)=>{const [x,y]=mapPos(p);i?map.lineTo(x,y):map.moveTo(x,y);});map.strokeStyle='#285274';map.lineWidth=5;map.stroke();map.strokeStyle='#58d1f3';map.lineWidth=1;map.stroke();if(mode==='race')rivals.forEach(r=>{const [x,y]=mapPos(track.getPointAt(((r.progress/length)%1+1)%1));map.fillStyle='#e563b9';map.beginPath();map.arc(x,y,2.8,0,TAU);map.fill();});const [x,y]=mapPos(track.getPointAt(((progress/length)%1+1)%1));map.fillStyle='#efffff';map.shadowColor='#35f5ff';map.shadowBlur=10;map.beginPath();map.arc(x,y,4,0,TAU);map.fill();map.shadowBlur=0;}
 const cameraTarget=new THREE.Vector3(),lookTarget=new THREE.Vector3();let hudStep=0;
-function update(dt){renderTime+=dt;boosting=false;saveElapsed+=dt;if(saveElapsed>=5){saveElapsed=0;if(state==='racing')persistRace();}
+function update(dt,visualDt=dt){renderTime+=dt;boosting=false;saveElapsed+=dt;if(saveElapsed>=5){saveElapsed=0;if(state==='racing')persistRace();}
 if(state==='menu'){const u=(renderTime*.005)%1;progress=u*length;lane=0;speed=0;}
 if(state==='countdown'){count-=dt;$('countdown').textContent=count>0?String(Math.max(1,Math.ceil(count))):'GO';if(count<=0){state='racing';ready=1;message(mode==='practice'?'FREE FLIGHT':'CHASE THE HORIZON',2);}}
 if(state==='racing'){
@@ -180,12 +187,12 @@ if(draft&&!boosting)messageTimer<=0&&message('SLIPSTREAM',.5);
 for(const r of rivals){r.speed=cpuPace*(.94+r.phase*.011)+5*Math.sin(time*.18+r.phase);r.progress+=r.speed*dt;r.lane=THREE.MathUtils.damp(r.lane,Math.sin(time*.1+r.phase)*23,1.2,dt);if(mode==='race'&&Math.abs(r.progress-progress)<8&&Math.abs(r.lane-lane)<5&&collisionCooldown<=0){speed*=.92;lane+=lane>r.lane?2:-2;collisionCooldown=1;}}
 const lap=Math.floor(progress/length);if(lap>lastLap){if(mode==='practice')eventSeen.clear();bestLap=Math.min(bestLap,time-lapStarted);if(mode==='race')records.bestLap=Math.min(records.bestLap||Infinity,bestLap);lapStarted=time;lastLap=lap;if(mode==='race'&&lap>=laps){finish();}else message(mode==='practice'?'LAP '+(lap+1):lap===2?'FINAL LAP':'LAP '+(lap+1),2);}
 }
-if(state!=='paused'){
+if(visualDt>0&&state!=='paused'){
 const fr=frame(progress/length);oriented(player,fr,lane,2.3+Math.sin(renderTime*8)*.13+Math.sin(jumpTime/1.4*Math.PI)*9);player.rotateZ(-laneV*.009);player.rotateX(Math.sin(renderTime*3)*.009);
 player.userData.jets.forEach(j=>{j.scale.set(boosting?1.5:1,boosting?2.2:1,boosting?1.5:1);});
 rivals.forEach((r,i)=>{const rf=frame((state==='menu'?progress+45+i*25:r.progress)/length);oriented(r.mesh,rf,r.lane,2.5+Math.sin(renderTime*7+i)*.15);});
-traffic.forEach((r,i)=>{r.u=(r.u+dt*.006)%1;oriented(r.mesh,frame(r.u),r.off,r.height);});
-const back=state==='menu'?30:boosting?23:27,height=state==='menu'?8:7;cameraTarget.copy(fr.p).addScaledVector(fr.right,lane*.75+(state==='menu'?17:0)).addScaledVector(fr.f,-back).addScaledVector(fr.up,height);lookTarget.copy(fr.p).addScaledVector(fr.f,state==='menu'?8:55).addScaledVector(fr.up,3).addScaledVector(fr.right,lane*.65);if(renderTime<.12||count>3){camera.position.copy(cameraTarget);}else camera.position.lerp(cameraTarget,1-Math.exp(-dt*9));camera.lookAt(lookTarget);camera.fov=THREE.MathUtils.damp(camera.fov,boosting?89:state==='menu'?63:75,3,dt);camera.updateProjectionMatrix();
+traffic.forEach((r,i)=>{r.u=(r.u+visualDt*.006)%1;oriented(r.mesh,frame(r.u),r.off,r.height);});
+const back=state==='menu'?30:boosting?23:27,height=state==='menu'?8:7;cameraTarget.copy(fr.p).addScaledVector(fr.right,lane*.75+(state==='menu'?17:0)).addScaledVector(fr.f,-back).addScaledVector(fr.up,height);lookTarget.copy(fr.p).addScaledVector(fr.f,state==='menu'?8:55).addScaledVector(fr.up,3).addScaledVector(fr.right,lane*.65);if(renderTime<.12||count>3){camera.position.copy(cameraTarget);}else camera.position.lerp(cameraTarget,1-Math.exp(-visualDt*9));camera.lookAt(lookTarget);camera.fov=THREE.MathUtils.damp(camera.fov,boosting?89:state==='menu'?63:75,3,visualDt);camera.updateProjectionMatrix();
 }
 if(messageTimer>0){messageTimer-=dt;if(messageTimer<=0)$('message').textContent='';}
 document.body.classList.toggle('boosting',boosting&&state==='racing');if(audio&&gain){gain.gain.setTargetAtTime(sound&&state==='racing'?.018:0,audio.currentTime,.1);osc.frequency.setTargetAtTime(45+speed*.31+(boosting?18:0),audio.currentTime,.1);}
@@ -201,7 +208,8 @@ function loop(now){
  let remaining=Math.max(0,Math.min(.12,(now-lastNow)/1000));lastNow=now;
  if(graphicsLost||document.hidden)return;
  // Use small physics steps even if rendering falls below 30 fps.
- while(remaining>1e-6){const dt=Math.min(1/60,remaining);update(dt);remaining-=dt;}
+ const frameDt=remaining;
+ while(remaining>1e-6){const dt=Math.min(1/60,remaining);remaining-=dt;update(dt,remaining<=1e-6?frameDt:0);}
  renderer.render(scene,camera);
 }
 requestAnimationFrame(loop);
