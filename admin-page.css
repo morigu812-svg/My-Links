@@ -666,3 +666,8 @@ html body #finderWindow #list .folder-card-rename{appearance:none!important;-web
 html body #finderWindow #list .folder-card-rename svg{flex:none;width:15px!important;height:15px!important;stroke:currentColor!important}
 html body #finderWindow #list :is(.folder-card-rename,.folder-card-open):focus-visible{outline:2px solid currentColor!important;outline-offset:1px}
 @media(pointer:coarse){html body #finderWindow #list .folder-card-rename{min-height:44px!important}}
+
+html body #finderWindow #list .folder-title-row{display:flex;align-items:center;justify-content:center;max-width:100%;min-width:0}
+html body #finderWindow #list .folder-title-row .folder-card-rename{flex:none;width:34px!important;padding:0!important;border:0!important;color:var(--ink)!important}
+html body #finderWindow #list .folder-icon-open{display:flex!important;justify-content:center;align-items:center;margin:0!important;padding:0!important;border:none!important;background:transparent!important;box-shadow:none!important;color:inherit!important;cursor:pointer}
+html body #finderWindow #list .folder-name-input{box-sizing:border-box;width:100%!important;min-width:0!important;padding:6px 3px!important;text-align:center;font-size:16px!important;border:1px solid #4089dc!important;border-radius:6px!important;cursor:text}

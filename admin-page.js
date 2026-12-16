@@ -1113,7 +1113,7 @@ function sortLinksByPopularity(items, counts, mode='popular') {
     $('list').setAttribute('aria-busy', 'false');
     $('list').classList.remove('loading-skeleton');
     const folderIcon = "<svg class=\"folder-icon\" viewBox=\"0 0 64 52\" aria-hidden=\"true\"><path d=\"M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z\" fill=\"currentColor\" opacity=\".72\"/><path d=\"M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z\" fill=\"currentColor\"/><path d=\"M4 22h56\" stroke=\"#fff\" stroke-opacity=\".35\" stroke-width=\"2\"/></svg>";
-    const folderButton = (name, key, count) => `<div class="folder-card"><button type="button" class="folder-card-open" data-open-folder="${esc(key)}">${folderIcon}<span class="folder-card-name">${esc(name)}</span><span class="folder-card-count">${count} 個のリンク</span><span class="folder-card-views" data-folder-views="${esc(key)}">閲覧数 —</span></button>${key==='__uncategorized__'?'':`<button class="folder-card-rename" type="button" data-rename-folder="${esc(key)}" aria-label="${esc(name)}の名前を変更" title="フォルダ名を変更"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15l-1 5z"/></svg><span>名前を変更</span></button>`}</div>`;
+    const folderButton = (name, key, count) => `<div class="folder-card"><div class="folder-card-open" data-open-folder="${esc(key)}"><button type="button" class="folder-icon-open" data-open-folder="${esc(key)}" aria-label="${esc(name)}を開く">${folderIcon}</button><span class="folder-title-row">${key==='__uncategorized__'?'':`<button class="folder-card-rename" type="button" data-rename-folder="${esc(key)}" aria-label="${esc(name)}の名前を変更" title="フォルダ名を変更"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15l-1 5z"/></svg></button>`}<span class="folder-card-name">${esc(name)}</span></span><span class="folder-card-count">${count} 個のリンク</span><span class="folder-card-views" data-folder-views="${esc(key)}">閲覧数 —</span></div></div>`;
     if (renderedLinks !== state.links || renderedCategories !== state.categories || renderedCategory !== state.category) {
       $('catList').innerHTML = state.categories.map(c => `<option value="${esc(c)}">`).join('');
       renderedLinks = state.links;
@@ -4862,12 +4862,40 @@ $('closeChat').addEventListener('click', closeMainChat);
   renderOfficialLinks();
 
 
-  async function renameAdminFolder(path){
+  function editFolderName(button){
+    if(state.busy)return;
+    const path=button.dataset.renameFolder;
+    const row=button.parentElement;
+    const input=document.createElement('input');
+    input.type='text';
+    input.className='folder-name-input';
+    input.setAttribute('aria-label','新しいフォルダ名');
+    input.enterKeyHint='done';
+    input.value=folderParts(path).pop();
+    row.replaceWith(input);
+    let cancelled=false;
+    input.addEventListener('click',event=>event.stopPropagation());
+    input.addEventListener('keydown',event=>{
+      if(event.isComposing||event.keyCode===229)return;
+      if(event.key!=='Enter'&&event.key!=='Escape')return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancelled=event.key==='Escape';
+      input.blur();
+      button.focus();
+    });
+    input.addEventListener('blur',()=>{
+      input.replaceWith(row);
+      if(!cancelled)void renameAdminFolder(path,input.value);
+    },{once:true});
+    input.focus();
+    input.select();
+  }
+
+  async function renameAdminFolder(path,input){
     const token=adminSession.getItem(ADMIN_TOKEN_KEY);
     if(!token||state.busy||!path||path==='__uncategorized__')return;
     const name=folderParts(path).pop();
-    const input=window.prompt('フォルダの新しい名前を入力してください。',name);
-    if(input===null)return;
     const next=input.trim();
     if(next===name)return;
     if(!next||next.includes('/')||/[\u0000-\u001f\u007f]/.test(next)||next==='__uncategorized__'){
@@ -4893,7 +4921,7 @@ $('closeChat').addEventListener('click', closeMainChat);
 
   $('list').addEventListener('click', event => {
     const rename=event.target.closest('[data-rename-folder]');
-    if(rename){void renameAdminFolder(rename.dataset.renameFolder);return;}
+    if(rename){editFolderName(rename);return;}
     const folder = event.target.closest('[data-open-folder]');
     if (folder) { state.category = folder.dataset.openFolder; state.view = 'all'; $('viewTitle').textContent = state.category === '__uncategorized__' ? '未分類' : state.category; updateSidebar(); render(); return; }
     if (event.target.closest('[data-folder-back]')) { state.category = state.category === '__uncategorized__' ? '' : folderParent(state.category); state.view = 'all'; $('viewTitle').textContent = state.category || 'My Desktop'; updateSidebar(); render(); return; }
