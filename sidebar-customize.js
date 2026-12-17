@@ -173,9 +173,11 @@
     if (!sidebar || sidebar.dataset.personalizationReady === 'true') return;
     sidebar.dataset.personalizationReady = 'true';
     const original = Array.from(sidebar.children);
-    const settings = role === 'visitor' ? sidebar.querySelector('#displayModeSettings')?.closest('details') : null;
+    const adminSettingsPage = role === 'admin' ? root.querySelector('#adminSettingsPanel') : null;
+    const customizePage = adminSettingsPage ? root.querySelector('#adminSidebarCustomizePage') : null;
+    const settings = customizePage ? sidebar.querySelector('#sidebarSettingsFolder') : sidebar.querySelector('#displayModeSettings')?.closest('details');
     const fixedSettings = settings?.parentElement === sidebar ? settings : null;
-    const settingsItems = fixedSettings?.querySelector('.sidebar-section-items');
+    const settingsItems = customizePage ? adminSettingsPage.querySelector('#lbAdminCustomizeRows') : fixedSettings?.querySelector('.sidebar-section-items');
     const entries = original.filter(node => node.matches('button.side-item,a.side-item,details')).map((node, index) => ({
       node, id: node.id || node.dataset.view || 'folder-' + index,
       label: (node.querySelector(':scope > summary > .lb-side-title') || node.querySelector(':scope > .lb-side-title') || node.querySelector(':scope > summary') || node).textContent.trim().replace(/\s+/g, ' ')
@@ -186,18 +188,19 @@
     trigger.className = 'side-item sidebar-customize-trigger';
     if (settingsItems) {
       trigger.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">カスタマイズ</span>';
+      if(customizePage){trigger.id='adminSidebarCustomize';trigger.className='lb-settings-row sidebar-customize-trigger';trigger.dataset.lbIconTone='neutral';trigger.setAttribute('aria-label','サイドバーのカスタマイズ');trigger.querySelector('.lb-side-title').textContent='サイドバーのカスタマイズ';}
       settingsItems.append(trigger);
     } else {
       trigger.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span class="lb-side-title">サイドバーをカスタマイズ</span>';
       if (account) sidebar.insertBefore(trigger, account);
       else sidebar.append(trigger);
     }
-    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.setAttribute('aria-expanded', 'false');
     const anchor = settingsItems ? fixedSettings : trigger;
     let activeKey = null, saved = [], editingKey = null;
     function key() {
       const identity = getIdentity();
-      return identity ? 'linkBaseSidebarV1:' + role + ':' + identity : null;
+      return identity ? (role === 'admin' ? 'linkBaseSidebarV2:admin:' + identity : 'linkBaseSidebarV1:' + role + ':' + identity) : null;
     }
     function normalize(value) {
       const result = [], seen = new Set();
@@ -238,32 +241,119 @@
       apply();
       if (next !== editingKey) editor.close();
     }
-    const withLabels = items => items.map(item => ({...item, label: entries.find(entry => entry.id === item.id).label}));
-    const editor = window.createLinkBaseOrderDialog({
-      id: 'sidebarCustomizeTitle',
-      title: 'サイドバーをカスタマイズ',
-      hint: '左側の取っ手をドラッグするか、上下ボタンで並び替えられます。チェックを外すと非表示になります。設定はこのブラウザの利用者ごとに保存されます。',
-      canHide: true,
-      getDefaults: () => withLabels(defaults),
-      onSave(draft) {
-        if (key() !== editingKey) { sync(true); return; }
-        if (!activeKey) throw Error('利用者情報を確認できません。ログイン後にもう一度お試しください。');
-        const next = normalize(draft);
-        try { localStorage.setItem(activeKey, JSON.stringify(next)); }
-        catch { throw Error('保存できませんでした。ブラウザの保存設定を確認してください。'); }
-        saved = next;
-        apply();
-      }
+    // Edit in the actual sidebar. The old shared order dialog is retained for
+    // unrelated features; it is no longer used for sidebar customization.
+    let draft=[], drag=null, scrollFrame=0, oldScroll=0;
+    const editHost=document.createElement('section');editHost.className='lb-sidebar-edit';editHost.hidden=true;
+    editHost.setAttribute('aria-label','サイドバーの並べ替え');
+    const editHead=document.createElement('div');editHead.className='lb-sidebar-edit-head';
+    const heading=document.createElement('strong');heading.textContent='並べ替え';
+    const actions=document.createElement('div');actions.className='lb-sidebar-edit-actions';
+    const makeButton=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',fn);return b;};
+    const done=makeButton('完了',saveEdit),cancel=makeButton('キャンセル',()=>editor.close()),reset=makeButton('初期設定',()=>{if(drag)finishDrag(true);draft=defaults.map(i=>({...i}));paintEdit();});
+    done.className='lb-edit-done';actions.append(cancel,done);
+    const hint=document.createElement('small');hint.textContent='項目をドラッグして移動。− で非表示、＋ で復元。';
+    const status=document.createElement('p');status.className='lb-sidebar-edit-status';status.setAttribute('role','status');
+    editHead.append(heading,actions,hint,status);
+    const list=document.createElement('div');list.className='lb-sidebar-edit-list';list.setAttribute('role','list');
+    reset.className='lb-sidebar-edit-reset';editHost.append(editHead,list,reset);(customizePage||sidebar).append(editHost);
+    const scrollHost=customizePage?editHost:sidebar;
+    const entryFor=id=>entries.find(e=>e.id===id);
+    const rowFor=id=>Array.from(list.children).find(e=>e.dataset.entryId===id);
+    function moveItem(id,to){
+      const from=draft.findIndex(x=>x.id===id);
+      if(from<0||from===to||to<0||to>=draft.length)return false;
+      const [item]=draft.splice(from,1);draft.splice(to,0,item);return true;
+    }
+    function paintEdit(){
+      list.replaceChildren();
+      draft.forEach((item,index)=>{
+        const entry=entryFor(item.id);if(!entry)return;
+        const row=document.createElement('div');row.className='lb-sidebar-edit-row';row.dataset.entryId=item.id;row.setAttribute('role','listitem');
+        const card=document.createElement('div');card.className='lb-sidebar-edit-card';
+        card.style.setProperty('--lb-jiggle-delay',(-index%4)*.045+'s');
+        const icon=entry.node.querySelector(':scope > .lb-side-icon, :scope > summary > .lb-side-icon');
+        if(icon)card.append(icon.cloneNode(true));
+        else{const fallback=document.createElement('span');fallback.className='lb-edit-fallback-icon';fallback.textContent=entry.node.tagName==='DETAILS'?'▱':'≡';fallback.setAttribute('aria-hidden','true');card.append(fallback);}
+        const label=document.createElement('span');label.className='lb-sidebar-edit-label';label.textContent=entry.label;
+        const handle=document.createElement('span');handle.className='lb-sidebar-edit-grip';handle.textContent='⠿';handle.setAttribute('aria-hidden','true');
+        const toggle=makeButton(item.hidden?'＋':'−',()=>{if(drag)return;item.hidden=!item.hidden;row.classList.toggle('lb-edit-hidden',item.hidden);toggle.textContent=item.hidden?'＋':'−';toggle.setAttribute('aria-label',entry.label+(item.hidden?'を表示':'を非表示'));});
+        toggle.className='lb-sidebar-edit-visibility';toggle.setAttribute('aria-label',entry.label+(item.hidden?'を表示':'を非表示'));
+        row.classList.toggle('lb-edit-hidden',item.hidden);row.tabIndex=0;row.setAttribute('aria-label',entry.label+'、上下の矢印キーでも移動できます');
+        row.addEventListener('keydown',e=>{if(e.target!==row||drag||!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const from=draft.indexOf(item),to=from+(e.key==='ArrowUp'?-1:1);if(moveItem(item.id,to)){paintEdit();rowFor(item.id)?.focus({preventScroll:true});}});
+        card.append(label,handle,toggle);row.append(card);list.append(row);
+      });
+    }
+    function positionGhost(x,y){
+      if(!drag)return;drag.x=x;drag.y=y;drag.ghost.style.transform='translate3d('+Math.round(x-drag.offsetX)+'px,'+Math.round(y-drag.offsetY)+'px,0)';
+    }
+    function updateDrag(x,y){
+      if(!drag)return;positionGhost(x,y);
+      const others=Array.from(list.children).filter(row=>row!==drag.row);
+      const center=y-drag.offsetY+drag.height/2;
+      const to=others.filter(row=>{const r=row.getBoundingClientRect();return center>r.top+r.height/2;}).length;
+      if(moveItem(drag.row.dataset.entryId,to))list.insertBefore(drag.row,others[to]||null);
+    }
+    function scrollDrag(){
+      scrollFrame=0;if(!drag)return;
+      const r=scrollHost.getBoundingClientRect(),header=editHead.getBoundingClientRect(),top=Math.max(r.top,header.bottom),edge=44;
+      const speed=drag.y<top+edge?-Math.min(18,Math.ceil((top+edge-drag.y)/3)):drag.y>r.bottom-edge?Math.min(18,Math.ceil((drag.y-r.bottom+edge)/3)):0;
+      if(speed){const before=scrollHost.scrollTop;scrollHost.scrollTop+=speed;if(before!==scrollHost.scrollTop)updateDrag(drag.x,drag.y);}
+      scrollFrame=requestAnimationFrame(scrollDrag);
+    }
+    function finishDrag(cancelled=false){
+      if(!drag)return;const current=drag;drag=null;
+      if(scrollFrame)cancelAnimationFrame(scrollFrame);scrollFrame=0;
+      current.ghost.remove();current.row.classList.remove('lb-edit-placeholder');list.classList.remove('lb-edit-dragging');
+      if(list.hasPointerCapture?.(current.pointerId))list.releasePointerCapture(current.pointerId);
+      if(cancelled){draft=current.original;paintEdit();}
+    }
+    list.addEventListener('pointerdown',e=>{
+      if(e.button!==0||e.isPrimary===false||drag||e.target.closest('button'))return;
+      const row=e.target.closest('.lb-sidebar-edit-row');if(!row||!list.contains(row))return;
+      const rect=row.getBoundingClientRect();e.preventDefault();
+      try{list.setPointerCapture(e.pointerId);}catch{return;}
+      const ghost=row.cloneNode(true);ghost.className='lb-sidebar-edit-ghost';ghost.inert=true;ghost.setAttribute('aria-hidden','true');
+      ghost.style.width=rect.width+'px';ghost.style.height=rect.height+'px';document.body.append(ghost);
+      drag={row,ghost,pointerId:e.pointerId,offsetX:e.clientX-rect.left,offsetY:e.clientY-rect.top,height:rect.height,x:e.clientX,y:e.clientY,original:draft.map(i=>({...i}))};
+      row.classList.add('lb-edit-placeholder');list.classList.add('lb-edit-dragging');
+      positionGhost(e.clientX,e.clientY);scrollFrame=requestAnimationFrame(scrollDrag);
     });
-    trigger.addEventListener('click', () => {
-      sync();
-      editingKey = activeKey;
-      editor.open(withLabels(saved));
+    list.addEventListener('pointermove',e=>{if(!drag||drag.pointerId!==e.pointerId)return;e.preventDefault();updateDrag(e.clientX,e.clientY);});
+    list.addEventListener('pointerup',e=>{if(!drag||drag.pointerId!==e.pointerId)return;updateDrag(e.clientX,e.clientY);finishDrag();});
+    for(const type of ['pointercancel','lostpointercapture'])list.addEventListener(type,e=>{if(drag&&drag.pointerId===e.pointerId)finishDrag(true);});
+    window.addEventListener('pagehide',()=>finishDrag(true));
+    function saveEdit(){
+      if(drag)finishDrag();
+      if(key()!==editingKey||!activeKey){status.textContent='利用者情報を確認できません。';return;}
+      const next=normalize(draft);
+      try{localStorage.setItem(activeKey,JSON.stringify(next));}
+      catch{status.textContent='保存できませんでした。';return;}
+      saved=next;editor.close();apply();
+    }
+    const editor={
+      open(items){if(!editHost.hidden&&(!customizePage||!customizePage.hidden))return;if(customizePage)customizePage.showModal();oldScroll=scrollHost.scrollTop;draft=items.map(i=>({...i}));status.textContent='';paintEdit();if(!customizePage)sidebar.classList.add('lb-sidebar-editing');editHost.hidden=false;trigger.setAttribute('aria-expanded','true');scrollHost.scrollTop=0;},
+      close(returnToSettings=true){finishDrag(true);if(editHost.hidden)return;editHost.hidden=true;if(!customizePage)sidebar.classList.remove('lb-sidebar-editing');trigger.setAttribute('aria-expanded','false');scrollHost.scrollTop=oldScroll;editingKey=null;if(customizePage&&returnToSettings&&!customizePage.hidden)adminSettingsPage.showModal();}
+    };
+    if(customizePage){const observer=new MutationObserver(()=>{if(customizePage.hidden)editor.close(false);});observer.observe(customizePage,{attributes:true,attributeFilter:['hidden']});}
+    trigger.addEventListener('click',e=>{
+      e.preventDefault();e.stopPropagation();sync();editingKey=activeKey;
+      if(!activeKey)return;
+      editor.open(saved);
     });
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!editHost.hidden&&(customizePage||sidebar).contains(document.activeElement)){e.preventDefault();e.stopPropagation();editor.close();}},true);
     window.addEventListener('storage', event => {
       if (event.key === activeKey || event.key === null) sync(true);
     });
     window.addEventListener('pageshow', () => sync(true));
+    // Admin groups work as an accordion. Keep the active group's submenu reachable
+    // when in-app navigation restores a selected item, without forcing a user-opened group closed.
+    if(role==='admin'){
+      const groups=()=>Array.from(sidebar.children).filter(n=>n.matches('details'));
+      sidebar.addEventListener('toggle',event=>{const group=event.target;if(group.parentElement!==sidebar||!group.matches('details')||!group.open)return;for(const other of groups())if(other!==group&&other.open)other.open=false;},true);
+      const observer=new MutationObserver(records=>{for(const record of records){const node=record.target;if(!node.matches?.('button.side-item.selected')||record.oldValue?.split(/\s+/).includes('selected'))continue;const group=groups().find(d=>d.contains(node));if(group&&!group.open)group.open=true;}});
+      observer.observe(sidebar,{subtree:true,attributes:true,attributeFilter:['class'],attributeOldValue:true});
+    }
     // The existing visitor identity can be updated without a navigation.
     sync();
     window.setInterval(() => sync(), 1000);

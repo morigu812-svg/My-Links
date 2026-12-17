@@ -43,3 +43,4 @@ html body.night-mode #authForm input:focus {background:#141d29!important;border-
 @media(max-width:480px){html body #authGate{padding:18px!important}html body #authForm{padding:26px!important}html body #authTitle{font-size:24px!important}}
 
 html body.night-mode #authError {color:#ffbdc5!important}
+

@@ -24,6 +24,7 @@
     'https://link-base6.onrender.com'
   ];
   const ALLOWED_METHODS = new Set([
+  'submitImprovementRequest','getMyImprovementRequests','getImprovementRequests','reviewImprovementRequest',
     'getAdminSetupStatus',
     'uploadBgmMp3',
     'uploadLinkThumbnail',
@@ -49,6 +50,9 @@
     'logoutAllVisitors',
     'getVisitorDowntime',
     'getVisitorWarning',
+    'adminLoginSupport',
+    'visitorLoginSupport',
+    'listPreLoginSupportBrowsers',
     'setVisitorWarning',
     'saveVisitorDowntime',
     'saveEmojiBroadcast',
@@ -68,6 +72,7 @@
     'requestVisitorFilterCorrection',
     'requestVisitorSchoolAndFilterCorrection',
     'saveLink',
+    'renameLinkFolder',
     'getVisitorFavorites',
     'setVisitorFavorite',
     'deleteLink',

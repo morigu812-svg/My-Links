@@ -284,6 +284,7 @@ function openedLinks(items){
    .sort((a,b)=>b.openedAt-a.openedAt)
    .map(item=>item.link);
 }
+function recentPublishedLinks(items){const now=Date.now();return items.filter(x=>{const time=Date.parse(x.firstPublishedAt||'');return x.visibleToVisitors===true&&Number.isFinite(time)&&time<=now&&now-time<7*86400000;}).sort((a,b)=>Date.parse(b.firstPublishedAt)-Date.parse(a.firstPublishedAt));}
 function sortLinksByPopularity(items, counts, mode='popular') {
  const rank = value => Number.isFinite(value) ? Math.max(0,value) : null;
  const stamp = link => String(link.createdAt||'');
@@ -322,18 +323,18 @@ function reorderLinkCards(list, orderedLinks, idKey) {
 }
 function orderVisitorLinks(items){
  if(view==='history')return items;
- if(view==='recent')return items.slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+ if(view==='recent')return recentPublishedLinks(items);
  return sortLinksByPopularity(items,visitorViewCounts,visitorLinkSortMode);
 }
 function visibleLinks(){
  const q=$('search').value.trim().toLowerCase();
  let source=links.filter(x=>view==='blocked'?browserBlockedLinks.has(x.id):!browserBlockedLinks.has(x.id));
  if(view==='history')source=openedLinks(source);
- if(q)return orderVisitorLinks(source.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').toLowerCase().includes(q))));
  let items=source;
  if(selectedCategory==='__uncategorized__')items=items.filter(x=>!folderPath(x.category));
  else if(selectedCategory)items=items.filter(x=>folderPath(x.category)===selectedCategory);
  else if(view==='favorites')items=items.filter(x=>isVisitorFavorite(x.id));
+ if(q){const term=q.normalize('NFKC');items=items.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').normalize('NFKC').toLowerCase().includes(term)));}
  return orderVisitorLinks(items);
 }
 let renderedCategories, renderedCategory, renderedNewLinkCount, renderedSidebarLinks;
@@ -348,6 +349,7 @@ function render({preservePanels=false}={}){
  const personalPanel = document.querySelector('#linksPanel .visitor-dm-main');
  if (personalPanel?.open) { personalPanel.classList.remove('open'); personalPanel.close(); }
  }
+ if($('lbListSort'))$('lbListSort').textContent='並び順：'+(view==='recent'?'初回公開日が新しい順':view==='history'?'最後に開いた順':({popular:'閲覧数が多い順',least:'閲覧数が少ない順',newest:'追加日が新しい順',oldest:'追加日が古い順',title:'名前順'})[visitorLinkSortMode]||'閲覧数順');
  $('list').setAttribute('aria-busy','false');
  $('list').classList.remove('loading-skeleton');
  const folderIcon="<svg class=\"folder-icon\" viewBox=\"0 0 64 52\" aria-hidden=\"true\"><path d=\"M4 10a5 5 0 0 1 5-5h17l7 7h22a5 5 0 0 1 5 5v4H4z\" fill=\"currentColor\" opacity=\".72\"/><path d=\"M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z\" fill=\"currentColor\"/><path d=\"M4 22h56\" stroke=\"#fff\" stroke-opacity=\".35\" stroke-width=\"2\"/></svg>";
@@ -360,7 +362,7 @@ function render({preservePanels=false}={}){
   renderedNewLinkCount = readNewLinkIds.size;
  }
  document.querySelectorAll('[data-view]').forEach(btn=>btn.classList.toggle('selected',!selectedCategory&&btn.dataset.view===view));
- const titles={blocked:'制限されているリンク',desktop:'My Desktop',all:'すべてのリンク',favorites:'お気に入り',history:'過去に開いたリンク',recent:'最近追加した項目'};
+ const titles={blocked:'制限されているリンク',desktop:'My Desktop',all:'すべてのリンク',favorites:'お気に入り',history:'過去に開いたリンク',recent:'最近追加された項目'};
  const query=$('search').value.trim();
  $('viewTitle').textContent=query?'リンクの検索結果':selectedCategory==='__uncategorized__'?'未分類':(selectedCategory||titles[view]||'すべてのリンク');
  if(!selectedCategory&&(view==='desktop'||view==='all')&&!query){
@@ -502,8 +504,9 @@ function showVisitorBan() {
   $('visitorBanPanel').hidden = false;
   $('visitorBanTitle').focus();
 }
-function showVisitorLogin(message){
-  globalThis.LinkBaseChatDeviceNotifications?.reset();
+function showVisitorLogin(message, preserveNotifications=false){
+  // Keep an opted-in subscription on the scheduled login timeout only.
+  if(!preserveNotifications)globalThis.LinkBaseChatDeviceNotifications?.reset();
   visitorTermsReadyToken='';visitorTermsAccepted=false;
   if(visitorTermsGate)visitorTermsGate.finish(false);
   if(visitorTermsDialog.open)visitorTermsDialog.close();
@@ -675,7 +678,8 @@ visitorDmNotice.addEventListener('click', () => {
  viewerDirectChat.open();
  visitorDmNotice.hidden = true;
 });
-const visitorDeviceNotifications=window.LinkBaseChatDeviceNotifications?.create({
+let visitorDeviceNotifications;
+ const visitorDeviceOptions={
  role:'visitor',
  getContext:()=>{
   const saved=readVisitorSession();
@@ -684,7 +688,10 @@ const visitorDeviceNotifications=window.LinkBaseChatDeviceNotifications?.create(
  },
  issueSession:async token=>call('getChatRealtimeSession',token,await visitorIdentitySecret(),''),
  onOpen:()=>openVisitorPrivateChat()
-});
+};
+ const mountvisitorDeviceNotifications=()=>{visitorDeviceNotifications=window.LinkBaseChatDeviceNotifications.create(visitorDeviceOptions);};
+ if(window.LinkBaseChatDeviceNotifications)mountvisitorDeviceNotifications();
+ else window.LinkBaseStartup?.run('device-notifications',mountvisitorDeviceNotifications,[{src:'./chat-device-notifications.js?v=7',available:()=>typeof window.LinkBaseChatDeviceNotifications?.create==='function'}]);
 async function checkVisitorDmNotice() {
  if (!visitorToken || document.hidden || visitorDowntimeDialog.open) { visitorDmNotice.hidden = true; return; }
  if (visitorDmChecking) return;
@@ -773,8 +780,8 @@ async function refreshLinkViewCounts(force=false){
   visitorLinkSortMode=['popular','least','newest','oldest','title'].includes(result?.sortMode)?result.sortMode:'popular';
   visitorViewCounts.clear();
   for(const item of result.links||[])if(Number.isFinite(item.count))visitorViewCounts.set(String(item.id),item.count);
-  viewCountsFetchedToken=token;viewCountsFetchedAt=Date.now();paintVisitorViewCounts();
- }catch(error){if(token===visitorToken&&isVisitorAuthError(error))showVisitorLogin();}
+  viewCountsFetchedToken=token;viewCountsFetchedAt=Date.now();paintVisitorViewCounts();if(typeof $==='function'&&$('lbCountStatus'))$('lbCountStatus').textContent='閲覧数更新 '+new Date(viewCountsFetchedAt).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'});
+ }catch(error){if(token===visitorToken){if(isVisitorAuthError(error))showVisitorLogin();else if(typeof $==='function'&&$('lbCountStatus'))$('lbCountStatus').textContent=viewCountsFetchedAt?'閲覧数：最終取得 '+new Date(viewCountsFetchedAt).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'}):'閲覧数を取得できません';}}
  finally{if(viewCountsBusyToken===token)viewCountsBusyToken='';}
 }
 const nicknameDialog=document.createElement('dialog');nicknameDialog.id='visitorNicknameDialog';nicknameDialog.className='chat-profile-dialog';nicknameDialog.innerHTML='<form><h2>ニックネームを設定</h2><p>このブラウザの利用者名として保存します。</p><label>ニックネーム<input id="visitorNicknameInput" maxlength="24" required autocomplete="nickname"></label><p id="visitorNicknameStatus" role="status"></p><button type="submit">保存</button><button type="button" id="visitorNicknameCancel">キャンセル</button></form>';document.body.append(nicknameDialog);
@@ -1087,8 +1094,9 @@ async function refreshVisitorCounter() {
       throw new Error('来客数を取得できませんでした。');
     }
     $('visitorCounterToday').textContent = Number(stats.today).toLocaleString('ja-JP') + '人';
-    $('visitorCounterTotal').textContent = Number(stats.total).toLocaleString('ja-JP') + '人';
-    $('visitorCounterStatus').textContent = '1ブラウザにつき1日1回・日本時間で集計';
+    const estimated = stats.estimatedUsers;
+    $('visitorCounterTotal').textContent = Number.isSafeInteger(estimated)&&estimated>=0 ? estimated.toLocaleString('ja-JP') + '人' : '—';
+    $('visitorCounterStatus').textContent = Number.isSafeInteger(estimated)&&estimated>=0 ? '' : '推定ユーザー数はGAS更新後に表示されます。';
   } catch (error) {
     if (token !== visitorToken) return;
     $('visitorCounterStatus').textContent = '来客数を取得できません（GASの更新が必要な可能性があります）。';
@@ -1154,7 +1162,7 @@ function setupVisitorTermsView(required){
  $('lbtsScroll').scrollTop=0;visitorTermsDialog.scrollTop=0;
  $('lbVisitorTermsTitle').focus({preventScroll:true});
 }
-for(const id of ['lbTermsReadLogin','lbTermsReadSidebar'])$(id).addEventListener('click',event=>{event.preventDefault();if(!visitorTermsGate)setupVisitorTermsView(false);});
+for(const id of ['lbTermsReadSidebar'])$(id).addEventListener('click',event=>{event.preventDefault();if(!visitorTermsGate)setupVisitorTermsView(false);});
 $('lbtsReadClose').addEventListener('click',()=>{if(!visitorTermsGate)visitorTermsDialog.close();});
 visitorTermsDialog.addEventListener('cancel',event=>{if(visitorTermsGate)event.preventDefault();});
 visitorTermsDialog.addEventListener('close',()=>{if(!visitorTermsDialog.open&&visitorTermsGate)visitorTermsGate.finish(false);});
@@ -1198,7 +1206,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
   saveVisitorSession(auth.token, expiresAt);
   stopViewerExpiry();
   stopViewerExpiry = watchSessionExpiry(expiresAt, () => {
-    showVisitorLogin();
+    showVisitorLogin(undefined,true);
   });
   const list = $('list');
   const loading = document.createElement('p');
@@ -1424,13 +1432,63 @@ $('visitorBanAppealForm').addEventListener('submit', async event => {
   }
 });
 $('visitorBanRetry').addEventListener('click', () => location.reload());
+
+/* Mount support UI only after server verification for this exact browser. */
+let loginSupportSession=null,loginSupportHost=null,loginSupportBusy=false,loginSupportEpoch=0;
+const loginSupportEligible=()=>!visitorToken&&!$('loginPanel').classList.contains('hidden')&&$('visitorBanPanel').hidden&&!visitorDowntimeDialog.open;
+function clearLoginSupport(){
+ if(!loginSupportSession&&!loginSupportHost)return;
+ loginSupportEpoch++;loginSupportSession=null;loginSupportHost?.remove();loginSupportHost=null;loginSupportBusy=false;
+}
+
+function loginSupportProof(){
+ const browser=getNoticeBrowserId(),secret=readNoticeStorage('linkCorePrivateChatSecretV1')||'';
+ return /^[0-9a-f]{64}$/.test(secret)?{browser,secret}:null;
+}
+function paintLoginSupport(data){
+ if(!loginSupportEligible()||data?.active!==true||typeof data.sessionId!=='string'||!(data.expiresAt>Date.now())){clearLoginSupport();return;}
+ if(loginSupportSession&&loginSupportSession.sessionId!==data.sessionId)clearLoginSupport();
+ loginSupportSession=data;
+ if(!loginSupportHost){
+  loginSupportHost=document.createElement('section');loginSupportHost.id='visitorLoginSupport';loginSupportHost.className='lb-login-support-visitor';
+  loginSupportHost.innerHTML='<header><h2>管理者とのチャット</h2><p>あなたのブラウザ宛ての個別チャットです。サイトのパスワードは送信しないでください。</p></header><div class="lb-login-support-messages" role="log" aria-label="管理者とのチャット"></div><form class="lb-login-support-compose"><label for="visitorLoginSupportText">メッセージ</label><textarea id="visitorLoginSupportText" rows="2" maxlength="500" required placeholder="メッセージを入力"></textarea><button type="submit">送信</button></form><p class="lb-login-support-status" role="status" aria-live="polite"></p>';
+  $('loginPanel').querySelector('.login-body').append(loginSupportHost);
+  loginSupportHost.querySelector('form').addEventListener('submit',event=>{event.preventDefault();void exchangeLoginSupport('send');});
+ }
+ window.LinkBaseLoginSupport.render(loginSupportHost.querySelector('.lb-login-support-messages'),data.messages,'visitor');
+}
+async function exchangeLoginSupport(action){
+ if(!loginSupportEligible()||!loginSupportSession||loginSupportSession.expiresAt<=Date.now()){clearLoginSupport();return;}
+ if(loginSupportBusy||document.hidden)return;
+ const proof=loginSupportProof(),sessionId=loginSupportSession.sessionId,target=loginSupportSession.targetBrowser||proof?.browser,host=loginSupportHost,epoch=loginSupportEpoch;
+ if(!proof){clearLoginSupport();return;}
+ const input=host.querySelector('textarea'),button=host.querySelector('button'),status=host.querySelector('.lb-login-support-status');
+ const draft=input.value;
+ if(action==='send'&&!draft.trim())return;
+ const valid=()=>epoch===loginSupportEpoch&&loginSupportEligible()&&loginSupportHost===host&&loginSupportProof()?.browser===proof.browser&&loginSupportProof()?.secret===proof.secret;
+ loginSupportBusy=true;if(action==='send')button.disabled=true;
+ try{
+  const result=await call('visitorLoginSupport',target,proof.secret,action,action==='send'?draft:'',sessionId);
+  if(!valid())return;
+  if(action==='send'&&result?.active&&input.value===draft)input.value='';
+  paintLoginSupport(result?.active?{...result,targetBrowser:target}:result);if(loginSupportHost===host)status.textContent='';
+ }catch(error){if(valid())status.textContent='通信を確認できませんでした。再試行してください。';}
+ finally{if(epoch===loginSupportEpoch){loginSupportBusy=false;button.disabled=false;}}
+}
+const loginSupportObserver=new MutationObserver(()=>{if(!loginSupportEligible())clearLoginSupport();});
+loginSupportObserver.observe($('loginPanel'),{attributes:true,attributeFilter:['class','hidden']});
+setInterval(()=>{if(loginSupportSession){if(!loginSupportEligible()||loginSupportSession.expiresAt<=Date.now())clearLoginSupport();else if(!document.hidden)void exchangeLoginSupport('read');}},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&loginSupportEligible()){if(loginSupportSession)void exchangeLoginSupport('read');else void checkVisitorBanStatus();}});
+
 let checkingVisitorBanStatus=false;
 async function checkVisitorBanStatus() {
   if (visitorToken || !$('visitorBanPanel').hidden || checkingVisitorBanStatus || visitorDowntimeDialog.open) return;
   checkingVisitorBanStatus=true;
   try {
-    const status = await call('checkViewerSession', '', getNoticeBrowserId());
+    const proof=loginSupportEligible()&&!document.hidden?loginSupportProof():null;
+    const status = proof?await call('checkViewerSession','',proof.browser,proof.secret):await call('checkViewerSession','',getNoticeBrowserId());
     if(visitorToken)return; // Login completed while this pre-login request was pending.
+    if(!loginSupportSession&&!status?.banned&&!status?.downtime?.active&&!status?.downtime?.invalid&&proof&&loginSupportEligible()&&loginSupportProof()?.browser===proof.browser&&loginSupportProof()?.secret===proof.secret)paintLoginSupport(status?.loginSupport);
     if (status?.banned && !visitorToken) showVisitorBan();
     else if(status?.downtime?.invalid)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME_CONFIG_ERROR'));
     else if(status?.downtime?.active)handleVisitorDowntime(new Error('LINK_BASE_DOWNTIME:'+status.downtime.until));
@@ -1551,6 +1609,32 @@ document.addEventListener('DOMContentLoaded', () => {
 {const start=()=>window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="visitor-main-panels.js"]')?.src||'./visitor-main-panels.js',available:()=>typeof window.mountLinkBaseVisitorPanel==='function'}, {src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
 window.setupRightSidebarUsage?.({getToken:()=>visitorToken,send:(records,token)=>call('recordRightSidebarUsage',records,token)});
 window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
+
+
+window.setupLinkBaseViewHistory?.({root:$('linksPanel'),getSession:()=>visitorToken,
+ getRoute:()=>{
+   if(document.querySelector('#linksPanel .visitor-dm-main[open]'))return 'openPrivateChat';
+   if(chatOverlay.classList.contains('open'))return 'openChat';
+   return document.querySelector('#linksPanel [data-lb-history-route]:not([hidden])')?.dataset.lbHistoryRoute||'list';
+ },
+ read:()=>({view,category:selectedCategory,query:$('search').value,rightOpen:$('lbRightSiteToggle')?.getAttribute('aria-expanded')==='true'}),
+ canLeave:route=>{
+   if(visitorReplyLocked)return false;
+   if(route==='openPrivateChat')return viewerDirectChat.canNavigate();
+   if(route==='openChat'&&(chatSend.disabled||chatInput.value.trim()&&!confirm('入力中のメッセージを破棄しますか？')))return false;
+   return true;
+ },
+ restore:async(route,s)=>{
+   if(visitorReplyLocked)return;
+   window.LinkBaseRightPaneNavigation?.setOpen(!!s.rightOpen);
+   if(route==='openChat'){await openChat();return;}
+   if(route==='openPrivateChat'){openVisitorPrivateChat();return;}
+   if(route!=='list'){$(route)?.click();return;}
+   document.querySelector('[data-view="'+(s.view||'all')+'"]')?.click();
+   view=s.view||'all';selectedCategory=s.category||'';$('search').value=s.query||'';render();
+ }
+});
+
 })();
 
 /* Dismiss search focus when the user taps anywhere outside the search control (including iOS Safari). */

@@ -21,6 +21,8 @@ create table if not exists public.link_core_chat (
   primary key (kind, id)
 );
 
+-- Server-only identity for new public visitor posts. Never included in public read RPCs.
+alter table public.link_core_chat add column if not exists public_visitor_browser_id text;
 alter table public.link_core_chat enable row level security;
 revoke all on public.link_core_chat from anon, authenticated, public;
 grant select, insert, update, delete on public.link_core_chat to service_role;

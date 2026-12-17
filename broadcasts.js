@@ -26,19 +26,31 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  const announcementPanel=!admin?el('section'):null;
  const announcementStatus=!admin?el('p','','lb-broadcast-status'):null;
  if(announcementPanel){announcementPanel.id='visitorAnnouncementsPanel';window.mountLinkBaseVisitorPanel(announcementPanel,'お知らせ一覧','visitorAnnouncementsTab');}
- const region=el('section',undefined,'lb-announcements');region.hidden=true;region.setAttribute('aria-label','管理者からのお知らせ');
- const strip=document.getElementById('visitorCounterStrip');if(!admin&&strip)strip.after(region);
- const notices=el('div',undefined,'lb-survey-notifications');notices.setAttribute('aria-label','アンケート通知');document.body.append(notices);
+ const notices=el('div',undefined,'lb-survey-notifications');notices.setAttribute('aria-label','お知らせ・アンケート通知');notices.setAttribute('aria-live','polite');document.body.append(notices);
+ // The stack starts immediately below the search field and ends at the viewport's right safe edge.
+ const searchBox=!admin?document.querySelector('#linksPanel .toolbar-search'):null;
+ function alignSurveyNotices(){
+  if(!searchBox||typeof searchBox.getBoundingClientRect!=='function')return;
+  const r=searchBox.getBoundingClientRect();if(r.width<=0||r.height<=0)return;
+  notices.style.top=Math.round(r.bottom+6)+'px';
+  // The right inset is controlled by CSS so the reload button never shifts the stack left.
+ }
+ if(searchBox&&typeof window.addEventListener==='function'){
+  window.addEventListener('resize',alignSurveyNotices,{passive:true});
+  window.visualViewport?.addEventListener('resize',alignSurveyNotices,{passive:true});
+  if(typeof ResizeObserver==='function')new ResizeObserver(alignSurveyNotices).observe(searchBox);
+ }
  function render(){
-  region.replaceChildren();notices.replaceChildren();region.hidden=true;
+  notices.replaceChildren();
   if(!getToken())return;
   let latestNoticeShown=false;
   for(const item of items.filter(i=>i.active)){
    if(item.kind==='notice'){
     if(latestNoticeShown)continue;latestNoticeShown=true;
-    region.hidden=false;const title=button(item.title,()=>showAnnouncements(item.id));title.classList.add('lb-notice-title-link');region.append(title);
+    const title=button(item.title,()=>showAnnouncements(item.id));title.classList.add('lb-notice-title-link');notices.append(title);
    }else if(!item.answered){notices.append(button('管理者からアンケートが届いています［'+item.title+'］',()=>answer(item)));}
   }
+  alignSurveyNotices();
  }
  async function refresh(){
   if(busy)return;const token=getToken();if(!token){items=[];last='';session=null;render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();return;}
@@ -159,7 +171,7 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
   rows.forEach(r=>{const card=el('article',undefined,'lb-broadcast-card');card.append(el('small',new Date(r.created_at).toLocaleString('ja-JP')));item.questions.forEach((q,i)=>card.append(el('h4',q.title),el('p',r.answers[i])));dialog.append(card);});
  }catch(e){if(currentDialog(revision))fail(e);}}
  if(!admin){const sidebar=document.querySelector('#linksPanel .sidebar');let b=document.getElementById('visitorAnnouncementsTab');if(b){b.onclick=()=>showAnnouncements();}else{b=button('お知らせ',()=>showAnnouncements());b.classList.add('side-item');b.id='visitorAnnouncementsTab';const anchor=sidebar?.querySelector('.sidebar-section');if(anchor)anchor.before(b);else sidebar?.append(b);}}
- if(admin){const sidebar=document.querySelector('#finderWindow .sidebar')||document.querySelector('.sidebar');const b=button('お知らせ・アンケート',manage);b.classList.add('side-item');b.id='broadcastManagementTab';const management=document.querySelector('#sidebarManagementFolder .sidebar-log-items');(management||sidebar)?.append(b);}
+ if(admin){const sidebar=document.querySelector('#finderWindow .sidebar')||document.querySelector('.sidebar');const b=button('お知らせ・アンケート',manage);b.classList.add('side-item');b.id='broadcastManagementTab';b.setAttribute('data-lb-icon-tone','amber');b.setAttribute('aria-label','お知らせ・アンケート');b.innerHTML='<span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 9h4l12-5v16L7 15H3zM7 15l2 6h4l-2-5M22 9v6"/></svg></span><span class="lb-side-title">お知らせ・アンケート</span>';const management=document.querySelector('#sidebarOperationsFolder .sidebar-log-items');(management||sidebar)?.append(b);}
  setInterval(()=>{if(!document.hidden&&getToken())void refresh();},20000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
  // Login changes are observed without starting any unauthenticated network request.

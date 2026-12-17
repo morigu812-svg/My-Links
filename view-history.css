@@ -1,0 +1,19 @@
+html body .finder-toolbar .lb-view-navigation{display:flex!important;align-items:center;gap:4px!important;overflow:visible!important}html body .finder-toolbar .lb-view-navigation>span[hidden]{display:none!important}html body .finder-toolbar .lb-view-navigation>button{appearance:none!important;-webkit-appearance:none!important;width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;border:1px solid currentColor!important;border-radius:9px!important;padding:0!important;display:grid!important;place-items:center;font-size:22px!important;line-height:1!important;box-shadow:none!important;background:transparent!important;color:inherit!important;touch-action:manipulation!important}html body .finder-toolbar .lb-view-navigation>button:disabled{opacity:.3!important;cursor:default!important}html body .finder-toolbar .lb-view-navigation>button:focus-visible{outline:2px solid currentColor!important;outline-offset:2px}@media(max-width:900px){html body #finderWindow>.finder-toolbar,html body #linksPanel>.finder-toolbar{grid-template-columns:92px minmax(0,1fr) auto!important}html body .finder-toolbar .lb-view-navigation>button{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important}}.lb-list-context{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:5px 0 12px;font-size:13px;opacity:.86}.lb-list-context button{min-height:36px;touch-action:manipulation}.lb-count-status{font-size:12px;overflow-wrap:anywhere}
+/* The Finder toolbar is the sole history navigation for embedded main screens.
+   Preserve the original close controls in overlays and dialogs that cover it. */
+html body #finderWindow:has(>.finder-toolbar .lb-view-navigation) .chat-main-panel :is(#closeChat,#closeStaffChat){display:none!important}
+
+html body :is(#linksPanel,#finderWindow)>.finder-toolbar>.traffic-lights.lb-view-navigation{
+ flex-wrap:nowrap!important;min-width:max-content!important;justify-content:flex-start!important
+}
+html body #linksPanel>.finder-toolbar>.traffic-lights.lb-view-navigation>span{
+ display:inline-block!important;flex:0 0 12px!important;width:12px!important;height:12px!important;min-width:12px!important;
+ border-radius:50%!important;visibility:visible!important;opacity:1!important;pointer-events:none!important
+}
+html body #linksPanel>.finder-toolbar>.traffic-lights.lb-view-navigation>.traffic-red{background:#ff5f57!important}
+html body #linksPanel>.finder-toolbar>.traffic-lights.lb-view-navigation>.traffic-yellow{background:#febc2e!important}
+html body #linksPanel>.finder-toolbar>.traffic-lights.lb-view-navigation>.traffic-green{background:#28c840!important}
+@media(max-width:760px){
+ html body :is(#linksPanel,#finderWindow)>.finder-toolbar:has(>.lb-view-navigation){grid-template-columns:max-content minmax(0,1fr) auto!important}
+ html body :is(#linksPanel,#finderWindow)>.finder-toolbar>.lb-view-navigation>button{width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important}
+}

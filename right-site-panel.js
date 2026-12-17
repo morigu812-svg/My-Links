@@ -52,9 +52,11 @@
   toggle.title=value?'右サイドバーを閉じる':'右サイドバーを開く';
   place();
   window.LinkBaseRightSidebarUsage?.setOpen(value);
+  document.dispatchEvent(new Event('lb:navigation-change'));
   if(value){loadFrame();if(focus)toggle.focus({preventScroll:true});}
   else{if(notice){notice.hidden=true;window.clearTimeout(noticeTimer);}if(focus&&available())toggle.focus({preventScroll:true});}
  }
+ window.LinkBaseRightPaneNavigation={setOpen:value=>setOpen(!!value,false)};
  function syncAuth(){
   if(!available()){
    setOpen(false,false);

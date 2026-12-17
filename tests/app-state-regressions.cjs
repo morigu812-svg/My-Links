@@ -30,7 +30,7 @@ function saveFixture(){
  assert(start>=0&&end>start,'link-save handler not found');
  const prep=defer(),save=defer();let handler,token='old',calls=0,applied=0,closed=0;
  const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,{value:id==='fId'?'existing':'',checked:false,textContent:'',disabled:false,selectedOptions:[],addEventListener:(_,fn)=>handler=fn,querySelectorAll:()=>[],close:()=>closed++});return nodes.get(id)};
- const ctx={$:get,state:{busy:false,links:[],publicationRulesReady:false},adminSession:{getItem:()=>token},ADMIN_TOKEN_KEY:'token',thumbnailEditor:{prepare:()=>prep.promise,sync(){}},normalizeUrlForCompare:()=>'',setBusy:value=>ctx.state.busy=value,setStatus(){},syncPublicationControls(){},serverCall:()=>{calls++;return save.promise},apply:()=>applied++};
+ const ctx={$:get,editingUpdatedAt:null,state:{busy:false,links:[],publicationRulesReady:false},adminSession:{getItem:()=>token},ADMIN_TOKEN_KEY:'token',thumbnailEditor:{prepare:()=>prep.promise,sync(){}},normalizeUrlForCompare:()=>'',setBusy:value=>ctx.state.busy=value,setStatus(){},syncPublicationControls(){},serverCall:()=>{calls++;return save.promise},apply:()=>applied++};
  bind(source.slice(start,end),ctx);return {submit:()=>handler({preventDefault(){}}),prep,save,setToken:value=>token=value,get calls(){return calls},get applied(){return applied},get closed(){return closed}};
 }
 test('link save stops before writing when the login changes during image preparation',async()=>{const f=saveFixture(),p=f.submit();f.setToken('new');f.prep.resolve('https://example.com/a.jpg');await flush();f.save.resolve({links:[]});await p;assert.equal(f.calls,0);assert.equal(f.applied,0);assert.equal(f.closed,0)});
@@ -42,4 +42,6 @@ test('invalid or empty thumbnail selection blocks saving until corrected',async(
  get('fThumbnailUrl').value='https://example.com/valid.jpg';get('fThumbnailUrl').events.input();assert.equal(await editor.prepare(),'https://example.com/valid.jpg');get('removeThumbnail').events.click();assert.equal(await editor.prepare(),'');
 });
 
-test('a save in the current session still applies and closes the editor',async()=>{const f=saveFixture(),p=f.submit();f.prep.resolve('');await flush();f.save.resolve({links:[]});await p;assert.equal(f.calls,1);assert.equal(f.applied,1);assert.equal(f.closed,1)});
+test('a save in the current session still applies and closes the editor',async()=>{const f=saveFixture(),p=f.submit();f.prep.resolve('');await flush();f.save.resolve({links:[{id:'existing',updatedAt:'2026-12-14T12:00:00Z'}]});await p;assert.equal(f.calls,1);assert.equal(f.applied,1);assert.equal(f.closed,1)});
+
+test('an unconfirmed save leaves the editor and its draft intact',async()=>{const f=saveFixture(),p=f.submit();f.prep.resolve('');await flush();f.save.resolve({links:[]});await p;assert.equal(f.calls,1);assert.equal(f.applied,0);assert.equal(f.closed,0)});

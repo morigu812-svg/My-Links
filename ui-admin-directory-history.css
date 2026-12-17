@@ -135,3 +135,201 @@ html body .sidebar .side-danger:hover:where(html[data-lc-hover="true"] *){backgr
 #otherHistoryView .visitor-directory-pager[hidden]{display:none!important}
 #otherHistoryView .visitor-directory-pager .btn{min-height:40px;white-space:nowrap}
 #otherHistoryView .visitor-directory-pager span{font-size:13px;font-variant-numeric:tabular-nums;text-align:center;min-width:80px}
+
+/* Admin-only visitor profile: one lazily created, scrollable native dialog. */
+html body .visitor-profile-dialog{
+  --vp-surface:#111b2b;--vp-card:#192638;--vp-line:#2d3b4e;--vp-ink:#f1f5fa;--vp-muted:#aab8ca;
+  box-sizing:border-box;width:min(920px,calc(100% - 32px));max-width:920px;
+  max-height:88vh;max-height:88dvh;margin:auto;padding:0;overflow:hidden;
+  border:1px solid var(--vp-line);border-radius:18px;background:var(--vp-surface);
+  color:var(--vp-ink);box-shadow:0 18px 60px #0003;font:inherit;text-align:left;
+}
+html body.night-mode .visitor-profile-dialog{
+  --vp-surface:#1b1d21;--vp-card:#24272c;--vp-line:#3b4047;--vp-ink:#f0f2f5;--vp-muted:#aeb5bf;
+  color-scheme:dark;
+}
+html body .visitor-profile-dialog[open]{display:flex;flex-direction:column}
+.visitor-profile-dialog::backdrop{background:rgba(10,15,23,.48)}
+.visitor-profile-dialog :is(.vp-header,.vp-footer){flex:none;display:flex;align-items:center;gap:12px;padding:16px 24px;background:var(--vp-surface)}
+.visitor-profile-dialog .vp-header{justify-content:space-between;border-bottom:1px solid var(--vp-line)}
+.visitor-profile-dialog .vp-heading{min-width:0}
+.visitor-profile-dialog .vp-kicker{margin:0 0 3px;color:var(--vp-muted);font-size:12px;line-height:1.5}
+.visitor-profile-dialog .vp-header h2{margin:0;color:var(--vp-ink);font-size:20px;line-height:1.4}
+.visitor-profile-dialog .vp-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;padding:22px 24px 12px;-webkit-overflow-scrolling:touch}
+.visitor-profile-dialog .vp-hero{display:flex;align-items:center;gap:15px;padding:0 0 20px}
+.visitor-profile-dialog .vp-avatar{display:grid;place-items:center;width:64px;height:64px;flex:0 0 64px;border-radius:50%;background:#e5edf8;color:#365d90;font-size:25px;font-weight:700}
+body.night-mode .visitor-profile-dialog .vp-avatar{background:#303c4b;color:#b6d1f6}
+.visitor-profile-dialog .vp-identity{min-width:0;flex:1}
+.visitor-profile-dialog .vp-name{font-size:24px;margin:0;color:var(--vp-ink);overflow-wrap:anywhere;line-height:1.35}
+.visitor-profile-dialog .vp-subtitle{margin:4px 0 8px;color:var(--vp-muted);font-size:12px}
+.visitor-profile-dialog .vp-badges{display:flex;gap:5px;flex-wrap:wrap}
+.visitor-profile-dialog .vp-badge{display:inline-flex;border-radius:7px;padding:3px 8px;background:var(--vp-card);border:1px solid var(--vp-line);color:var(--vp-muted);font-size:11px;font-weight:650}
+.visitor-profile-dialog .vp-badge.is-online{background:#e7f6ee;color:#226440;border-color:#cbe8d7}
+.visitor-profile-dialog .vp-badge.is-blocked{background:#fbe9e9;color:#a02d36;border-color:#f0c6c8}
+.visitor-profile-dialog .vp-badge.is-pending{background:#fff2d9;color:#835710;border-color:#eed8af}
+body.night-mode .visitor-profile-dialog .vp-badge.is-online{background:#20392a;color:#a6dfbb;border-color:#335f43}
+body.night-mode .visitor-profile-dialog .vp-badge.is-blocked{background:#42272c;color:#f1b1b5;border-color:#63383e}
+body.night-mode .visitor-profile-dialog .vp-badge.is-pending{background:#41351e;color:#f0d19a;border-color:#66512e}
+.visitor-profile-dialog .vp-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.visitor-profile-dialog .vp-metric{display:flex;flex-direction:column;gap:5px;min-width:0;padding:14px 12px;border:1px solid var(--vp-line);border-radius:12px;background:var(--vp-card)}
+.visitor-profile-dialog .vp-label{font-size:12px;color:var(--vp-muted)}
+.visitor-profile-dialog .vp-value{font-size:clamp(18px,2.5vw,27px);font-variant-numeric:tabular-nums;color:var(--vp-ink);line-height:1.25;overflow-wrap:anywhere}
+.visitor-profile-dialog .vp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
+.visitor-profile-dialog .vp-card{min-width:0;border:1px solid var(--vp-line);border-radius:12px;background:var(--vp-surface);padding:15px}
+.visitor-profile-dialog .vp-card h3{margin:0 0 9px;color:var(--vp-ink);font-size:15px;font-weight:700}
+.visitor-profile-dialog .vp-facts{display:block;margin:0}
+.visitor-profile-dialog .vp-fact{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid var(--vp-line)}
+.visitor-profile-dialog .vp-fact dt{color:var(--vp-muted);font-size:12px;overflow-wrap:anywhere}
+.visitor-profile-dialog .vp-fact dd{margin:0;color:var(--vp-ink);font-size:13px;font-weight:550;overflow-wrap:anywhere;white-space:normal;font-variant-numeric:tabular-nums}
+.visitor-profile-dialog .vp-note{margin:14px 0 4px;color:var(--vp-muted);font-size:11px;line-height:1.7}
+.visitor-profile-dialog .vp-footer{border-top:1px solid var(--vp-line);flex-wrap:wrap}
+.visitor-profile-dialog .btn{min-height:40px;white-space:normal}
+@media(max-width:620px){
+  html body .visitor-profile-dialog{width:calc(100% - 16px);max-height:94vh;max-height:94dvh;border-radius:14px}
+  .visitor-profile-dialog :is(.vp-header,.vp-footer){padding:12px 14px}
+  .visitor-profile-dialog .vp-scroll{padding:15px 14px 10px}
+  .visitor-profile-dialog .vp-avatar{width:52px;height:52px;flex-basis:52px;font-size:21px}
+  .visitor-profile-dialog .vp-name{font-size:20px}
+  .visitor-profile-dialog .vp-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .visitor-profile-dialog .vp-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  .visitor-profile-dialog .vp-footer .btn{flex:1 1 130px;min-height:44px}
+}
+
+/* Profile surfaces use one palette per display mode. The scoped ID deliberately
+   outranks the shared modal/button !important rules, without affecting other dialogs. */
+html body #visitorProfileDialog#visitorProfileDialog {
+  --vp-surface:#111b2b;--vp-card:#192638;--vp-line:#2d3b4e;
+  --vp-ink:#f1f5fa;--vp-muted:#aab8ca;--vp-button:#26374b;--vp-button-hover:#31465f;
+  --vp-accent:#86b9ef;--vp-avatar:#263e59;--vp-avatar-text:#c5dfff;
+  --vp-online-bg:#203a31;--vp-online-text:#9ddbb9;
+  --vp-blocked-bg:#442a32;--vp-blocked-text:#ffc1c8;
+  --vp-pending-bg:#40351f;--vp-pending-text:#efd29a;
+  color-scheme:dark!important;
+  background:var(--vp-surface)!important;color:var(--vp-ink)!important;
+  border:1px solid var(--vp-line)!important;border-radius:16px!important;
+  box-shadow:0 12px 44px #0005!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+html body.night-mode #visitorProfileDialog#visitorProfileDialog {
+  --vp-surface:#191a1d;--vp-card:#24262a;--vp-line:#383b41;
+  --vp-ink:#f1f2f4;--vp-muted:#b0b4bd;--vp-button:#30333a;--vp-button-hover:#3c414a;
+  --vp-accent:#a9c8f0;--vp-avatar:#343943;--vp-avatar-text:#dce7f5;
+}
+html[data-lb-display="luxury"] body.lb-glass-active #visitorProfileDialog#visitorProfileDialog {
+  --vp-surface:#10233e;--vp-card:#1a3454;--vp-line:#34516d;
+  --vp-ink:#f0f6ff;--vp-muted:#bbcee3;--vp-button:#294769;--vp-button-hover:#35577b;
+  --vp-accent:#a9d4ff;--vp-avatar:#28496e;--vp-avatar-text:#d5eaff;
+}
+html[data-lb-display="luxury"][data-lb-wallpaper-tone="light"] body.lb-glass-active #visitorProfileDialog#visitorProfileDialog {
+  --vp-surface:#f3f6fa;--vp-card:#fff;--vp-line:#d7e0eb;
+  --vp-ink:#233348;--vp-muted:#53677c;--vp-button:#e6edf6;--vp-button-hover:#d8e5f3;
+  --vp-accent:#245b92;--vp-avatar:#dce9f8;--vp-avatar-text:#285984;
+  --vp-online-bg:#e1f2e8;--vp-online-text:#226447;
+  --vp-blocked-bg:#f9e5e7;--vp-blocked-text:#962f40;
+  --vp-pending-bg:#fcf0d9;--vp-pending-text:#805710;
+  color-scheme:light!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog :is(.vp-header,.vp-footer,.vp-scroll,.vp-hero,.vp-identity,.vp-heading) {
+  background:var(--vp-surface)!important;color:var(--vp-ink)!important;
+  box-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog :is(.vp-header,.vp-footer,.vp-fact) {
+  border-color:var(--vp-line)!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog :is(.vp-card,.vp-metric) {
+  background:var(--vp-card)!important;border-color:var(--vp-line)!important;
+  color:var(--vp-ink)!important;box-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog :is(h2,h3,.vp-name,.vp-value,dd) {
+  color:var(--vp-ink)!important;-webkit-text-fill-color:var(--vp-ink)!important;
+  text-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog :is(.vp-label,.vp-kicker,.vp-subtitle,.vp-note,dt) {
+  color:var(--vp-muted)!important;-webkit-text-fill-color:var(--vp-muted)!important;
+  text-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog .vp-avatar {
+  background:var(--vp-avatar)!important;color:var(--vp-avatar-text)!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog .vp-badge {
+  background:var(--vp-card)!important;color:var(--vp-muted)!important;
+  border:1px solid var(--vp-line)!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog .vp-badge.is-online {
+  background:var(--vp-online-bg)!important;color:var(--vp-online-text)!important;
+  border-color:transparent!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog .vp-badge.is-blocked {
+  background:var(--vp-blocked-bg)!important;color:var(--vp-blocked-text)!important;
+  border-color:transparent!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog .vp-badge.is-pending {
+  background:var(--vp-pending-bg)!important;color:var(--vp-pending-text)!important;
+  border-color:transparent!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog button.btn {
+  background:var(--vp-button)!important;color:var(--vp-ink)!important;
+  -webkit-text-fill-color:var(--vp-ink)!important;border:1px solid var(--vp-line)!important;
+  border-radius:9px!important;box-shadow:none!important;text-shadow:none!important;
+  filter:none!important;opacity:1!important;transform:none!important;
+  padding:9px 15px!important;min-height:40px!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog button.btn:hover:where(html[data-lc-hover="true"] *) {
+  background:var(--vp-button-hover)!important;box-shadow:none!important;transform:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog button.btn:focus {
+  outline:none!important;box-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog button.btn:focus-visible {
+  outline:2px solid var(--vp-accent)!important;outline-offset:2px!important;box-shadow:none!important;
+}
+html body #visitorProfileDialog#visitorProfileDialog button.btn:disabled{opacity:.55!important}
+html body #visitorProfileDialog#visitorProfileDialog::backdrop {
+  background:rgba(4,10,20,.62)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+@media(max-width:620px){
+  html body #visitorProfileDialog#visitorProfileDialog{border-radius:12px!important}
+  html body #visitorProfileDialog#visitorProfileDialog button.btn{min-height:44px!important}
+}
+
+/* Keep extended history in the same palette; collapsed sections remain compact. */
+.visitor-profile-dialog .vp-extra{margin-top:14px}
+.visitor-profile-dialog .vp-history-card{min-width:0}
+html body #visitorProfileDialog#visitorProfileDialog .vp-history-details>summary{
+  color:var(--vp-ink)!important;background:transparent!important;font-weight:650;cursor:pointer;padding:4px 0;
+}
+.visitor-profile-dialog .vp-history-details[open]>summary{margin-bottom:10px}
+.visitor-profile-dialog .vp-history-details .vp-fact{grid-template-columns:minmax(0,34%) minmax(0,1fr)}
+.visitor-profile-dialog .vp-history-details button{margin-top:10px}
+html body #visitorProfileDialog#visitorProfileDialog button[hidden]{display:none!important}
+
+/* A compact, consistent profile shortcut across history and downtime views. */
+.visitor-profile-shortcut{display:inline-block;margin:5px 4px 3px 0;min-height:36px;white-space:normal;overflow-wrap:anywhere}
+.visitor-profile-unlinked{display:block;margin-top:5px;font-size:11px;opacity:.8}
+.downtime-visitor-row{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+.downtime-visitor-name{flex:1 1 220px;min-width:0;text-align:left;overflow-wrap:anywhere}
+.downtime-visitor-row .visitor-profile-shortcut{flex:0 0 auto;margin:0}
+@media(max-width:620px){.visitor-profile-shortcut{min-height:44px}}
+
+/* Direct profile links on chat sender labels and per-visitor access rows. */
+html body #finderWindow button.visitor-profile-name{
+ appearance:none!important;-webkit-appearance:none!important;display:inline-block!important;
+ width:auto!important;max-width:100%!important;min-width:0!important;min-height:32px!important;height:auto!important;
+ padding:3px 4px!important;margin:0!important;border:0!important;border-radius:5px!important;
+ background:transparent!important;color:inherit!important;box-shadow:none!important;text-shadow:none!important;
+ text-align:start!important;font:inherit!important;font-weight:650!important;line-height:1.4!important;
+ text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:3px;
+ white-space:normal!important;overflow-wrap:anywhere!important;cursor:pointer;
+}
+html body #finderWindow .staff-message-author button.visitor-profile-name{font-size:inherit!important}
+html body #finderWindow .log-sidebar-profile-name{font-size:14px!important}
+html body #finderWindow button.visitor-profile-name:focus-visible{outline:2px solid currentColor!important;outline-offset:2px}
+html body #finderWindow button.visitor-profile-name:disabled{opacity:.6!important}
+@media(pointer:coarse){html body #finderWindow button.visitor-profile-name{min-height:44px!important}}
+html body #visitorProfileDialog .vp-ban-control{display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+html body #visitorProfileDialog .vp-ban-control h3{margin:0!important}
+html body #visitorProfileDialog .vp-ban-control p{margin:0!important}
+html body #visitorProfileDialog .vp-ban-button{min-height:44px!important;padding:10px 18px!important;white-space:normal!important}
+html body #visitorProfileDialog .vp-ban-button.danger{background:#b83a45!important;border:1px solid #b83a45!important;color:#fff!important}
+html body #visitorProfileDialog .vp-ban-status{font-size:12px;overflow-wrap:anywhere}
+html body #visitorProfileDialog .vp-ban-status:empty{display:none}

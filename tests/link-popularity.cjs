@@ -14,11 +14,12 @@ const data=[
  {id:'other',title:'Other',category:'tools',createdAt:'2026-12-04'},
  {id:'tied',title:'Video tied',category:'media',createdAt:'2026-12-02'}
 ];
+const reference=Date.now();data.forEach(item=>{item.visibleToVisitors=true;item.firstPublishedAt=new Date(reference-(6-Number(item.createdAt.slice(-2)))*86400000).toISOString();});
 const counts=new Map([['low',3],['high',100],['zero',0],['other',200],['tied',100]]);
 const ids=items=>items.map(x=>x.id);
 const document={activeElement:null};
 let query='';
-const visitorSource=extract(visitor,'function sortLinksByPopularity(','let renderedCategories,');
+const visitorSource=extract(visitor,'function recentPublishedLinks(','let renderedCategories,');
 const vc=new Function('document','links','visitorViewCounts','browserBlockedLinks','isVisitorFavorite','openedLinks','folderPath','$',
  'let view="all",selectedCategory="media",visitorLinkSortMode="popular";\n'+visitorSource+'\nreturn {set(v,c){view=v;selectedCategory=c},setMode(mode){visitorLinkSortMode=mode},visibleLinks,reorderLinkCards};')
  (document,data,counts,new Set(['other']),id=>id==='high'||id==='low',items=>items.filter(x=>x.id==='low'||x.id==='high').reverse(),x=>x||'',()=>({value:query}));
@@ -26,11 +27,12 @@ assert.deepEqual(ids(vc.visibleLinks()),['tied','high','low','zero','private'],'
 query='video';assert.deepEqual(ids(vc.visibleLinks()),['tied','high','low'],'search ranked and blocked links excluded');
 query='';vc.set('favorites','');assert.deepEqual(ids(vc.visibleLinks()),['high','low']);
 vc.set('recent','');assert.deepEqual(ids(vc.visibleLinks()),['private','low','zero','tied','high']);
+data[0].firstPublishedAt=new Date(reference-8*86400000).toISOString();assert.ok(!ids(vc.visibleLinks()).includes('low'),'after seven days not recent');data[0].firstPublishedAt=new Date(reference-3*86400000).toISOString();
 vc.set('history','');assert.deepEqual(ids(vc.visibleLinks()),['high','low']);
 vc.set('blocked','');assert.deepEqual(ids(vc.visibleLinks()),['other']);
 const state={links:data,category:'media',query:'',view:'all'};
 const ac=new Function('document','state','adminViewCounts','folderPath','syncAdminViewCountSession',
- 'let adminLinkSortMode="popular";\n'+extract(admin,'function sortLinksByPopularity(','let renderedLinks,')+'\nreturn {setMode(mode){adminLinkSortMode=mode},visibleLinks,reorderLinkCards};')
+ 'let adminLinkSortMode="popular";\n'+extract(admin,'function recentPublishedLinks(','let renderedLinks,')+'\nreturn {setMode(mode){adminLinkSortMode=mode},visibleLinks,reorderLinkCards};')
  (document,state,counts,x=>x||'',()=>{});
 assert.deepEqual(ids(ac.visibleLinks()),['tied','high','low','zero','private'],'admin order matches visitors where counts are available');
 state.query='video';assert.deepEqual(ids(ac.visibleLinks()),['tied','high','low']);

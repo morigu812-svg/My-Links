@@ -153,6 +153,9 @@
     const send = form.querySelector('button[type=submit]');
     const status = find('[data-status]');
     const back = find('[data-back]');
+    // Only the administrator instance supplies this callback.
+    const profileHost=isAdmin&&typeof layout.createProfileShortcut==='function'?document.createElement('div'):null;
+    if(profileHost){profileHost.className='visitor-dm-profile-host';profileHost.hidden=true;title.after(profileHost);}
     const names = new Map();
     function resolveBrowserName(id) {
       return names.get(id) || layout.resolveName?.(id) || '';
@@ -526,7 +529,11 @@
             description.textContent = room.lastMessage;
             button.append(name, description);
             button.addEventListener('click', () => open(room.browserId, resolveBrowserName(room.browserId)));
-            return button;
+            if(!profileHost)return button;
+            const shortcut=layout.createProfileShortcut(room.browserId,()=>panel.open&&browser===null&&generation===current&&rooms.contains(button),message=>{status.textContent=message;});
+            if(!shortcut)return button;
+            const row=document.createElement('div');row.className='visitor-dm-room-row';
+            button.classList.add('visitor-dm-room-open');row.append(button,shortcut);return row;
           }));
           if (!response.rooms.length) rooms.textContent = 'クリック履歴の「個人トーク」から相手を選べます。';
         } else {
@@ -560,6 +567,7 @@
 
     function open(target = '', name = '') {
       if (sending) return;
+      layout.onProfileContextChange?.();
       if (target && name) names.set(target, name);
       browser = isAdmin ? (target || null) : '';
       generation++;
@@ -575,6 +583,14 @@
       replyTo = null; manualReply = null; sendId = null; clearAttachment(); replyStatus.textContent = ''; replyStatus.hidden = true;
       input.placeholder = 'メッセージを入力…'; send.textContent = '送信';
       const isList = browser === null;
+      if(profileHost){
+        profileHost.replaceChildren();profileHost.hidden=true;
+        if(!isList){const targetId=browser,current=generation;
+          const shortcut=layout.createProfileShortcut(targetId,()=>panel.open&&browser===targetId&&generation===current,message=>{status.textContent=message;});
+          if(shortcut){profileHost.append(shortcut);profileHost.hidden=false;}
+        }
+        renderedRooms='';if(isList)rooms.replaceChildren();
+      }
       presence.hidden = isList;
       presence.dataset.state = 'checking';
       presence.textContent = '接続状況を確認中…';
@@ -588,6 +604,7 @@
       status.textContent = '読み込み中…';
       if (!panel.open) { if (layout.main) { layout.onOpen?.(panel); panel.show(); } else panel.showModal(); }
       clickActivity?.open(browser);
+      document.dispatchEvent(new Event('lb:navigation-change'));
       // Each list/read response already includes the canonical browser name.
       void refresh(); void updatePresence();
     }
@@ -598,7 +615,7 @@
       panel.close(); layout.onClose?.();
     });
     back.addEventListener('click', () => open());
-    panel.addEventListener('close', () => { if(panel.open)return; clickActivity?.close(); mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); readObserver.disconnect(); visibleMessages.clear(); clearTimeout(readTimer); generation++; renderedRooms=''; history.replaceChildren(); rooms.replaceChildren(); input.value=''; });
+    panel.addEventListener('close', () => { if(panel.open)return; layout.onProfileContextChange?.(); if(profileHost){profileHost.replaceChildren();profileHost.hidden=true;} clickActivity?.close(); mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); readObserver.disconnect(); visibleMessages.clear(); clearTimeout(readTimer); generation++; renderedRooms=''; history.replaceChildren(); rooms.replaceChildren(); input.value=''; });
     older.addEventListener('click', async () => {
       if (older.disabled || !nextCursor || browser === null) return;
       const current = generation;
@@ -668,7 +685,7 @@
     setInterval(() => { if (panel.open) void refresh(); }, 5000);
     setInterval(() => { void updatePresence(); }, 30000);
     window.addEventListener('pagehide', () => { mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); });
-    return {open, refresh, setBrowserName, close:() => { clickActivity?.close(); if (panel.open) panel.close(); }};
+    return {open, refresh, setBrowserName, navigationState:()=>({target:browser,name:browser?resolveBrowserName(browser):''}), canNavigate:()=>!sending&&(!input.value.trim()&&!selectedFile||window.confirm('入力中のメッセージを破棄しますか？')), close:() => { clickActivity?.close(); if (panel.open) panel.close(); }};
   };
 })();
 

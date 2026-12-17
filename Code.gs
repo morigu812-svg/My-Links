@@ -16,7 +16,8 @@ const HEADERS = [
   '開き方',
   'NEWラベル',
   '非公開フィルター',
-  'サムネイルURL'
+  'サムネイルURL',
+  '初回公開日時'
 ];
 
 /**
@@ -207,6 +208,7 @@ function rowToLink_(row, columns) {
     openMode: String(get('開き方') || 'internal').toLowerCase() === 'external' ? 'external' : 'internal',
     isNew: get('NEWラベル') === true || String(get('NEWラベル')).toLowerCase() === 'true',
     createdAt: toIso_(get('作成日時')),
+    firstPublishedAt: get('初回公開日時')==='未公開'?'':toIso_(get('初回公開日時')),
     updatedAt: toIso_(get('更新日時'))
   };
 }
@@ -298,7 +300,7 @@ function readLinksFromData_(data) {
   const columns = {};
   headers.forEach((header, index) => { if (header) columns[header] = index + 1; });
   HEADERS.forEach(header => {
-    if (header!=='非公開フィルター'&&header!=='サムネイルURL'&&!columns[header]) throw new Error('必要な列がありません: ' + header + '。管理者画面を開いてシート構成を確認してください。');
+    if (header!=='非公開フィルター'&&header!=='サムネイルURL'&&header!=='初回公開日時'&&!columns[header]) throw new Error('必要な列がありません: ' + header + '。管理者画面を開いてシート構成を確認してください。');
   });
   const links = data.slice(1)
     .filter(row => row[columns['ID'] - 1] !== '' && row[columns['ID'] - 1] != null)
@@ -517,7 +519,7 @@ function approveVisitorIdentityRecovery(code, adminToken) {
   cache.remove('LINK_CORE_IDENTITY_RECOVERY_CURRENT_' + request.browserId);
   PropertiesService.getScriptProperties().setProperty('LINK_CORE_VISITOR_DM_VERSION_' + request.browserId,
     Utilities.getUuid());
-  securityEvent_('identity_recovered', 'VISITOR');
+  securityEvent_('identity_recovered', 'VISITOR', undefined, request.browserId);
   return {ok:true, browserId:request.browserId};
 }
 
@@ -728,13 +730,21 @@ function getVisitorDirectory(options, adminToken) {
   // Older admin pages only pass the token.
   if (typeof options === 'string' && adminToken === undefined) { adminToken = options; options = null; }
   requireAdmin_(adminToken);
+  if(options && Object.prototype.hasOwnProperty.call(options,'profileBrowserId'))return visitorProfileDetails_(options.profileBrowserId,options);
+  const byMessage=!!options&&Object.prototype.hasOwnProperty.call(options,'profilePublicMessageId');
+  const messageId=byMessage?options.profilePublicMessageId:'';
+  if(byMessage&&(typeof messageId!=='string'||!/^[0-9a-f-]{36}$/i.test(messageId)))throw Error('メッセージIDが不正です。');
+  const lookup=byMessage?publicChatProfileBrowserByMessage_(messageId):options?.profileLookupBrowserId;
+  if(byMessage&&!lookup)return {profileMessageId:messageId,profileBrowserId:'',logs:[]};
+  if(lookup!==undefined&&(typeof lookup!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(lookup)))throw Error('ブラウザIDが不正です。');
+  const selected=result=>lookup===undefined?result:{logs:result.logs.filter(item=>item.browserId===lookup),...(byMessage?{profileMessageId:messageId,profileBrowserId:lookup}:{})};
   const now = new Date();
   const dayNumber = date => Math.floor((new Date(date).getTime() + 9 * 3600000) / 86400000);
   const today = dayNumber(now);
   const cacheKey = 'LINK_CORE_VISITOR_DIRECTORY_V1_' + today;
   if (!options?.refresh) {
     const cached = readChunkedJsonCache_(cacheKey);
-    if (cached) return cached;
+    if (cached) return selected(cached);
   }
   const settings = PropertiesService.getScriptProperties().getProperties();
   const spreadsheetId = settings[SPREADSHEET_PROPERTY];
@@ -751,7 +761,7 @@ function getVisitorDirectory(options, adminToken) {
     if (!visitors.has(browserId)) {
       const profile = profiles.get(browserId);
       visitors.set(browserId, {
-        browserId, browserName:names.get(browserId) || '', school:profile?.school || '',
+        browserId, browserName:names.get(browserId) || '', nickname:profile?.nickname || '', school:profile?.school || '',
         filter:profile?.filter || '', profileUpdatedAt:profile?.updatedAt || '', deviceInfo:profile?.deviceInfo || null,
         schoolCorrectionRequired:!!profile?.schoolCorrectionRequired, filterCorrectionRequired:!!profile?.filterCorrectionRequired,
         firstLogin:'', lastLogin:'', loginCount:0, loginDays:0, loginDayNumber:0,
@@ -837,8 +847,100 @@ function getVisitorDirectory(options, adminToken) {
     a.visitor.browserId.localeCompare(b.visitor.browserId)).map(item => item.visitor);
   const result = {logs};
   writeChunkedJsonCache_(cacheKey, result, 20);
-  return result;
+  return selected(result);
 }
+
+/** Read one authorized browser's existing records. No credentials, anonymous data,
+ * raw session tokens or private chat contents are joined into this response. */
+function visitorProfileDetails_(browser, options) {
+  if(typeof browser!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(browser))throw Error('ブラウザIDが不正です。');
+  const ss=visitorAccessSpreadsheet_(),now=Date.now();
+  const iso=value=>{if(value==null||value==='')return '';const d=new Date(value);return Number.isFinite(d.getTime())?d.toISOString():'';};
+  const day=value=>{const stamp=iso(value);return stamp?new Date(Date.parse(stamp)+32400000).toISOString().slice(0,10):'';};
+  const today=day(now), cutoff=day(now-29*86400000);
+  // Only return rows for the exact selected browser. Legacy anonymous rows stay anonymous.
+  // Scan in bounded chunks, then send at most 50 rows of each history per response.
+  const pageSize=50;
+  function matching(name,width,idCol,visit) {
+    const sheet=ss.getSheetByName(name),last=sheet?sheet.getLastRow():0;
+    if(last<2||sheet.getLastColumn()<idCol)return;
+    const columns=Math.min(width,sheet.getLastColumn());
+    for(let start=2;start<=last;start+=5000){
+      const data=sheet.getRange(start,1,Math.min(5000,last-start+1),columns).getValues();
+      for(const row of data)if(String(row[idCol-1]||'')===browser)visit(row);
+    }
+  }
+  const kind=options.profileHistory||'',offset=Number.isSafeInteger(options.offset)?options.offset:0;
+  const kinds=['logins','clicks','reports','appeals','filterReports','consents','noticeReads','sidebarDays'];
+  if((kind&&!kinds.includes(kind))||offset<0||offset>1000000)throw Error('履歴の指定が不正です。');
+  const out={browserId:browser,generatedAt:iso(now),histories:{}};
+  const sorted=(rows,key='date')=>rows.sort((a,b)=>String(b[key]||'').localeCompare(String(a[key]||'')));
+  function page(name,rows,key='date'){
+    sorted(rows,key);const start=kind===name?offset:0;
+    out.histories[name]={total:rows.length,offset:start,items:rows.slice(start,start+pageSize),nextOffset:start+pageSize<rows.length?start+pageSize:null};
+  }
+  const want=name=>!kind||kind===name;
+  if(want('logins')){
+    const rows=[];matching('VisitorLoginLogs',2,2,row=>{const date=iso(row[0]);if(date)rows.push({date});});
+    page('logins',rows);
+    if(!kind){
+      const days=new Set(rows.map(r=>day(r.date)).filter(Boolean));
+      out.loginActivity={today:rows.filter(r=>day(r.date)===today).length,last30Days:rows.filter(r=>day(r.date)>=cutoff&&day(r.date)<=today).length,activeDays30:Array.from(days).filter(d=>d>=cutoff&&d<=today).length};
+    }
+  }
+  if(want('clicks')){
+    const rows=[],links=new Map();let seconds=0,measured=0,todayClicks=0,monthClicks=0;
+    matching(CLICK_LOG_SHEET_NAME,8,6,row=>{
+      const date=iso(row[4]);if(!date)return;
+      const duration=row[6]!==''&&row[6]!=null&&Number.isFinite(Number(row[6]))&&Number(row[6])>=0&&Number(row[6])<=86400?Number(row[6]):null;
+      const title=String(row[2]||''),linkId=String(row[1]||'');
+      rows.push({date,title,seconds:duration,returnedAt:iso(row[7])});
+      if(duration!==null){seconds+=duration;measured++;}
+      const d=day(date);if(d===today)todayClicks++;if(d>=cutoff&&d<=today)monthClicks++;
+      const key=linkId||title;if(key){const item=links.get(key)||{title,count:0};item.count++;links.set(key,item);}
+    });
+    page('clicks',rows);
+    if(!kind)out.clickActivity={totalSeconds:seconds,measured,averageSeconds:measured?Math.round(seconds/measured):null,today:todayClicks,last30Days:monthClicks,distinctLinks:links.size,topLinks:Array.from(links.values()).sort((a,b)=>b.count-a.count).slice(0,10)};
+  }
+  if(want('reports')){
+    const rows=[];matching('LinkReports',5,4,row=>{if(row[0])rows.push({date:iso(row[1]),url:String(row[2]||''),checked:!!row[4],checkedAt:iso(row[4])});});page('reports',rows);
+    if(!kind)out.uncheckedReports=rows.filter(r=>!r.checked).length;
+  }
+  if(want('appeals')){
+    const rows=[];matching('BAN異議申し立て',3,2,row=>rows.push({date:iso(row[0]),message:String(row[2]||'')}));page('appeals',rows);
+  }
+  if(want('filterReports')){
+    const rows=[];matching('FilterAccessReports',9,1,row=>{if(['allowed','blocked'].includes(row[4]))rows.push({date:iso(row[5]),filter:String(row[2]||''),school:String(row[3]||''),result:row[4],title:String(row[6]||'')});});page('filterReports',rows);
+    if(!kind)out.filterActivity={allowed:rows.filter(r=>r.result==='allowed').length,blocked:rows.filter(r=>r.result==='blocked').length};
+  }
+  if(want('consents')){
+    const rows=[];matching('VisitorTermsConsents',3,1,row=>rows.push({date:iso(row[2]),version:typeof row[1]==='number'&&row[1]===1?'1.0':String(row[1]||'')}));page('consents',rows);
+    if(!kind)out.terms={version:VISITOR_TERMS_VERSION_,accepted:rows.some(r=>r.version===VISITOR_TERMS_VERSION_),acceptedAt:rows.find(r=>r.version===VISITOR_TERMS_VERSION_)?.date||''};
+  }
+  if(want('noticeReads')){
+    const rows=[];matching('NoticeReads',3,2,row=>{if(row[0])rows.push({date:iso(row[2]),noticeId:String(row[0])});});page('noticeReads',rows);
+  }
+  if(want('sidebarDays')){
+    const days=new Map();
+    matching('RightSidebarUsage',5,5,row=>{
+      const d=day(row[1]),ms=Number(row[3]);if(row[2]!=='VISITOR'||!d||!Number.isFinite(ms)||ms<0||ms>86400000)return;
+      days.set(d,(days.get(d)||0)+ms);
+    });
+    const rows=Array.from(days,([date,ms])=>({date,ms}));
+    page('sidebarDays',rows);
+    if(!kind)out.sidebar=rows.length?{totalMs:rows.reduce((sum,r)=>sum+r.ms,0),todayMs:days.get(today)||0,last30DaysMs:rows.filter(r=>r.date>=cutoff&&r.date<=today).reduce((sum,r)=>sum+r.ms,0),activeDays:rows.length}:null;
+  }
+  if(!kind){
+    const config=visitorDowntimeConfig_(browser),state=downtimeWindow_(config,now);
+    out.downtime={enabled:config.enabled,start:config.start,end:config.end,active:state.active,invalid:!!state.invalid};
+    const warning=visitorWarning_(browser);
+    out.warning=warning?{message:warning.message,issuedAt:warning.issuedAt}:null;
+    const profile=visitorChatProfilesByBrowser_(ss).get(browser);
+    out.registration=profile?{nickname:profile.nickname,school:profile.school,filter:profile.filter,deviceInfo:profile.deviceInfo,updatedAt:profile.updatedAt}:null;
+  }
+  return out;
+}
+
 
 function storeSession_(role,token,generation,options) {
   const opts=options||{}, now=Date.now(), parent=opts.parentAdminToken||'';
@@ -880,9 +982,13 @@ function logoutCurrentSession(token) {
   return { ok: true };
 }
 
-function checkViewerSession(token, browserId) {
+function checkViewerSession(token, browserId, browserSecret) {
   if (token === '' && typeof browserId === 'string') {
-    return {ok: true, banned: isVisitorBanned_(browserId), downtime:visitorDowntimeState_(browserId), warning:visitorWarning_(browserId)};
+    const status={ok: true, banned: isVisitorBanned_(browserId), downtime:visitorDowntimeState_(browserId), warning:visitorWarning_(browserId)};
+    if(typeof browserSecret==='string'&&!status.banned&&!status.downtime?.active&&!status.downtime?.invalid){
+      try{status.loginSupport=loginSupportStatusForBrowser_(browserId,browserSecret);}catch(_){/* Support availability must not interrupt ordinary login. */}
+    }
+    return status;
   }
   requireLinkViewer_(token);
   const browser=CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_'+token);
@@ -1412,6 +1518,9 @@ function saveLink(input, adminToken) {
       }
     }
 
+
+    let firstPublishedAt=targetRow ? (rowValues[columns['初回公開日時']-1]||'') : '未公開';
+    if(firstPublishedAt==='未公開'&&input.visibleToVisitors!==false)firstPublishedAt=now;
     const action = targetRow ? '編集' : '追加';
     if (!targetRow) targetRow = lastRow + 1;
 
@@ -1427,9 +1536,15 @@ function saveLink(input, adminToken) {
       '開き方': input.openMode === 'external' ? 'external' : 'internal',
       'NEWラベル': input.isNew === true,
       '作成日時': createdAt,
+      '初回公開日時': firstPublishedAt,
       '更新日時': now
     };
 
+    if(Object.prototype.hasOwnProperty.call(input,'expectedUpdatedAt') && (action==='編集' ? input.expectedUpdatedAt!==toIso_(rowValues[columns['更新日時']-1]) : input.expectedUpdatedAt!==null)) {
+      const same=action==='編集'&&Object.keys(valuesByHeader).filter(h=>!['作成日時','更新日時','初回公開日時'].includes(h)).every(h=>String(rowValues[columns[h]-1]??'')===String(valuesByHeader[h]??''));
+      if(same)return refreshLinksCacheFromSheet_(sheet);
+      throw new Error('別の変更が保存されています。入力を保持したまま最新の内容を確認してください。');
+    }
     Object.keys(valuesByHeader).forEach(header => {
       rowValues[columns[header] - 1] = valuesByHeader[header];
     });
@@ -1440,6 +1555,71 @@ function saveLink(input, adminToken) {
     invalidateLinksCache_();
     return refreshLinksCacheFromSheet_(sheet);
   } finally {
+    lock.releaseLock();
+  }
+}
+
+
+/** Rename a real category and all its descendants without changing link IDs or URLs. */
+function planLinkFolderRename_(rows,source,newName){
+  const path=value=>String(value||'').split('/').map(part=>part.trim()).filter(Boolean).join('/');
+  if(typeof source!=='string'||source!==path(source)||!source||source==='__uncategorized__'||typeof newName!=='string')throw Error('フォルダ名が不正です。');
+  const name=newName.trim();
+  if(!name||name.includes('/')||/[\u0000-\u001f\u007f]/.test(name)||name==='__uncategorized__')throw Error('フォルダ名に使用できない文字が含まれています。');
+  const parts=source.split('/');parts.pop();parts.push(name);
+  const destination=parts.join('/');
+  if(destination.length>50)throw Error('フォルダの階層を含めて50文字以内にしてください。');
+  if(destination===source)return {destination,changes:[]};
+  const contains=(value,prefix)=>value===prefix||value.startsWith(prefix+'/');
+  if(rows.some(row=>contains(path(row.category),destination)))throw Error('同じ階層に同名のフォルダがあります。');
+  const changes=[];
+  rows.forEach(row=>{
+    const old=path(row.category);
+    if(!contains(old,source))return;
+    const category=destination+old.slice(source.length);
+    if(category.length>50)throw Error('子フォルダを含めた名前が50文字を超えます。');
+    changes.push({row:row.row,category});
+  });
+  if(!changes.length)throw Error('対象のフォルダが見つかりません。画面を更新してください。');
+  return {destination,changes};
+}
+function renameLinkFolder(source,newName,adminToken){
+  requireAdmin_(adminToken,'renameLinkFolder');
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  let writing=false;
+  try{
+    requireAdmin_(adminToken);
+    const sheet=ensureSheet_(),columns=getColumnMap_(sheet),last=sheet.getLastRow();
+    if(last<2)throw Error('対象のフォルダが見つかりません。');
+    const catCol=columns['カテゴリ'],updatedCol=columns['更新日時'],idCol=columns['ID'];
+    const categories=sheet.getRange(2,catCol,last-1,1).getValues();
+    const ids=sheet.getRange(2,idCol,last-1,1).getValues();
+    const rows=categories.map((r,i)=>({row:i+2,category:r[0]})).filter(r=>ids[r.row-2][0]!==''&&ids[r.row-2][0]!=null);
+    const plan=planLinkFolderRename_(rows,source,newName);
+    if(!plan.changes.length)return {...refreshLinksCacheFromSheet_(sheet),renamedFolder:plan.destination,renamedCount:0};
+    // Use a single category-column write for the entire rename. Preserve formulas and values on all untouched rows.
+    const first=plan.changes[0].row,end=plan.changes[plan.changes.length-1].row;
+    const range=sheet.getRange(first,catCol,end-first+1,1),formulas=range.getFormulas();
+    const changed=new Map(plan.changes.map(x=>[x.row,x.category]));
+    const literal=value=>typeof value==='string'?(value.startsWith("'")?"'"+value:safeCell_(value)):value;
+    const values=categories.slice(first-2,end-1).map((row,i)=>[changed.has(first+i)?literal(changed.get(first+i)):(formulas[i][0]||literal(row[0]))]);
+    const columnLetter=n=>{let s='';for(;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;};
+    const updatedLetter=columnLetter(updatedCol),updatedRanges=[];
+    let start=first,prev=first;
+    for(const item of plan.changes.slice(1)){
+      if(item.row===prev+1){prev=item.row;continue;}
+      updatedRanges.push(updatedLetter+start+':'+updatedLetter+prev);start=prev=item.row;
+    }
+    updatedRanges.push(updatedLetter+start+':'+updatedLetter+prev);
+    writing=true;
+    range.setValues(values);
+    sheet.getRangeList(updatedRanges).setValue(new Date());
+    SpreadsheetApp.flush();
+    invalidateLinksCache_();
+    recordLinkOperation_(sheet,'フォルダ名変更','',source+' → '+plan.destination);
+    return {...refreshLinksCacheFromSheet_(sheet),renamedFolder:plan.destination,renamedCount:plan.changes.length};
+  }finally{
+    if(writing)invalidateLinksCache_();
     lock.releaseLock();
   }
 }
@@ -1556,7 +1736,7 @@ function deleteLink(id, adminToken) {
 /* ゴミ箱：削除したリンクを Trash シートへ退避し、復元・完全削除できるようにする。
    対象は通常リンクのみ。公式リンク（OfficialLinks）の削除は従来どおり即削除のまま。 */
 const TRASH_SHEET_NAME = 'Trash';
-const TRASH_HEADERS = ['ID', 'タイトル', 'URL', 'カテゴリ', 'メモ', 'お気に入り', '作成日時', '更新日時', '利用者に公開', '開き方', 'NEWラベル', '削除日時', '非公開フィルター', 'サムネイルURL'];
+const TRASH_HEADERS = ['ID', 'タイトル', 'URL', 'カテゴリ', 'メモ', 'お気に入り', '作成日時', '更新日時', '利用者に公開', '開き方', 'NEWラベル', '削除日時', '非公開フィルター', 'サムネイルURL', '初回公開日時'];
 
 function ensureTrashSheet_() {
   const spreadsheetId = PropertiesService
@@ -1596,21 +1776,17 @@ function getTrashColumnMap_(sheet) {
 }
 
 function rowToTrashValues_(rowValues, columns) {
-  const get = header => rowValues[columns[header] - 1];
-  return [
-    get('ID'), get('タイトル'), get('URL'), get('カテゴリ'), get('メモ'),
-    get('お気に入り'), get('作成日時'), get('更新日時'), get('利用者に公開'),
-    get('開き方'), get('NEWラベル'), new Date(), get('非公開フィルター')||''
-  ];
+  const get=header=>rowValues[columns[header]-1];
+  return TRASH_HEADERS.map(header=>header==='削除日時'?new Date():(get(header)??''));
 }
 
 /** Links の1行分を Trash シートへ追加する。deleteLink 内（ロック取得中）から呼ぶ。 */
 function moveRowToTrash_(rowValues, columns) {
   const trashSheet = ensureTrashSheet_();
   const width = Math.max(TRASH_HEADERS.length, trashSheet.getLastColumn());
-  const values = rowToTrashValues_(rowValues, columns);
-  while (values.length < width) values.push('');
-  trashSheet.appendRow(values.slice(0, width));
+  const values = rowToTrashValues_(rowValues, columns), mapped=new Array(width).fill(''), trashColumns=getTrashColumnMap_(trashSheet);
+  TRASH_HEADERS.forEach((header,index)=>{mapped[trashColumns[header]-1]=values[index];});
+  trashSheet.appendRow(mapped);
 }
 
 function trashRowToItem_(row, columns) {
@@ -1629,6 +1805,7 @@ function trashRowToItem_(row, columns) {
     openMode: String(get('開き方') || 'internal').toLowerCase() === 'external' ? 'external' : 'internal',
     isNew: get('NEWラベル') === true || String(get('NEWラベル')).toLowerCase() === 'true',
     createdAt: toIso_(get('作成日時')),
+    firstPublishedAt: get('初回公開日時')==='未公開'?'':toIso_(get('初回公開日時')),
     updatedAt: toIso_(get('更新日時')),
     deletedAt: toIso_(get('削除日時'))
   };
@@ -2185,7 +2362,8 @@ function sendChatReply(message, chatType, destination, targetId, browserId, mess
     requireChatWritable_();
     try {
       supabaseChatRequest_('post','link_core_chat',{kind:chatType,id:messageId,
-        created_at:new Date().toISOString(),author:chatType==='public'?publicChatAuthor_(viewerToken):'管理者',body,recipient,sender,reply_to:targetId},'return=minimal');
+        created_at:new Date().toISOString(),author:chatType==='public'?publicChatAuthor_(viewerToken):'管理者',body,recipient,sender,reply_to:targetId,
+        public_visitor_browser_id:chatType==='public'?publicChatVisitorBrowser_(viewerToken):null},'return=minimal');
     } catch (error) {
       const committed = supabaseChatRows_({kind:'eq.'+chatType,id:'eq.'+messageId,
         select:'body,recipient,sender,reply_to',limit:1})[0];
@@ -2367,6 +2545,37 @@ function getChatScreenshot(messageId, viewerToken) {
 
 // Keep the author role distinct from the nickname: visitor names must never
 // become the privileged "管理者" author used by chat moderation and unread logic.
+// Server-verified browser binding; never trust a nickname or a caller-supplied ID.
+function publicChatVisitorBrowser_(viewerToken) {
+  if(isSessionValid_('ADMIN',viewerToken))return null;
+  try {
+    const browser=visitorProfileBrowser_('',viewerToken);
+    return /^[A-Za-z0-9_-]{8,100}$/.test(String(browser||''))?browser:null;
+  }catch(_){return null;}
+}
+
+// Internal only: getVisitorDirectory authenticates administrators before calling.
+// The public chat read/RPC responses do not contain this field.
+function publicChatProfileBrowserByMessage_(messageId) {
+  if(typeof messageId!=='string'||!/^[0-9a-f-]{36}$/i.test(messageId))return '';
+  let browser='',author='';
+  if(supabaseChatMode_()==='supabase'){
+    const row=supabaseChatRows_({kind:'eq.public',id:'eq.'+messageId,select:'author,public_visitor_browser_id',limit:1})[0];
+    browser=row?.public_visitor_browser_id;author=row?.author;
+  }else{
+    const sheet=ensureChatSheet_(),last=sheet.getLastRow();
+    if(last<2)return '';
+    const headers=sheet.getRange(1,1,1,sheet.getLastColumn()).getDisplayValues()[0];
+    const idColumn=headers.indexOf('ID')+1,browserColumn=headers.indexOf('送信元ブラウザID')+1,authorColumn=headers.indexOf('投稿者')+1;
+    if(!idColumn||!browserColumn||!authorColumn)return '';
+    const found=sheet.getRange(2,idColumn,last-1,1).createTextFinder(messageId).matchEntireCell(true).matchCase(true).findNext();
+    if(!found)return '';
+    const row=sheet.getRange(found.getRow(),1,1,headers.length).getDisplayValues()[0];
+    browser=row[browserColumn-1];author=row[authorColumn-1];
+  }
+  return typeof browser==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(browser)&&typeof author==='string'&&author.startsWith('利用者')?browser:'';
+}
+
 function publicChatAuthor_(viewerToken) {
   if (isSessionValid_('ADMIN', viewerToken)) return '管理者';
   // A valid visitor can still send when a legacy session has no browser binding
@@ -2393,12 +2602,17 @@ function postPublicChat_(message, viewerToken, image) {
     if(cache.get(rateKey))throw new Error('連続送信はできません。少し待ってから送信してください。');
     requireChatWritable_();
     if (supabaseChatMode_() === 'supabase') {
-      supabaseChatInsert_('public', {author:publicChatAuthor_(viewerToken), body, image});
+      supabaseChatInsert_('public', {author:publicChatAuthor_(viewerToken), body, image, public_visitor_browser_id:publicChatVisitorBrowser_(viewerToken)});
       cache.put(rateKey,'1',3);
       return {ok:true};
     }
     const sheet=ensureChatSheet_();
     const headers=sheet.getRange(1,1,1,sheet.getLastColumn()).getDisplayValues()[0];
+    const verifiedBrowser=publicChatVisitorBrowser_(viewerToken);
+    if(verifiedBrowser&&!headers.includes('送信元ブラウザID')){
+      const col=headers.length+1;if(col>sheet.getMaxColumns())sheet.insertColumnsAfter(sheet.getMaxColumns(),col-sheet.getMaxColumns());
+      sheet.getRange(1,col).setValue('送信元ブラウザID');headers.push('送信元ブラウザID');
+    }
     if (image) {
       const missing = CHAT_IMAGE_HEADERS.filter(header=>!headers.includes(header));
       if (missing.length) {
@@ -2414,6 +2628,7 @@ function postPublicChat_(message, viewerToken, image) {
     headers.forEach((h,i)=>{if(h)col[h]=i;});
     const row=new Array(headers.length).fill('');
     row[col['ID']]=Utilities.getUuid();row[col['投稿者']]=publicChatAuthor_(viewerToken);
+    if(verifiedBrowser&&col['送信元ブラウザID']!==undefined)row[col['送信元ブラウザID']]=safeCell_(verifiedBrowser);
     row[col['メッセージ']]=safeCell_(body);row[col['送信日時']]=new Date();
     if (image) CHAT_IMAGE_HEADERS.forEach((header,i)=>{
       const chunk = image.slice(i*CHAT_IMAGE_CHUNK_LENGTH,(i+1)*CHAT_IMAGE_CHUNK_LENGTH);
@@ -3856,16 +4071,19 @@ function getVisitorCounterStats(viewerToken) {
   const last = sheet ? sheet.getLastRow() : 0;
   const counts = Object.create(null);
   let total = 0;
+  const uniqueBrowsers = new Set();
   if (last >= 2) {
-    const values = sheet.getRange(2, 1, last - 1, 1).getValues();
+    const values = sheet.getRange(2, 1, last - 1, 2).getValues();
     values.forEach(row => {
       const day = visitorCounterDateKey_(row[0]);
       if (!day || day < VISITOR_COUNTER_MIN_DATE) return;
       counts[day] = (counts[day] || 0) + 1;
       total++;
+      const digest=String(row[1]||'').trim().toLowerCase();
+      if(/^[a-f0-9]{64}$/.test(digest))uniqueBrowsers.add(digest);
     });
   }
-  const result = {today: counts[today] || 0, total: total, date: today};
+  const result = {today: counts[today] || 0, total: total, date: today, estimatedUsers:uniqueBrowsers.size};
   if (isSessionValid_('ADMIN', viewerToken)) {
     // 直近30日については来客0の日も表示する。
     const keys = new Set(Object.keys(counts));
@@ -4599,7 +4817,7 @@ function visitorProfileBrowser_(browserId, token) {
   const bound = CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + token);
   if (!/^[A-Za-z0-9_-]{8,100}$/.test(String(bound || ''))) throw new Error('ログイン情報を確認できません。再ログインしてください。');
   if (browserId && browserId !== bound) {
-    securityEvent_('identity_mismatch', 'VISITOR');
+    securityEvent_('identity_mismatch', 'VISITOR', undefined, bound);
     throw new Error('ブラウザIDがログイン情報と一致しません。再ログインしてください。');
   }
   return bound;
@@ -4935,7 +5153,7 @@ function requireStaffSupabase_() {
 /* Security observations are indicators, not proof of an intrusion.
  * No caller-provided message, password, JWT or session token is persisted.
  */
-function securityEvent_(code, scope, count) {
+function securityEvent_(code, scope, count, verifiedRelatedBrowser) {
   const definitions = {
     auth_failed:['注意','認証に失敗'],
     auth_repeated:['警告','認証失敗が連続（15分の試行制限）'],
@@ -4951,7 +5169,10 @@ function securityEvent_(code, scope, count) {
   try {
     const state = getAuthRateState_('SECURITY');
     const actor = state.key.slice(-32);
-    const key = 'LINK_CORE_SEC_EVENT_' + code + '_' + scope + '_' + actor;
+    // Never link an unauthenticated claimed ID or reverse an anonymous actor.
+    // These two callers supply the validated session binding or approved recovery target.
+    const related = scope==='VISITOR'&&['identity_mismatch','identity_recovered'].includes(code)&&typeof verifiedRelatedBrowser==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(verifiedRelatedBrowser)?verifiedRelatedBrowser:'';
+    const key = 'LINK_CORE_SEC_EVENT_' + code + '_' + scope + '_' + actor + (related?'_'+related:'');
     if (state.cache.get(key)) return;
     console.warn('LINK_BASE_SECURITY', JSON.stringify({code:code,scope:scope,actor:actor}));
     lock = LockService.getScriptLock();
@@ -4962,9 +5183,12 @@ function securityEvent_(code, scope, count) {
     if (!spreadsheetId) return;
     const ss = SpreadsheetApp.openById(spreadsheetId);
     const sheet = ss.getSheetByName('SecurityEvents') || ss.insertSheet('SecurityEvents');
-    if (!sheet.getLastRow()) sheet.appendRow(['日時','重要度','種別','対象','説明','送信元の匿名識別子','検知時の失敗回数']);
+    if (!sheet.getLastRow()) sheet.appendRow(['日時','重要度','種別','対象','説明','送信元の匿名識別子','検知時の失敗回数','確認済み関連利用者ID']);
+    else if(related&&sheet.getLastColumn()<8){if(sheet.getMaxColumns()<8)sheet.insertColumnsAfter(sheet.getMaxColumns(),8-sheet.getMaxColumns());sheet.getRange(1,8).setValue('確認済み関連利用者ID');}
     const times = Number.isSafeInteger(count) && count > 0 ? Math.min(count,100000) : '';
-    sheet.appendRow([new Date(),definitions[code][0],code,scope,definitions[code][1],actor,times]);
+    const row=[new Date(),definitions[code][0],code,scope,definitions[code][1],actor,times];
+    if(related)row.push(related);
+    sheet.appendRow(row);
     state.cache.put(key,'1',600);
   } catch (_) {
     // Security logging must never grant access or replace the original rejection.
@@ -4981,10 +5205,11 @@ function getSecurityEvents(adminToken) {
   const last = sheet ? sheet.getLastRow() : 0;
   if (last < 2) return {logs:[]};
   const first = Math.max(2,last-199);
-  return {logs:sheet.getRange(first,1,last-first+1,7).getValues().reverse().map(row=>({
+  return {logs:sheet.getRange(first,1,last-first+1,Math.min(8,sheet.getLastColumn())).getValues().reverse().map(row=>({
     date:toIso_(row[0]),severity:String(row[1]),code:String(row[2]),scope:String(row[3]),
     authTarget:({ADMIN:'管理者用パスワード・認証',AUDIT:'最高管理者用パスワード（K:）',VISITOR:'利用者用パスワード・認証',MEMO:'メモ帳用パスワード',AUTH:'認証種別不明'})[String(row[3])]||'認証種別不明',
-    description:String(row[4]),actor:String(row[5]),failures:Number(row[6]) || 0
+    description:String(row[4]),actor:String(row[5]),failures:Number(row[6]) || 0,
+    relatedVisitorBrowserId:String(row[3])==='VISITOR'&&['identity_mismatch','identity_recovered'].includes(String(row[2]))&&/^[A-Za-z0-9_-]{8,100}$/.test(String(row[7]||''))?String(row[7]):''
   }))};
 }
 
@@ -5161,6 +5386,7 @@ function setVisitorNickname(browserId, nickname, visitorToken) {
     if (!found) throw new Error('先に学校情報とフィルターを設定してください。');
     sheet.getRange(1,7).setValue('ニックネーム');
     sheet.getRange(found.getRow(),7).setValue(safeCell_(name));
+    invalidateVisitorDirectory_();
     return {nickname:name};
   } finally { lock.releaseLock(); }
 }
@@ -5659,7 +5885,7 @@ function sendChatHtmlDocument(payload, viewerToken) {
     if(cache.get(key))throw new Error('少し待ってから送信してください。');
     created=staffAttachmentFolder_().createFile(Utilities.newBlob(file.bytes,'text/html',file.filename));
     try {
-      supabaseChatRequest_('post','link_core_chat',{kind:'public',id,author:publicChatAuthor_(viewerToken),body,image:'',created_at:new Date().toISOString(),file_id:created.getId(),file_name:file.filename,file_mime:'text/html',file_size:file.size},'return=minimal');
+      supabaseChatRequest_('post','link_core_chat',{kind:'public',id,author:publicChatAuthor_(viewerToken),body,image:'',created_at:new Date().toISOString(),file_id:created.getId(),file_name:file.filename,file_mime:'text/html',file_size:file.size,public_visitor_browser_id:publicChatVisitorBrowser_(viewerToken)},'return=minimal');
     }catch(error){
       let saved;
       try { saved=supabaseChatRows_({kind:'eq.public',id:'eq.'+id,select:'file_id',limit:1})[0]; }
@@ -7244,4 +7470,181 @@ function rankingResponse_(payload, callback) {
     .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   return ContentService.createTextOutput(callback ? '/**/' + callback + '(' + safe + ');' : safe)
     .setMimeType(callback ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
+}
+
+
+/** 改善リクエスト。一般管理者は受付キーのある申請のみ閲覧、回答は最高管理者専用。 */
+function improvementRequestSheet_(){
+  const book=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
+  let sheet=book.getSheetByName('AdminImprovementRequests');
+  if(!sheet){sheet=book.insertSheet('AdminImprovementRequests');sheet.appendRow(['ID','受付キーハッシュ','受付日時','申請JSON','回答JSON','更新日時']);}
+  return sheet;
+}
+function improvementKeyHash_(key){
+  if(typeof key!=='string'||!/^[-a-zA-Z0-9]{32,128}$/.test(key))throw new Error('受付キーが無効です。');
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,key,Utilities.Charset.UTF_8).map(b=>('0'+(b&255).toString(16)).slice(-2)).join('');
+}
+function improvementText_(v,max,required){
+  const s=String(v??'').trim();if((required&&!s)||s.length>max)throw new Error('必須項目または文字数を確認してください。');return s;
+}
+function improvementRequestRows_(sheet){return sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,6).getValues():[];}
+function improvementPublicRow_(r){return {id:String(r[0]),createdAt:toIso_(r[2]),request:JSON.parse(r[3]),review:JSON.parse(r[4]),updatedAt:toIso_(r[5])};}
+function submitImprovementRequest(input,token){
+  requireAdmin_(token);const hash=improvementKeyHash_(input.key);
+  const request={title:improvementText_(input.title,100,true),target:improvementText_(input.target,100,true),body:improvementText_(input.body,4000,true),steps:improvementText_(input.steps,2000,false)};
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{const sheet=improvementRequestSheet_(),rows=improvementRequestRows_(sheet),existing=rows.find(r=>r[1]===hash);if(existing)return improvementPublicRow_(existing);
+    const now=new Date(),id=Utilities.getUuid(),review={status:'受付',assignee:'',plan:'',due:'',reason:'',alternative:'',verification:''};
+    const row=[id,hash,now,JSON.stringify(request),JSON.stringify(review),now];sheet.appendRow(row);return improvementPublicRow_(row);
+  }finally{lock.releaseLock();}
+}
+function getMyImprovementRequests(keys,token){
+  requireAdmin_(token);if(!Array.isArray(keys)||keys.length>300)throw new Error('受付キーの形式が無効です。');
+  const hashes=new Set(keys.map(improvementKeyHash_));const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{return improvementRequestRows_(improvementRequestSheet_()).filter(r=>hashes.has(r[1])).reverse().map(improvementPublicRow_);}finally{lock.releaseLock();}
+}
+function getImprovementRequests(token){
+  requireAdminAudit_(token);const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{return improvementRequestRows_(improvementRequestSheet_()).reverse().map(improvementPublicRow_);}finally{lock.releaseLock();}
+}
+function reviewImprovementRequest(input,token){
+  requireAdminAudit_(token);
+  const statuses=['受付','確認中','対応予定','保留','見送り','完了'];
+  if(!statuses.includes(input.status))throw new Error('対応状況を確認してください。');
+  const review={status:input.status,assignee:improvementText_(input.assignee,100,false),plan:improvementText_(input.plan,4000,false),due:improvementText_(input.due,100,false),reason:improvementText_(input.reason,2000,false),alternative:improvementText_(input.alternative,2000,false),verification:improvementText_(input.verification,2000,false)};
+  if(review.status==='対応予定'&&(!review.assignee||!review.plan||!review.due))throw new Error('担当・対応内容・予定を入力してください。');
+  if(['保留','見送り'].includes(review.status)&&(!review.reason||!review.alternative))throw new Error('理由と代替案（ない場合はその旨）を入力してください。');
+  if(review.status==='完了'&&(!review.plan||!review.verification))throw new Error('対応内容と確認結果を入力してください。');
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{const sheet=improvementRequestSheet_(),rows=improvementRequestRows_(sheet),i=rows.findIndex(r=>r[0]===input.id);
+    if(i<0)throw new Error('申請が見つかりません。');
+    if(String(input.expectedUpdatedAt)!==toIso_(rows[i][5]))throw new Error('別の回答が保存されています。再読み込みしてください。');
+    const now=new Date();sheet.getRange(i+2,5,1,2).setValues([[JSON.stringify(review),now]]);return improvementPublicRow_([ ...rows[i].slice(0,4),JSON.stringify(review),now ]);
+  }finally{lock.releaseLock();}
+}
+
+
+/* Temporary login-screen support: no site session is granted by these methods. */
+function loginSupportKey_(browser) {
+  if(typeof browser!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(browser))return '';
+  return 'LINK_BASE_LOGIN_SUPPORT_V1_'+browser;
+}
+function loginSupportInbox_(browser) {
+  if(supabaseChatMode_()!=='supabase')return '';
+  const rows=supabaseChatRequest_('get','link_core_visitor_chat_identity?browser_id=eq.'+encodeURIComponent(browser)+'&select=inbox&limit=1');
+  const inbox=Array.isArray(rows)&&rows.length===1?rows[0].inbox:'';
+  return /^dm_[0-9a-f]{64}$/.test(inbox)?inbox:'';
+}
+function loginSupportLoad_(key) {
+  if(!key)return null;
+  try {
+    const state=JSON.parse(CacheService.getScriptCache().get(key)||'null');
+    return state&&state.expiresAt>Date.now()&&typeof state.id==='string'&&/^dm_[0-9a-f]{64}$/.test(state.inbox)&&Array.isArray(state.messages)?state:null;
+  }catch(_){return null;}
+}
+function loginSupportSave_(key,state) {
+  const seconds=Math.min(21600,Math.ceil((state.expiresAt-Date.now())/1000));
+  if(seconds<=0)throw Error('チャットの期限が切れました。');
+  while(state.messages.length>40||JSON.stringify(state).length>24000)state.messages.shift();
+  CacheService.getScriptCache().put(key,JSON.stringify(state),seconds);
+}
+function loginSupportView_(state) {
+  return state?{active:true,sessionId:state.id,expiresAt:state.expiresAt,messages:state.messages}:{active:false};
+}
+function loginSupportAppend_(state,role,message) {
+  if(typeof message!=='string'||!message.trim()||message.trim().length>500)throw Error('メッセージは1〜500文字で入力してください。');
+  const now=Date.now();
+  const last=state.messages.slice().reverse().find(row=>row.role===role);
+  if(last&&now-last.at<1000)throw Error('少し待ってから再送してください。');
+  state.messages.push({id:Utilities.getUuid(),role,text:message.trim(),at:now});
+}
+
+/* Anonymous first-visit support presence. No authenticated site session or
+   normal browser identity is created; only an opaque support ID is listed. */
+const LOGIN_SUPPORT_PRESENCE_KEY_='LINK_BASE_LOGIN_SUPPORT_PRESENCE_V2';
+function preLoginSupportIdentity_(secret){
+  if(typeof secret!=='string'||!/^[0-9a-f]{64}$/.test(secret))return null;
+  const digest=prefix=>Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,prefix+secret,Utilities.Charset.UTF_8).map(b=>('0'+(b&255).toString(16)).slice(-2)).join('');
+  return {browser:'pre-'+digest('login-support-id-v2:'),inbox:'dm_'+digest('login-support-proof-v2:')};
+}
+function isPreLoginSupportId_(browser){return typeof browser==='string'&&/^pre-[0-9a-f]{64}$/.test(browser);}
+function loginSupportPresence_(){
+  try{
+    const rows=JSON.parse(CacheService.getScriptCache().get(LOGIN_SUPPORT_PRESENCE_KEY_)||'[]');
+    return Array.isArray(rows)?rows.filter(r=>r&&isPreLoginSupportId_(r.browser)&&/^dm_[0-9a-f]{64}$/.test(r.inbox)&&Number.isFinite(r.seenAt)&&r.seenAt>Date.now()-120000&&r.seenAt<=Date.now()+1000):[];
+  }catch(_){return [];}
+}
+function registerPreLoginSupport_(identity){
+  if(!identity)return;
+  const cache=CacheService.getScriptCache();
+  if(cache.get('LINK_BASE_LOGIN_SUPPORT_SEEN_'+identity.browser))return;
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(250))return;
+  try{
+    const rows=loginSupportPresence_().filter(r=>r.browser!==identity.browser);
+    rows.unshift({...identity,seenAt:Date.now()});
+    cache.put(LOGIN_SUPPORT_PRESENCE_KEY_,JSON.stringify(rows.slice(0,150)),120);
+    cache.put('LINK_BASE_LOGIN_SUPPORT_SEEN_'+identity.browser,'1',25);
+  }finally{lock.releaseLock();}
+}
+function listPreLoginSupportBrowsers(adminToken){
+  requireAdmin_(adminToken);
+  return {browsers:loginSupportPresence_().map(r=>({browserId:r.browser,lastSeen:r.seenAt}))};
+}
+function loginSupportStatusForBrowser_(browser,secret){
+  const identity=preLoginSupportIdentity_(secret);
+  if(!identity)return {active:false};
+  try{registerPreLoginSupport_(identity);}catch(_){}
+  let normal={active:false};
+  if(!isPreLoginSupportId_(browser)&&loginSupportLoad_(loginSupportKey_(browser))){
+    try{normal=visitorLoginSupport(browser,secret,'read','','');}catch(_){}
+  }
+  if(normal.active)return {...normal,targetBrowser:browser};
+  const guest=visitorLoginSupport(identity.browser,secret,'read','','');
+  return guest.active?{...guest,targetBrowser:identity.browser}:{active:false};
+}
+
+function adminLoginSupport(browser,action,message,expectedSession,adminToken) {
+  requireAdmin_(adminToken,action==='read'?undefined:'adminLoginSupport');
+  const key=loginSupportKey_(browser);
+  if(!key||!['read','start','send','close'].includes(action))throw Error('操作またはブラウザIDが不正です。');
+  if(action==='read')return loginSupportView_(loginSupportLoad_(key));
+  const preLogin=isPreLoginSupportId_(browser);
+  const registeredInbox=action==='start'&&!preLogin?loginSupportInbox_(browser):'';
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try {
+    let state=loginSupportLoad_(key);
+    requireAdmin_(adminToken);
+    if(action==='start'){
+      if(preLogin&&state)return loginSupportView_(state);
+      const inbox=preLogin?(loginSupportPresence_().find(r=>r.browser===browser)?.inbox||''):registeredInbox;
+      if(!inbox)throw Error('対象のブラウザを確認できません。ログイン画面を開いてから、接続中の一覧を更新してください。');
+      if(state&&state.inbox===inbox)return loginSupportView_(state);
+      state={id:Utilities.getUuid(),inbox,expiresAt:Date.now()+21600000,messages:[]};
+      loginSupportSave_(key,state);return loginSupportView_(state);
+    }
+    if(!state||state.id!==expectedSession)throw Error('チャットの状態が変わりました。再確認してください。');
+    if(action==='close'){CacheService.getScriptCache().remove(key);return {active:false};}
+    loginSupportAppend_(state,'admin',message);loginSupportSave_(key,state);return loginSupportView_(state);
+  }finally{lock.releaseLock();}
+}
+function visitorLoginSupport(browser,secret,action,message,expectedSession) {
+  const key=loginSupportKey_(browser),state=loginSupportLoad_(key);
+  if(!state||!['read','send'].includes(action))return {active:false};
+  // A public support ID cannot substitute for the secret.
+  const preLogin=isPreLoginSupportId_(browser),identity=preLogin?preLoginSupportIdentity_(secret):null;
+  if(preLogin&&identity?.browser!==browser)return {active:false};
+  const inbox=preLogin?identity?.inbox:privateChatBrowserId_(secret);
+  if(!inbox||inbox!==state.inbox)return {active:false};
+  if(!preLogin&&loginSupportInbox_(browser)!==inbox)return {active:false};
+  if(action==='read'){
+    const latest=loginSupportLoad_(key);
+    return latest&&latest.id===state.id?loginSupportView_(latest):{active:false};
+  }
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try {
+    const latest=loginSupportLoad_(key);
+    if(!latest||latest.id!==state.id||latest.id!==expectedSession||latest.inbox!==inbox)return {active:false};
+    loginSupportAppend_(latest,'visitor',message);loginSupportSave_(key,latest);return loginSupportView_(latest);
+  }finally{lock.releaseLock();}
 }

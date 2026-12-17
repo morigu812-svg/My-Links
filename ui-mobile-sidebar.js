@@ -73,7 +73,7 @@
   sidebar.addEventListener('click', event => {
     if (!mobile.matches) return;
     // Folder summaries expand in place. Navigation buttons close the drawer.
-    if (event.target.closest('button.side-item,a.side-item')) setOpen(false);
+    if (event.target.closest('button.side-item,a.side-item')&&!event.target.closest('.sidebar-customize-trigger')) setOpen(false);
   });
   document.addEventListener('keydown', event => {
     if (!open) return;

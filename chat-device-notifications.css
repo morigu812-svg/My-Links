@@ -10,3 +10,17 @@ html body #lbDeviceChatDialog input[type=checkbox]{appearance:auto!important;wid
 
 #lbDeviceChatDialog label.lb-device-preview{margin:-9px 0 2px 18px;min-height:36px;padding:6px 10px;font-size:12px;background:#101b2a;border-color:#30455e}
 #lbDeviceChatDialog label.lb-device-preview:has(input:disabled){opacity:.6}
+
+/* Real buttons, not native checkbox labels; the entire row is a touch target. */
+html body #lbDeviceChatDialog button.lb-device-switch{
+ display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;
+ width:100%!important;min-height:52px!important;padding:12px 14px!important;margin:0!important;
+ border:1px solid #364760!important;border-radius:11px!important;background:#152235!important;color:#eef5ff!important;
+ text-align:left!important;font:inherit!important;touch-action:manipulation!important;pointer-events:auto!important;cursor:pointer!important;
+ transform:none!important;box-shadow:none!important;-webkit-tap-highlight-color:transparent
+}
+html body #lbDeviceChatDialog button.lb-device-switch .lb-device-switch-state{flex:none;min-width:4em;padding:5px 10px;text-align:center;border-radius:999px;background:#34445a;color:#fff;font-size:12px;pointer-events:none}
+html body #lbDeviceChatDialog button.lb-device-switch[aria-checked="true"] .lb-device-switch-state{background:#2d8552;color:#fff}
+html body #lbDeviceChatDialog button.lb-device-switch:disabled{opacity:.55!important;cursor:wait!important;pointer-events:none!important}
+html body #lbDeviceChatDialog button.lb-device-switch.lb-device-preview{width:calc(100% - 18px)!important;margin-left:18px!important;min-height:42px!important;padding:7px 12px!important;font-size:12px!important}
+html body #lbDeviceChatDialog[open]{pointer-events:auto!important;visibility:visible!important}

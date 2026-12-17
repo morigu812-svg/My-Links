@@ -16,8 +16,12 @@
  const grips={left:leftGrip,right:rightGrip};
  const expanded=side=>(side==='right'?rightToggle:wide.matches?leftToggle:mobileToggle)?.getAttribute('aria-expanded')==='true';
  const available=()=>!root.hidden&&!root.inert&&!root.classList.contains('hidden')&&!body.classList.contains('auth-locked');
- const width=side=>panes[side].getBoundingClientRect().width;
- const minimum=side=>side==='left'?140:180;
+ // The left pane now visually extends half way into the divider track.
+ // Use the underlying track width for resizing to avoid a jump on drag.
+ const width=side=>Math.max(0,panes[side].getBoundingClientRect().width-(side==='left'&&wide.matches&&expanded('left')?(parseFloat(getComputedStyle(layout).getPropertyValue('--lb-edge-width'))||24)/2:0));
+ const iconRail=()=>!!root.matches?.('#finderWindow,#linksPanel');
+ const expandedRail=()=>iconRail()&&!!left.querySelector?.(':scope > details[open]:not([hidden]):not(.sidebar-personal-hidden)')||iconRail()&&left.classList.contains('lb-sidebar-editing');
+ const minimum=side=>side==='left'?(wide.matches&&iconRail()&&!expandedRail()?76:140):180;
  let drag=null,dragFrame=0;
 
  function bounds(side){
@@ -26,7 +30,7 @@
   const style=getComputedStyle(layout);
   const contentWidth=layout.clientWidth-(parseFloat(style.paddingLeft)||0)-(parseFloat(style.paddingRight)||0);
   const edgeWidth=parseFloat(style.getPropertyValue('--lb-edge-width'))||24;
-  const other=side==='left'?(expanded('right')?width('right'):0):Math.max(140,expanded('left')?width('left'):0);
+  const other=side==='left'?(expanded('right')?width('right'):0):Math.max(minimum('left'),expanded('left')?width('left'):0);
   const max=Math.max(0,contentWidth-2*edgeWidth-220-other);
   return [Math.min(min,max),max];
  }
@@ -42,7 +46,7 @@
  function sync(){updateGrip('left');updateGrip('right');}
  function apply(side,value,limits=bounds(side)){
   const px=Math.round(Math.max(limits[0],Math.min(limits[1],value)));
-  if(wide.matches)layout.style.setProperty('--lb-'+side+'-preferred',px+'px');
+  if(wide.matches)layout.style.setProperty(side==='left'&&expandedRail()?'--lb-left-expanded-preferred':'--lb-'+side+'-preferred',px+'px');
   else body.style.setProperty('--lb-'+side+'-drawer-preferred',px+'px');
   return px;
  }
