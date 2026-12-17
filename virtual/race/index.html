@@ -11,6 +11,7 @@
  document.addEventListener('pointerdown',event=>set(event.pointerType==='mouse'),{capture:true,passive:true});
  document.addEventListener('touchstart',()=>set(false),{capture:true,passive:true});
 })();</script>
+<link rel="stylesheet" href="../../focus.css?v=1">
 <style id="lc-native-tap">button,a[href],summary,[role="button"],input[type="button"],input[type="submit"],input[type="reset"]{touch-action:manipulation}</style><script src="../game-input.js?v=4"></script><script src="../entry-guard.js?v=combined-v89"></script><script src="../arcade/original-score.js?v=4" data-game="neon-race"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#08091d"><title>NEON SLIPSTREAM — 空を駆ける超高速レース</title><link rel="stylesheet" href="style.css?v=13"><script src="../game-interaction.js?v=2"></script><link rel="stylesheet" href="../../buttons.css?v=1">
 </head><body>
 <canvas id="world" aria-label="ネオン都市の3Dレース"></canvas><div class="vignette"></div><div id="speedlines" aria-hidden="true"></div>

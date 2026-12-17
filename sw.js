@@ -9,12 +9,13 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v5-session-recovery1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v6-focus1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+ './focus.css?v=1',
  './visit-duration.js?v=recovery1',
  './sidebar-customize.js?v=admin-groups1',
  './link-card-click.js?v=1',
@@ -186,7 +187,7 @@ var STATIC_ASSETS = [
 ];
 
 // Only the small app shells are prefetched; games and artwork cache on use.
-var INSTALL_ASSETS = ['./', './index.html', './admin.html', './manifest.webmanifest', './link-core-icon.svg', './apple-touch-icon.png', './favicon.png'];
+var INSTALL_ASSETS = ['./focus.css?v=1', './', './index.html', './admin.html', './manifest.webmanifest', './link-core-icon.svg', './apple-touch-icon.png', './favicon.png'];
 var STATIC_URLS = new Set(STATIC_ASSETS.map(function(asset) { return new URL(asset,self.location.href).href; }));
 
 function isGasUrl(url) {

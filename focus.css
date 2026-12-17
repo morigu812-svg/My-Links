@@ -1,0 +1,16 @@
+/* Load before theme layers so important focus rules win in every theme. */
+@layer lb-focus {
+  :focus,
+  :is(.search-wrap, .toolbar-search, .lc-link-card):focus-within {
+    outline: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  :is(input:not([type=checkbox],[type=radio],[type=range]), textarea, select, .search-wrap, .toolbar-search):focus,
+  :is(.search-wrap, .toolbar-search, .lc-link-card):focus-within {
+    border-color: var(--line, rgba(128, 143, 160, .38)) !important;
+  }
+  :is(a, button, input, summary, select, textarea, [role=button], [tabindex]) {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
