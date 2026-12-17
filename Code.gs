@@ -4736,7 +4736,9 @@ function visitorOnlineSnapshot_(token, browser, active, includeNames, omitProfil
   const generation = visitorSessionGeneration_();
   const key = 'LINK_CORE_VISITOR_ONLINE_V1_' + generation;
   const lock = LockService.getScriptLock();
-  lock.waitLock(5000);
+  // Presence is advisory: never queue a heartbeat behind a sheet/file write.
+  // On contention, validate the cached snapshot without overwriting a newer one.
+  const acquired = lock.tryLock(100);
   let visitors;
   try {
     const now = Date.now();
@@ -4760,10 +4762,10 @@ function visitorOnlineSnapshot_(token, browser, active, includeNames, omitProfil
       }
       byBrowser.set(item.browserId, Math.max(byBrowser.get(item.browserId) || 0, item.lastSeen));
     });
-    writeChunkedJsonCache_(key, sessions, 120);
+    if (acquired) writeChunkedJsonCache_(key, sessions, 120);
     visitors = Array.from(byBrowser, ([browserId,lastSeen]) => ({browserId:browserId,lastSeen:new Date(lastSeen).toISOString()}))
       .sort((a,b) => b.lastSeen.localeCompare(a.lastSeen));
-  } finally { lock.releaseLock(); }
+  } finally { if (acquired) lock.releaseLock(); }
   if (!includeNames) return {count:visitors.length};
   if (omitProfiles) return {count:visitors.length, logs:visitors};
   const spreadsheet = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
@@ -5407,15 +5409,31 @@ function linkViewsSheet_() {
   return sheet;
 }
 function linkViewsSnapshot_() {
-  const cache=CacheService.getScriptCache(), saved=readChunkedJsonCache_('LINK_CORE_VIEWS_V1');
+  const saved=readChunkedJsonCache_('LINK_CORE_VIEWS_V1');
   if(saved)return saved;
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(100)) {
+    // Reading an existing totals sheet does not need the global write lock.
+    // Do not publish this unlocked read to cache: a writer may invalidate it.
+    const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
+    const sheet=ss.getSheetByName('LinkViewCounts');
+    if(sheet)return readLinkViewsSheetSnapshot_(sheet);
+    // Only the first migration from click logs must wait for exclusive access.
+    lock.waitLock(10000);
+  }
   try {
-    const sheet=linkViewsSheet_(), result={entries:[]};
-    if(sheet.getLastRow()>1) result.entries=sheet.getRange(2,1,sheet.getLastRow()-1,3).getValues().map(row=>({id:String(row[0]),count:Math.max(0,Number(row[1])||0),public:row[2]!==false&&String(row[2]).toLowerCase()!=='false'}));
+    // Another request may have populated the cache while this one was waiting.
+    const refreshed=readChunkedJsonCache_('LINK_CORE_VIEWS_V1');
+    if(refreshed)return refreshed;
+    const result=readLinkViewsSheetSnapshot_(linkViewsSheet_());
     writeChunkedJsonCache_('LINK_CORE_VIEWS_V1',result,30);
     return result;
   } finally {lock.releaseLock();}
+}
+function readLinkViewsSheetSnapshot_(sheet) {
+  const last=sheet.getLastRow(), result={entries:[]};
+  if(last>1)result.entries=sheet.getRange(2,1,last-1,3).getValues().map(row=>({id:String(row[0]),count:Math.max(0,Number(row[1])||0),public:row[2]!==false&&String(row[2]).toLowerCase()!=='false'}));
+  return result;
 }
 function invalidateLinkViews_(){CacheService.getScriptCache().remove('LINK_CORE_VIEWS_V1_META');}
 function incrementLinkView_(sheet,id){
