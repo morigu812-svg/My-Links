@@ -285,21 +285,32 @@ function openedLinks(items){
    .map(item=>item.link);
 }
 function recentPublishedLinks(items){const now=Date.now();return items.filter(x=>{const time=Date.parse(x.firstPublishedAt||'');return x.visibleToVisitors===true&&Number.isFinite(time)&&time<=now&&now-time<7*86400000;}).sort((a,b)=>Date.parse(b.firstPublishedAt)-Date.parse(a.firstPublishedAt));}
+const linkSearchCache=new WeakMap();
+function matchesLinkQuery(link,term){
+ const cached=linkSearchCache.get(link);
+ if(cached&&cached.title===link.title&&cached.url===link.url&&cached.memo===link.memo&&cached.category===link.category)
+  return cached.fields.some(value=>value.includes(term));
+ const {title,url,memo,category}=link;
+ const fields=[title,url,memo,category].map(value=>String(value||'').normalize('NFKC').toLowerCase());
+ linkSearchCache.set(link,{title,url,memo,category,fields});
+ return fields.some(value=>value.includes(term));
+}
+const linkTitleOrder=new Intl.Collator('ja',{numeric:true});
 function sortLinksByPopularity(items, counts, mode='popular') {
  const rank = value => Number.isFinite(value) ? Math.max(0,value) : null;
  const stamp = link => String(link.createdAt||'');
  return items.slice().sort((a,b) => {
-  const newest = stamp(b).localeCompare(stamp(a));
+  
   let primary=0;
-  if(mode==='newest')primary=newest;
+  if(mode==='newest')primary=stamp(b).localeCompare(stamp(a));
   else if(mode==='oldest')primary=Number(!stamp(a))-Number(!stamp(b))||stamp(a).localeCompare(stamp(b));
-  else if(mode==='title')primary=String(a.title||'').localeCompare(String(b.title||''),'ja',{numeric:true});
+  else if(mode==='title')primary=linkTitleOrder.compare(String(a.title||''),String(b.title||''));
   else {
    const av=rank(counts.get(String(a.id))),bv=rank(counts.get(String(b.id)));
    // Unknown and hidden counts stay last in both count orders.
    primary=Number(av===null)-Number(bv===null)||(mode==='least'?(av??0)-(bv??0):(bv??0)-(av??0));
   }
-  return primary||newest||String(a.id).localeCompare(String(b.id));
+  return primary||stamp(b).localeCompare(stamp(a))||String(a.id).localeCompare(String(b.id));
  });
 }
 function reorderLinkCards(list, orderedLinks, idKey) {
@@ -334,7 +345,7 @@ function visibleLinks(){
  if(selectedCategory==='__uncategorized__')items=items.filter(x=>!folderPath(x.category));
  else if(selectedCategory)items=items.filter(x=>folderPath(x.category)===selectedCategory);
  else if(view==='favorites')items=items.filter(x=>isVisitorFavorite(x.id));
- if(q){const term=q.normalize('NFKC');items=items.filter(x=>[x.title,x.url,x.memo,x.category].some(v=>String(v||'').normalize('NFKC').toLowerCase().includes(term)));}
+ if(q){const term=q.normalize('NFKC');items=items.filter(x=>matchesLinkQuery(x,term));}
  return orderVisitorLinks(items);
 }
 let renderedCategories, renderedCategory, renderedNewLinkCount, renderedSidebarLinks;
@@ -758,7 +769,7 @@ function schoolProfileValue(){
 
 
 const visitorViewCounts=new Map();
-function paintVisitorViewCounts(){
+function paintVisitorViewCounts(reorder=true){
  const cards=document.querySelectorAll('#list [data-link-id]');
  cards.forEach(card=>{
   let node=card.querySelector('.visitor-view-count');const count=visitorViewCounts.get(card.dataset.linkId);
@@ -767,7 +778,7 @@ function paintVisitorViewCounts(){
   const label='閲覧数 '+count.toLocaleString('ja-JP')+'回';
   if(node.textContent!==label)node.textContent=label;
  });
- if(visitorToken&&view!=='history'&&view!=='recent'&&cards.length>1)reorderLinkCards($('list'),visibleLinks(),'linkId');
+ if(reorder&&visitorToken&&view!=='history'&&view!=='recent'&&cards.length>1)reorderLinkCards($('list'),visibleLinks(),'linkId');
 }
 let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0,visitorLinkSortMode='popular';
 async function refreshLinkViewCounts(force=false){
@@ -802,7 +813,7 @@ function onVisitorCardChanges(records){
  for(const record of records)for(const node of record.removedNodes)removed.add(node);
  for(const record of records)for(const node of record.addedNodes){
   if(node.nodeType===1&&node.matches('.lc-link-card[data-link-id]')&&!removed.has(node)){
-   paintVisitorViewCounts();return;
+   paintVisitorViewCounts(false);return;
   }
  }
 }

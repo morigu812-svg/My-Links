@@ -55,7 +55,7 @@ window.setupLinkBaseViewHistory=({root,read,restore,getSession,getRoute,canLeave
  document.addEventListener('click',e=>{if(bar.contains(e.target))return;if(!restoring){remember();schedule();}},true);
  document.addEventListener('input',()=>{if(!restoring)schedule();},true);
  document.addEventListener('change',()=>{if(!restoring)schedule();},true);
- document.addEventListener('scroll',()=>{if(!scrollFrame&&!restoring)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;remember();});},{capture:true,passive:true});
+ document.addEventListener('scroll',()=>{if(!scrollFrame&&!restoring)scrollFrame=setTimeout(()=>{scrollFrame=0;if(!restoring)remember();},150);},{capture:true,passive:true});
  document.addEventListener('wheel',e=>{if(!bar.contains(e.target)&&!restoring)epoch++;},{passive:true,capture:true});
  document.addEventListener('keydown',e=>{if(!restoring&&!bar.contains(e.target)){epoch++;remember();schedule();}},true);
  document.addEventListener('visibilitychange',schedule);

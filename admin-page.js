@@ -710,7 +710,7 @@ function watchSessionExpiry(deadline, onExpired) {
     return totals;
   }
 
-  function paintAdminCardViewCounts(){
+  function paintAdminCardViewCounts(reorder=true){
     const token=syncAdminViewCountSession();
     const list=$('list'),cards=list.querySelectorAll('.lc-link-card[data-id]');
     for(const card of cards){
@@ -733,7 +733,7 @@ function watchSessionExpiry(deadline, onExpired) {
         if(node.textContent!==label)node.textContent=label;
       }
     }
-    if(token&&state.view!=='recent'&&cards.length>1)reorderLinkCards(list,visibleLinks(),'id');
+    if(reorder&&token&&state.view!=='recent'&&cards.length>1)reorderLinkCards(list,visibleLinks(),'id');
   }
   function fetchAdminViewCounts(force=false){
     const token=syncAdminViewCountSession();
@@ -1061,21 +1061,32 @@ document.getElementById('authSubmit').disabled = false;
     }));
   }
   function recentPublishedLinks(items){const now=Date.now();return items.filter(x=>{const time=Date.parse(x.firstPublishedAt||'');return x.visibleToVisitors===true&&Number.isFinite(time)&&time<=now&&now-time<7*86400000;}).sort((a,b)=>Date.parse(b.firstPublishedAt)-Date.parse(a.firstPublishedAt));}
+const linkSearchCache=new WeakMap();
+function matchesLinkQuery(link,term){
+ const cached=linkSearchCache.get(link);
+ if(cached&&cached.title===link.title&&cached.url===link.url&&cached.memo===link.memo&&cached.category===link.category)
+  return cached.fields.some(value=>value.includes(term));
+ const {title,url,memo,category}=link;
+ const fields=[title,url,memo,category].map(value=>String(value||'').normalize('NFKC').toLowerCase());
+ linkSearchCache.set(link,{title,url,memo,category,fields});
+ return fields.some(value=>value.includes(term));
+}
+const linkTitleOrder=new Intl.Collator('ja',{numeric:true});
 function sortLinksByPopularity(items, counts, mode='popular') {
    const rank = value => Number.isFinite(value) ? Math.max(0,value) : null;
    const stamp = link => String(link.createdAt||'');
    return items.slice().sort((a,b) => {
-    const newest = stamp(b).localeCompare(stamp(a));
+    
     let primary=0;
-    if(mode==='newest')primary=newest;
+    if(mode==='newest')primary=stamp(b).localeCompare(stamp(a));
     else if(mode==='oldest')primary=Number(!stamp(a))-Number(!stamp(b))||stamp(a).localeCompare(stamp(b));
-    else if(mode==='title')primary=String(a.title||'').localeCompare(String(b.title||''),'ja',{numeric:true});
+    else if(mode==='title')primary=linkTitleOrder.compare(String(a.title||''),String(b.title||''));
     else {
      const av=rank(counts.get(String(a.id))),bv=rank(counts.get(String(b.id)));
      // Unknown and hidden counts stay last in both count orders.
      primary=Number(av===null)-Number(bv===null)||(mode==='least'?(av??0)-(bv??0):(bv??0)-(av??0));
     }
-    return primary||newest||String(a.id).localeCompare(String(b.id));
+    return primary||stamp(b).localeCompare(stamp(a))||String(a.id).localeCompare(String(b.id));
    });
   }
   function reorderLinkCards(list, orderedLinks, idKey) {
@@ -1101,7 +1112,7 @@ function sortLinksByPopularity(items, counts, mode='popular') {
     const q = state.query.trim().normalize('NFKC').toLowerCase();
     const items = state.links
       .filter(link => state.category === '__uncategorized__' ? !folderPath(link.category) : (!state.category || folderPath(link.category) === state.category))
-      .filter(link => !q || [link.title, link.url, link.memo, link.category].some(text => String(text || '').normalize('NFKC').toLowerCase().includes(q)));
+      .filter(link => !q || matchesLinkQuery(link,q));
     if(state.view==='recent')return recentPublishedLinks(items);
     syncAdminViewCountSession();
     return sortLinksByPopularity(items,adminViewCounts,adminLinkSortMode);
@@ -1151,7 +1162,7 @@ function sortLinksByPopularity(items, counts, mode='popular') {
     }).join('');
     $('resultCount').textContent = folderChildren.length + ' フォルダー / ' + links.length + ' 件';
     $('list').innerHTML = back + childHtml + linkHtml + (!folderChildren.length && !links.length ? '<div class="empty">このフォルダーは空です。</div>' : '');
-    paintAdminCardViewCounts();
+    paintAdminCardViewCounts(false);
     refreshAdminCardViewCounts();
     
   }
