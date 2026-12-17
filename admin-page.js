@@ -2085,7 +2085,7 @@ function openForm(link) {
     clearTimeout(visitorDirectorySearchTimer);
     visitorDirectorySearchTimer = 0;
     const mode=$('visitorDirectoryState')?.value||'';
-    const eligible=visitorDirectoryEntries.filter(({log})=>mode==='banned'?!!log.banned:mode==='active'?!log.banned:mode==='online'?!!log.lastSeen:mode==='offline'?!log.lastSeen:true);
+    const eligible=!mode?visitorDirectoryEntries:visitorDirectoryEntries.filter(({log})=>mode==='banned'?!!log.banned:mode==='active'?!log.banned:mode==='online'?!!log.lastSeen:mode==='offline'?!log.lastSeen:true);
     const result = visitorDirectoryPageData(eligible,$('visitorDirectorySearch').value,resetPage?0:visitorDirectoryPage);
     visitorDirectoryFiltered = result.filtered;
     visitorDirectoryPage = result.index;
