@@ -177,10 +177,11 @@ window.getLinkCoreAiContext = () => ({
 });
 
 
-let visitorOnlineBusy = false;
+let visitorOnlineBusy = false, queuedPresence = null;
 async function refreshVisitorOnline(active = !document.hidden) {
  const token = visitorToken;
- if (!token || visitorOnlineBusy || visitorDowntimeDialog.open) return;
+ if (!token || visitorDowntimeDialog.open) return;
+ if (visitorOnlineBusy) { queuedPresence={token,active}; return; }
  visitorOnlineBusy = true;
  try {
   const result = await call('pulseVisitorOnline', active, token);
@@ -192,7 +193,12 @@ async function refreshVisitorOnline(active = !document.hidden) {
     : count.toLocaleString('ja-JP') + '人の利用者がオンライン';
  } catch (_) {
   if (token === visitorToken) $('visitorOnlineCount').textContent = 'オンライン人数を確認できません';
- } finally { visitorOnlineBusy = false; }
+ } finally {
+  visitorOnlineBusy = false;
+  const next=queuedPresence;
+  queuedPresence=null;
+  if(next && next.token===visitorToken && (next.token!==token || next.active!==active))void refreshVisitorOnline(next.active);
+ }
 }
 setInterval(() => {
  if(document.hidden)return;
@@ -769,9 +775,10 @@ function paintVisitorViewCounts(){
  });
  if(visitorToken&&view!=='history'&&view!=='recent'&&cards.length>1)reorderLinkCards($('list'),visibleLinks(),'linkId');
 }
-let viewCountsRequest=0,viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0,visitorLinkSortMode='popular';
+let viewCountsRequest=0,queuedCountToken='',viewCountsBusyToken='',viewCountsFetchedToken='',viewCountsFetchedAt=0,visitorLinkSortMode='popular';
 async function refreshLinkViewCounts(force=false){
- const token=visitorToken;if(!token||viewCountsBusyToken===token||visitorDowntimeDialog.open)return;
+ const token=visitorToken;if(!token||visitorDowntimeDialog.open)return;
+ if(viewCountsBusyToken===token){if(force)queuedCountToken=token;return;}
  if(!force&&viewCountsFetchedToken===token&&Date.now()-viewCountsFetchedAt<30000)return;
  const request=++viewCountsRequest;viewCountsBusyToken=token;
  try{
@@ -782,7 +789,14 @@ async function refreshLinkViewCounts(force=false){
   for(const item of result.links||[])if(Number.isFinite(item.count))visitorViewCounts.set(String(item.id),item.count);
   viewCountsFetchedToken=token;viewCountsFetchedAt=Date.now();paintVisitorViewCounts();if(typeof $==='function'&&$('lbCountStatus'))$('lbCountStatus').textContent='閲覧数更新 '+new Date(viewCountsFetchedAt).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'});
  }catch(error){if(token===visitorToken){if(isVisitorAuthError(error))showVisitorLogin();else if(typeof $==='function'&&$('lbCountStatus'))$('lbCountStatus').textContent=viewCountsFetchedAt?'閲覧数：最終取得 '+new Date(viewCountsFetchedAt).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'}):'閲覧数を取得できません';}}
- finally{if(viewCountsBusyToken===token)viewCountsBusyToken='';}
+ finally{
+  if(request===viewCountsRequest){
+   viewCountsBusyToken='';
+   const again=queuedCountToken===token;
+   queuedCountToken='';
+   if(again&&visitorToken===token)void refreshLinkViewCounts(true);
+  }
+ }
 }
 const nicknameDialog=document.createElement('dialog');nicknameDialog.id='visitorNicknameDialog';nicknameDialog.className='chat-profile-dialog';nicknameDialog.innerHTML='<form><h2>ニックネームを設定</h2><p>このブラウザの利用者名として保存します。</p><label>ニックネーム<input id="visitorNicknameInput" maxlength="24" required autocomplete="nickname"></label><p id="visitorNicknameStatus" role="status"></p><button type="submit">保存</button><button type="button" id="visitorNicknameCancel">キャンセル</button></form>';document.body.append(nicknameDialog);
 function paintVisitorNickname(){const name=visitorChatProfile?.nickname||'';$('visitorNicknameBadge').textContent=name?name+'としてログイン中':'ニックネーム設定';}
@@ -1030,6 +1044,17 @@ window.addEventListener('storage',event=>{
  if(visitorToken&&view==='history'&&(event.key===null||event.key.startsWith(historyKeyPrefix())))refreshOpenHistory();
 });
 const clickLogPending=new Set();
+async function saveLinkVisit(id,browser,token,visitId){
+ // GAS deduplicates retries by visit ID. Never replay a click under another login.
+ for(let attempt=0;;attempt++){
+  if(token!==visitorToken || browser!==getNoticeBrowserId())return;
+  try{return await call('recordLinkClick',id,browser,token,visitId);}
+  catch(error){
+   if(attempt>=2 || !/ロックのタイムアウト|lock timeout|サーバーから応答がありません/i.test(error.message))throw error;
+   await new Promise(resolve=>setTimeout(resolve,500*(2**attempt)+Math.random()*700));
+  }
+ }
+}
 const linkVisitDuration=window.createLinkVisitDuration({send:(method,...args)=>call(method,...args),getToken:()=>visitorToken,getBrowserId:()=>getNoticeBrowserId()});
 $('list').addEventListener('click',event=>{
  const anchor=event.target.closest('a[href]');
@@ -1046,20 +1071,29 @@ $('list').addEventListener('click',event=>{
   if(badge)badge.remove();
   setTimeout(render,0);
  }
- if(clickLogPending.has(String(link.id)))return;
- clickLogPending.add(String(link.id));
+ const token=visitorToken,browser=getNoticeBrowserId(),key=token+'|'+link.id;
+ if(clickLogPending.has(key))return;
  const visitId=crypto.randomUUID();
+ clickLogPending.add(key);
  linkVisitDuration.begin(visitId);
- call('recordLinkClick',link.id,getNoticeBrowserId(),visitorToken,visitId)
-  .then(result=>{if(!result||!result.ok)throw new Error('GASから保存完了の応答がありませんでした。');linkVisitDuration.registered(visitId,result);const id=String(link.id);if(visitorViewCounts.has(id)){visitorViewCounts.set(id,visitorViewCounts.get(id)+1);paintVisitorViewCounts();}})
+ saveLinkVisit(link.id,browser,token,visitId)
+  .then(result=>{
+    if(token!==visitorToken){linkVisitDuration.failed(visitId);return;}
+    if(!result?.ok)throw new Error('GASから保存完了の応答がありませんでした。');
+    linkVisitDuration.registered(visitId,result);
+    // A concurrent snapshot may already include this click.
+    if(document.hidden)viewCountsFetchedToken='';
+    else void refreshLinkViewCounts(true);
+  })
   .catch(error=>{
+    if(token!==visitorToken){linkVisitDuration.failed(visitId);return;}
     const message=error&&error.message?error.message:String(error||'不明なエラー');
     linkVisitDuration.failed(visitId);
     console.error('[LINK BASE] click log failed', {linkId:link.id,title:link.title,error});
     if(isVisitorAuthError(error)){showClickLogNotice('利用者認証の期限切れです。ページを再読み込みしてログインし直してください。',true);}
     else showClickLogNotice('クリック履歴を保存できませんでした。時間をおいて再試行してください。',true);
   })
-  .finally(()=>clickLogPending.delete(String(link.id)));
+  .finally(()=>clickLogPending.delete(key));
 });
 
 const NOTICE_BROWSER_KEY='linkCoreNoticeBrowserIdV1';

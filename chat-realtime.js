@@ -19,7 +19,7 @@
         try { data = JSON.parse(xhr.responseText); }
         catch (_) { reject(new Error('チャットの中継が未設定、または応答が不正です。Renderの /chat-api/* Rewriteを確認してください。')); return; }
         if (xhr.status < 200 || xhr.status >= 300) {
-          reject(new Error(data?.message || 'チャット通信に失敗しました（HTTP ' + xhr.status + '）。'));
+          reject(Object.assign(new Error(data?.message || 'チャット通信に失敗しました（HTTP ' + xhr.status + '）。'),{status:xhr.status}));
         } else resolve(data);
       };
       xhr.onerror = () => reject(new Error('チャットの中継に接続できませんでした。'));
@@ -84,10 +84,13 @@
           signal: AbortSignal.timeout(10000)
         });
         const data = await response.json();
+        if (response.status === 401 && authSession === session) authSession = undefined;
         if (!response.ok) throw new Error(data?.message || 'Supabaseとの通信に失敗しました。');
-        if (current === generation && action === 'read') verifiedDirect = true;
+        if (current !== generation) throw new Error('チャット接続が終了しました。');
+        if (action === 'read') verifiedDirect = true;
         return data;
       } catch (error) {
+        if (error.status === 401 && authSession === session) authSession = undefined;
         if (directOnly) {
           if (error instanceof TypeError || ['AbortError', 'TimeoutError'].includes(error.name)) {
             throw new Error('Supabaseに直接接続できませんでした。通信環境を確認してください。');
@@ -165,7 +168,7 @@
               } else joined.delete(topic);
             }));
         }
-        renewal = setTimeout(() => authorize(current), Math.max(5000, session.expiresAt - Date.now() - 35000));
+        renewal = setTimeout(() => authorize(current), Math.max(5000, session.expiresAt - Date.now() - 29000));
       } catch (_) {
         if (current === generation) renewal = setTimeout(() => authorize(current), 15000);
       }
@@ -191,6 +194,7 @@
           signal: AbortSignal.timeout(10000)
         });
         const data = await response.json();
+        if (response.status === 401 && authSession === session) authSession = undefined;
         if (!response.ok) throw new Error(data?.message || '個人トークに接続できませんでした。');
         if (current !== generation) throw new Error('チャット接続が終了しました。');
         return data;

@@ -43,7 +43,8 @@ async function run(){
  const transport=new Function('chatRequest','crypto','return ({'+method+'});')((action,params)=>params,{randomUUID:()=> 'default-id'});
  assert.equal(transport.send('staff','x','',undefined,'reply-id','fixed-id').message_id,'fixed-id');
  assert.equal(transport.send('public','x','').message_id,'default-id');
- assert.ok(source.includes('staffOutgoing.clear();'));assert.ok(read('sw.js').includes('staff-optimistic18'));
+ assert.ok(source.includes('staffOutgoing.clear();'));const script=read('admin.html').match(/chat-realtime[.]js[?]v=[a-zA-Z0-9_.-]+/);
+ assert.ok(script && read('sw.js').includes("'./"+script[0]+"'"),'service worker must match the deployed staff chat transport');
  console.log('PASS: immediate silent text and reply display, exact UUID echo reconciliation, error recovery, draft and room isolation, transport compatibility');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

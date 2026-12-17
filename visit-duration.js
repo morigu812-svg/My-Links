@@ -20,7 +20,13 @@
           if(!item.registered && now()-item.clicked < 30000)continue;
           if(!valid(item) || item.browser !== getBrowserId()) {queue = queue.filter(x => x !== item);save();continue;}
           const token = getToken();if(!token)break;
-          try {const result = await send("completeLinkVisit",item.id,item.seconds,item.browser,token);if(!result?.ok)break;queue = queue.filter(x => x !== item);save();} catch (_) {break;}
+          try {const result = await send("completeLinkVisit",item.id,item.seconds,item.browser,token);if(!result?.ok)break;
+            if(result.missing && now()-item.clicked<120000)continue;
+            queue = queue.filter(x => x !== item);save();} catch (error) {
+            // One rejected duration must not block all subsequent visits.
+            if(!/閲覧時間が記録日時と一致しません|閲覧記録のブラウザIDが一致しません/.test(error.message))break;
+            queue=queue.filter(x=>x!==item);save();
+          }
         }
       } finally {sending = false;scheduleRetry();}
     }

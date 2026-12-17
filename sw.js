@@ -9,12 +9,21 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v4-admin2-prelogin-direct1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v5-session-recovery1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
    （例：https://<user>.github.io/My-Links/）でもカスタムドメインでも動く。 */
 var STATIC_ASSETS = [
+ './visit-duration.js?v=recovery1',
+ './sidebar-customize.js?v=admin-groups1',
+ './link-card-click.js?v=1',
+ './emoji-broadcast.js?v=4',
+ './admin-ux.css?v=1',
+ './admin-audit.js?v=navall3',
+ './admin-audit.css?v=2',
+ './admin-audit-shell.css?v=2',
+ './admin-activity.js?v=2',
  './page-back.js?v=1',
  './view-history.js?v=6',
  './view-history.css?v=5',
@@ -28,7 +37,7 @@ var STATIC_ASSETS = [
  './site-refresh.js?v=1',
  './thumbnail-editor.js?v=720',
  './thumbnail-editor.css?v=1',
- './ui-admin-auth.css?v=login-photo1',
+ './ui-admin-auth.css?v=auth-clean1',
  './ui-admin-directory-history.css?v=profile5',
  './ui-admin-finder-chat.css?v=5',
  './ui-admin-guide-share.css?v=2',
@@ -64,11 +73,11 @@ var STATIC_ASSETS = [
  './assets/wallpapers/lagoon.svg?v=1',
  './assets/wallpapers/dune.svg?v=1',
  './display-mode.js?v=bright1',
- './admin-navigation.css?v=1',
+ './admin-navigation.css?v=2',
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
- './admin-page.css?v=4',
- './admin-page.js?v=prelogin-direct1',
+ './admin-page.css?v=inline-pencil1',
+ './admin-page.js?v=inline-pencil1',
  './login-support.js?v=1',
  './login-support.css?v=3',
  './chat-device-notifications.js?v=7',
@@ -76,14 +85,14 @@ var STATIC_ASSETS = [
  './emoji-broadcast.js?v=public-chat-off1',
  './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=prelogin-direct1',
+ './index-page.js?v=recovery1',
  './memos-page.css?v=3',
  './memos-page.js?v=navall3',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
  './visitor-direct-chat.js?v=navall2',
   './visitor-main-panels.js?v=navall1',
-  './broadcasts.js?v=icon-rail1',
+  './broadcasts.js?v=recovery1',
   './broadcasts.css?v=6',
   './virtual/arcade/core.mjs',
   './virtual/arcade/common-ranking.html',
@@ -158,9 +167,8 @@ var STATIC_ASSETS = [
   './admin.html',
   './ai.html',
   './ai-launcher.js',
-  './chat-screenshot.js?v=1',
-  './chat-realtime.js',
-  './chat-realtime.js?v=staff-optimistic18',
+  './chat-screenshot.js?v=clipboard1',
+  './chat-realtime.js?v=recovery1',
   './chat-reply.js?v=links1',
   './chat-reply.css?v=2',
   './chat-preview.js?v=chunks1',

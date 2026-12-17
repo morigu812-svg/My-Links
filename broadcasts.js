@@ -3,17 +3,26 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=(text,fn)=>{const b=el('button',text,'btn');b.type='button';b.onclick=fn;return b;};
  let session,sessionToken='',pending=getToken(),busy=false,items=[],last='',generation=0,dialogRevision=0,announcementRevision=0;
+ let issuing=null;
  async function rpc(operation,payload={},endpoint='link_base_broadcast_api') {
   const token=getToken();if(!token)throw Error('ログインしてください。');
   const current=generation,valid=()=>token===getToken()&&current===generation;
   let credentials=sessionToken===token?session:null;
-  if(!credentials||credentials.expiresAt<Date.now()+15000){credentials=await issueSession();if(!valid())throw Error('ログインが変更されました。');session=credentials;sessionToken=token;}
+  if(!credentials||credentials.expiresAt<Date.now()+15000){
+   if(!issuing || issuing.token!==token || issuing.generation!==current){
+    const request={token,generation:current,promise:issueSession()};
+    issuing=request;
+   }
+   const request=issuing;
+   try{credentials=await request.promise;}
+   finally{if(issuing===request)issuing=null;}
+   if(!valid())throw Error('ログインが変更されました。');session=credentials;sessionToken=token;}
   if(!valid())throw Error('ログインが変更されました。');
   if(!credentials?.enabled)throw Error('配信サービスに接続できません。');
   const paths=[(location.hostname.endsWith('github.io')?credentials.url:'/chat-api')+'/rest/v1/rpc/'+endpoint];
   let error;
   for(const path of paths){
-   try{const response=await fetch(path,{method:'POST',headers:{apikey:credentials.key,Authorization:'Bearer '+credentials.token,'Content-Type':'application/json'},body:JSON.stringify({operation,payload}),signal:AbortSignal.timeout(15000)});const data=await response.json();if(!response.ok){const e=Error(data.message||'通信に失敗しました');e.server=true;e.code=data.code;throw e;}if(!valid())throw Error('ログインが変更されました。');return data;}
+   try{const response=await fetch(path,{method:'POST',headers:{apikey:credentials.key,Authorization:'Bearer '+credentials.token,'Content-Type':'application/json'},body:JSON.stringify({operation,payload}),signal:AbortSignal.timeout(15000)});if(response.status===401&&session===credentials)session=null;const data=await response.json();if(!response.ok){const e=Error(data.message||'通信に失敗しました');e.server=true;e.code=data.code;throw e;}if(!valid())throw Error('ログインが変更されました。');return data;}
    catch(e){error=e;if(e.server)break;/* Relay missing on GitHub Pages: try direct. */}
   }throw error;
  }
@@ -54,10 +63,10 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  }
  async function refresh(){
   if(busy)return;const token=getToken();if(!token){items=[];last='';session=null;render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();return;}
-  busy=true;
+  const revision=generation;busy=true;
   try{const data=await rpc('list');if(token!==getToken())return;const json=JSON.stringify(data);if(json!==last){items=data;last=json;if(!admin)render();}}
-  catch(e){if(admin&&dialog.open)fail(e);}
-  finally{busy=false;}
+  catch(e){if(revision===generation&&admin&&dialog.open)fail(e);}
+  finally{busy=false;if(revision!==generation&&getToken())void refresh();}
  }
  function answer(item){
   const revision=open(item.title);dialog.append(el('p',item.body));const form=el('form');
