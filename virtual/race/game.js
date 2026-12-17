@@ -69,7 +69,18 @@ const traffic=[];for(let i=0;i<6;i++){const mesh=car(i%2?0x7b55de:0x2f86a3);mesh
 const sectorNames=['NEON DOWNTOWN','SKY FOREST','OCEAN BRIDGE','LIGHT TUNNEL'];
 const sceneryDummy=new THREE.Object3D(),trees=new THREE.InstancedMesh(new THREE.ConeGeometry(8,26,6),new THREE.MeshStandardMaterial({color:0x46b9a0,roughness:.8}),100);
 for(let i=0;i<100;i++){const f=frame(.255+(i/100)*.23),side=i%2?1:-1;sceneryDummy.position.copy(f.p).addScaledVector(f.right,side*(57+(i%5)*13));sceneryDummy.position.y+=6;sceneryDummy.rotation.set(0,i,0);sceneryDummy.scale.setScalar(.7+(i%3)*.25);sceneryDummy.updateMatrix();trees.setMatrixAt(i,sceneryDummy.matrix);}scene.add(trees);
-for(let i=0;i<24;i++){const f=frame(.75+i/24*.23),arch=new THREE.Mesh(new THREE.TorusGeometry(43,.9,5,24,Math.PI),glow(i%2?0xff85da:0x7affed));arch.position.copy(f.p);arch.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(f.right,f.up,f.f));scene.add(arch);}
+// Keep independent bounds for each short section of track.
+const archGeometry=new THREE.TorusGeometry(43,.9,5,24,Math.PI);
+const archMaterial=glow(0xffffff);
+for(let start=0;start<24;start+=4){
+ const arches=new THREE.InstancedMesh(archGeometry,archMaterial,4);
+ for(let j=0;j<4;j++){
+  const i=start+j,f=frame(.75+i/24*.23);
+  arches.setMatrixAt(j,new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f.right,f.up,f.f))).setPosition(f.p));
+  arches.setColorAt(j,new THREE.Color(i%2?0xff85da:0x7affed));
+ }
+ scene.add(arches);
+}
 const ocean=new THREE.Mesh(new THREE.PlaneGeometry(4700,2200),new THREE.MeshStandardMaterial({color:0x187d9c,metalness:.7,roughness:.22,emissive:0x092e4b}));ocean.rotation.x=-Math.PI/2;const oceanFrame=frame(.62);ocean.position.set(oceanFrame.p.x,oceanFrame.p.y-50,oceanFrame.p.z);scene.add(ocean);
 const raceEvents=[{u:.13,lane:-16,type:'coin',name:'COIN LINE +25 CR'},{u:.34,lane:15,type:'coin',name:'FOREST ORBS +25 CR'},{u:.53,lane:0,type:'jump',name:'SKY JUMP / ENERGY FULL'},{u:.69,lane:-15,type:'coin',name:'OCEAN TREASURE +25 CR'},{u:.86,lane:15,type:'coin',name:'FINAL CHANCE +25 CR'}];
 for(const e of raceEvents){const f=frame(e.u),m=new THREE.Mesh(e.type==='jump'?new THREE.TorusGeometry(10,.7,6,24):new THREE.OctahedronGeometry(3),glow(e.type==='jump'?0x7affdf:0xffcf70));m.position.copy(f.p).addScaledVector(f.right,e.lane).addScaledVector(f.up,5);m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(f.right,f.up,f.f));scene.add(m);e.mesh=m;}

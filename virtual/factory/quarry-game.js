@@ -20,7 +20,11 @@ function cylinder(parent,r,h,color,x,y,z){const m=new T.Mesh(cyl,mat(color));m.s
 function sign(text,x,y,z,color=0xeaf4f7,w=5){const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d');g.fillStyle='#122e3e';g.fillRect(0,0,512,128);g.fillStyle='#'+new T.Color(color).getHexString();g.textAlign='center';g.font='bold 42px sans-serif';g.fillText(text,256,82);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const m=new T.Mesh(new T.PlaneGeometry(w,w/4),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide}));m.position.set(x,y,z);scene.add(m);return m;}
 cube(scene,39,1,29,0x283e46,0,-.65,0);cube(scene,38,.1,28,0x536765,0,-.1,0);const grid=new T.GridHelper(36,18,0x6a7b75,0x596b65);grid.position.y=-.04;scene.add(grid);cube(scene,6,.05,38,0x263947,13,0,2);for(const side of [-1,1])cube(scene,.07,.06,35,0xebd694,13+side*2.8,.04,2,true);for(let z=-15;z<20;z+=3)cube(scene,.1,.07,1.2,0xdde6df,13,.06,z,true);
 // A real quarry face, layered strata and exposed bright ore veins.
-const quarry=new T.Group();quarry.position.set(-10,0,-5);scene.add(quarry);cube(quarry,11,.3,9,0x34434a,0,0,0);for(let i=0;i<18;i++){const x=(i%6-2.5)*1.8,z=-Math.floor(i/6)*1.45,h=1.2+(i*7%5)*.5;const rock=new T.Mesh(rockGeo,mat(i%3===0?0x556d7c:0x737a7a));rock.scale.set(1.5,h,1.3);rock.position.set(x,h*.6,z);quarry.add(rock);if(i%2===0){const ore=new T.Mesh(new T.OctahedronGeometry(.3),mat(0x84efd5,true));ore.position.set(x,h+ .3,z+.55);quarry.add(ore);}}
+const oreGeo=new T.OctahedronGeometry(.3);
+const quarry=new T.Group();quarry.position.set(-10,0,-5);scene.add(quarry);cube(quarry,11,.3,9,0x34434a,0,0,0);for(let i=0;i<18;i++){const x=(i%6-2.5)*1.8,z=-Math.floor(i/6)*1.45,h=1.2+(i*7%5)*.5;const rock=new T.Mesh(rockGeo,mat(i%3===0?0x556d7c:0x737a7a));rock.scale.set(1.5,h,1.3);rock.position.set(x,h*.6,z);quarry.add(rock);if(i%2===0){const ore=new T.Mesh(oreGeo,mat(0x84efd5,true));ore.position.set(x,h+ .3,z+.55);quarry.add(ore);}}
+for(const material of [mat(0x556d7c),mat(0x737a7a),mat(0x84efd5,true)]){
+ batchMeshes(quarry.children.filter(m=>m.material===material));
+}
 for(let i=0;i<4;i++)cube(quarry,11,.16,1.1,i%2?0x9e8c72:0x5f727a,0,1+i*.65,-4.2);
 sign('① 採掘場',-10,6,-5,0xa9ffe7,6);
 // Workshop and manual refining bench. Automating adds visible parallel processing units.
@@ -32,7 +36,7 @@ const truck=new T.Group();truck.position.set(13,.2,0);scene.add(truck);cube(truc
 const cargoMeshes=[];for(let i=0;i<24;i++){const m=cube(truck,.65,.65,.65,0xe3be7e,(i%3-1)*.75,1.4+Math.floor(i/12)*.7,-2.5+Math.floor(i%12/3)*.8);cargoMeshes.push(m);}
 const advancedPlant=new T.Group();scene.add(advancedPlant);const factoryGlass=new T.MeshStandardMaterial({color:0x73bacc,metalness:.6,roughness:.2,transparent:true,opacity:.65});for(const x of [-2.6,0,2.6]){const tower=new T.Group();tower.position.set(x,0,-7);advancedPlant.add(tower);const body=new T.Mesh(box,factoryGlass);body.scale.set(2,5.5,2.4);body.position.y=3;tower.add(body);for(let floor=0;floor<5;floor++){cube(tower,2.2,.1,2.6,0x9beedc,0,.6+floor*1.1,0,true);for(const side of [-1,1])cube(tower,.12,1,.12,0xe2f2f6,side,1+floor*1.1,1.2);}cylinder(tower,.65,1,0xe7c785,0,6,0);cube(tower,.12,2,.12,0xa7e0e8,0,7,0);}advancedPlant.visible=s.refiners>=3;
 const cratesRaw=[],cratesGoods=[];for(let i=0;i<20;i++){cratesRaw.push(cube(scene,.38,.38,.38,0x8cdbc5,-3.2+(i%4)*.42,.3+Math.floor(i/8)*.4,-2.2+Math.floor(i%8/4)*.42));cratesGoods.push(cube(scene,.42,.42,.42,0xffcd80,2+(i%4)*.45,.3+Math.floor(i/8)*.45,-2.2+Math.floor(i%8/4)*.45));}
-function batchBoxes(items){
+function batchMeshes(items){
  const first=items[0],parent=first.parent;
  const batch=new T.InstancedMesh(first.geometry,first.material,items.length);
  items.forEach((mesh,i)=>{mesh.updateMatrix();batch.setMatrixAt(i,mesh.matrix);parent.remove(mesh);});
@@ -40,12 +44,14 @@ function batchBoxes(items){
  parent.add(batch);
  return batch;
 }
-const cargoBatch=batchBoxes(cargoMeshes),rawBatch=batchBoxes(cratesRaw),goodsBatch=batchBoxes(cratesGoods);
+const cargoBatch=batchMeshes(cargoMeshes),rawBatch=batchMeshes(cratesRaw),goodsBatch=batchMeshes(cratesGoods);
 
 const player=new T.Group();scene.add(player);cube(player,.64,.75,.42,0x6bc7b4,0,1.05,0);cube(player,.42,.43,.4,0xe2ba97,0,1.65,0);cube(player,.53,.13,.52,0xe9c989,0,1.92,.02);for(const x of [-.12,.12])cube(player,.05,.06,.02,0x172738,x,1.7,.21);const arms=[];for(const x of [-.43,.43]){const arm=new T.Group();arm.position.set(x,1.35,0);cube(arm,.2,.6,.23,0x7dc4b4,0,-.27,0);cube(arm,.2,.2,.22,0xe2ba97,0,-.6,0);player.add(arm);arms.push(arm);}const legs=[];for(const x of [-.18,.18]){const leg=new T.Group();leg.position.set(x,.75,0);cube(leg,.24,.65,.28,0x2b4b61,0,-.3,0);cube(leg,.27,.16,.42,0x172c3d,0,-.6,.08);player.add(leg);legs.push(leg);}const backpack=cube(player,.55,.6,.35,0xa17b4a,0,1.1,-.32);
 const pickaxe=new T.Group();pickaxe.position.set(0,-.5,.12);cube(pickaxe,.07,.85,.07,0xb48b56,0,-.25,.05);cube(pickaxe,.65,.12,.13,0xc7e0e3,0,-.68,.05);cube(pickaxe,.1,.3,.12,0x9bb6c2,.27,-.8,.05);arms[1].add(pickaxe);
 const carried=cube(player,.3,.3,.3,0xffcc82,0,1.35,.45);carried.visible=false;
-for(let i=0;i<15;i++){const a=i/15*Math.PI*2,rock=new T.Mesh(rockGeo,mat(0x263b4c));rock.position.set(Math.sin(a)*40,3,Math.cos(a)*35);rock.scale.set(6,5+i%4,5);scene.add(rock);}
+const perimeterRocks=[];
+for(let i=0;i<15;i++){const a=i/15*Math.PI*2,rock=new T.Mesh(rockGeo,mat(0x263b4c));rock.position.set(Math.sin(a)*40,3,Math.cos(a)*35);rock.scale.set(6,5+i%4,5);scene.add(rock);perimeterRocks.push(rock);}
+batchMeshes(perimeterRocks);
 let shown={refiners:0,loaders:0,miners:0};function refreshMachines(){for(const type of ['refiners','loaders','miners'])for(let i=shown[type];i<Math.min(6,s[type]);i++){const root=new T.Group();scene.add(root);if(type==='refiners'){root.position.set(-2.5+i*.95,0,-3.3);cube(root,.8,1.8,1.1,0x355d75,0,1,0);cylinder(root,.29,.7,0xf9c574,0,2.1,0);cube(root,.48,.65,.04,0xffdb92,0,1,.57,true);cube(root,.9,.12,1.2,0xadc8d1,0,1.9,0);}if(type==='loaders'){root.position.set(9.3+i%3*.55,0,-.6-Math.floor(i/3)*1.1);cube(root,.55,2,.55,0xc9a96a,0,1,0);cube(root,1.5,.2,.25,0xdfc393,.5,2,0);cube(root,.13,1.1,.13,0xacc3cc,1.1,1.5,0);}if(type==='miners'){root.position.set(-14+(i%3)*3,0,-8-Math.floor(i/3)*2);cube(root,2,1,2,0x28495e,0,.8,0);cube(root,.3,2.5,.3,0xb2c8cd,0,2,0);cube(root,2.2,.25,.25,0xf0c36e,1,3.1,0);const drill=new T.Mesh(new T.ConeGeometry(.4,1.8,8),mat(0xc0d9dd));drill.position.set(1.9,2.1,0);drill.rotation.z=Math.PI;root.add(drill);root.userData.drill=drill;}root.userData.type=type;machines.push(root);shown[type]++;}}
 refreshMachines();
 const ray=new T.Raycaster(),pointer=new T.Vector2(),groundPlane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3(),drag=new Map();
