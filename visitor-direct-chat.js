@@ -184,6 +184,22 @@
     let uploadId = null;
     let sendId = null;
     let sendSignature = '';
+    let route=null, active=false;
+    const switchRoom=document.createElement('button');
+    switchRoom.type='button';switchRoom.className='btn';switchRoom.hidden=true;
+    if(layout.review){
+      back.after(switchRoom);
+      switchRoom.onclick=async()=>{
+        if(sending||route===null||!browser||!confirm((resolveBrowserName(browser)||browser)+' のシークレットチャットを'+(active?'オフ':'オン')+'にしますか？'))return;
+        const current=generation;
+        switchRoom.disabled=true;
+        try{
+          await request({operation:'toggle',browser,enabled:!active,route});
+          if(current===generation)open(browser);
+        }catch(e){if(current===generation)status.textContent=e.message;}
+        finally{switchRoom.disabled=false;}
+      };
+    }
     const mediaUrls = new Map();
     const replyStatus = document.createElement('p');
     replyStatus.className = 'visitor-dm-reply-context';
@@ -408,7 +424,7 @@
           rendered = ''; render(true); input.focus();
         });
         actions.append(menu,reply);
-        if (isAdmin && item.own) {
+        if (isAdmin && item.own && !layout.review) {
           const remove = document.createElement('button');
           remove.type = 'button'; remove.className = 'btn danger'; remove.textContent = '送信取消';
           remove.addEventListener('click', async () => {
@@ -434,7 +450,7 @@
           receipt.classList.toggle('is-read', !!item.readByPeer);
           card.append(receipt);
         }
-        if (isAdmin && item.own) {
+        if (isAdmin && item.own && !layout.review) {
           const toggle = document.createElement('button');
           toggle.type = 'button';
           toggle.className = 'btn visitor-dm-require-action';
@@ -535,7 +551,8 @@
             const row=document.createElement('div');row.className='visitor-dm-room-row';
             button.classList.add('visitor-dm-room-open');row.append(button,shortcut);return row;
           }));
-          if (!response.rooms.length) rooms.textContent = 'クリック履歴の「個人トーク」から相手を選べます。';
+          if(layout.review&&!response.rooms.length)rooms.textContent='利用者がいません。';
+          else if (!response.rooms.length) rooms.textContent = 'クリック履歴の「個人トーク」から相手を選べます。';
         } else {
           const response = await request({operation:'read',browser,receipt_ids:visibleReceiptIds()});
           if (!panel.open || current !== generation) return;
@@ -543,6 +560,24 @@
             if (response.browserName) names.set(browser, response.browserName);
             else names.delete(browser);
             title.textContent = (resolveBrowserName(browser) || browser) + 'とのトーク';
+          }
+          const destination=response.route||'';
+          if(route!==null && destination!==route){
+            if(sending)return;
+            open(browser);
+            status.textContent='送信先が変わったため下書きを消去しました。';
+            return;
+          }
+          route=destination;
+          active=!!response.active;
+          chooseFile.hidden=choosePhoto.hidden=presence.hidden=!!response.restricted||!!layout.review;
+          if(layout.review){
+            switchRoom.hidden=false;
+            switchRoom.textContent=active?'シークレットチャットをオフにする':'シークレットチャットをオンにする';
+            form.hidden=!active;
+          }else if(!isAdmin){
+            title.textContent=response.restricted?'送信先 · 最高管理者のみ（テキスト専用）':'管理者との個人トーク';
+            form.hidden=false;
           }
           const requiredIds = new Set(response.requiredReplyIds || []);
           const receipts = new Map((response.receipts || []).map(item => [item.id,item]));
@@ -596,10 +631,12 @@
       presence.textContent = '接続状況を確認中…';
       title.textContent = isList ? '利用者との個人トーク' :
         isAdmin ? (resolveBrowserName(browser) ? resolveBrowserName(browser) + 'とのトーク' : '名前を確認中…') : '管理者との個人トーク';
+      if(layout.review&&isList){title.textContent='シークレットチャット';renderedRooms='';rooms.replaceChildren();}
       rooms.hidden = !isList;
       back.hidden = !isAdmin || isList;
       thread.hidden = isList;
-      form.hidden = isList;
+      route=null;switchRoom.hidden=true;
+      form.hidden = isList || !isAdmin || !!layout.review;
       older.hidden = true;
       status.textContent = '読み込み中…';
       if (!panel.open) { if (layout.main) { layout.onOpen?.(panel); panel.show(); } else panel.showModal(); }
@@ -623,6 +660,7 @@
       try {
         const response = await request({operation:'read',browser,before_cursor:nextCursor});
         if (current !== generation) return;
+        if((response.route||'')!==route)return;
         oldMessages = [...response.messages,...oldMessages];
         nextCursor = response.nextCursor;
         older.hidden = !nextCursor;
@@ -634,7 +672,7 @@
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const message = input.value.trim();
-      if (sending || (!message && !selectedFile) || browser === null) return;
+      if (form.hidden || sending || (!message && !selectedFile) || browser === null) return;
       const current = generation;
       sending = true;
       send.disabled = true;
@@ -666,7 +704,7 @@
         if (sendId && signature !== sendSignature && selectedFile) throw new Error('送信確認が完了していません。元の本文と返信先で再送するか、添付を選び直してください。');
         if (!sendId || signature !== sendSignature) sendId = crypto.randomUUID();
         sendSignature = signature;
-        await request({operation:'send',browser,message,message_id:sendId,reply_to:replyTo,upload_id:selectedFile ? uploadId : null});
+        await request({operation:'send',browser,route,message,message_id:sendId,reply_to:replyTo,upload_id:selectedFile ? uploadId : null});
         if (current !== generation) return;
         if (input.value.trim() === message) input.value = '';
         replyTo = null; manualReply = null; sendId = null; clearAttachment(); replyStatus.textContent = '';

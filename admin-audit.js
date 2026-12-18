@@ -24,7 +24,8 @@ function activityAction(entry) {
 
 function text(node,value){node.textContent=String(value??'')}
 function status(value,error=false){text($('auditStatus'),value);$('auditStatus').classList.toggle('error',error)}
-function wipe(){generation++;verified=false;$('auditLinkSortSettings').hidden=true;token='';logs=[];renderedAuditSignatures=[];$('auditRows').replaceChildren();$('auditExport').disabled=true;for(const id of ['auditTotal','auditActors','auditLinks'])text($(id),'—');try{sessionStorage.removeItem('linkCoreAuditToken');sessionStorage.removeItem('linkCoreAuditExpiresAt')}catch{}}
+let stopReview;
+function wipe(){stopReview?.();generation++;verified=false;$('auditLinkSortSettings').hidden=true;token='';logs=[];renderedAuditSignatures=[];$('auditRows').replaceChildren();$('auditExport').disabled=true;for(const id of ['auditTotal','auditActors','auditLinks'])text($(id),'—');try{sessionStorage.removeItem('linkCoreAuditToken');sessionStorage.removeItem('linkCoreAuditExpiresAt')}catch{}}
 function returnToLogin(){wipe();location.replace('./admin.html?v=audit-role2')}
 if(!/^[0-9a-f-]{72}$/i.test(token)||expiry<=Date.now()){returnToLogin();return;}
 const frame=document.createElement('iframe');frame.hidden=true;frame.loading='eager';frame.title='LINK BASE audit bridge';
@@ -49,6 +50,88 @@ addEventListener('message',event=>{
 frame.src=GAS_URL+'?mode=bridge';document.body.append(frame);
 async function call(method,...args){if(!token||Date.now()>=expiry){returnToLogin();throw Error('監査セッションの期限が切れました。')}let readyTimer;await Promise.race([ready,new Promise((_,reject)=>{readyTimer=setTimeout(()=>reject(Error('接続の準備ができません。GASのデプロイ版を確認してください。')),30000)})]).finally(()=>clearTimeout(readyTimer));return new Promise((resolve,reject)=>{const id=crypto.randomUUID(),timer=setTimeout(()=>{pending.delete(id);reject(Error('応答待ちがタイムアウトしました。再試行してください。'))},30000);pending.set(id,{resolve,reject,timer});bridgeWindow.postMessage({type:'DAILY_CORE_REQUEST',id,method,args:[...args,token]},bridgeOrigin);}).catch(error=>{if(/監査用ログイン|有効期限/.test(error.message))returnToLogin();throw error});}
 let linkSortReady=false,linkSortBusy=false;
+function setupReviewInbox(){
+ const section=document.createElement('details');
+ section.className='audit-section';
+ section.innerHTML=`<summary>シークレットチャット<span data-count aria-live="polite"></span></summary>
+ <form data-setup><label>最高管理者パスワード（K: を除く）<input type="password" required autocomplete="current-password"></label>
+ <button>このブラウザを最高管理者として登録</button></form>
+ <div data-controls hidden><button type="button" data-open>利用者を選ぶ</button>
+ <button type="button" data-remove>登録を解除</button></div>
+ <p role="status"></p>`;
+ $('auditLinkSortSettings').before(section);
+ const find=s=>section.querySelector(s),form=find('form'),status=find('p'),count=find('[data-count]');
+ const key='lb.review.device.v1';
+ let device,enabled=false,chat,busy=false;
+ try{
+   device=localStorage.getItem(key);
+   if(!/^[0-9a-f]{64}$/.test(device||'')){
+     device=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+     localStorage.setItem(key,device);
+   }
+ }catch{status.textContent='端末の保存設定を確認してください。';form.hidden=true;return;}
+ function state(on){
+   enabled=on;
+   form.hidden=on;find('[data-controls]').hidden=!on;
+   status.textContent=on?'オンにした利用者の次の送信から、ここだけに届きます。':'登録は1台のみです。登録すると前の端末は解除されます。';
+   if(!on){badge.hidden=true;count.textContent='';chat?.close();}
+ }
+ async function request(p){
+   try{
+     const result=await call('reviewAdmin',{...p,device,peer:p.browser});
+     if(!verified||Date.now()>=expiry)throw Error('再ログインしてください。');
+     return result;
+   }catch(e){if(/解除されました/.test(e.message))state(false);throw e;}
+ }
+ async function notice(){
+   if(!verified||!enabled||document.hidden||busy)return;
+   busy=true;
+   try{
+     const {unread}=await request({operation:'notice'});
+     if(!enabled)return;
+     count.textContent=unread?'未読 '+unread+'件':'';
+     badge.hidden=!unread;badge.textContent='シークレットチャット · 未読 '+unread+'件';
+   }catch(e){status.textContent=e.message;}finally{busy=false;}
+ }
+ const badge=document.createElement('button');
+ badge.className='btn';badge.style.cssText='position:fixed;right:18px;bottom:24px;z-index:9999;background:#145dc1;color:white;padding:12px 18px;border:0;border-radius:18px;cursor:pointer';badge.hidden=true;
+ badge.setAttribute('aria-live','polite');document.body.append(badge);
+ chat=window.createVisitorDirectChat(async p=>{
+   if(p.operation==='presence')return {online:false};
+   const result=await request(p);
+   if(p.operation==='markRead')void notice();
+   if(p.operation!=='list')return result;
+   const people=new Map(result.people.map(v=>[v.peer,v]));
+   const configs=new Map(result.rooms.map(r=>[r.peer,r]));
+   for(const r of result.rooms)if(!people.has(r.peer))people.set(r.peer,{peer:r.peer});
+   return {rooms:Array.from(people.values(),v=>{
+     const r=configs.get(v.peer);
+     return {browserId:v.peer,browserName:v.name||v.peer,
+       lastMessage:[r?.unread?'未読 '+r.unread+'件':'',r?.active?'オン':'オフ',v.school,v.peer].filter(Boolean).join(' · '),
+       unread:r?.unread||0,active:!!r?.active,updated:r?.updated||0};
+   }).sort((a,b)=>b.unread-a.unread||b.active-a.active||b.updated-a.updated)};
+ },true,{review:true});
+ badge.onclick=find('[data-open]').onclick=()=>{if(enabled)chat.open();};
+ form.onsubmit=async e=>{
+   e.preventDefault();
+   const field=find('input'),password=field.value;field.value='';
+   form.querySelector('button').disabled=true;
+   try{state((await request({operation:'register',password})).registered);void notice();}
+   catch(e){status.textContent=e.message;}finally{form.querySelector('button').disabled=false;}
+ };
+ find('[data-remove]').onclick=async()=>{
+   if(!confirm('この端末の登録を解除しますか？ 専用の会話は通常管理者に転送されません。'))return;
+   try{await request({operation:'unregister'});state(false);badge.hidden=true;}
+   catch(e){status.textContent=e.message;}
+ };
+ form.hidden=true;
+ request({operation:'status'}).then(r=>{state(r.registered);void notice();}).catch(e=>status.textContent=e.message);
+ const timer=setInterval(notice,15000);
+ document.addEventListener('visibilitychange',notice);
+ window.addEventListener('pagehide',()=>chat.close());
+ return ()=>{clearInterval(timer);state(false);badge.remove();section.remove();};
+}
+
 const linkSortModes=['popular','least','newest','oldest','title'];
 function setLinkSortControls(){
  $('auditLinkSortMode').disabled=!verified||!linkSortReady||linkSortBusy;
@@ -96,6 +179,7 @@ $('auditLogout').onclick=async()=>{$('auditLogout').disabled=true;try{await call
 $('auditExport').onclick=()=>{if(!verified||!logs.length||Date.now()>=expiry)return;const escape=value=>{let s=String(value??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};const rows=[['日時（日本時間）','管理者名','ブラウザID','種別','操作','対象','URL'],...logs.map(e=>[date(e.date),e.name,e.browserId,types[e.type]||e.type,activityAction(e),activityTarget(e),e.url])];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(escape).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='admin_activity_'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 function checkExpiry(){if(Date.now()>=expiry)returnToLogin()}setTimeout(checkExpiry,Math.max(0,expiry-Date.now()));document.addEventListener('visibilitychange',checkExpiry);addEventListener('pageshow',checkExpiry);
 (async()=>{try{const result=await call('checkAdminAuditSession');if(!result?.ok||result.role!=='audit')throw Error('監査権限を確認できません。');verified=true;
+ try{stopReview=setupReviewInbox();}catch(error){console.warn('専用受信箱を初期化できません。');}
   if(!document.getElementById('auditImprovementRequests')){const p=document.createElement('details');p.id='auditImprovementRequests';p.className='audit-section';const s=document.createElement('summary');s.textContent='改善リクエストの回答';const body=document.createElement('div');p.append(s,body);$('auditLinkSortSettings').after(p);const load=window.setupLinkBaseImprovementRequests?.({panel:body,reviewer:true,call:(method,...args)=>call(method,...args),getToken:()=>verified?'audit':''});p.addEventListener('toggle',()=>{if(p.open)load?.();});}
 $('auditLinkSortSettings').hidden=false;setLinkSortControls();await load(true);
  window.setupLinkBaseViewHistory?.({root:$('finderWindow'),getSession:()=>verified&&Date.now()<expiry?token:'',getRoute:()=> 'audit',read:()=>({...options(),sections:[...document.querySelectorAll('details.audit-section')].map(d=>d.open)}),historyKey:(route,s)=>[route,s.type,s.browserId,Boolean(s.query),s.start,s.end,s.sections],canLeave:()=>!linkSortBusy,restore:async(route,s)=>{clearTimeout(searchTimer);const sections=[...document.querySelectorAll('details.audit-section')];sections.forEach((d,i)=>d.open=!!s.sections?.[i]);$('auditActor').value=s.browserId||'';$('auditSearch').value=s.query||'';$('auditStart').value=s.start||'';$('auditEnd').value=s.end||'';const target=[...document.querySelectorAll('[data-type]')].find(b=>b.dataset.type===s.type);if(target){activeType=s.type;for(const b of document.querySelectorAll('[data-type]'))b.classList.toggle('selected',b===target);text($('auditTitle'),activeType==='link'?'開いたリンク':activeType==='click'?'クリック履歴':types[activeType]||'すべてのログ');}await load(true);}});}catch(e){status(e.message,true)}})();

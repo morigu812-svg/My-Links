@@ -730,6 +730,9 @@ function getVisitorDirectory(options, adminToken) {
   // Older admin pages only pass the token.
   if (typeof options === 'string' && adminToken === undefined) { adminToken = options; options = null; }
   requireAdmin_(adminToken);
+  return visitorDirectoryData_(options);
+}
+function visitorDirectoryData_(options) {
   if(options && Object.prototype.hasOwnProperty.call(options,'profileBrowserId'))return visitorProfileDetails_(options.profileBrowserId,options);
   const byMessage=!!options&&Object.prototype.hasOwnProperty.call(options,'profilePublicMessageId');
   const messageId=byMessage?options.profilePublicMessageId:'';
@@ -4384,7 +4387,7 @@ function getChatRealtimeSession(viewerToken, browserSecret, staffBrowserId) {
     }
   } else {
     const browser = CacheService.getScriptCache().get('LINK_CORE_VISITOR_DM_' + viewerToken);
-    if (browser && /^[A-Za-z0-9_-]{8,100}$/.test(browser) && visitorDmSessionCurrent_(browser, viewerToken)) {
+    if (browser && /^[A-Za-z0-9_-]{8,100}$/.test(browser) && visitorDmSessionCurrent_(browser, viewerToken) && !reviewRoom_(browser)?.active) {
       directClaims.link_core_visitor_browser = browser;
       topics.push('lc-chat-direct-vb_' + browser);
     }
@@ -4460,6 +4463,10 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     throw new Error('個人トークの識別情報が更新されました。再ログインしてください。');
   }
   const peer = isAdmin ? browser : ownBrowser;
+  const routeState = isAdmin ? null : reviewRoom_(peer);
+  if (routeState?.active) return reviewConversation_(peer,parameters,false,viewerToken);
+  if (!isAdmin && routeState && operation === 'send' && parameters.route !== routeState.route)
+    throw Error('送信先が変わりました。会話を開き直してください。');
   const base = 'link_core_chat?kind=eq.direct&recipient=eq.' + encodeURIComponent('vb_' + peer);
   const author = isAdmin ? '管理者' : '利用者';
   if (operation === 'presence') {
@@ -4595,7 +4602,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     const extraIds = Array.from(new Set(visibleIds)).filter(id => !displayed.has(id));
     const receipts = extraIds.length ? supabaseChatRequest_('get', base + '&id=in.(' + extraIds.join(',') + ')&select=id,readers') : [];
 
-    return {receipts:receipts.map(row => ({id:row.id,
+    return {route:routeState?.route||'',receipts:receipts.map(row => ({id:row.id,
       readByPeer:Array.isArray(row.readers) && row.readers.includes(isAdmin ? 'dm_visitor' : 'dm_admin'),
       readByMe:Array.isArray(row.readers) && row.readers.includes(isAdmin ? 'dm_admin' : 'dm_visitor')})),
       replyRequired:pending.length > 0,requiredReplyIds:pending,browserName:isAdmin ? getClickBrowserNames_().get(peer) || '' : undefined,
@@ -4619,6 +4626,11 @@ function visitorDirectChatProxy(parameters, viewerToken) {
   lock.waitLock(10000);
   try {
     const pending = visitorRequiredReplies_(peer);
+    if (!isAdmin) {
+      const now = reviewRoom_(peer);
+      if (now?.active || now?.route !== routeState?.route || !visitorDmSessionCurrent_(peer,viewerToken))
+        throw Error('送信先が変わりました。会話を開き直してください。');
+    }
     if (replyTo) {
       const targets = supabaseChatRequest_('get', base + '&id=eq.' + replyTo + '&select=id&limit=1');
       if (!targets.length) throw new Error('返信先が見つかりません。');
@@ -4877,6 +4889,7 @@ function visitorDmUpload_(parameters, peer, author, token) {
   const key = visitorDmUploadKey_(id);
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
+    if (author==='利用者' && reviewRoom_(peer)?.active) throw Error('この会話では添付できません。');
     if (parameters.operation === 'uploadStart') {
       const meta = validateStaffAttachmentMeta_(parameters.file);
       const raw = CacheService.getScriptCache().get(key);
@@ -7665,4 +7678,173 @@ function visitorLoginSupport(browser,secret,action,message,expectedSession) {
     if(!latest||latest.id!==state.id||latest.id!==expectedSession||latest.inbox!==inbox)return {active:false};
     loginSupportAppend_(latest,'visitor',message);loginSupportSave_(key,latest);return loginSupportView_(latest);
   }finally{lock.releaseLock();}
+}
+
+// Dedicated storage keeps restricted messages out of Supabase's shared direct
+// inbox, realtime topics, push queue and regular administrator exports.
+const REVIEW_ROOM_ = 'LB_REVIEW_ROOM_';
+const REVIEW_DEVICE_ = 'LB_REVIEW_DEVICE';
+function reviewRoom_(peer) {
+  return JSON.parse(PropertiesService.getScriptProperties().getProperty(REVIEW_ROOM_ + peer) || 'null');
+}
+function reviewDevice_(secret) {
+  const digest = privateChatBrowserId_(secret);
+  if (!digest) throw Error('端末の登録を確認してください。');
+  return privateChatBrowserId_(adminAuditCredentialGeneration_({hash:null,legacy:digest + auditGeneration_()}));
+}
+function reviewLock_(work) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try { return work(); } finally { lock.releaseLock(); }
+}
+function reviewSheet_(room, create) {
+  const props = PropertiesService.getScriptProperties();
+  let id = props.getProperty('LB_REVIEW_BOOK');
+  if (!id && create) {
+    id = SpreadsheetApp.create('LINK BASE 最高管理者専用').getId();
+    props.setProperty('LB_REVIEW_BOOK', id);
+  }
+  if (!id) throw Error('保存先を確認してください。');
+  const book = SpreadsheetApp.openById(id);
+  let sheet = book.getSheetByName(room.sheet);
+  if (!sheet && create) {
+    sheet = book.insertSheet(room.sheet);
+    sheet.appendRow(['ID','送信日時','送信者','本文(JSON)','返信先','既読']);
+    SpreadsheetApp.flush();
+  }
+  if (!sheet) throw Error('会話を読み込めません。');
+  return sheet;
+}
+function reviewAdmin(p, token) {
+  requireAdminAudit_(token);
+  const props = PropertiesService.getScriptProperties();
+  const proof = reviewDevice_(p.device);
+  const registered = () => proof === props.getProperty(REVIEW_DEVICE_);
+  if (p.operation === 'status') return {registered:registered()};
+  if (p.operation === 'register') {
+    const rate = getAuthRateState_('ADMIN');
+    checkAuthRateLimit_(rate);
+    const credential = readAdminAuditCredential_(props);
+    if (!verifyAdminAuditPassword_(p.password,credential)) {
+      recordAuthFailure_(rate,'AUDIT');
+      throw Error('最高管理者パスワードを確認してください。');
+    }
+    clearAuthFailures_(rate);
+    return reviewLock_(() => {
+      requireAdminAudit_(token);
+      props.setProperty(REVIEW_DEVICE_,proof);
+      return {registered:true};
+    });
+  }
+  if (!registered()) throw Error('最高管理者のブラウザ登録が解除されました。');
+  if (p.operation === 'unregister') return reviewLock_(() => {
+    if (registered()) props.deleteProperty(REVIEW_DEVICE_);
+    return {registered:false};
+  });
+  if (p.operation === 'list' || p.operation === 'notice') {
+    const settings = props.getProperties();
+    const rooms = Object.keys(settings).filter(k=>k.startsWith(REVIEW_ROOM_)).map(k=>{
+      const r=JSON.parse(settings[k]);
+      return {peer:k.slice(REVIEW_ROOM_.length),active:r.active,unread:r.unread,updated:r.updated};
+    });
+    if (p.operation === 'notice') return {unread:rooms.reduce((n,r)=>n+r.unread,0)};
+    const people = visitorDirectoryData_({}).logs.map(v=>({peer:v.browserId,name:v.browserName||v.nickname||'',school:v.school}));
+    return {rooms,people};
+  }
+  const peer = p.peer;
+  if (typeof peer!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(peer)) throw Error('利用者を選んでください。');
+  if (p.operation === 'toggle') return reviewLock_(()=>{
+    if (!registered()) throw Error('端末を確認してください。');
+    let room = reviewRoom_(peer);
+    if (typeof p.enabled!=='boolean'||(room?.route||'')!==p.route) throw Error('設定を再読み込みしてください。');
+    if (p.enabled && !loginSupportInbox_(peer)) throw Error('個人トークの利用登録がありません。');
+    if (!room) {
+      room = {sheet:Utilities.getUuid(),unread:0,updated:0};
+      reviewSheet_(room,true);
+    }
+    room.active = p.enabled;
+    room.route = Utilities.getUuid();
+    const identity = props.getProperty('LINK_CORE_VISITOR_DM_VERSION_'+peer)||'initial';
+    if (p.enabled && room.identity && room.identity!==identity) {
+      room.sheet=Utilities.getUuid();
+      room.unread=0;
+      room.updated=0;
+      reviewSheet_(room,true);
+    }
+    if (p.enabled) room.identity = identity;
+    props.setProperty(REVIEW_ROOM_+peer,JSON.stringify(room));
+    return {ok:true};
+  });
+  return reviewConversation_(peer,p,true,token,registered);
+}
+function reviewConversation_(peer,p,admin,token,registered) {
+  const props=PropertiesService.getScriptProperties();
+  const work=()=>{
+    const room=reviewRoom_(peer);
+    if (admin) {
+      requireAdminAudit_(token);
+      if (!registered()) throw Error('登録が解除されました。');
+      if (!room && p.operation==='read') return {active:false,route:'',messages:[]};
+    } else if (!room?.active || !visitorDmSessionCurrent_(peer,token) ||
+        room.identity!==(props.getProperty('LINK_CORE_VISITOR_DM_VERSION_'+peer)||'initial')) {
+      throw Error('送信先を確認できません。最高管理者に再設定を依頼してください。');
+    }
+    if (!room) throw Error('会話がありません。');
+    if (p.operation==='presence') return {online:false};
+    if (!['send','read','markRead'].includes(p.operation)) throw Error('この会話ではテキストのみ送信できます。');
+    if (p.operation==='send' && (!room.active || p.route!==room.route || p.upload_id))
+      throw Error('送信先が変わりました。会話を開き直してください。');
+    const sheet=reviewSheet_(room,false);
+    const last=sheet.getLastRow();
+    const role=admin?'audit':'visitor';
+    const valid=id=>typeof id==='string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
+    const rowFor=id=>{
+      if (!valid(id)||last<2) return 0;
+      const match=sheet.getRange(2,1,last-1,1).createTextFinder(id).matchEntireCell(true).findNext();
+      return match?match.getRow():0;
+    };
+    if (p.operation==='send') {
+      const body=typeof p.message==='string'?p.message.trim():'';
+      if (!valid(p.message_id)||!body||body.length>1000) throw Error('本文は1〜1000文字で入力してください。');
+      if (rowFor(p.message_id)) return {ok:true};
+      if (p.reply_to!=null&&!rowFor(p.reply_to)) throw Error('返信先を確認してください。');
+      const cache=CacheService.getScriptCache(),key='LINK_CORE_DM_RATE_'+token;
+      if (cache.get(key)) throw Error('少し待ってから再送してください。');
+      cache.put(key,'1',2);
+      room.updated=Date.now();
+      sheet.appendRow([p.message_id,room.updated,role,JSON.stringify(body),p.reply_to||'',false]);
+      SpreadsheetApp.flush();
+      if (!admin) room.unread++;
+      props.setProperty(REVIEW_ROOM_+peer,JSON.stringify(room));
+      return {ok:true};
+    }
+    if (p.operation==='markRead') {
+      if (!Array.isArray(p.message_ids)||p.message_ids.length>100) throw Error('既読対象を確認してください。');
+      const ids=[];
+      for (const id of new Set(p.message_ids)) {
+        const row=rowFor(id);
+        if (!row) continue;
+        const values=sheet.getRange(row,3,1,4).getValues()[0];
+        if (values[0]===role) continue;
+        ids.push(id);
+        if (!values[3]) {
+          sheet.getRange(row,6).setValue(true);
+          if (admin) room.unread=Math.max(0,room.unread-1);
+        }
+      }
+      SpreadsheetApp.flush();
+      if (admin) props.setProperty(REVIEW_ROOM_+peer,JSON.stringify(room));
+      return {ok:true,ids};
+    }
+    const end=Number.isSafeInteger(p.before_cursor)?Math.min(last,p.before_cursor-1):last;
+    const start=Math.max(2,end-99);
+    const rows=end>=start?sheet.getRange(start,1,end-start+1,6).getValues():[];
+    const messages=rows.map(([id,time,sender,body,reply,read])=>{
+      const own=sender===role;
+      return p.summary?{id,own}:{id,own,message:JSON.parse(body),createdAt:new Date(time).toISOString(),
+        replyTo:reply||null,readByPeer:own&&!!read,readByMe:!own&&!!read};
+    });
+    return {active:room.active,restricted:true,route:room.route,messages,nextCursor:start>2?start:null,replyRequired:false};
+  };
+  return ['send','markRead'].includes(p.operation)?reviewLock_(work):work();
 }

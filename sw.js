@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-bright-routing-v6-focus1';
+var CACHE_VERSION = 'link-base-main-bright-routing-v6-chat2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -21,7 +21,7 @@ var STATIC_ASSETS = [
  './link-card-click.js?v=1',
  './emoji-broadcast.js?v=4',
  './admin-ux.css?v=1',
- './admin-audit.js?v=navall3',
+ './admin-audit.js?v=review1',
  './admin-audit.css?v=2',
  './admin-audit-shell.css?v=2',
  './admin-activity.js?v=2',
