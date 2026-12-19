@@ -482,6 +482,40 @@ function linkedAuditFixture(){
   return {...h,c,mainId,subId,otherId,mainSecret,subSecret,main,sub,other,owner,access,grantMain,grantSub,login};
 }
 
+test('a sub browser can grant itself independent access using the highest administrator password',()=>{
+  const {c,access,mainId,subId,owner,props,cache}=linkedAuditFixture();
+  const before=[...cache.keys()].filter(k=>k.startsWith('LINK_CORE_AUDIT_')).length;
+  assert.throws(()=>access('selfGrant',true,{password:'wrong'}));
+  assert.equal(access('status',true).allowed,false);
+  assert.equal(props.has('LB_AUDIT_GRANT_V1_'+subId),false);
+  assert.equal(access('selfGrant',true,{password:'audit-test-password'}).independent,true);
+  assert.equal(access('status',true).allowed,true);
+  assert.equal(props.has('LB_AUDIT_GRANT_V1_'+mainId),false);
+  assert.equal([...cache.keys()].filter(k=>k.startsWith('LINK_CORE_AUDIT_')).length,before);
+  const session=access('open',true);
+  assert(c.checkAdminAuditSession(session.token).delegated);
+  assert.throws(()=>access('open',true,{secret:'f'.repeat(64)}));
+  assert.throws(()=>access('linkedList',true));
+  const grant=c.manageAuditBrowsers({operation:'list'},owner).items.find(r=>r.id===subId);
+  c.manageAuditBrowsers({operation:'revoke',id:subId,serial:grant.serial},owner);
+  assert.throws(()=>c.checkAdminAuditSession(session.token));
+});
+
+test('independently authorized subs survive main revocation but lose access on unlink or password rotation',()=>{
+  const {c,access,grantMain,mainId,owner,props}=linkedAuditFixture();
+  grantMain();access('selfGrant',true,{password:'audit-test-password'});
+  const a=access('open',true);
+  const grant=c.manageAuditBrowsers({operation:'list'},owner).items.find(r=>r.id===mainId);
+  c.manageAuditBrowsers({operation:'revoke',id:mainId,serial:grant.serial},owner);
+  assert(c.checkAdminAuditSession(a.token).ok);
+  access('unlink',true);
+  assert.throws(()=>c.checkAdminAuditSession(a.token));
+  access('selfGrant',true,{password:'audit-test-password'});
+  const b=access('open',true);
+  props.set(LEGACY_PROPERTY,'rotated');
+  assert.throws(()=>c.checkAdminAuditSession(b.token));
+});
+
 test('linked browsers require main approval and their own secret before audit access',()=>{
   const {c,access,grantMain,grantSub,subId,mainId,mainSecret,subSecret,main,sub,other,props}=linkedAuditFixture();
   assert.equal(access('request',true).linked,true);

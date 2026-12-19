@@ -6089,13 +6089,38 @@ function adminAuditAccess(p, token) {
   if (!actor || !validStaffBrowserId_(id) || actor.browserId !== id || !validStaffBrowserId_(actor.identityId) || !proof) {
     throw Error('このブラウザで管理者に再ログインしてください。');
   }
+  if (p.operation === 'selfGrant') {
+    // Reuse the dedicated login's password verification and authentication rate limit.
+    const owner=authenticateAdmin('K:'+(typeof p.password==='string'?p.password:''),false,{supportsAuditLogin:true});
+    try {
+      return reviewLock_(() => {
+        requireAdmin_(token);
+        if(requireAdminAudit_(owner.token))throw Error('最高管理者パスワードで認証してください。');
+        PropertiesService.getScriptProperties().setProperty(AUDIT_GRANT_PREFIX_+id,JSON.stringify({
+          proof,generation:auditGeneration_(),serial:Utilities.getUuid()
+        }));
+        return {allowed:true,independent:true};
+      });
+    } finally {
+      revokeNightSession_(owner.token);
+      CacheService.getScriptCache().remove('LINK_CORE_AUDIT_'+owner.token);
+    }
+  }
   const generation = auditGeneration_();
   const linked = actor.identityId !== id;
   const parent = linked ? auditGrant_(actor.identityId, generation) : null;
-  const grant = linked ? linkedAuditGrant_(id, generation) : auditGrant_(id, generation);
-  const allowed = !!grant && grant.proof === proof && (!linked || grant.parentId === actor.identityId);
+  const directGrant = auditGrant_(id,generation);
+  const inheritedGrant = linked ? linkedAuditGrant_(id,generation) : null;
+  const independent = !!directGrant && directGrant.proof === proof;
+  const grant = independent ? directGrant : inheritedGrant;
+  const inherited = !independent && !!inheritedGrant && inheritedGrant.proof === proof && inheritedGrant.parentId === actor.identityId;
+  const allowed = independent || inherited;
   if (p.operation === 'unlink') {
-    if (linked && allowed) PropertiesService.getScriptProperties().deleteProperty(AUDIT_LINKED_PREFIX_ + id);
+    if (linked && allowed) {
+      const props=PropertiesService.getScriptProperties();
+      props.deleteProperty(AUDIT_LINKED_PREFIX_ + id);
+      if(independent)props.deleteProperty(AUDIT_GRANT_PREFIX_+id);
+    }
     return {ok:true};
   }
   if (['linkedList','linkedGrant','linkedRevoke'].includes(p.operation)) {
@@ -6106,7 +6131,7 @@ function adminAuditAccess(p, token) {
   if (p.operation === 'request') {
     if (allowed) return {allowed:true};
     if (linked) {
-      if (!parent) return {allowed:false, linked:true, message:'連携先のメインブラウザに最高管理者権限がありません。先にメインブラウザを許可してください。'};
+      if (!parent) return {allowed:false, linked:true, message:'メインブラウザに権限がなくても、下の「最高管理者パスワードでこのブラウザを許可」から設定できます。'};
       return reviewLock_(() => {
         requireAdmin_(token);
         const current = auditGrant_(actor.identityId,generation);
@@ -6123,7 +6148,7 @@ function adminAuditAccess(p, token) {
         return {allowed:false,linked:true,code:request.serial.slice(0,8).toUpperCase()};
       });
     }
-    if (grant) throw Error('別の端末が許可されています。最高管理者に解除を依頼してください。');
+    if (directGrant) throw Error('別の端末が許可されています。最高管理者に解除を依頼してください。');
     return reviewLock_(() => {
       const cache = CacheService.getScriptCache(), key = AUDIT_PENDING_PREFIX_ + id;
       const pending = JSON.parse(cache.get(key) || 'null');
@@ -6137,7 +6162,7 @@ function adminAuditAccess(p, token) {
   const auditToken = Utilities.getUuid() + Utilities.getUuid();
   // A delegated session never outlives the admin login or the exact approval that issued it.
   const session = storeSession_('AUDIT', auditToken, generation, {
-    parentAdminToken:[token,id,grant.serial,linked?'linked':'main'].join(':'),
+    parentAdminToken:[token,id,grant.serial,inherited?'linked':'main'].join(':'),
     expiresAt:Math.min(cachedSessionDeadline_('ADMIN',token), Date.now()+SESSION_TTL_SECONDS*1000)
   });
   requireAdminAudit_(auditToken);

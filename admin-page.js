@@ -856,6 +856,7 @@ function watchSessionExpiry(deadline, onExpired) {
     accessEpoch++;
     auditEntry.remove();
     $('staffAuditInfo').textContent = '';
+    $('staffAuditPassword').value = '';
     $('staffLinkedAudit').hidden = true;
     $('staffLinkedAuditList').replaceChildren();
     $('staffNickname').value = '';
@@ -3566,11 +3567,11 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
     return /^[a-f0-9]{64}$/.test(secret || '') ? secret : '';
   }
-  async function checkAuditAccess(operation) {
+  async function checkAuditAccess(operation, password) {
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     const info = $('staffAuditInfo');
     const epoch = ++accessEpoch;
-    if (operation === 'request') info.textContent = '最高管理者権限を確認中…';
+    if (operation === 'request' || operation === 'selfGrant') info.textContent = '最高管理者権限を確認中…';
     $('staffLinkedAudit').hidden = true;
     if (!token) { auditEntry.remove(); return; }
     try {
@@ -3581,7 +3582,9 @@ $('closeChat').addEventListener('click', closeMainChat);
         return;
       }
       const started = Date.now();
-      const result = await window.linkBaseBrowserAccess(GAS_URL,'adminAuditAccess',{operation,id:originalStaffBrowserId,secret},token);
+      const result = await window.linkBaseBrowserAccess(GAS_URL,'adminAuditAccess',{
+        operation,id:originalStaffBrowserId,secret,...(operation==='selfGrant'?{password}:{})
+      },token);
       if (epoch !== accessEpoch || token !== adminSession.getItem(ADMIN_TOKEN_KEY) || secret !== auditBrowserSecret(false)) return;
       if (operation === 'open') {
         if (!result?.delegated || !result.token || !handoffAdminAuditSession(result,started)) throw Error('最高管理者機能を開けませんでした。');
@@ -3644,6 +3647,14 @@ $('closeChat').addEventListener('click', closeMainChat);
     } catch(e) {if(current())status.textContent=e.message;}
   }
   $('staffAuditRefresh').addEventListener('click',()=>void checkAuditAccess('request'));
+  $('staffAuditPasswordForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const field=$('staffAuditPassword'),button=$('staffAuditPasswordSubmit');
+    if(button.disabled||!field.value)return;
+    const password=field.value;field.value='';button.disabled=true;
+    try {await checkAuditAccess('selfGrant',password);}
+    finally {button.disabled=false;}
+  });
   $('staffLinkedAuditRefresh').addEventListener('click',()=>void refreshLinkedAuditBrowsers());
   $('sidebarSettingsFolder').addEventListener('click',()=>void checkAuditAccess('status'));
   addEventListener('storage',event=>{

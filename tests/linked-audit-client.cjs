@@ -70,6 +70,20 @@ test('failed requests show an actionable error instead of a blank confirmation a
   await h.run('request');assert.match(h.$('staffAuditInfo').textContent,/GASを更新/);
 });
 
+test('password setup works on a linked browser and clears the input before transmission',async()=>{
+  const h=client();
+  h.$('staffAuditPassword').value='fixture-owner-password';
+  h.c.window.linkBaseBrowserAccess=async(url,method,p)=>{
+    assert.equal(h.$('staffAuditPassword').value,'');
+    assert.equal(p.operation,'selfGrant');assert.equal(p.password,'fixture-owner-password');
+    assert.equal(p.id,h.subId);
+    return {allowed:true,independent:true};
+  };
+  await h.$('staffAuditPasswordForm').listeners.submit({preventDefault(){}});
+  assert.equal(h.$('staffBrowserSettings').next.id,'openDelegatedAudit');
+  assert.equal(h.$('staffAuditPasswordSubmit').disabled,false);
+});
+
 test('unlinking revokes server access and clears cached identities and audit sessions before reload',async()=>{
   const h=client({allowed:true}),saved=new Map([
     ['linkCoreAuditToken','old-audit'],['linkCoreAuditExpiresAt','future'],['linkCoreStaffChatLinkedBrowser',h.mainId]
