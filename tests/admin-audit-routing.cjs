@@ -8,3 +8,10 @@ test('blocked storage does not navigate with a lost token',()=>{const {c,result}
 test('already expired authentication cannot be handed off',()=>{const {c,result,stored}=setup();assert.throws(()=>c.handoffAdminAuditSession({role:'audit',token:'audit-token',expiresIn:1},Date.now()-10000),/もう一度/);assert.equal(stored.size,0);assert.equal(result.redirect,null)});
 test('pre-protocol normal state is cleared before automatic normal-admin requests',()=>{const begin=html.indexOf('  // Discard pre-role-routing state'),finish=html.indexOf('  const savedExpiry',begin),code=html.slice(begin,finish);const normal=new Map([['normalToken','old-audit-token'],['normalAuth','yes'],['normalExpiry','future']]);const c={ADMIN_ROLE_PROTOCOL_KEY:'protocol',ADMIN_TOKEN_KEY:'normalToken',AUTH_KEY:'normalAuth',ADMIN_EXPIRY_KEY:'normalExpiry',adminSession:{getItem:k=>normal.get(k),removeItem:k=>normal.delete(k)}};vm.createContext(c);vm.runInContext(code,c);assert.equal(normal.size,0)});
 
+test('delegated handoff keeps the parent login for return to settings',()=>{
+ const {c,stored,normal,result}=setup();
+ assert(c.handoffAdminAuditSession({role:'audit',delegated:true,token:'issued',expiresIn:300},Date.now()));
+ assert.equal(normal.get('normalToken'),'old-token');
+ assert.equal(stored.get('linkCoreAuditToken'),'issued');
+ assert.match(result.redirect,/^\.\/admin-audit\.html/);
+});

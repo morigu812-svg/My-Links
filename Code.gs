@@ -24,6 +24,7 @@ const HEADERS = [
  * ?mode=bridge なら GitHub Pages 用の通信窓口、それ以外はGAS画面を返す。
  */
 function doGet(e) {
+  if (e && e.parameter && e.parameter.mode === 'auditBrowser') return auditBrowserBridge_();
   if (e && e.parameter && e.parameter.mode === 'miniRanking') {
     return miniGamesRankingDoGet_(e);
   }
@@ -650,12 +651,18 @@ function sessionGeneration_() {
   return PropertiesService.getScriptProperties().getProperty(SESSION_GENERATION_PROPERTY) || 'yes';
 }
 
-function isSessionValid_(role, token) {
+function isSessionValid_(role, token, details) {
   if (typeof token !== 'string' || !/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){2}$/i.test(token)) return false;
   const state=readSessionState_(role,token);
   if(!state)return false;
   const [generation,expiresAt,parentAdminToken]=state.value.split(':');
   if (!(Number(expiresAt) > Date.now() && generation === (role === 'VISITOR' ? visitorSessionGeneration_() : role === 'AUDIT' ? auditGeneration_() : sessionGeneration_()))) return false;
+  if (role === 'AUDIT' && parentAdminToken) {
+    const [,,,id,serial] = state.value.split(':');
+    const grant = auditGrant_(id, generation);
+    if (!grant || !serial || grant.serial !== serial || !isSessionValid_('ADMIN',parentAdminToken)) return false;
+    if (details) details.delegated = true;
+  }
   if ((role==='VISITOR'||role==='MEMO') && parentAdminToken && !isSessionValid_('ADMIN',parentAdminToken))return false;
   if (role==='MEMO'&&!parentAdminToken)return false;
   if (role === 'VISITOR') {
@@ -5836,8 +5843,114 @@ function installAdminAuditPasswordHash_(hash, requireUnset, legacySalt) {
     lock.releaseLock();
   }
 }
-function requireAdminAudit_(token){if(!isSessionValid_('AUDIT',token))throw new Error('監査用ログインの有効期限が切れました。専用パスワードでログインし直してください。');}
-function checkAdminAuditSession(token){requireAdminAudit_(token);return {ok:true,role:'audit'};}
+// This channel serves only the two browser delegation calls. It is independent of bridge.html.
+function auditBrowserBridge_() {
+  return HtmlService.createHtmlOutput(`<!doctype html><meta charset="utf-8"><script>
+    const origin = 'https://link-base2.onrender.com';
+    window.addEventListener('message', event => {
+      if (event.origin !== origin || event.source !== window.top) return;
+      const {type,id,method,params,token} = event.data || {};
+      if (type !== 'LB_ACCESS_CALL' || typeof id !== 'string' || id.length > 64 ||
+          !params || typeof params !== 'object' || typeof token !== 'string' || token.length !== 72) return;
+      const reply = data => window.top.postMessage({type:'LB_ACCESS_REPLY',id,...data},origin);
+      const runner = google.script.run.withSuccessHandler(result => reply({result}))
+        .withFailureHandler(error => reply({error:error.message || '権限を確認できません。'}));
+      if (method === 'adminAuditAccess') runner.adminAuditAccess(params,token);
+      if (method === 'manageAuditBrowsers') runner.manageAuditBrowsers(params,token);
+    });
+    window.top.postMessage({type:'LB_ACCESS_READY'},origin);
+  </script>`).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// The staff code is shared with chat clients. It identifies a request but is never a credential.
+const AUDIT_GRANT_PREFIX_ = 'LB_AUDIT_GRANT_V1_';
+const AUDIT_PENDING_PREFIX_ = 'LB_AUDIT_REQUEST_V1_';
+function auditGrant_(id, generation) {
+  if (!validStaffBrowserId_(id)) return null;
+  const raw = PropertiesService.getScriptProperties().getProperty(AUDIT_GRANT_PREFIX_ + id);
+  if (!raw) return null;
+  const grant = JSON.parse(raw);
+  return grant && grant.generation === generation ? grant : null;
+}
+function requireAdminAudit_(token){const details={};if(!isSessionValid_('AUDIT',token,details))throw new Error('監査用ログインの有効期限が切れました。もう一度認証してください。');return details.delegated===true;}
+function checkAdminAuditSession(token) {
+  return {ok:true, role:'audit', delegated:requireAdminAudit_(token)};
+}
+
+function adminAuditAccess(p, token) {
+  requireAdmin_(token);
+  const actor = activityActor_(token);
+  const id = p && p.id;
+  const proof = privateChatBrowserId_(p && p.secret);
+  if (!actor || !validStaffBrowserId_(id) || actor.browserId !== id || actor.identityId !== id || !proof) {
+    throw Error('メインブラウザで管理者に再ログインしてください。');
+  }
+  const generation = auditGeneration_();
+  const grant = auditGrant_(id, generation);
+  const allowed = !!grant && grant.proof === proof;
+  if (p.operation === 'status') return {allowed};
+  if (p.operation === 'request') {
+    if (allowed) return {allowed:true};
+    if (grant) throw Error('別の端末が許可されています。最高管理者に解除を依頼してください。');
+    return reviewLock_(() => {
+      const cache = CacheService.getScriptCache(), key = AUDIT_PENDING_PREFIX_ + id;
+      const pending = JSON.parse(cache.get(key) || 'null');
+      if (pending && pending.proof !== proof) throw Error('同じIDの申請があります。10分後にもう一度お試しください。');
+      const serial = pending ? pending.serial : Utilities.getUuid();
+      cache.put(key, JSON.stringify({proof, serial}), 600);
+      return {allowed:false, code:serial.slice(0,8).toUpperCase()};
+    });
+  }
+  if (p.operation !== 'open' || !allowed) throw Error('このメインブラウザには最高管理者権限がありません。');
+  const auditToken = Utilities.getUuid() + Utilities.getUuid();
+  // A delegated session never outlives the admin login or the exact approval that issued it.
+  const session = storeSession_('AUDIT', auditToken, generation, {
+    parentAdminToken:[token,id,grant.serial].join(':'),
+    expiresAt:Math.min(cachedSessionDeadline_('ADMIN',token), Date.now()+SESSION_TTL_SECONDS*1000)
+  });
+  requireAdminAudit_(auditToken);
+  auditAdminOperation_(token,'adminAuditAccess');
+  return {ok:true, role:'audit', delegated:true, token:auditToken, ...session};
+}
+
+function manageAuditBrowsers(p, token) {
+  function requireOwner() {
+    if (requireAdminAudit_(token)) throw Error('権限の付与と解除には最高管理者パスワードでのログインが必要です。');
+  }
+  requireOwner();
+  const props = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
+  const generation = auditGeneration_();
+  const name = id => auditShortText_(props.getProperty('LINK_CORE_STAFF_NAME_'+id) || '管理者',40);
+  if (p.operation === 'list') {
+    const items = [];
+    for (const key of props.getKeys()) {
+      if (!key.startsWith(AUDIT_GRANT_PREFIX_)) continue;
+      const id = key.slice(AUDIT_GRANT_PREFIX_.length), grant = auditGrant_(id,generation);
+      if (grant) items.push({id,name:name(id),serial:grant.serial});
+    }
+    return {items};
+  }
+  const id = p.id;
+  if (!validStaffBrowserId_(id)) throw Error('staff- で始まるメインブラウザの連携コードを入力してください。');
+  return reviewLock_(() => {
+    requireOwner();
+    const grant = auditGrant_(id,generation), key = AUDIT_PENDING_PREFIX_ + id;
+    if (p.operation === 'revoke') {
+      if (!grant || grant.serial !== p.serial) throw Error('登録内容が変わりました。一覧を開き直してください。');
+      props.deleteProperty(AUDIT_GRANT_PREFIX_+id);
+      cache.remove(key);
+      return {ok:true};
+    }
+    if (grant) throw Error('このIDはすでに許可されています。');
+    const request = JSON.parse(cache.get(key) || 'null');
+    if (!request) throw Error('対象の管理者画面で「サブブラウザを設定」を開き直してください。');
+    if (p.operation === 'preview') return {name:name(id),serial:request.serial,code:request.serial.slice(0,8).toUpperCase()};
+    if (p.operation !== 'grant' || p.serial !== request.serial) throw Error('申請が変わりました。もう一度確認してください。');
+    props.setProperty(AUDIT_GRANT_PREFIX_+id,JSON.stringify({proof:request.proof,generation,serial:Utilities.getUuid()}));
+    cache.remove(key);
+    return {ok:true};
+  });
+}
 function logoutAdminAuditSession(token){requireAdminAudit_(token);revokeNightSession_(token);CacheService.getScriptCache().remove('LINK_CORE_AUDIT_'+token);return {ok:true};}
 function auditShortText_(value,max){return String(value||'').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,max);}
 function activityActor_(token){let actor=null;try{actor=JSON.parse(CacheService.getScriptCache().get('LINK_CORE_ADMIN_ACTIVITY_'+token)||'null');}catch(_){}if(!actor)return null;const name=PropertiesService.getScriptProperties().getProperty('LINK_CORE_STAFF_NAME_'+actor.identityId);actor.name=auditShortText_(name||actor.name||'管理者',40);return actor;}
@@ -7716,7 +7829,7 @@ function reviewSheet_(room, create) {
   return sheet;
 }
 function reviewAdmin(p, token) {
-  requireAdminAudit_(token);
+  if (requireAdminAudit_(token)) throw Error('シークレットチャットには最高管理者の専用ログインが必要です。');
   const props = PropertiesService.getScriptProperties();
   const proof = reviewDevice_(p.device);
   const registered = () => proof === props.getProperty(REVIEW_DEVICE_);

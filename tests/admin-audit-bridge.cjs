@@ -18,3 +18,47 @@ test('READY emitted while the iframe is appended is not lost',async()=>{const h=
 test('an unrelated frame cannot claim the bridge even from a Google origin',async()=>{const h=setup();h.handlers.message({source:h.unrelated,origin:h.origin,data:{type:'DAILY_CORE_BRIDGE_READY'}});await settle();assert.equal(h.requests.length,0);h.handlers.message({source:h.inner,origin:h.origin,data:{type:'DAILY_CORE_BRIDGE_READY'}});await settle();assert(h.requests.length>0)});
 test('non-Google origins and malformed messages are ignored',async()=>{const h=setup();h.handlers.message({source:h.inner,origin:'https://attacker.example',data:{type:'DAILY_CORE_BRIDGE_READY'}});h.handlers.message({source:h.inner,origin:h.origin,data:null});await settle();assert.equal(h.requests.length,0)});
 test('GAS cannot be rebound to a different descendant after READY',async()=>{const h=setup();h.handlers.message({source:h.inner,origin:h.origin,data:{type:'DAILY_CORE_BRIDGE_READY'}});const second={parent:h.outer,postMessage(){throw Error('bridge rebound')}};h.handlers.message({source:second,origin:h.origin,data:{type:'DAILY_CORE_BRIDGE_READY'}});await settle();assert(h.requests.every(r=>r.receiver===h.inner))});
+
+test('isolated delegation channel accepts only two operations from the admin site and replies to that site',async()=>{
+  const code=fs.readFileSync(__dirname+'/../Code.gs','utf8'),site='https://link-base2.onrender.com';
+  const calls=[],events={},replies=[];
+  const runner={withSuccessHandler(fn){this.ok=fn;return this},withFailureHandler(){return this},
+    adminAuditAccess(){calls.push('admin');this.ok({allowed:true})},manageAuditBrowsers(){calls.push('owner')},
+    deleteLink(){throw Error('unexpected operation')}};
+  const gas={HtmlService:{createHtmlOutput:html=>({setXFrameOptionsMode:()=>html}),XFrameOptionsMode:{ALLOWALL:1}}};
+  vm.runInNewContext(code,gas);
+  const html=gas.doGet({parameter:{mode:'auditBrowser'}});
+  const top={postMessage:(response,target)=>replies.push({response,target})};
+  vm.runInNewContext(html.split('<script>')[1].split('</script>')[0],{
+    window:{top,addEventListener:(name,fn)=>events[name]=fn},google:{script:{run:runner}}
+  });
+  const data={id:'request',type:'LB_ACCESS_CALL',method:'adminAuditAccess',params:{},token:'x'.repeat(72)};
+  for(const origin of ['https://link-base1.onrender.com','https://my-links-test.onrender.com','https://morigu812-svg.github.io']){
+    events.message({source:top,origin,data});
+  }
+  events.message({source:{},origin:site,data});
+  for(const method of ['adminAuditAccess','manageAuditBrowsers','deleteLink'])events.message({source:top,origin:site,data:{...data,method}});
+  assert.deepEqual(calls,['admin','owner']);
+  assert.equal(replies.length,2);
+  assert.ok(replies.every(reply=>reply.target===site));
+  const client={},outer={},handlers={},sent=[];
+  const document={createElement:()=>({contentWindow:outer}),body:{append(){}}};
+  const window={addEventListener:(name,fn)=>handlers[name]=fn};
+  window.top=window;
+  const location={origin:site};
+  vm.runInNewContext(fs.readFileSync(__dirname+'/../admin-browser-access.js','utf8'),{document,window,location,URL,crypto,setTimeout,clearTimeout});
+  const request=window.linkBaseBrowserAccess('https://script.google.com/example','adminAuditAccess',{},data.token);
+  const source={parent:outer,postMessage:(msg,target)=>sent.push({msg,target})};
+  const origin='https://sandbox-script.googleusercontent.com';
+  handlers.message({source:{parent:window,postMessage:()=>assert.fail()},origin,data:replies[0].response});
+  handlers.message({source,origin,data:replies[0].response});
+  await new Promise(setImmediate);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].target,origin);
+  const reply={...replies[1].response,id:sent[0].msg.id};
+  handlers.message({source:{},origin,data:{...reply,error:'wrong source'}});
+  handlers.message({source,origin,data:reply});
+  assert.ok((await request).allowed);
+  location.origin='https://link-base1.onrender.com';
+  await assert.rejects(window.linkBaseBrowserAccess('','adminAuditAccess',{},data.token));
+});

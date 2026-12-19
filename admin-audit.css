@@ -31,3 +31,11 @@ body.audit-page{padding:26px 20px;background:radial-gradient(ellipse at 20% 0,#1
 .audit-table-wrap tbody tr:hover:where(html[data-lc-hover="true"] *){background:#163044}
 @media(max-width:900px){.audit-settings{grid-template-columns:1fr}.audit-page .section-heading h2{font-size:21px}}
 @media(max-width:720px){.audit-page .finder-title{white-space:normal}.audit-role{font-size:9px}.audit-heading-actions{width:100%}.audit-heading-actions .btn{flex:1}.audit-overview strong{font-size:22px}.audit-section summary{padding:12px}.audit-section summary span{flex-basis:100%;margin-left:20px}.audit-section .audit-filters{padding:12px}.audit-table-wrap{max-height:60dvh}.audit-filters .btn{width:100%}}
+
+#auditBrowsers[hidden]{display:none!important}
+#auditBrowsers .audit-filters{padding-block:0 12px}
+#auditBrowserMessage,#auditBrowserList{margin:0 16px 14px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+#auditBrowserMessage:empty{display:none}
+#auditBrowserList>div{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #8197ad44}
+#auditBrowserList span{flex:1;min-width:0}
+#auditBrowserList button{color:#ff9999}

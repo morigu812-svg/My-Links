@@ -25,8 +25,8 @@ function activityAction(entry) {
 function text(node,value){node.textContent=String(value??'')}
 function status(value,error=false){text($('auditStatus'),value);$('auditStatus').classList.toggle('error',error)}
 let stopReview;
-function wipe(){stopReview?.();generation++;verified=false;$('auditLinkSortSettings').hidden=true;token='';logs=[];renderedAuditSignatures=[];$('auditRows').replaceChildren();$('auditExport').disabled=true;for(const id of ['auditTotal','auditActors','auditLinks'])text($(id),'—');try{sessionStorage.removeItem('linkCoreAuditToken');sessionStorage.removeItem('linkCoreAuditExpiresAt')}catch{}}
-function returnToLogin(){wipe();location.replace('./admin.html?v=audit-role2')}
+function wipe(){$('auditBrowsers').hidden=true;$('auditBrowserList').replaceChildren();stopReview?.();generation++;verified=false;$('auditLinkSortSettings').hidden=true;token='';logs=[];renderedAuditSignatures=[];$('auditRows').replaceChildren();$('auditExport').disabled=true;for(const id of ['auditTotal','auditActors','auditLinks'])text($(id),'—');try{sessionStorage.removeItem('linkCoreAuditToken');sessionStorage.removeItem('linkCoreAuditExpiresAt')}catch{}}
+function returnToLogin(){wipe();location.replace('./admin.html?v=browser-grants1')}
 if(!/^[0-9a-f-]{72}$/i.test(token)||expiry<=Date.now()){returnToLogin();return;}
 const frame=document.createElement('iframe');frame.hidden=true;frame.loading='eager';frame.title='LINK BASE audit bridge';
 function isBridgeFrame(source){
@@ -50,6 +50,73 @@ addEventListener('message',event=>{
 frame.src=GAS_URL+'?mode=bridge';document.body.append(frame);
 async function call(method,...args){if(!token||Date.now()>=expiry){returnToLogin();throw Error('監査セッションの期限が切れました。')}let readyTimer;await Promise.race([ready,new Promise((_,reject)=>{readyTimer=setTimeout(()=>reject(Error('接続の準備ができません。GASのデプロイ版を確認してください。')),30000)})]).finally(()=>clearTimeout(readyTimer));return new Promise((resolve,reject)=>{const id=crypto.randomUUID(),timer=setTimeout(()=>{pending.delete(id);reject(Error('応答待ちがタイムアウトしました。再試行してください。'))},30000);pending.set(id,{resolve,reject,timer});bridgeWindow.postMessage({type:'DAILY_CORE_REQUEST',id,method,args:[...args,token]},bridgeOrigin);}).catch(error=>{if(/監査用ログイン|有効期限/.test(error.message))returnToLogin();throw error});}
 let linkSortReady=false,linkSortBusy=false;
+function setupBrowserGrants(){
+ const manage=params=>window.linkBaseBrowserAccess(GAS_URL,'manageAuditBrowsers',params,token);
+ const section=$('auditBrowsers'), form=$('auditBrowserForm'), input=$('auditBrowserId');
+ const list=$('auditBrowserList'), message=$('auditBrowserMessage');
+ let busy=false;
+ section.hidden=false;
+ async function renderGrants(){
+   const {items}=await manage({operation:'list'});
+   if(!verified)return;
+   list.replaceChildren();
+   if(!items.length)list.textContent='許可済みのブラウザはありません。';
+   for(const item of items){
+     const row=document.createElement('div'), label=document.createElement('span'), remove=document.createElement('button');
+     label.textContent=item.name+' · '+item.id;
+     remove.className='btn';remove.type='button';remove.textContent='解除';
+     remove.onclick=()=>run(async()=>{
+       if(!confirm(label.textContent+' の最高管理者権限を解除しますか？'))return;
+       await manage({operation:'revoke',id:item.id,serial:item.serial});
+       message.textContent='解除しました。';
+       await renderGrants();
+     });
+     row.append(label,remove);list.append(row);
+   }
+ }
+ async function run(work){
+   if(!verified||busy)return;
+   busy=true;
+   message.textContent='';
+   form.querySelector('button').disabled=true;
+   try{await work();}catch(e){message.textContent=e.message;}
+   finally{busy=false;form.querySelector('button').disabled=false;}
+ }
+ section.ontoggle=()=>{if(section.open)void run(renderGrants);};
+ form.onsubmit=event=>{
+   event.preventDefault();
+   const id=input.value.trim();
+   void run(async()=>{
+     const preview=await manage({operation:'preview',id});
+     if(!verified||id!==input.value.trim())return;
+     const prompt=preview.name+'\n'+id+'\n確認番号　'+preview.code+'\n\nメインブラウザの確認番号と一致していますか？\n許可すると、操作履歴の閲覧や配信の承認などができるようになります。';
+     if(!confirm(prompt))return;
+     await manage({operation:'grant',id,serial:preview.serial});
+     input.value='';
+     message.textContent='許可しました。対象の管理者画面で「設定」を開き直してください。';
+     await renderGrants();
+   });
+ };
+}
+function setupDelegatedAudit(){
+ const button=$('auditLogout');
+ button.querySelector('.lb-side-title').textContent='管理者画面へ戻る';
+ button.setAttribute('aria-label','管理者画面へ戻る');
+ let checking=false;
+ async function validate(){
+   if(!verified||checking||document.hidden)return;
+   checking=true;
+   try{
+     const result=await call('checkAdminAuditSession');
+     if(!result?.delegated)returnToLogin();
+   }catch{if(verified)returnToLogin();}
+   finally{checking=false;}
+ }
+ setInterval(validate,30000);
+ document.addEventListener('visibilitychange',validate);
+ addEventListener('pageshow',validate);
+}
+
 function setupReviewInbox(){
  const section=document.createElement('details');
  section.className='audit-section';
@@ -179,7 +246,9 @@ $('auditLogout').onclick=async()=>{$('auditLogout').disabled=true;try{await call
 $('auditExport').onclick=()=>{if(!verified||!logs.length||Date.now()>=expiry)return;const escape=value=>{let s=String(value??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};const rows=[['日時（日本時間）','管理者名','ブラウザID','種別','操作','対象','URL'],...logs.map(e=>[date(e.date),e.name,e.browserId,types[e.type]||e.type,activityAction(e),activityTarget(e),e.url])];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(escape).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='admin_activity_'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 function checkExpiry(){if(Date.now()>=expiry)returnToLogin()}setTimeout(checkExpiry,Math.max(0,expiry-Date.now()));document.addEventListener('visibilitychange',checkExpiry);addEventListener('pageshow',checkExpiry);
 (async()=>{try{const result=await call('checkAdminAuditSession');if(!result?.ok||result.role!=='audit')throw Error('監査権限を確認できません。');verified=true;
- try{stopReview=setupReviewInbox();}catch(error){console.warn('専用受信箱を初期化できません。');}
+ if(result.delegated)setupDelegatedAudit();
+ else setupBrowserGrants();
+ if(!result.delegated)try{stopReview=setupReviewInbox();}catch(error){console.warn('専用受信箱を初期化できません。');}
   if(!document.getElementById('auditImprovementRequests')){const p=document.createElement('details');p.id='auditImprovementRequests';p.className='audit-section';const s=document.createElement('summary');s.textContent='改善リクエストの回答';const body=document.createElement('div');p.append(s,body);$('auditLinkSortSettings').after(p);const load=window.setupLinkBaseImprovementRequests?.({panel:body,reviewer:true,call:(method,...args)=>call(method,...args),getToken:()=>verified?'audit':''});p.addEventListener('toggle',()=>{if(p.open)load?.();});}
 $('auditLinkSortSettings').hidden=false;setLinkSortControls();await load(true);
  window.setupLinkBaseViewHistory?.({root:$('finderWindow'),getSession:()=>verified&&Date.now()<expiry?token:'',getRoute:()=> 'audit',read:()=>({...options(),sections:[...document.querySelectorAll('details.audit-section')].map(d=>d.open)}),historyKey:(route,s)=>[route,s.type,s.browserId,Boolean(s.query),s.start,s.end,s.sections],canLeave:()=>!linkSortBusy,restore:async(route,s)=>{clearTimeout(searchTimer);const sections=[...document.querySelectorAll('details.audit-section')];sections.forEach((d,i)=>d.open=!!s.sections?.[i]);$('auditActor').value=s.browserId||'';$('auditSearch').value=s.query||'';$('auditStart').value=s.start||'';$('auditEnd').value=s.end||'';const target=[...document.querySelectorAll('[data-type]')].find(b=>b.dataset.type===s.type);if(target){activeType=s.type;for(const b of document.querySelectorAll('[data-type]'))b.classList.toggle('selected',b===target);text($('auditTitle'),activeType==='link'?'開いたリンク':activeType==='click'?'クリック履歴':types[activeType]||'すべてのログ');}await load(true);}});}catch(e){status(e.message,true)}})();
