@@ -5,7 +5,7 @@ function extract(s,start,end){const a=s.indexOf(start),b=s.indexOf(end,a+start.l
 async function run(){
  // The same response feeds the unread indicator even if the chat is closed.
  let open=false,hidden=false,token='session',revision=0,rendered=[],unreads=[],status={textContent:''},messages=[{id:'a'}];
- const context={adminSession:{getItem:()=>token},ADMIN_TOKEN_KEY:'key',get visitorChatRevision(){return revision},
+ const context={canUse:key=>key==='publicChat',adminSession:{getItem:()=>token},ADMIN_TOKEN_KEY:'key',get visitorChatRevision(){return revision},
   chatLoading:false,document:{get hidden(){return hidden}},loadVisitorChatRead:async()=>{},serverCall:async()=>({messages}),
   adminChatRealtime:null,chatOverlay:{classList:{contains:()=>open}},lastVisitorChatMessages:[],
   renderChatMessages:m=>rendered.push(m),updateVisitorChatUnread:m=>unreads.push(m),$:()=>status};
@@ -22,7 +22,7 @@ async function run(){
  for(const [source,name,end,key,cls] of [[visitor,'paintVisitorViewCounts','let viewCountsRequest','linkId','visitor-view-count'],[admin,'paintAdminCardViewCounts','  function fetchAdminViewCounts','id','admin-view-count']]){
   let writes=0,label='閲覧数 12回',node={get textContent(){return label},set textContent(v){writes++;label=v},remove(){present=false}},present=true;
   const card={dataset:{[key]:'item'},querySelector:s=>s==='.'+cls?(present?node:null):{append(n){node=n;present=true}}};
-  const cards=[card],list={querySelectorAll:()=>cards};
+  const cards=[card],list={querySelectorAll:selector=>selector==='[data-folder-views]'?[]:cards};
   const counts=new Map([['item',12]]);
   const doc={querySelectorAll:()=>cards,createElement:()=>({textContent:''})};
   const paint=new Function('document','$','visitorViewCounts','adminViewCounts','visitorToken','view','state','syncAdminViewCountSession','visibleLinks','reorderLinkCards',extract(source,'function '+name+'()',end)+';return '+name+';')(doc,()=>list,counts,counts,'session','all',{view:'all'},()=> 'session',()=>[],()=>{});
