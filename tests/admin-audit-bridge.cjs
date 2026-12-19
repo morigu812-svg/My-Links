@@ -19,11 +19,11 @@ test('an unrelated frame cannot claim the bridge even from a Google origin',asyn
 test('non-Google origins and malformed messages are ignored',async()=>{const h=setup();h.handlers.message({source:h.inner,origin:'https://attacker.example',data:{type:'DAILY_CORE_BRIDGE_READY'}});h.handlers.message({source:h.inner,origin:h.origin,data:null});await settle();assert.equal(h.requests.length,0)});
 test('GAS cannot be rebound to a different descendant after READY',async()=>{const h=setup();h.handlers.message({source:h.inner,origin:h.origin,data:{type:'DAILY_CORE_BRIDGE_READY'}});const second={parent:h.outer,postMessage(){throw Error('bridge rebound')}};h.handlers.message({source:second,origin:h.origin,data:{type:'DAILY_CORE_BRIDGE_READY'}});await settle();assert(h.requests.every(r=>r.receiver===h.inner))});
 
-test('isolated delegation channel accepts only two operations from the admin site and replies to that site',async()=>{
+test('isolated delegation channel accepts only the delegation and staff desk operations from the admin site and replies to that site',async()=>{
   const code=fs.readFileSync(__dirname+'/../Code.gs','utf8'),site='https://link-base2.onrender.com';
   const calls=[],events={},replies=[];
   const runner={withSuccessHandler(fn){this.ok=fn;return this},withFailureHandler(){return this},
-    adminAuditAccess(){calls.push('admin');this.ok({allowed:true})},manageAuditBrowsers(){calls.push('owner')},
+    adminAuditAccess(){calls.push('admin');this.ok({allowed:true})},manageAuditBrowsers(){calls.push('owner')},staffOwnerDesk(){calls.push('desk')},
     deleteLink(){throw Error('unexpected operation')}};
   const gas={HtmlService:{createHtmlOutput:html=>({setXFrameOptionsMode:()=>html}),XFrameOptionsMode:{ALLOWALL:1}}};
   vm.runInNewContext(code,gas);
@@ -37,8 +37,8 @@ test('isolated delegation channel accepts only two operations from the admin sit
     events.message({source:top,origin,data});
   }
   events.message({source:{},origin:site,data});
-  for(const method of ['adminAuditAccess','manageAuditBrowsers','deleteLink'])events.message({source:top,origin:site,data:{...data,method}});
-  assert.deepEqual(calls,['admin','owner']);
+  for(const method of ['adminAuditAccess','manageAuditBrowsers','staffOwnerDesk','deleteLink'])events.message({source:top,origin:site,data:{...data,method}});
+  assert.deepEqual(calls,['admin','owner','desk']);
   assert.equal(replies.length,2);
   assert.ok(replies.every(reply=>reply.target===site));
   const client={},outer={},handlers={},sent=[];

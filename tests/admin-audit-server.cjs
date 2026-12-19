@@ -459,3 +459,91 @@ test('a main browser needs a matching device and explicit owner approval, revoke
   assert.throws(()=>c.checkAdminAuditSession(active.token));
   assert.throws(()=>access('open',again));
 });
+
+function staffFixture(){
+  const h=harness(),c=h.context;
+  c.SpreadsheetApp.create=()=>({getId:()=> 'private'});
+  c.SpreadsheetApp.flush=()=>{};
+  const book=c.SpreadsheetApp.openById('private'),insert=book.insertSheet;
+  book.insertSheet=n=>{const sheet=insert(n);sheet.appendRow=row=>sheet.rows.push(row);return sheet;};
+  const owner=auditLogin(c,'audit-test-password').token;
+  const login=key=>c.authenticateAdmin('normal-test-password',true,{
+    browserId:'staff-'+'0'.repeat(32),identityId:'staff-'+'0'.repeat(32),staffDevice:key.repeat(64)
+  });
+  const a=login('a'),b=login('b');
+  const rpc=(token,operation,params={})=>c.staffOwnerDesk({operation,...params},token);
+  const id=c.deskMemberId_(a.token);
+  const save=(features,revision=0)=>rpc(owner,'save',{id,features,revision});
+  return {...h,c,a,b,owner,login,rpc,id,save};
+}
+test('fresh admins can view links and reach the owner, no other shared admin APIs',()=>{
+  const {c,a,rpc,owner,cache,props}=staffFixture(),t=a.token;
+  assert.equal(a.links.length,1);
+  assert.equal(a.staffAccess.features.length,0);
+  assert.equal(rpc(t,'read').messages.length,0);
+  assert.equal(rpc(owner,'list').people.length,2);
+  assert.throws(()=>rpc(t,'list'));
+  assert.throws(()=>rpc(t,'save',{features:['edit']}));
+  assert.throws(()=>rpc(t,'broadcast',{action:'list'}));
+  assert.throws(()=>rpc('', 'list'));
+  assert.equal(c.getChatRealtimeSession(t).enabled,false);
+  assert.equal(c.getLinks(t).staffAccess.features.length,0);
+  assert.equal(JSON.stringify([...cache,...props]).includes('a'.repeat(64)),false);
+  for(const fn of [
+    ()=>c.getStaffChatMessages(t),()=>c.getStaffChatPresence(t),()=>c.sendStaffChatMessage('test',t),
+    ()=>c.getChatMessages(t),()=>c.sendChatMessage('test',t),()=>c.visitorDirectChatProxy({operation:'list'},t),
+    ()=>c.getVisitorDirectory({},t),()=>c.getLinkReports(t),()=>c.getClickLogs(t),()=>c.getTrash(t),
+    ()=>c.saveLink({},t),()=>c.deleteLink('l1',t),()=>c.setVisitorBan('visitor01',true,t),
+    ()=>c.logoutAllBrowsers(t),()=>c.getLogDashboard(t),()=>c.getVisitorLoginLogs(t),
+    ()=>c.uploadBgmMp3('',t),()=>c.authenticateMemo('test',t),()=>c.getSecurityEvents(t),
+    ()=>c.adminLoginSupport('visitor01','read','','',t),()=>c.authenticateVisitorFromAdmin('a','b',t)
+  ])assert.throws(fn,/この機能は許可/);
+});
+test('same chat code and same name never mix owner conversations, unread state, or grants',()=>{
+  const {c,a,b,owner,rpc,id,save,login}=staffFixture();
+  const draft={requestId:crypto.randomUUID(),name:'同じ名前',message:'=1+1'};
+  rpc(a.token,'send',draft);rpc(a.token,'send',draft);
+  rpc(b.token,'send',{...draft,message:'another'});
+  assert.equal(rpc(owner,'list').people.filter(p=>p.unread).length,2);
+  assert.throws(()=>rpc(b.token,'read',{id}));
+  const room=rpc(owner,'read',{id});
+  assert.equal(room.messages.length,1);assert.equal(room.messages[0].body,draft.message);
+  assert.equal(rpc(owner,'list').people.filter(p=>p.unread).length,1);
+  rpc(owner,'send',{id,requestId:crypto.randomUUID(),message:'返信'});
+  assert.ok(rpc(a.token,'status').unread);
+  assert.ok(!rpc(b.token,'status').unread);
+  assert.equal(rpc(a.token,'read').messages.at(-1).body,'返信');
+  assert.equal(rpc(b.token,'read').messages.length,1);
+  assert.throws(()=>save(['owner']));
+  save(['edit','clicks']);
+  assert.throws(()=>save(['staff'],0));
+  assert.throws(()=>c.deskRequire_(a.token,['clicks','purge']));
+  c.deskRequire_(a.token,'edit');
+  assert.throws(()=>c.deskRequire_(a.token,'remove'));
+  assert.throws(()=>c.deskRequire_(b.token,'edit'));
+  const next=login('a');c.deskRequire_(next.token,'clicks');
+  assert.equal(rpc(next.token,'read').messages.length,2);
+  save([],1);
+  assert.throws(()=>c.deskRequire_(a.token,'edit'));
+  assert.throws(()=>c.deskRequire_(next.token,'clicks'));
+  assert.equal(rpc(a.token,'status').features.length,0);
+  c.logoutCurrentSession(a.token);
+  assert.throws(()=>rpc(a.token,'read'));
+});
+test('grants for add and edit use the actual row, and partial grants never issue a broad chat credential',()=>{
+  const {c,a,save,rpc,owner,id}=staffFixture();
+  const t=a.token;
+  c.ensureSheet_=()=>({getLastRow:()=>2,getLastColumn:()=>2,getRange:()=>({getDisplayValues:()=>[['l1']],getValues:()=>[['l1','']]})});
+  c.getColumnMap_=()=>({ID:1});
+  c.normalizeUrl_=v=>v;
+  const input={title:'sample',url:'https://example.org',id:'l1'};
+  save(['add']);
+  assert.throws(()=>c.saveLink(input,t),/許可されていません/);
+  save(['edit','staff'],1);
+  assert.throws(()=>c.saveLink({...input,id:crypto.randomUUID()},t),/許可されていません/);
+  assert.equal(c.getChatRealtimeSession(t).enabled,false);
+  assert.throws(()=>rpc(owner,'save',{id,features:['__proto__'],revision:2}));
+  const profile=c.deskProfile_({histories:{clicks:{},logins:{},reports:{}},warning:{},clickActivity:{}},t);
+  assert.equal(Object.keys(profile.histories).length,0);
+  assert.equal(profile.warning,undefined);
+});

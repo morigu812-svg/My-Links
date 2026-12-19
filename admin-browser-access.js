@@ -53,7 +53,7 @@
     if (location.origin !== 'https://link-base2.onrender.com' || window.top !== window) {
       throw Error('この機能は LINK BASE 2 の管理者画面で利用できます。');
     }
-    if (!['adminAuditAccess','manageAuditBrowsers'].includes(method) || !token) throw Error('ログインを確認してください。');
+    if (!['adminAuditAccess','manageAuditBrowsers','staffOwnerDesk'].includes(method) || !token) throw Error('ログインを確認してください。');
     const peer = await (channel ||= connect(url));
     return new Promise((resolve,reject) => {
       const id = crypto.randomUUID();

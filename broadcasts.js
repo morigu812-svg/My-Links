@@ -1,5 +1,5 @@
 /* Announcements and surveys share the existing short-lived, server-issued login. */
-window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPanel,getToken,issueSession}) {
+window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPanel,getToken,issueSession,staffRequest}) {
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=(text,fn)=>{const b=el('button',text,'btn');b.type='button';b.onclick=fn;return b;};
  let session,sessionToken='',pending=getToken(),busy=false,items=[],last='',generation=0,dialogRevision=0,announcementRevision=0;
@@ -7,6 +7,11 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  async function rpc(operation,payload={},endpoint='link_base_broadcast_api') {
   const token=getToken();if(!token)throw Error('ログインしてください。');
   const current=generation,valid=()=>token===getToken()&&current===generation;
+  if(staffRequest){
+    const data=await staffRequest({operation:'broadcast',action:operation,payload,endpoint});
+    if(!valid())throw Error('ログインが変更されました。');
+    return data;
+  }
   let credentials=sessionToken===token?session:null;
   if(!credentials||credentials.expiresAt<Date.now()+15000){
    if(!issuing || issuing.token!==token || issuing.generation!==current){

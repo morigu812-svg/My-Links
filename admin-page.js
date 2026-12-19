@@ -44,6 +44,8 @@
 
   // GAS Webアプリ（?mode=bridge）を隠しiframeで読み込み、postMessageで通信する。
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbyAEr3eYV3r11aZnrnd9rr8xLJ3N5_JmmZ8hHtI2vt9dhlx2vC71ch8a0RwdZSYPr7YIQ/exec';
+  let staffDesk;
+  const canUse=feature=>staffDesk?.allowed(feature)===true;
   const pending = new Map();
   let bridgeWindow = null;
   let bridgeOrigin = '';
@@ -154,6 +156,10 @@
     return request;
   }
   function serverCallRaw(method, ...args) {
+    if(method==='authenticateAdmin'||method==='authenticateAdminWithSupabase'){
+      const i=method==='authenticateAdmin'?2:1;
+      args[i]={...args[i],staffDevice:window.LinkBaseStaffDesk.device()};
+    }
     const protectedMethods = ['submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'renameLinkFolder', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
         'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'adminLoginSupport', 'listPreLoginSupportBrowsers', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if (protectedMethods.includes(method)) {
@@ -184,7 +190,7 @@
     return request.then(value => {
       if (Number.isInteger(value?.bannedCount)) {
         const menu = $('sideBanAppeals');
-        menu.hidden = value.bannedCount === 0;
+        menu.hidden = !canUse('ban');
         if (menu.hidden && activeHistory?.key === 'banAppeals') document.querySelector('[data-view="all"]').click();
       }
       return value;
@@ -273,7 +279,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     document.body.classList.add('auth-locked');
     authField.value='';
-    location.replace(result.delegated ? './admin-audit.html?v=browser-grants1' : './admin-audit.html?v=audit-role2');
+    location.replace(result.delegated ? './admin-audit.html?v=desk1' : './admin-audit.html?v=audit-role2');
     return true;
   }
 
@@ -637,7 +643,7 @@ function watchSessionExpiry(deadline, onExpired) {
   $('sideVisitorDowntime').onclick=async event=>{
     const button=event.currentTarget;if(button.disabled)return;button.disabled=true;downtimePeople.showModal();$('downtimePeopleRows').replaceChildren();$('downtimePeopleStatus').textContent='利用者を読み込み中…';
     const token=adminSession.getItem(ADMIN_TOKEN_KEY);downtimeUsers=[];downtimeUsersToken='';
-    try{const result=await serverCall('getVisitorDirectory',{});if(!token||token!==adminSession.getItem(ADMIN_TOKEN_KEY)||!downtimePeople.open)return;downtimeUsers=result.logs||[];downtimeUsersToken=token;$('downtimeSearch').value='';paintDowntimeUsers();$('downtimePeopleStatus').textContent='利用者を選ぶと、休止時間の確認・変更ができます。';}
+    try{const result=await serverCall('getVisitorDirectory',{downtimeList:true});if(!token||token!==adminSession.getItem(ADMIN_TOKEN_KEY)||!downtimePeople.open)return;downtimeUsers=result.logs||[];downtimeUsersToken=token;$('downtimeSearch').value='';paintDowntimeUsers();$('downtimePeopleStatus').textContent='利用者を選ぶと、休止時間の確認・変更ができます。';}
     catch(error){$('downtimePeopleStatus').textContent=error.message||'取得できませんでした。';}
     finally{button.disabled=false;}
   };
@@ -810,6 +816,7 @@ function watchSessionExpiry(deadline, onExpired) {
     $('adminCounterRefresh').disabled = false;
   }
   async function refreshAdminCounter() {
+    if(!canUse('dashboard'))return;
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     if (!token) return;
     const request = ++counterRequest;
@@ -834,6 +841,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
   let resumeLinkEdit = false;
   function showAdminReauthentication(message) {
+    staffDesk?.init(null);
     resetAdminLoginSupport(true);
     globalThis.LinkBaseChatDeviceNotifications?.reset();
     clearAdminCounter();
@@ -965,6 +973,7 @@ function watchSessionExpiry(deadline, onExpired) {
         throw new Error('GASの応答形式が想定と異なります。GASのデプロイ版を確認してください。');
       }
       const renderStartedAt = performance.now();
+      staffDesk.init(result.staffAccess);
       apply(result);
       scheduleAdminSecondaryReads();
       const renderMs = performance.now() - renderStartedAt;
@@ -1555,6 +1564,7 @@ function openForm(link) {
   }
 
   async function refreshAdminChat() {
+    if(!canUse('publicChat'))return;
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     if (chatLoading || !token || document.hidden) return;
     const revision = visitorChatRevision;
@@ -1626,6 +1636,7 @@ function openForm(link) {
     }
     if (log.browserId && typeof log.browserName === 'string') visitorBrowserNames.set(log.browserId, log.browserName);
     showName(log.browserName || '');
+    nameButton.disabled=!canUse('correction');
     nameButton.addEventListener('click',async()=>{
       if (clickBrowserNameSaving) return;
       const input=window.prompt('ブラウザIDに付ける名前（最大40文字・空欄で解除）',nameButton.dataset.browserName);
@@ -1793,7 +1804,7 @@ function openForm(link) {
         const direct = document.createElement('button');
         direct.type = 'button';
         direct.className = 'btn';
-        direct.textContent = '個人トーク';
+        direct.classList.add('lb-direct-action');direct.textContent = '個人トーク';
         direct.addEventListener('click', () => adminVisitorDirectChat.open(log.browserId,
           browserCell.querySelector('.click-browser-name')?.dataset.browserName || log.browserName || ''));
         actionMenu.append(direct);
@@ -1988,7 +1999,7 @@ function openForm(link) {
     const nextBanned = !log.banned;
     const label = nextBanned ? 'BAN' : 'BAN解除';
     button.type = 'button';
-    button.className = 'btn' + (nextBanned ? ' danger' : '');
+    button.className = 'btn lb-ban-action' + (nextBanned ? ' danger' : '');
     button.textContent = label;
     button.addEventListener('click', async () => {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -2415,14 +2426,14 @@ function openForm(link) {
     }
 
     const footer = make('footer','vp-footer');
-    const chat = make('button','btn','個人トークを開く');
+    const chat = make('button','btn lb-direct-action','個人トークを開く');
     chat.type = 'button';
     chat.addEventListener('click',()=>{
       if (!sourceCurrent()) return closeVisitorProfile();
       closeVisitorProfile();
       adminVisitorDirectChat.open(log.browserId,log.browserName || log.nickname || '');
     });
-    const historyButton = make('button','btn','クリック履歴を開く');
+    const historyButton = make('button','btn lb-click-action','クリック履歴を開く');
     historyButton.type = 'button';
     historyButton.addEventListener('click',()=>{
       if (!sourceCurrent()) return closeVisitorProfile();
@@ -2480,7 +2491,7 @@ function openForm(link) {
     });
     banControl.append(banTitle,banDescription,banButton,banStatus);
     cards.append(banControl);
-    const supportButton=make('button','btn','ログイン前チャット');supportButton.type='button';
+    const supportButton=make('button','btn lb-support-action','ログイン前チャット');supportButton.type='button';
     supportButton.addEventListener('click',()=>{if(!sourceCurrent())return;closeVisitorProfile();openAdminLoginSupport(log.browserId);});
     footer.append(chat,historyButton,supportButton);
     dialog.append(header,scroll,footer);
@@ -2652,14 +2663,14 @@ function openForm(link) {
             }
           }
         });
-        profile.append(button);
+        button.classList.add('lb-correction-action');profile.append(button);
       }
       updateCorrectionControls(false);
     });
     const direct = document.createElement('button');
     direct.type = 'button';
     direct.className = 'btn';
-    direct.textContent = '個人トーク';
+    direct.classList.add('lb-direct-action');direct.textContent = '個人トーク';
     direct.addEventListener('click', () => adminVisitorDirectChat.open(log.browserId, log.browserName));
     const shortcuts = document.createElement('div');
     shortcuts.className = 'directory-corrections';
@@ -2681,7 +2692,7 @@ function openForm(link) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn';
-    button.textContent = 'クリック履歴';
+    button.classList.add('lb-click-action');button.textContent = 'クリック履歴';
     button.setAttribute('aria-haspopup', 'dialog');
     button.addEventListener('click', () => {
       const dialog = document.createElement('dialog');
@@ -2876,7 +2887,7 @@ function openForm(link) {
           remove.type = 'button';
           remove.className = 'btn danger';
           remove.textContent = '削除';
-          remove.disabled = !log.id;
+          remove.classList.add('lb-log-remove');remove.disabled = !log.id;
           remove.addEventListener('click', () => removeVisitorLogins(remove, log.id));
           const cell = row.insertCell();
           cell.className = 'click-log-action';
@@ -2943,6 +2954,7 @@ function openForm(link) {
 
   let linkReportBadgeBusy=false;
   async function refreshLinkReportBadge(){
+    if(!canUse('reports'))return;
     const token=adminSession.getItem(ADMIN_TOKEN_KEY);
     if(!token||document.hidden||linkReportBadgeBusy)return;
     linkReportBadgeBusy=true;
@@ -3227,7 +3239,7 @@ function openForm(link) {
       issue.textContent=issues.length?issues.join('／'):'問題なし';
       const actionCell=document.createElement('td');actionCell.className='trash-actions';
       const open=document.createElement('a');open.className='btn';open.href=item.url;open.target='_blank';open.rel='noopener noreferrer';open.textContent='開く';
-      const remove=document.createElement('button');remove.type='button';remove.className='btn danger';remove.textContent='削除';
+      const remove=document.createElement('button');remove.type='button';remove.className='btn danger diagnosis-remove';remove.textContent='削除';
       remove.addEventListener('click',async()=>{
         if(!confirm('「'+(item.title||'（タイトルなし）')+'」を削除しますか？\nゴミ箱に移動します。'))return;
         await deleteLinkWithUndo({id:item.id,title:item.title});
@@ -4188,6 +4200,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   });
 
   async function refreshStaffChat() {
+    if(!canUse('staff'))return;
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     if (!token || document.hidden) return;
     const startedOpen = staffChat.classList.contains('open');
@@ -4292,6 +4305,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   }
 
   async function refreshStaffPresence() {
+    if(!canUse('staff'))return;
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     if (!token || document.hidden) return;
     if (staffPresencePending) {
@@ -4365,6 +4379,7 @@ $('closeChat').addEventListener('click', closeMainChat);
 
   $('sideStaffChat').addEventListener('click', () => {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY) || $('staffChatSend').disabled) return;
+    if(!canUse('staff')){staffDesk.open();return;}
     openMainChat(staffChat, '管理者専用チャット');
     $('staffChatNotice').hidden = true;
     showStaffTalk(null, '', true);
@@ -4376,6 +4391,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
     if (!adminSession.getItem(ADMIN_TOKEN_KEY) || $('staffChatSend').disabled) return;
     const room = staffNoticeRoom;
+    if(!canUse('staff')){staffDesk.open();return;}
     openMainChat(staffChat, '管理者専用チャット');
     $('staffChatNotice').hidden = true;
     showStaffTalk(room, staffNoticeName, true);
@@ -4460,6 +4476,7 @@ $('closeChat').addEventListener('click', closeMainChat);
     adminVisitorDirectChat.open(latest.browserId, visitorBrowserNames.get(latest.browserId) || '');
   });
   async function checkVisitorPersonalChat() {
+    if(!canUse('direct'))return;
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     if (!token || document.hidden) { personalChatNotice.hidden = true; return; }
     if (personalChatChecking) return;
@@ -4482,6 +4499,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   setInterval(() => { void checkVisitorPersonalChat(); },15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkVisitorPersonalChat(); });
   function openVisitorPersonalChatList() {
+    if(!canUse('direct'))return;
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
     adminVisitorDirectChat.open();
   }
@@ -4490,7 +4508,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   let adminPageRealtimeToken = '';
   function startAdminChatRealtime() {
     adminPageRealtimeToken = adminSession.getItem(ADMIN_TOKEN_KEY);
-    adminChatRealtime?.start();
+    if(['staff','publicChat','direct','broadcast'].every(canUse))adminChatRealtime?.start();
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -5014,8 +5032,9 @@ $('closeChat').addEventListener('click', closeMainChat);
     const token=adminSession.getItem(ADMIN_TOKEN_KEY);
     requestAnimationFrame(()=>setTimeout(()=>{
       if(!token||token!==adminSession.getItem(ADMIN_TOKEN_KEY)||document.hidden)return;
+      void refreshAdminCounter();
       void refreshStaffChat();
-      adminDeviceNotifications?.resume();
+      if(canUse('staff')&&canUse('direct'))adminDeviceNotifications?.resume();
       void checkVisitorPersonalChat();
       void refreshLinkReportBadge();
       startAdminChatRealtime();
@@ -5024,6 +5043,10 @@ $('closeChat').addEventListener('click', closeMainChat);
     },0));
   }
 
+  staffDesk=window.LinkBaseStaffDesk.setup({
+    gas:GAS_URL,mount:mountAdminSettingsPanel,close:closeMainChat,
+    getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||''
+  });
   // 初期読み込みを独立した手順にし、各段階の状態を表示する。
   (async function initializeAdminPage() {
     window.setupAdminActivityTracking?.({call:(method,...args)=>serverCall(method,...args),getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',getContext:()=>({browserId:originalStaffBrowserId||staffBrowserId,identityId:staffBrowserId})});
@@ -5053,6 +5076,7 @@ $('closeChat').addEventListener('click', closeMainChat);
         throw new Error('GASの応答形式が想定と異なります。GASのデプロイ版を確認してください。');
       }
       const renderStartedAt = performance.now();
+      staffDesk.init(result.staffAccess);
       apply(result);
       scheduleAdminSecondaryReads();
       renderMs = performance.now() - renderStartedAt;
@@ -5081,7 +5105,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       setBusy(false);
     }
   })();
-{const start=()=>window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
+{const start=()=>window.setupLinkBaseBroadcasts({admin:true,mountPanel:mountAdminSettingsPanel,staffRequest:p=>staffDesk.request(p),getToken:()=>canUse('broadcast')?adminSession.getItem(ADMIN_TOKEN_KEY)||'':'',issueSession:()=>serverCall('getChatRealtimeSession',adminSession.getItem(ADMIN_TOKEN_KEY),'',staffBrowserId)});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
 
 
   const improvementPanel=document.createElement('div');

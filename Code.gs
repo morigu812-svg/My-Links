@@ -500,12 +500,12 @@ function visitorIdentityRecovery_(code) {
   return request;
 }
 function getVisitorIdentityRecovery(code, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'recovery');
   const request = visitorIdentityRecovery_(code);
   return {browserId:request.browserId, createdAt:request.createdAt};
 }
 function approveVisitorIdentityRecovery(code, adminToken) {
-  requireAdmin_(adminToken, 'approveVisitorIdentityRecovery');
+  requireAdmin_(adminToken, 'approveVisitorIdentityRecovery','recovery');
   const request = visitorIdentityRecovery_(code);
   const path = 'link_core_visitor_chat_identity?browser_id=eq.' + encodeURIComponent(request.browserId);
   const rows = supabaseChatRequest_('get', path + '&select=inbox&limit=1');
@@ -525,7 +525,7 @@ function approveVisitorIdentityRecovery(code, adminToken) {
 }
 
 function authenticateVisitorFromAdmin(browserId,browserSecret,adminToken){
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'visitor');
   const deadline=cachedSessionDeadline_('ADMIN',adminToken);
   const auth=createVisitorSession_(browserId,browserSecret,false,'',{parentAdminToken:adminToken,expiresAt:deadline});
   if(!isSessionValid_('ADMIN',adminToken))throw new Error('管理者ログインの有効期限が切れました。');
@@ -614,7 +614,7 @@ function restoreNightSessionCache_(role, token, state) {
   const expiresAt=Number(state.value.split(':')[1]);
   if(!(expiresAt>Date.now()))return;
   const values={['LINK_CORE_'+role+'_'+token]:state.value};
-  const allowed=role==='VISITOR'?['LINK_CORE_VISITOR_BROWSER_','LINK_CORE_VISITOR_PROFILE_','LINK_CORE_VISITOR_DM_','LINK_CORE_VISITOR_DM_VERSION_']:role==='ADMIN'?['LINK_CORE_ADMIN_ACTIVITY_']:[];
+  const allowed=role==='VISITOR'?['LINK_CORE_VISITOR_BROWSER_','LINK_CORE_VISITOR_PROFILE_','LINK_CORE_VISITOR_DM_','LINK_CORE_VISITOR_DM_VERSION_']:role==='ADMIN'?['LINK_CORE_ADMIN_ACTIVITY_','LB_STAFF_DEVICE_V1_']:[];
   for(const key of allowed)if(typeof state.bindings[key]==='string')values[key+token]=state.bindings[key];
   const cache=CacheService.getScriptCache(), cached=cache.getAll(Object.keys(values)), missing={};
   for(const [key,value] of Object.entries(values))if(cached[key]!==value)missing[key]=value;
@@ -641,9 +641,9 @@ function visitorSessionGeneration_() {
 }
 
 function logoutAllVisitors(adminToken) {
-  requireAdmin_(adminToken, 'logoutAllVisitors');
+  requireAdmin_(adminToken, 'logoutAllVisitors','logout');
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
-  try { requireAdmin_(adminToken); PropertiesService.getScriptProperties().setProperty('LINK_CORE_VISITOR_GENERATION', Utilities.getUuid()); return {ok:true}; }
+  try { requireAdmin_(adminToken,null,'logout'); PropertiesService.getScriptProperties().setProperty('LINK_CORE_VISITOR_GENERATION', Utilities.getUuid()); return {ok:true}; }
   finally { lock.releaseLock(); }
 }
 
@@ -679,7 +679,7 @@ function isVisitorBanned_(browserId) {
   return PropertiesService.getScriptProperties().getProperty('LINK_CORE_BAN_' + browserId) === '1';
 }
 function setVisitorBan(browserId, banned, adminToken) {
-  requireAdmin_(adminToken, 'setVisitorBan');
+  requireAdmin_(adminToken, 'setVisitorBan','ban');
   if (!/^[A-Za-z0-9_-]{8,100}$/.test(String(browserId || '')) || typeof banned !== 'boolean') throw new Error('ブラウザIDまたは設定が不正です。');
   const props = PropertiesService.getScriptProperties();
   const key = 'LINK_CORE_BAN_' + browserId;
@@ -688,7 +688,7 @@ function setVisitorBan(browserId, banned, adminToken) {
 }
 
 function getBanVisitors(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'ban');
   const props = PropertiesService.getScriptProperties();
   const spreadsheet = SpreadsheetApp.openById(props.getProperty(SPREADSHEET_PROPERTY));
   const visitors = new Map();
@@ -736,8 +736,12 @@ function getBanVisitors(adminToken) {
 function getVisitorDirectory(options, adminToken) {
   // Older admin pages only pass the token.
   if (typeof options === 'string' && adminToken === undefined) { adminToken = options; options = null; }
-  requireAdmin_(adminToken);
-  return visitorDirectoryData_(options);
+  if(options?.downtimeList===true){
+    requireAdmin_(adminToken,null,'downtime');
+    return {logs:visitorDirectoryData_({}).logs.map(({browserId,browserName,nickname,school})=>({browserId,browserName,nickname,school}))};
+  }
+  requireAdmin_(adminToken,null,'directory');
+  return deskProfile_(visitorDirectoryData_(options),adminToken);
 }
 function visitorDirectoryData_(options) {
   if(options && Object.prototype.hasOwnProperty.call(options,'profileBrowserId'))return visitorProfileDetails_(options.profileBrowserId,options);
@@ -988,7 +992,7 @@ function logoutCurrentSession(token) {
     try { visitorOnlineSnapshot_(token, browser, false, false); } catch (_) { /* Session revocation must still succeed. */ }
   }
   revokeNightSession_(token);
-  CacheService.getScriptCache().removeAll(['LINK_CORE_ADMIN_' + token, 'LINK_CORE_ADMIN_ACTIVITY_' + token, 'LINK_CORE_VISITOR_' + token, 'LINK_CORE_VISITOR_DM_' + token, 'LINK_CORE_VISITOR_DM_VERSION_' + token, 'LINK_CORE_VISITOR_PROFILE_' + token, 'LINK_CORE_PROFILE_READY_' + token, 'LINK_CORE_VISITOR_BROWSER_' + token]);
+  CacheService.getScriptCache().removeAll(['LINK_CORE_ADMIN_' + token, 'LINK_CORE_ADMIN_ACTIVITY_' + token, 'LB_STAFF_DEVICE_V1_' + token, 'LINK_CORE_VISITOR_' + token, 'LINK_CORE_VISITOR_DM_' + token, 'LINK_CORE_VISITOR_DM_VERSION_' + token, 'LINK_CORE_VISITOR_PROFILE_' + token, 'LINK_CORE_PROFILE_READY_' + token, 'LINK_CORE_VISITOR_BROWSER_' + token]);
   return { ok: true };
 }
 
@@ -1009,7 +1013,7 @@ function logoutAllBrowsers(adminToken) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    requireAdmin_(adminToken, 'logoutAllBrowsers');
+    requireAdmin_(adminToken, 'logoutAllBrowsers','logout');
     PropertiesService.getScriptProperties().setProperty(SESSION_GENERATION_PROPERTY, Utilities.getUuid());
     return { ok: true };
   } finally {
@@ -1017,10 +1021,12 @@ function logoutAllBrowsers(adminToken) {
   }
 }
 
-function requireLinkViewer_(token) {
-  if (typeof token === 'string' && token &&
-      (isSessionValid_('ADMIN', token) ||
-       isSessionValid_('VISITOR', token))) return;
+function requireLinkViewer_(token,feature) {
+  if(isSessionValid_('ADMIN',token)){
+    if(feature)deskRequire_(token,feature);
+    return;
+  }
+  if(isSessionValid_('VISITOR',token))return;
   if (typeof token === 'string' && /^[0-9a-f-]{72}$/i.test(token)) {
     const browser = CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + token);
     if (isVisitorBanned_(browser)) throw new Error('このブラウザは利用を停止されています。管理者にお問い合わせください。');
@@ -1052,7 +1058,8 @@ function authenticateAdminWithSupabase(accessToken, activityContext) {
   if (status !== 200) throw new Error('Supabaseの管理者認証に接続できませんでした。');
   clearAuthFailures_(rateState);
   const token = Utilities.getUuid() + Utilities.getUuid();
-  const session=storeSession_('ADMIN',token,generation,{activityContext});
+  const session=storeSession_('ADMIN',token,generation,{activityContext,bindings:deskBinding_(activityContext)});
+  session.staffAccess=deskLogin_(token);
   auditAdminLogin_(token, activityContext, 'Supabase認証');
   return {ok:true,token,...session};
 }
@@ -1091,7 +1098,8 @@ function authenticateAdmin(password, includeLinks, activityContext) {
   }
   clearAuthFailures_(rateState);
   const token = Utilities.getUuid() + Utilities.getUuid();
-  const session=storeSession_('ADMIN',token,generation,{activityContext});
+  const session=storeSession_('ADMIN',token,generation,{activityContext,bindings:deskBinding_(activityContext)});
+  session.staffAccess=deskLogin_(token);
   auditAdminLogin_(token, activityContext, 'パスワード認証');
 
   // 管理画面だけ、認証成功後に一覧を同じ応答で返す。メモ帳はトークンだけ受け取る。
@@ -1112,12 +1120,13 @@ function authenticateAdmin(password, includeLinks, activityContext) {
 }
 
 /** 書き込み系関数は必ずサーバー側で管理者トークンを検証する。 */
-function requireAdmin_(token, activityMethod) {
+function requireAdmin_(token, activityMethod, feature) {
   if (typeof token !== 'string' || !token ||
       !isSessionValid_('ADMIN', token)) {
     securityEvent_('admin_denied', 'ADMIN');
     throw new Error('管理者ログインが必要です。ログインし直してください。');
   }
+  if (feature) deskRequire_(token,feature);
   if (activityMethod) auditAdminOperation_(token, activityMethod);
 }
 
@@ -1130,7 +1139,7 @@ function visitorChatReadSheet_() {
   return sheet;
 }
 function getAdminVisitorChatRead(browserId, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'publicChat|direct');
   if (!/^staff-[0-9a-f]{32}$/.test(String(browserId || ''))) throw new Error('管理者ブラウザIDが不正です。');
   const sheet = visitorChatReadSheet_();
   const last = sheet.getLastRow();
@@ -1138,7 +1147,7 @@ function getAdminVisitorChatRead(browserId, adminToken) {
   return {ids:sheet.getRange(2,1,last-1,2).getDisplayValues().filter(row=>row[0]===browserId).map(row=>row[1]).slice(-1000)};
 }
 function markAdminVisitorChatRead(browserId, ids, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'publicChat|direct');
   if (!/^staff-[0-9a-f]{32}$/.test(String(browserId || '')) || !Array.isArray(ids) || ids.length>200 ||
       ids.some(id=>typeof id!=='string' || !/^[0-9a-f-]{36}$/i.test(id))) throw new Error('既読情報が不正です。');
   const lock = LockService.getScriptLock();lock.waitLock(10000);
@@ -1188,7 +1197,7 @@ function submitBanAppeal(browserId, text) {
 }
 
 function getBanAppeals(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'ban');
   const sheet = banAppealSheet_(false);
   const last = sheet ? sheet.getLastRow() : 0;
   if (last < 2) return {logs: []};
@@ -1226,7 +1235,7 @@ function submitLinkReport(url, browserId, visitorToken) {
 }
 function getLinkReports(options, adminToken) {
   if(typeof options==='string'&&adminToken===undefined){adminToken=options;options={};}
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'reports');
   const bannedCount = activeBanCount_();
   const sheet = linkReportSheet_(false);
   if (!sheet || sheet.getLastRow() < 2) return {reports:[], unread:0, bannedCount};
@@ -1240,7 +1249,7 @@ function getLinkReports(options, adminToken) {
 function markLinkReportChecked(id, checkedOrToken, adminToken) {
   const checked = typeof checkedOrToken === 'boolean' ? checkedOrToken : true;
   if (typeof checkedOrToken !== 'boolean') adminToken = checkedOrToken;
-  requireAdmin_(adminToken, 'markLinkReportChecked');
+  requireAdmin_(adminToken, 'markLinkReportChecked','reports');
   if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) throw new Error('報告IDが不正です。');
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
@@ -1446,7 +1455,8 @@ function getLinks(viewerToken, options) {
     return visitorLinksForValidatedSession_(viewerToken,browser,options && options.visitorBootstrap===true);
   }
   const performanceData = { authMs: authMs };
-  const result = getLinksForToken_(viewerToken, true, performanceData);
+  const memberId=deskMemberId_(viewerToken);
+  const result = {...getLinksForToken_(viewerToken, true, performanceData),staffAccess:deskSnapshot_(memberId,deskMember_(memberId))};
   if (performanceData) {
     performanceData.serverTotalMs = Date.now() - startedAt;
     performanceData.linkCount = result.links.length;
@@ -1485,7 +1495,7 @@ function visitorLinksForValidatedSession_(token,browser,bootstrap,knownProfile,p
  * リンクを新規作成または更新する。
  */
 function saveLink(input, adminToken) {
-  requireAdmin_(adminToken, 'saveLink');
+  requireAdmin_(adminToken, 'saveLink','add|edit');
   if (!input || typeof input !== 'object') {
     throw new Error('リンクの入力内容がありません。');
   }
@@ -1529,6 +1539,8 @@ function saveLink(input, adminToken) {
     }
 
 
+    // New links already have a client-generated ID. Only the stored row determines the operation.
+    requireAdmin_(adminToken,null,targetRow?'edit':'add');
     let firstPublishedAt=targetRow ? (rowValues[columns['初回公開日時']-1]||'') : '未公開';
     if(firstPublishedAt==='未公開'&&input.visibleToVisitors!==false)firstPublishedAt=now;
     const action = targetRow ? '編集' : '追加';
@@ -1594,11 +1606,11 @@ function planLinkFolderRename_(rows,source,newName){
   return {destination,changes};
 }
 function renameLinkFolder(source,newName,adminToken){
-  requireAdmin_(adminToken,'renameLinkFolder');
+  requireAdmin_(adminToken,'renameLinkFolder','edit');
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   let writing=false;
   try{
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'edit');
     const sheet=ensureSheet_(),columns=getColumnMap_(sheet),last=sheet.getLastRow();
     if(last<2)throw Error('対象のフォルダが見つかりません。');
     const catCol=columns['カテゴリ'],updatedCol=columns['更新日時'],idCol=columns['ID'];
@@ -1705,7 +1717,7 @@ function setVisitorFavorite(linkId, favorite, secret, token) {
  * 管理画面の「元に戻す」は restoreTrash で Trash から Links へ戻す。
  */
 function deleteLink(id, adminToken) {
-  requireAdmin_(adminToken, 'deleteLink');
+  requireAdmin_(adminToken, 'deleteLink','remove');
   const linkId = cleanText_(id, 200);
   if (!linkId) throw new Error('削除するリンクIDがありません。');
 
@@ -1823,7 +1835,7 @@ function trashRowToItem_(row, columns) {
 
 /** ゴミ箱の一覧を返す（新しい削除順）。管理者のみ。 */
 function getTrash(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'trash');
   const sheet = ensureTrashSheet_();
   const columns = getTrashColumnMap_(sheet);
   const lastRow = sheet.getLastRow();
@@ -1843,7 +1855,7 @@ function getTrash(adminToken) {
  * 戻り値は getLinks と同じ形（{links, categories}）で、管理画面の apply() がそのまま使える。
  */
 function restoreTrash(id, adminToken) {
-  requireAdmin_(adminToken, 'restoreTrash');
+  requireAdmin_(adminToken, 'restoreTrash','trash');
   const trashId = cleanText_(id, 200);
   if (!trashId) throw new Error('復元するリンクIDがありません。');
 
@@ -1898,7 +1910,7 @@ function restoreTrash(id, adminToken) {
 
 /** ゴミ箱の1件を完全に削除する（復元不可）。管理者のみ。 */
 function deleteTrashPermanently(id, adminToken) {
-  requireAdmin_(adminToken, 'deleteTrashPermanently');
+  requireAdmin_(adminToken, 'deleteTrashPermanently','trash');
   const trashId = cleanText_(id, 200);
   if (!trashId) throw new Error('削除するリンクIDがありません。');
 
@@ -1926,7 +1938,7 @@ function deleteTrashPermanently(id, adminToken) {
 
 /** ゴミ箱をすべて空にする（復元不可）。管理者のみ。 */
 function emptyTrash(adminToken) {
-  requireAdmin_(adminToken, 'emptyTrash');
+  requireAdmin_(adminToken, 'emptyTrash','trash');
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -2001,7 +2013,7 @@ function getOfficialLinks(viewerToken) {
 }
 
 function saveOfficialLink(input, adminToken) {
-  requireAdmin_(adminToken, 'saveOfficialLink');
+  requireAdmin_(adminToken, 'saveOfficialLink','official');
   if (!input || typeof input !== 'object') throw new Error('公式リンクの入力内容がありません。');
   const id = cleanText_(input.id, 200) || Utilities.getUuid();
   const name = cleanText_(input.name, 200), url = normalizeUrl_(input.url);
@@ -2038,7 +2050,7 @@ function saveOfficialLink(input, adminToken) {
 }
 
 function deleteOfficialLink(id, adminToken) {
-  requireAdmin_(adminToken, 'deleteOfficialLink');
+  requireAdmin_(adminToken, 'deleteOfficialLink','official');
   const linkId = cleanText_(id, 200);
   if (!linkId) throw new Error('削除する公式リンクIDがありません。');
   const lock = LockService.getScriptLock();
@@ -2085,7 +2097,7 @@ function invalidateMemosCache_() {
   CacheService.getScriptCache().remove('LINK_CORE_MEMOS_V1');
 }
 function authenticateMemo(password, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'memos');
   const state = getAuthRateState_('MEMO');
   checkAuthRateLimit_(state);
   const properties = PropertiesService.getScriptProperties();
@@ -2104,7 +2116,7 @@ function authenticateMemo(password, adminToken) {
 }
 
 function requireMemo_(memoToken, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'memos');
   if (typeof memoToken !== 'string' || !/^[0-9a-f-]{72}$/i.test(memoToken))
     throw new Error('メモ帳の認証が必要です。メモ帳を開き直してください。');
   const cache=CacheService.getScriptCache(), key='LINK_CORE_MEMO_'+memoToken;
@@ -2246,7 +2258,7 @@ function ensureChatSheet_() {
   return sheet;
 }
 function getChatMessages(viewerToken) {
-  requireLinkViewer_(viewerToken);
+  requireLinkViewer_(viewerToken,'publicChat');
   return getPublicChatMessages_(viewerToken);
 }
 
@@ -2270,13 +2282,13 @@ function privateChatSheet_(create) {
 
 
 function deleteVisitorChatMessage(messageId, isPrivate, adminToken) {
-  requireAdmin_(adminToken, 'deleteVisitorChatMessage');
+  requireAdmin_(adminToken, 'deleteVisitorChatMessage','publicChat');
   if (typeof messageId !== 'string' || !messageId || messageId.length > 200 ||
       typeof isPrivate !== 'boolean') throw new Error('メッセージIDが不正です。');
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'publicChat');
     requireChatWritable_();
     if (supabaseChatMode_() === 'supabase') {
       supabaseChatDelete_(isPrivate ? 'direct' : 'public', messageId);
@@ -2302,7 +2314,7 @@ function deleteVisitorChatMessage(messageId, isPrivate, adminToken) {
 }
 
 function getPublicChatMessages_(viewerToken) {
-  requireLinkViewer_(viewerToken);
+  requireLinkViewer_(viewerToken,'publicChat');
   if (supabaseChatMode_() === 'supabase') return {messages:supabasePublicMessages_(), screenshotsEnabled:true};
   const cached = readJsonCache_('LINK_CORE_CHAT_MESSAGES_V1');
   if (cached) return cached;
@@ -2335,7 +2347,7 @@ function sendChatMessage(message, viewerToken) {
 }
 
 function sendChatReply(message, chatType, destination, targetId, browserId, messageId, viewerToken) {
-  requireLinkViewer_(viewerToken);
+  requireLinkViewer_(viewerToken,chatType==='staff'?'staff':'publicChat');
   if (supabaseChatMode_() !== 'supabase') throw new Error('引用返信はチャットの移行完了後に利用できます。');
   const body = cleanText_(message, CHAT_MAX_LENGTH);
   if (!body || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(body)) throw new Error('メッセージを確認してください。');
@@ -2354,7 +2366,7 @@ function sendChatReply(message, chatType, destination, targetId, browserId, mess
   if (rate.get(rateKey)) throw new Error('少し待ってから再送してください。');
   const lock = LockService.getScriptLock();lock.waitLock(10000);
   try {
-    requireLinkViewer_(viewerToken);
+    requireLinkViewer_(viewerToken,chatType==='staff'?'staff':'publicChat');
     // 通信が切れた直後に直接送信が完了していても、同じIDで二重投稿しない。
     const existing = supabaseChatRows_({kind:'eq.'+chatType,id:'eq.'+messageId,
       select:'body,recipient,sender,reply_to',limit:1})[0];
@@ -2404,7 +2416,7 @@ function requestVisitorSchoolAndFilterCorrection(browserId, adminToken) {
 }
 
 function requestVisitorProfileCorrection_(browserId, fields, adminToken) {
-  requireAdmin_(adminToken, 'requestVisitorProfileCorrection_');
+  requireAdmin_(adminToken, 'requestVisitorProfileCorrection_','correction');
   if (typeof browserId !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(browserId)) throw new Error('ブラウザIDが不正です。');
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -2520,7 +2532,7 @@ function saveVisitorChatProfile(browserId, school, filter, visitorToken) {
 }
 
 function sendChatScreenshot(image, viewerToken) {
-  requireLinkViewer_(viewerToken);
+  requireLinkViewer_(viewerToken,'publicChat');
   if (typeof image !== 'string' || image.length > CHAT_IMAGE_MAX_LENGTH ||
       !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)) {
     throw new Error('スクリーンショットは JPEG 画像で送信してください。');
@@ -2529,7 +2541,7 @@ function sendChatScreenshot(image, viewerToken) {
 }
 
 function getChatScreenshot(messageId, viewerToken) {
-  requireLinkViewer_(viewerToken);
+  requireLinkViewer_(viewerToken,'publicChat');
   if (typeof messageId !== 'string' || !/^[0-9a-f-]{36}$/.test(messageId)) {
     throw new Error('メッセージIDが不正です。');
   }
@@ -2601,7 +2613,7 @@ function publicChatAuthor_(viewerToken) {
 }
 
 function postPublicChat_(message, viewerToken, image) {
-  requireLinkViewer_(viewerToken);
+  requireLinkViewer_(viewerToken,'publicChat');
   const body = cleanText_(message,CHAT_MAX_LENGTH);
   if(!body)throw new Error('メッセージを入力してください。');
   if(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(body))throw new Error('使用できない制御文字が含まれています。');
@@ -2717,14 +2729,14 @@ function recordLinkClick(linkId, browserId, visitorToken, visitId) {
   }
 }
 function setClickBrowserName(browserId, name, adminToken) {
-  requireAdmin_(adminToken, 'setClickBrowserName');
+  requireAdmin_(adminToken, 'setClickBrowserName','correction');
   const id = cleanText_(browserId, 100);
   const label = cleanText_(name, 40);
   if (!/^[A-Za-z0-9_-]{8,100}$/.test(id)) throw new Error('ブラウザIDが不正です。');
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'correction');
     const sheet = twoColumnRecordsSheet_(CLICK_BROWSER_NAMES_SHEET, ['ブラウザID', '名前'], !!label);
     const row = matchingRecordRows_(sheet, id)[0];
     if (row && label) sheet.getRange(row.getRow(), 2).setValue(safeCell_(label));
@@ -2745,7 +2757,7 @@ function getClickBrowserNames_(spreadsheet) {
 function getClickLogs(options, adminToken) {
   // Keep old callers working while the static site and GAS are updated.
   if (typeof options === 'string' && adminToken === undefined) { adminToken = options; options = {}; }
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'clicks');
   options = options || {};
   const cursor = options.cursor;
   const browser = options.browserId;
@@ -2821,7 +2833,7 @@ function getClickLogs(options, adminToken) {
 
 /* 管理者によるクリック履歴の全削除 */
 function deleteClickLogs(adminToken) {
-  requireAdmin_(adminToken, 'deleteClickLogs');
+  requireAdmin_(adminToken, 'deleteClickLogs',['clicks','purge']);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -2838,7 +2850,7 @@ function deleteClickLogs(adminToken) {
 
 /* 管理者によるクリック履歴の個別削除 */
 function deleteClickLog(logId, adminToken) {
-  requireAdmin_(adminToken, 'deleteClickLog');
+  requireAdmin_(adminToken, 'deleteClickLog',['clicks','purge']);
   const id = cleanText_(logId, 200);
   if (!id) throw new Error('削除対象の履歴IDがありません。');
   const lock = LockService.getScriptLock();
@@ -2879,6 +2891,7 @@ function getNoticeReadCount(noticeId, viewerToken) {
       !isSessionValid_('ADMIN', viewerToken)) {
     throw new Error('既読件数の確認は管理者のみ利用できます。');
   }
+  deskRequire_(viewerToken,'broadcast');
   const id = cleanText_(noticeId,80);
   if (!id) throw new Error('お知らせIDが不正です。');
   const sheet=ensureNoticeReadSheet_(),last=sheet.getLastRow();
@@ -2887,7 +2900,7 @@ function getNoticeReadCount(noticeId, viewerToken) {
   return {count:rows.filter(row=>row[0]===id).length};
 }
 function markNoticeRead(viewerToken, noticeId, browserId) {
-  requireLinkViewer_(viewerToken);
+  requireLinkViewer_(viewerToken,'broadcast');
   const id=cleanText_(noticeId,80),browser=cleanText_(browserId,100);
   if(!id||!/^[A-Za-z0-9_-]{8,100}$/.test(browser))throw new Error('既読情報が不正です。');
   if (!isSessionValid_('ADMIN', viewerToken)) visitorProfileBrowser_(browser, viewerToken);
@@ -3025,7 +3038,7 @@ function checkBatchUrls_(urls) {
  * 診断は読み取り専用で、リンクの追加・変更・削除はしない。
  */
 function diagnoseLinks(offset, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'diagnosis');
   var start = Math.max(0, parseInt(offset, 10) || 0);
   var links = readLinksForDisplay_().links;
   var duplicates = diagnoseDuplicates_(links);
@@ -3073,7 +3086,7 @@ function countOnlineStaffBrowsers_(browserId) {
 }
 
 function getStaffChatPresence(adminToken, browserId, peerMailbox) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'staff');
   if (typeof peerMailbox !== 'string' || (peerMailbox && !/^mbx-[0-9a-f]{64}$/.test(peerMailbox))) {
     throw new Error('トーク相手を確認できません。');
   }
@@ -3181,7 +3194,7 @@ function staffPeerHasRead_(readerBrowserIds, recipientMailbox) {
 }
 
 function getStaffChatMessages(adminToken, browserId, pageOptions) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   const opts = pageOptions && typeof pageOptions === 'object' && !Array.isArray(pageOptions)
     ? pageOptions : {};
@@ -3289,7 +3302,7 @@ function getStaffChatMessages(adminToken, browserId, pageOptions) {
 }
 
 function markStaffChatRead(ids, browserId, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   if (!validStaffBrowserId_(browserId) || !Array.isArray(ids) || ids.length > CHAT_MAX_MESSAGES) {
     throw new Error('既読にするメッセージを確認できません。');
@@ -3297,7 +3310,7 @@ function markStaffChatRead(ids, browserId, adminToken) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'staff');
     requireChatWritable_();
     if (supabaseChatMode_() === 'supabase') {
       const messageIds = ids.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 200);
@@ -3342,7 +3355,7 @@ function validStaffBrowserId_(id) {
 }
 
 function sendStaffChatMessage(message, adminToken, browserId, recipientId) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   const body = cleanText_(message, CHAT_MAX_LENGTH);
   if (!body) throw new Error('メッセージを入力してください。');
@@ -3350,7 +3363,7 @@ function sendStaffChatMessage(message, adminToken, browserId, recipientId) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'staff');
     requireChatWritable_();
     if (supabaseChatMode_() === 'supabase') {
       supabaseChatInsert_('staff', {body, sender:staffChatMailboxId_(browserId), recipient});
@@ -3441,7 +3454,7 @@ function validateStaffAttachment_(payload) {
 function sendStaffChatAttachment(message, payload, requestId, browserId, recipientOrToken, adminToken) {
   // 古い画面からの5引数呼び出しは全員宛てとして扱う。
   if (adminToken === undefined) { adminToken = recipientOrToken; recipientOrToken = ''; }
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   if (!validStaffBrowserId_(browserId)) throw new Error('送信元ブラウザを確認できません。');
   if (typeof requestId !== 'string' || !/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error('送信IDが不正です。');
@@ -3452,7 +3465,7 @@ function sendStaffChatAttachment(message, payload, requestId, browserId, recipie
   lock.waitLock(15000);
   let uploaded = null;
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'staff');
     requireChatWritable_();
     if (supabaseChatMode_() === 'supabase') {
       const sender = staffChatMailboxId_(browserId);
@@ -3557,7 +3570,7 @@ function staffDriveApplyUploadResponse_(state, response) {
 
 function startStaffChatLargeUpload(message, payload, requestId, browserId, recipientOrToken, adminToken) {
   if (adminToken === undefined) { adminToken = recipientOrToken; recipientOrToken = ''; }
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   if (!validStaffBrowserId_(browserId)) throw new Error('送信元ブラウザを確認できません。');
   staffLargeUploadKey_(requestId);
@@ -3568,7 +3581,7 @@ function startStaffChatLargeUpload(message, payload, requestId, browserId, recip
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'staff');
     let cached = CacheService.getScriptCache().get(staffLargeUploadKey_(requestId));
     if (cached) {
       const state = JSON.parse(cached);
@@ -3625,13 +3638,13 @@ function startStaffChatLargeUpload(message, payload, requestId, browserId, recip
 }
 
 function appendStaffChatLargeUploadChunk(requestId, browserId, offset, base64, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   if (!validStaffBrowserId_(browserId)) throw new Error('送信元ブラウザを確認できません。');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'staff');
     const state = staffLargeUploadState_(requestId, browserId);
     if (state.fileId) return {ok:true,offset:state.size,complete:true};
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > state.size) {
@@ -3674,13 +3687,13 @@ function appendStaffChatLargeUploadChunk(requestId, browserId, offset, base64, a
 }
 
 function finishStaffChatLargeUpload(requestId, browserId, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   if (!validStaffBrowserId_(browserId)) throw new Error('送信元ブラウザを確認できません。');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'staff');
     requireChatWritable_();
     const state = staffLargeUploadState_(requestId, browserId);
     if (!state.fileId || state.offset !== state.size) throw new Error('アップロードがまだ完了していません。');
@@ -3752,7 +3765,7 @@ function staffAttachmentAuthorizedFile_(messageId, browserId) {
 function getStaffChatAttachment(messageId, browserOrToken, adminToken) {
   const browserId = adminToken === undefined ? '' : browserOrToken;
   if (adminToken === undefined) adminToken = browserOrToken;
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   const item = staffAttachmentAuthorizedFile_(messageId, browserId);
   const meta = {name:item.name,mime:item.mime,size:item.size};
@@ -3766,7 +3779,7 @@ function getStaffChatAttachment(messageId, browserOrToken, adminToken) {
 function getStaffChatAttachmentChunk(messageId, offset, browserOrToken, adminToken) {
   const browserId = adminToken === undefined ? '' : browserOrToken;
   if (adminToken === undefined) adminToken = browserOrToken;
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   const item = staffAttachmentAuthorizedFile_(messageId, browserId);
   if (item.size <= STAFF_ATTACHMENT_INLINE_MAX_BYTES) {
@@ -3792,7 +3805,7 @@ function getStaffChatAttachmentChunk(messageId, offset, browserOrToken, adminTok
 }
 
 function deleteStaffChatMessage(id, browserId, adminToken) {
-  requireAdmin_(adminToken, 'deleteStaffChatMessage');
+  requireAdmin_(adminToken, 'deleteStaffChatMessage','staff');
   requireStaffSupabase_();
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id) || !validStaffBrowserId_(browserId)) {
     throw new Error('投稿を確認できません。');
@@ -3800,7 +3813,7 @@ function deleteStaffChatMessage(id, browserId, adminToken) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'staff');
     requireChatWritable_();
     if (supabaseChatMode_() === 'supabase') {
       const [row] = supabaseChatRows_({kind:'eq.staff', id:supabaseChatIdFilter_(id), select:'sender,file_id', limit:1});
@@ -3867,7 +3880,7 @@ function recordLinkOperation_(linksSheet, action, id, title) {
 }
 
 function getLinkOperationLogs(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'operations');
   const id = PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY);
   if (!id) throw new Error('スプレッドシートIDが未設定です。');
   const sheet = SpreadsheetApp.openById(id).getSheetByName('LinkOperationLogs');
@@ -3988,7 +4001,7 @@ function visitorCounterLegacyDate_(value) {
  * 空欄のIDは来客を特定できないため除外する。生のブラウザIDは移行先に残さない。
  */
 function backfillVisitorCounterFromLogs(startDate, endDate, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'dashboard');
   if (typeof startDate !== 'string' || typeof endDate !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(startDate) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(endDate) ||
@@ -4004,7 +4017,7 @@ function backfillVisitorCounterFromLogs(startDate, endDate, adminToken) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'dashboard');
     const source = visitorLoginLogSheet_();
     if (!source || source.getLastRow() < 2) {
       throw new Error('VisitorLoginLogs に過去のログがありません。');
@@ -4075,7 +4088,7 @@ function backfillVisitorCounterFromLogs(startDate, endDate, adminToken) {
 
 /** 利用者には当日と累計、管理者には日付別履歴も返す。 */
 function getVisitorCounterStats(viewerToken) {
-  requireLinkViewer_(viewerToken);
+  requireLinkViewer_(viewerToken,'dashboard');
   const today = visitorCounterToday_();
   const sheet = visitorCounterSheet_(false);
   const last = sheet ? sheet.getLastRow() : 0;
@@ -4130,7 +4143,7 @@ function recordVisitorLogin_(browserId) {
 }
 
 function getVisitorLoginLogs(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'logins');
   const properties = PropertiesService.getScriptProperties().getProperties();
   const spreadsheetId = properties[SPREADSHEET_PROPERTY];
   if (!spreadsheetId) throw new Error('スプレッドシートIDが未設定です。');
@@ -4204,12 +4217,12 @@ function visitorLoginLogSheet_() {
 }
 
 function deleteVisitorLoginLog(id, adminToken) {
-  requireAdmin_(adminToken, 'deleteVisitorLoginLog');
+  requireAdmin_(adminToken, 'deleteVisitorLoginLog',['logins','purge']);
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error('履歴IDが不正です。');
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,['logins','purge']);
     const sheet = visitorLoginLogSheet_();
     const last = sheet ? sheet.getLastRow() : 0;
     if (last > 1) {
@@ -4223,11 +4236,11 @@ function deleteVisitorLoginLog(id, adminToken) {
 }
 
 function deleteVisitorLoginLogs(adminToken) {
-  requireAdmin_(adminToken, 'deleteVisitorLoginLogs');
+  requireAdmin_(adminToken, 'deleteVisitorLoginLogs',['logins','purge']);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,['logins','purge']);
     const sheet = visitorLoginLogSheet_();
     const last = sheet ? sheet.getLastRow() : 0;
     if (last > 1) sheet.deleteRows(2, last - 1);
@@ -4238,7 +4251,7 @@ function deleteVisitorLoginLogs(adminToken) {
 }
 
 function setStaffNickname(browserId, nickname, adminToken) {
-  requireAdmin_(adminToken, 'setStaffNickname');
+  requireAdmin_(adminToken, 'setStaffNickname','staff');
   if (!validStaffBrowserId_(browserId)) throw new Error('連携IDが不正です。');
   const name = typeof nickname === 'string' ? nickname.trim() : '';
   if (!name || name.length > 24 || /[\x00-\x1F\x7F]/.test(name)) throw new Error('ニックネームは1〜24文字で入力してください。');
@@ -4369,6 +4382,15 @@ function visitorDmSessionCurrent_(browser, token) {
 }
 function getChatRealtimeSession(viewerToken, browserSecret, staffBrowserId) {
   requireLinkViewer_(viewerToken);
+  // The existing Supabase staff session includes multiple capabilities. Use GAS polling
+  // for a partial grant and never hand that combined bearer token to a limited account.
+  if(isSessionValid_('ADMIN',viewerToken)){
+    const grants=deskMember_(deskMemberId_(viewerToken))?.features||[];
+    if(!['staff','publicChat','direct','broadcast'].every(k=>grants.includes(k)))return {enabled:false};
+  }
+  return chatCredentials_(viewerToken,staffBrowserId);
+}
+function chatCredentials_(viewerToken,staffBrowserId) {
   if (supabaseChatMode_() !== 'supabase') return {enabled:false};
   const {url, props} = supabaseChatConfig_();
   const key = props.getProperty('LINK_CORE_SUPABASE_PUBLISHABLE_KEY');
@@ -4424,7 +4446,7 @@ function getChatRealtimeSession(viewerToken, browserSecret, staffBrowserId) {
  * クライアントが要求した管理者権限・ブラウザIDをJWTには使用しない。
  */
 function visitorDirectChatProxy(parameters, viewerToken) {
-  requireLinkViewer_(viewerToken);
+  requireLinkViewer_(viewerToken,'direct');
   if (supabaseChatMode_() !== 'supabase') {
     throw new Error('個人トークはSupabaseに接続されていません。GASとSupabaseの設定を確認してください。');
   }
@@ -4748,7 +4770,7 @@ function pulseVisitorOnline(active, visitorToken) {
   return visitorOnlineSnapshot_(visitorToken, browser, active, false);
 }
 function getOnlineVisitors(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'directory');
   return visitorOnlineSnapshot_('', '', false, true);
 }
 function visitorOnlineSnapshot_(token, browser, active, includeNames, omitProfiles) {
@@ -4826,7 +4848,7 @@ function visitorProfileRequired_(token) {
 
 /** Canonical browser labels for administrator conversation titles. */
 function getClickBrowserNames(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'clicks|direct|directory|publicChat|logins|ban|warning|downtime|reports|security');
   return {names:Array.from(getClickBrowserNames_(), ([browserId,name]) => ({
     browserId:String(browserId).trim(),name:String(name).trim()
   }))};
@@ -5013,7 +5035,7 @@ function saveFilterAccessReport(linkId, result, token) {
   } finally { lock.releaseLock(); }
 }
 function getFilterAccessSummary(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'filters');
   const cached = readChunkedJsonCache_('LC_FILTER_ACCESS_ADMIN_V1');
   if (cached) return cached;
   const spreadsheet = filterAccessSpreadsheet_();
@@ -5036,7 +5058,7 @@ function getFilterAccessSummary(adminToken) {
  * Source histories can be deleted/truncated independently from these reports.
  */
 function getFilterAccessActivitySummary(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'filters');
   const key = 'LC_FILTER_ACTIVITY_DASHBOARD_V3';
   const cached = readChunkedJsonCache_(key);
   if (cached) return cached;
@@ -5122,7 +5144,7 @@ function getFilterAccessActivitySummary(adminToken) {
 }
 
 function mergeFilterAccessNames(source, target, adminToken) {
-  requireAdmin_(adminToken, 'mergeFilterAccessNames');
+  requireAdmin_(adminToken, 'mergeFilterAccessNames','filters');
   source = cleanText_(source,80); target = cleanText_(target,80);
   if (!source || !target || /[\u0000-\u001f]/.test(source+target)) throw new Error('フィルター名を入力してください。');
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
@@ -5221,7 +5243,7 @@ function securityEvent_(code, scope, count, verifiedRelatedBrowser) {
 }
 
 function getSecurityEvents(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'security');
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
   const sheet = ss.getSheetByName('SecurityEvents');
   const last = sheet ? sheet.getLastRow() : 0;
@@ -5294,7 +5316,7 @@ function recordRightSidebarUsage(records,token){
 
 /** Admin-only totals and authenticated browser-level usage. Old anonymous rows stay anonymous. Reads at most the last 50,000 rows per source. */
 function getLogDashboard(adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'dashboard');
   const cacheKey = 'LINK_BASE_LOG_DASHBOARD_V6_' + (PropertiesService.getScriptProperties().getProperty('LINK_BASE_PAGE_GROUP_VERSION')||'0');
   const cached = readChunkedJsonCache_(cacheKey);
   if (cached) return cached;
@@ -5495,13 +5517,13 @@ function getLinkViewCounts(viewerToken) {
   })};
 }
 function setLinkViewVisibility(linkId,visible,adminToken){
-  requireAdmin_(adminToken, 'setLinkViewVisibility');
+  requireAdmin_(adminToken, 'setLinkViewVisibility','visibility');
   if(typeof visible!=='boolean')throw new Error('公開設定が不正です。');
   const id=String(linkId||'');
   if(!getLinksForToken_(adminToken,true).links.some(link=>String(link.id)===id))throw new Error('リンクが見つかりません。');
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try {
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'visibility');
     const sheet=linkViewsSheet_(),last=sheet.getLastRow(),found=last<2?null:sheet.getRange(2,1,last-1,1).createTextFinder(id).matchEntireCell(true).matchCase(true).findNext();
     if(found)sheet.getRange(found.getRow(),3).setValue(visible);
     else sheet.appendRow([safeCell_(id),0,visible]);
@@ -5593,19 +5615,19 @@ function requireVisitorTimeAllowed_(browserId){
   if(state.active)throw new Error('LINK_BASE_DOWNTIME:'+state.until+' 現在は休止時間です。');
 }
 function getVisitorDowntime(browserId,adminToken){
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'downtime');
   if(!/^[A-Za-z0-9_-]{8,100}$/.test(String(browserId||'')))throw new Error('ブラウザIDが不正です。');
   return {config:visitorDowntimeConfig_(browserId),state:visitorDowntimeState_(browserId)};
 }
 function saveVisitorDowntime(browserId,enabled,start,end,adminToken){
-  requireAdmin_(adminToken, 'saveVisitorDowntime');
+  requireAdmin_(adminToken, 'saveVisitorDowntime','downtime');
   if(!/^[A-Za-z0-9_-]{8,100}$/.test(String(browserId||''))||typeof enabled!=='boolean')throw new Error('利用者または設定が不正です。');
   start=normalizeDowntimeTime_(start);end=normalizeDowntimeTime_(end);
   const valid=value=>typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
   if(!valid(start)||!valid(end)||start===end)throw new Error('開始・終了は異なる時刻を設定してください。');
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try{
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'downtime');
     const sheet=visitorDowntimeSheet_(),last=sheet.getLastRow();
     const found=last<2?null:sheet.getRange(2,1,last-1,1).createTextFinder(browserId).matchEntireCell(true).matchCase(true).findNext();
     const targetRow=found?found.getRow():last+1;
@@ -5635,18 +5657,18 @@ function visitorWarning_(browserId){
   cache.put(key,JSON.stringify({warning}),30);return warning;
 }
 function getVisitorWarning(browserId,adminToken){
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'warning');
   if(!/^[A-Za-z0-9_-]{8,100}$/.test(String(browserId||'')))throw new Error('ブラウザIDが不正です。');
   return {warning:visitorWarning_(browserId)};
 }
 function setVisitorWarning(browserId,message,enabled,adminToken){
-  requireAdmin_(adminToken, 'setVisitorWarning');
+  requireAdmin_(adminToken, 'setVisitorWarning','warning');
   if(!/^[A-Za-z0-9_-]{8,100}$/.test(String(browserId||''))||typeof enabled!=='boolean')throw new Error('ブラウザIDまたは設定が不正です。');
   const text=typeof message==='string'?message.trim():'';
   if(enabled&&(!text||text.length>500||/[\x00-\x1f\x7f]/.test(text)))throw new Error('警告文は改行なしの1〜500文字で入力してください。');
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try{
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'warning');
     const sheet=visitorWarningSheet_(true),last=sheet.getLastRow();
     const found=last<2?null:sheet.getRange(2,1,last-1,1).createTextFinder(browserId).matchEntireCell(true).matchCase(true).findNext();
     const id=Utilities.getUuid(),stamp=new Date();
@@ -5673,7 +5695,7 @@ function linkPageIdentity_(id,title,groups){
   return name?{key:'group:'+name,label:name}:{key:'link:'+(linkId||String(title||'名称未記録')),label:String(title||'名称未記録')};
 }
 function getLinkPageGroups(adminToken){
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'groups');
   const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
   const groups=linkPageGroups_(ss),current=getLinksForToken_(adminToken,true).links;
   const stats=new Map(linkViewsSnapshot_().entries.map(item=>[item.id,item.count]));
@@ -5683,7 +5705,7 @@ function getLinkPageGroups(adminToken){
   return {links,groups:Array.from(new Set(groups.values())).sort((a,b)=>a.localeCompare(b,'ja'))};
 }
 function setLinkPageGroup(linkIds,groupName,adminToken){
-  requireAdmin_(adminToken, 'setLinkPageGroup');
+  requireAdmin_(adminToken, 'setLinkPageGroup','groups');
   if(!Array.isArray(linkIds)||!linkIds.length||linkIds.length>200||linkIds.some(id=>typeof id!=='string'||!id||id.length>200||/[\x00-\x1f\x7f]/.test(id)))throw new Error('リンクを1〜200件選択してください。');
   if(typeof groupName!=='string')throw new Error('集計ページ名を入力してください。');
   const group=groupName.trim();
@@ -5691,7 +5713,7 @@ function setLinkPageGroup(linkIds,groupName,adminToken){
   const available=new Set(getLinksForToken_(adminToken,true).links.map(link=>String(link.id)));
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try{
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'groups');
     const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
     const groups=linkPageGroups_(ss);
     for(const id of linkIds)if(!available.has(id)&&!groups.has(id))throw new Error('対象リンクが見つかりません。リンク一覧を更新してください。');
@@ -5843,7 +5865,174 @@ function installAdminAuditPasswordHash_(hash, requireUnset, legacySalt) {
     lock.releaseLock();
   }
 }
-// This channel serves only the two browser delegation calls. It is independent of bridge.html.
+// A linked staff code and an administrator's display name are not login credentials.
+// The per-browser secret is sent only at login. Bind its digest to that login on the server.
+const DESK_MEMBER_ = 'LB_STAFF_MEMBER_V1_';
+const DESK_BINDING_ = 'LB_STAFF_DEVICE_V1_';
+const DESK_FEATURES_ = {
+  add:'リンクの追加', edit:'リンク編集・フォルダ名変更', remove:'リンク削除', trash:'ゴミ箱・復元・完全削除',
+  official:'公式リンクの編集', diagnosis:'リンク診断', visibility:'閲覧数の公開設定', groups:'ページ集計の設定',
+  staff:'管理者の全体・個別チャット', publicChat:'利用者全体チャット', direct:'利用者との個人トーク',
+  support:'ログイン前チャット', broadcast:'お知らせ・アンケートの申請と集計',
+  directory:'利用者一覧・プロフィール', correction:'登録情報の再入力依頼・名前変更', recovery:'識別情報の復旧',
+  ban:'BAN・解除と異議申し立て', warning:'警告', downtime:'休止時間', reports:'リンク報告の確認', requests:'改善リクエスト',
+  dashboard:'アクセス集計・来客数', filters:'学校・フィルター別集計', clicks:'クリック履歴', logins:'ログイン履歴',
+  security:'セキュリティ検知', operations:'リンク操作履歴', purge:'閲覧を許可した履歴の削除',
+  music:'曲の管理', memos:'メモ帳', games:'ゲームの入口', visitor:'利用者画面へのログイン', logout:'一括ログアウト'
+};
+function deskBinding_(context) {
+  const secret=context && context.staffDevice;
+  if (typeof secret!=='string'||!/^[a-f0-9]{64}$/.test(secret)) return {};
+  return {[DESK_BINDING_]:Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,'staff-device-v1:'+secret)
+    .map(b=>(b&255).toString(16).padStart(2,'0')).join('')};
+}
+function deskMemberId_(token) {
+  const id=CacheService.getScriptCache().get(DESK_BINDING_+token);
+  return typeof id==='string' && /^[0-9a-f]{64}$/.test(id) ? id : '';
+}
+function deskMember_(id) {
+  if(typeof id!=='string'||!/^[0-9a-f]{64}$/.test(id))return null;
+  const raw=PropertiesService.getScriptProperties().getProperty(DESK_MEMBER_+id);
+  return raw?JSON.parse(raw):null;
+}
+function deskSave_(id,member) {
+  PropertiesService.getScriptProperties().setProperty(DESK_MEMBER_+id,JSON.stringify(member));
+}
+function deskSnapshot_(id,member) {
+  return {version:1,number:id.slice(0,10),features:member?.features||[],revision:member?.revision||0,
+    unread:!!member?.staffUnread,needsLogin:!id};
+}
+function deskLogin_(token) {
+  const id=deskMemberId_(token);
+  if(!id)return deskSnapshot_('',null);
+  const existing=deskMember_(id);
+  if(existing)return deskSnapshot_(id,existing);
+  return reviewLock_(()=>{
+    let member=deskMember_(id);
+    if(!member){
+      member={features:[],revision:0,updated:Date.now(),name:'',last:''};
+      deskSave_(id,member);
+    }
+    return deskSnapshot_(id,member);
+  });
+}
+function deskRequire_(token,features) {
+  const assigned=deskMember_(deskMemberId_(token))?.features || [];
+  const required=Array.isArray(features)?features:[features];
+  if(!required.every(key=>key.split('|').some(feature=>assigned.includes(feature))))throw Error('この機能は許可されていません。最高管理者にご相談ください。');
+}
+function deskBroadcast_(p,token) {
+  deskRequire_(token,'broadcast');
+  const allowed=p.endpoint==='link_base_notice_publishing'?['status','publish']:
+    p.endpoint==='link_base_broadcast_api'?['list','publish','results']:[];
+  if(!allowed.includes(p.action))throw Error('配信操作が不正です。');
+  const credentials=chatCredentials_(token,'');
+  if(!credentials.enabled)throw Error('配信サービスが未設定です。');
+  const res=UrlFetchApp.fetch(credentials.url+'/rest/v1/rpc/'+p.endpoint,{method:'post',contentType:'application/json',
+    headers:{apikey:credentials.key,Authorization:'Bearer '+credentials.token},
+    payload:JSON.stringify({operation:p.action,payload:p.payload||{}}),muteHttpExceptions:true});
+  const data=JSON.parse(res.getContentText());
+  if(res.getResponseCode()>=400)throw Error(data?.message||'配信処理に失敗しました。');
+  return data;
+}
+function deskProfile_(data,token) {
+  const allowed=deskMember_(deskMemberId_(token))?.features || [];
+  if(!data.histories){
+    for(const row of data.logs||[]){
+      if(!allowed.includes('clicks')){delete row.lastClick;delete row.lastClickTitle;}
+      if(!allowed.includes('reports'))delete row.reports;
+      if(!allowed.includes('direct'))delete row.requiredReplies;
+      if(!allowed.includes('ban'))delete row.appeals;
+    }
+    return data;
+  }
+  const gates={clicks:'clicks',logins:'logins',reports:'reports',appeals:'ban',filterReports:'filters',noticeReads:'broadcast',sidebarDays:'dashboard'};
+  for(const [key,feature] of Object.entries(gates))if(!allowed.includes(feature))delete data.histories[key];
+  for(const [key,feature] of Object.entries({clickActivity:'clicks',loginActivity:'logins',uncheckedReports:'reports',filterActivity:'filters',sidebar:'dashboard',warning:'warning',downtime:'downtime'})){
+    if(!allowed.includes(feature))delete data[key];
+  }
+  return data;
+}
+// Only a direct highest-admin login can select another person's conversation or change grants.
+function staffOwnerDesk(p,token) {
+  const owner=isSessionValid_('AUDIT',token);
+  function check(){
+    if(owner){
+      if(requireAdminAudit_(token))throw Error('最高管理者本人のログインが必要です。');
+    }else requireAdmin_(token);
+  }
+  check();
+  const op=p?.operation;
+  if(owner && op==='list'){
+    const props=PropertiesService.getScriptProperties().getProperties(),people=[];
+    for(const [key,value] of Object.entries(props)){
+      if(!key.startsWith(DESK_MEMBER_))continue;
+      const id=key.slice(DESK_MEMBER_.length);
+      if(!/^[0-9a-f]{64}$/.test(id))continue;
+      const m=JSON.parse(value);
+      people.push({id,name:m.name,updated:m.updated,unread:!!m.ownerUnread,custom:!!m.features.length});
+    }
+    return {people:people.sort((a,b)=>Number(b.unread)-Number(a.unread)||b.updated-a.updated),catalog:DESK_FEATURES_};
+  }
+  if(!owner && p?.id!==undefined)throw Error('他の管理者の会話は開けません。');
+  const id=owner?p.id:deskMemberId_(token);
+  if(!owner&&op==='broadcast')return deskBroadcast_(p,token);
+  if(!owner&&op==='status')return deskSnapshot_(id,deskMember_(id));
+  if(!id||!deskMember_(id))throw Error('管理者画面にもう一度ログインしてください。');
+  const execute=()=>{
+    check();
+    const m=deskMember_(id);
+    if(!m)throw Error('対象の管理者が見つかりません。');
+    if(owner&&op==='save'){
+      if(m.revision!==p.revision)throw Error('権限が更新されています。選び直してください。');
+      if(!Array.isArray(p.features)||p.features.some(k=>typeof k!=='string'||!Object.prototype.hasOwnProperty.call(DESK_FEATURES_,k)))throw Error('不明な機能です。');
+      m.features=Object.keys(DESK_FEATURES_).filter(k=>p.features.includes(k));
+      m.revision++;m.updated=Date.now();
+      deskSave_(id,m);
+      return deskSnapshot_(id,m);
+    }
+    if(!['send','read'].includes(op))throw Error('この操作は許可されていません。');
+    const role=owner?'owner':'staff',unread=owner?'ownerUnread':'staffUnread';
+    const thread={sheet:'Staff_'+id};
+    if(op==='send'){
+      const body=typeof p.message==='string'?p.message.trim():'';
+      if(!body||body.length>1000||typeof p.requestId!=='string'||!/^[a-f0-9-]{36}$/.test(p.requestId))throw Error('本文は1〜1000文字で入力してください。');
+      if(!owner&&!m.name){
+        const name=auditShortText_(p.name,24).trim();
+        if(!name)throw Error('最初にお名前を入力してください。');
+        m.name=name;
+      }
+      const sheet=reviewSheet_(thread,true),last=sheet.getLastRow();
+      const key=role+'-'+p.requestId;
+      if(last<2||!sheet.getRange(Math.max(2,last-99),1,Math.min(100,last-1),1).getValues().some(row=>row[0]===key)){
+        sheet.appendRow([key,new Date(),role,JSON.stringify(body),'','']);
+        SpreadsheetApp.flush();
+      }
+      m.last=key;m.updated=Date.now();m[owner?'staffUnread':'ownerUnread']=true;
+      deskSave_(id,m);
+    }
+    const result={...deskSnapshot_(id,m),name:m.name,last:m.last};
+    if(op==='read'&&p.after&&p.after===m.last)return result;
+    result.messages=[];
+    if(m.last){
+      const sheet=reviewSheet_(thread,false),last=sheet.getLastRow();
+      if(last>1)result.messages=sheet.getRange(Math.max(2,last-99),1,Math.min(100,last-1),4).getValues()
+        .map(r=>({id:r[0],date:toIso_(r[1]),own:r[2]===role,body:JSON.parse(r[3])}));
+    }
+    if(m[unread]){m[unread]=false;deskSave_(id,m);}
+    result.unread=false;
+    return result;
+  };
+  if(op==='read'){
+    const m=deskMember_(id);
+    if(!m[owner?'ownerUnread':'staffUnread'] && (!m.last||p.after===m.last)){
+      return {...deskSnapshot_(id,m),name:m.name,last:m.last,...(!m.last?{messages:[]}:{} )};
+    }
+  }
+  return reviewLock_(execute);
+}
+
+// Isolated, fixed-operation channel for LINK BASE 2 administrators.
 function auditBrowserBridge_() {
   return HtmlService.createHtmlOutput(`<!doctype html><meta charset="utf-8"><script>
     const origin = 'https://link-base2.onrender.com';
@@ -5855,6 +6044,7 @@ function auditBrowserBridge_() {
       const reply = data => window.top.postMessage({type:'LB_ACCESS_REPLY',id,...data},origin);
       const runner = google.script.run.withSuccessHandler(result => reply({result}))
         .withFailureHandler(error => reply({error:error.message || '権限を確認できません。'}));
+      if (method === 'staffOwnerDesk') runner.staffOwnerDesk(params,token);
       if (method === 'adminAuditAccess') runner.adminAuditAccess(params,token);
       if (method === 'manageAuditBrowsers') runner.manageAuditBrowsers(params,token);
     });
@@ -5874,7 +6064,7 @@ function auditGrant_(id, generation) {
 }
 function requireAdminAudit_(token){const details={};if(!isSessionValid_('AUDIT',token,details))throw new Error('監査用ログインの有効期限が切れました。もう一度認証してください。');return details.delegated===true;}
 function checkAdminAuditSession(token) {
-  return {ok:true, role:'audit', delegated:requireAdminAudit_(token)};
+  return {ok:true, role:'audit', staffDesk:true, delegated:requireAdminAudit_(token)};
 }
 
 function adminAuditAccess(p, token) {
@@ -6012,7 +6202,7 @@ function getBroadcastApprovalSession(token) {
 
 /** HTML documents stay in the existing private attachment folder. */
 function sendChatHtmlDocument(payload, viewerToken) {
-  requireLinkViewer_(viewerToken);
+  requireLinkViewer_(viewerToken,'publicChat');
   requireStaffSupabase_();
   const file = validateStaffAttachment_(payload);
   if (!/\.html?$/i.test(file.filename)) throw new Error('HTMLファイルを選択してください。');
@@ -6023,7 +6213,7 @@ function sendChatHtmlDocument(payload, viewerToken) {
   const lock=LockService.getScriptLock();lock.waitLock(15000);
   let created=null;
   try {
-    requireLinkViewer_(viewerToken);requireChatWritable_();
+    requireLinkViewer_(viewerToken,'publicChat');requireChatWritable_();
     const existing=supabaseChatRows_({kind:'eq.public',id:'eq.'+id,select:'id,body,file_size',limit:1})[0];
     if(existing){if(existing.body===body&&Number(existing.file_size)===file.size)return {ok:true,id};throw new Error('送信IDが重複しています。');}
     if(cache.get(key))throw new Error('少し待ってから送信してください。');
@@ -6041,7 +6231,7 @@ function sendChatHtmlDocument(payload, viewerToken) {
   finally{lock.releaseLock();}
 }
 function getChatHtmlDocument(messageId,viewerToken){
-  requireLinkViewer_(viewerToken);requireStaffSupabase_();
+  requireLinkViewer_(viewerToken,'publicChat');requireStaffSupabase_();
   if(typeof messageId!=='string'||!/^[0-9a-f-]{36}$/i.test(messageId))throw new Error('メッセージIDが不正です。');
   const row=supabaseChatRows_({kind:'eq.public',id:'eq.'+messageId,select:'file_id,file_name,file_mime,file_size',limit:1})[0];
   if(!row?.file_id||row.file_mime!=='text/html'||!/\.html?$/i.test(row.file_name)||!Number.isSafeInteger(Number(row.file_size))||Number(row.file_size)<1||Number(row.file_size)>STAFF_ATTACHMENT_INLINE_MAX_BYTES)throw new Error('HTMLが見つかりません。');
@@ -6053,7 +6243,7 @@ function getChatHtmlDocument(messageId,viewerToken){
 
 /** Admin-only upload into a fixed GitHub music directory; never expose the credential. */
 function uploadBgmMp3(base64, adminToken) {
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'music');
   const limit = 24 * 1024 * 1024;
   if (typeof base64 !== 'string' || !base64 || base64.length > Math.ceil(limit / 3) * 4 || base64.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) throw new Error('MP3のデータが不正、または24 MiBを超えています。');
   const secret = PropertiesService.getScriptProperties().getProperty('LINK_BASE_BGM_GITHUB_TOKEN');
@@ -6088,7 +6278,7 @@ function normalizeThumbnailUrl_(value) {
   return url;
 }
 function uploadLinkThumbnail(base64, adminToken) {
-  requireAdmin_(adminToken,'uploadLinkThumbnail');
+  requireAdmin_(adminToken,'uploadLinkThumbnail','add|edit');
   const limit=2*1024*1024;
   if(typeof base64!=='string'||!base64||base64.length>Math.ceil(limit/3)*4||base64.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(base64))throw new Error('画像データが不正、または2 MiBを超えています。');
   const bytes=Utilities.base64Decode(base64),b=bytes.map(v=>v&255);
@@ -6147,7 +6337,7 @@ function emojiBroadcastResponse_(callback) {
 }
 
 function saveEmojiBroadcast(input, adminToken) {
-  requireAdmin_(adminToken, 'saveEmojiBroadcast');
+  requireAdmin_(adminToken, 'saveEmojiBroadcast','broadcast');
   if (!input || typeof input.enabled !== 'boolean') throw new Error('配信設定が不正です。');
   let emoji;
   let target;
@@ -7634,7 +7824,7 @@ function improvementText_(v,max,required){
 function improvementRequestRows_(sheet){return sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,6).getValues():[];}
 function improvementPublicRow_(r){return {id:String(r[0]),createdAt:toIso_(r[2]),request:JSON.parse(r[3]),review:JSON.parse(r[4]),updatedAt:toIso_(r[5])};}
 function submitImprovementRequest(input,token){
-  requireAdmin_(token);const hash=improvementKeyHash_(input.key);
+  requireAdmin_(token,null,'requests');const hash=improvementKeyHash_(input.key);
   const request={title:improvementText_(input.title,100,true),target:improvementText_(input.target,100,true),body:improvementText_(input.body,4000,true),steps:improvementText_(input.steps,2000,false)};
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try{const sheet=improvementRequestSheet_(),rows=improvementRequestRows_(sheet),existing=rows.find(r=>r[1]===hash);if(existing)return improvementPublicRow_(existing);
@@ -7643,7 +7833,7 @@ function submitImprovementRequest(input,token){
   }finally{lock.releaseLock();}
 }
 function getMyImprovementRequests(keys,token){
-  requireAdmin_(token);if(!Array.isArray(keys)||keys.length>300)throw new Error('受付キーの形式が無効です。');
+  requireAdmin_(token,null,'requests');if(!Array.isArray(keys)||keys.length>300)throw new Error('受付キーの形式が無効です。');
   const hashes=new Set(keys.map(improvementKeyHash_));const lock=LockService.getScriptLock();lock.waitLock(10000);
   try{return improvementRequestRows_(improvementRequestSheet_()).filter(r=>hashes.has(r[1])).reverse().map(improvementPublicRow_);}finally{lock.releaseLock();}
 }
@@ -7732,7 +7922,7 @@ function registerPreLoginSupport_(identity){
   }finally{lock.releaseLock();}
 }
 function listPreLoginSupportBrowsers(adminToken){
-  requireAdmin_(adminToken);
+  requireAdmin_(adminToken,null,'support');
   return {browsers:loginSupportPresence_().map(r=>({browserId:r.browser,lastSeen:r.seenAt}))};
 }
 function loginSupportStatusForBrowser_(browser,secret){
@@ -7749,7 +7939,7 @@ function loginSupportStatusForBrowser_(browser,secret){
 }
 
 function adminLoginSupport(browser,action,message,expectedSession,adminToken) {
-  requireAdmin_(adminToken,action==='read'?undefined:'adminLoginSupport');
+  requireAdmin_(adminToken,action==='read'?undefined:'adminLoginSupport','support');
   const key=loginSupportKey_(browser);
   if(!key||!['read','start','send','close'].includes(action))throw Error('操作またはブラウザIDが不正です。');
   if(action==='read')return loginSupportView_(loginSupportLoad_(key));
@@ -7758,7 +7948,7 @@ function adminLoginSupport(browser,action,message,expectedSession,adminToken) {
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try {
     let state=loginSupportLoad_(key);
-    requireAdmin_(adminToken);
+    requireAdmin_(adminToken,null,'support');
     if(action==='start'){
       if(preLogin&&state)return loginSupportView_(state);
       const inbox=preLogin?(loginSupportPresence_().find(r=>r.browser===browser)?.inbox||''):registeredInbox;
