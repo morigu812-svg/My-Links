@@ -658,9 +658,13 @@ function isSessionValid_(role, token, details) {
   const [generation,expiresAt,parentAdminToken]=state.value.split(':');
   if (!(Number(expiresAt) > Date.now() && generation === (role === 'VISITOR' ? visitorSessionGeneration_() : role === 'AUDIT' ? auditGeneration_() : sessionGeneration_()))) return false;
   if (role === 'AUDIT' && parentAdminToken) {
-    const [,,,id,serial] = state.value.split(':');
-    const grant = auditGrant_(id, generation);
+    const [,,,id,serial,kind] = state.value.split(':');
+    const grant = kind === 'linked' ? linkedAuditGrant_(id, generation) : auditGrant_(id, generation);
     if (!grant || !serial || grant.serial !== serial || !isSessionValid_('ADMIN',parentAdminToken)) return false;
+    if (kind === 'linked') {
+      const actor = activityActor_(parentAdminToken);
+      if (!actor || actor.browserId !== id || actor.identityId !== grant.parentId) return false;
+    }
     if (details) details.delegated = true;
   }
   if ((role==='VISITOR'||role==='MEMO') && parentAdminToken && !isSessionValid_('ADMIN',parentAdminToken))return false;
@@ -6055,6 +6059,16 @@ function auditBrowserBridge_() {
 // The staff code is shared with chat clients. It identifies a request but is never a credential.
 const AUDIT_GRANT_PREFIX_ = 'LB_AUDIT_GRANT_V1_';
 const AUDIT_PENDING_PREFIX_ = 'LB_AUDIT_REQUEST_V1_';
+const AUDIT_LINKED_PREFIX_ = 'LB_AUDIT_LINKED_V1_';
+const AUDIT_LINKED_PENDING_ = 'LB_AUDIT_LINKED_REQUEST_V1_';
+function linkedAuditGrant_(id, generation) {
+  if (!validStaffBrowserId_(id)) return null;
+  const raw = PropertiesService.getScriptProperties().getProperty(AUDIT_LINKED_PREFIX_ + id);
+  if (!raw) return null;
+  const grant = JSON.parse(raw);
+  const parent = grant && auditGrant_(grant.parentId, generation);
+  return grant && grant.generation === generation && parent && parent.serial === grant.parentSerial ? grant : null;
+}
 function auditGrant_(id, generation) {
   if (!validStaffBrowserId_(id)) return null;
   const raw = PropertiesService.getScriptProperties().getProperty(AUDIT_GRANT_PREFIX_ + id);
@@ -6072,15 +6086,43 @@ function adminAuditAccess(p, token) {
   const actor = activityActor_(token);
   const id = p && p.id;
   const proof = privateChatBrowserId_(p && p.secret);
-  if (!actor || !validStaffBrowserId_(id) || actor.browserId !== id || actor.identityId !== id || !proof) {
-    throw Error('メインブラウザで管理者に再ログインしてください。');
+  if (!actor || !validStaffBrowserId_(id) || actor.browserId !== id || !validStaffBrowserId_(actor.identityId) || !proof) {
+    throw Error('このブラウザで管理者に再ログインしてください。');
   }
   const generation = auditGeneration_();
-  const grant = auditGrant_(id, generation);
-  const allowed = !!grant && grant.proof === proof;
+  const linked = actor.identityId !== id;
+  const parent = linked ? auditGrant_(actor.identityId, generation) : null;
+  const grant = linked ? linkedAuditGrant_(id, generation) : auditGrant_(id, generation);
+  const allowed = !!grant && grant.proof === proof && (!linked || grant.parentId === actor.identityId);
+  if (p.operation === 'unlink') {
+    if (linked && allowed) PropertiesService.getScriptProperties().deleteProperty(AUDIT_LINKED_PREFIX_ + id);
+    return {ok:true};
+  }
+  if (['linkedList','linkedGrant','linkedRevoke'].includes(p.operation)) {
+    if (linked || !allowed) throw Error('許可済みのメインブラウザで操作してください。');
+    return manageLinkedAuditBrowsers_(p,token,grant);
+  }
   if (p.operation === 'status') return {allowed};
   if (p.operation === 'request') {
     if (allowed) return {allowed:true};
+    if (linked) {
+      if (!parent) return {allowed:false, linked:true, message:'連携先のメインブラウザに最高管理者権限がありません。先にメインブラウザを許可してください。'};
+      return reviewLock_(() => {
+        requireAdmin_(token);
+        const current = auditGrant_(actor.identityId,generation);
+        if (!current || current.serial !== parent.serial) throw Error('メインブラウザの権限が変わりました。開き直してください。');
+        const cache=CacheService.getScriptCache(), key=AUDIT_LINKED_PENDING_+actor.identityId;
+        const requests=JSON.parse(cache.get(key)||'[]').filter(r=>r.expiresAt>Date.now()&&r.parentSerial===parent.serial);
+        const old=requests.find(r=>r.id===id);
+        if(old&&old.proof!==proof)throw Error('同じIDの申請があります。10分後にもう一度お試しください。');
+        if(!old&&requests.length>=20)throw Error('申請が多いため、10分後にもう一度お試しください。');
+        const request=old||{id,proof,serial:Utilities.getUuid(),parentSerial:parent.serial};
+        request.expiresAt=Date.now()+600000;
+        if(!old)requests.push(request);
+        cache.put(key,JSON.stringify(requests),600);
+        return {allowed:false,linked:true,code:request.serial.slice(0,8).toUpperCase()};
+      });
+    }
     if (grant) throw Error('別の端末が許可されています。最高管理者に解除を依頼してください。');
     return reviewLock_(() => {
       const cache = CacheService.getScriptCache(), key = AUDIT_PENDING_PREFIX_ + id;
@@ -6091,16 +6133,55 @@ function adminAuditAccess(p, token) {
       return {allowed:false, code:serial.slice(0,8).toUpperCase()};
     });
   }
-  if (p.operation !== 'open' || !allowed) throw Error('このメインブラウザには最高管理者権限がありません。');
+  if (p.operation !== 'open' || !allowed) throw Error('このブラウザには最高管理者権限がありません。');
   const auditToken = Utilities.getUuid() + Utilities.getUuid();
   // A delegated session never outlives the admin login or the exact approval that issued it.
   const session = storeSession_('AUDIT', auditToken, generation, {
-    parentAdminToken:[token,id,grant.serial].join(':'),
+    parentAdminToken:[token,id,grant.serial,linked?'linked':'main'].join(':'),
     expiresAt:Math.min(cachedSessionDeadline_('ADMIN',token), Date.now()+SESSION_TTL_SECONDS*1000)
   });
   requireAdminAudit_(auditToken);
   auditAdminOperation_(token,'adminAuditAccess');
   return {ok:true, role:'audit', delegated:true, token:auditToken, ...session};
+}
+
+function manageLinkedAuditBrowsers_(p,token,parent) {
+  return reviewLock_(() => {
+    requireAdmin_(token);
+    const actor=activityActor_(token), generation=auditGeneration_();
+    const current=auditGrant_(p.id,generation);
+    if(!actor||actor.browserId!==p.id||actor.identityId!==p.id||!current||
+        current.serial!==parent.serial||current.proof!==privateChatBrowserId_(p.secret)) {
+      throw Error('メインブラウザの権限を確認できません。');
+    }
+    const props=PropertiesService.getScriptProperties(),cache=CacheService.getScriptCache();
+    const key=AUDIT_LINKED_PENDING_+p.id;
+    const pending=JSON.parse(cache.get(key)||'[]').filter(r=>r.expiresAt>Date.now()&&r.parentSerial===current.serial);
+    if(p.operation==='linkedList') {
+      const approved=[];
+      for(const key of props.getKeys()) {
+        if(!key.startsWith(AUDIT_LINKED_PREFIX_))continue;
+        const id=key.slice(AUDIT_LINKED_PREFIX_.length),grant=linkedAuditGrant_(id,generation);
+        if(grant&&grant.parentId===p.id)approved.push({id,serial:grant.serial});
+      }
+      return {pending:pending.map(r=>({id:r.id,serial:r.serial,code:r.serial.slice(0,8).toUpperCase()})),approved};
+    }
+    if(!validStaffBrowserId_(p.target)||p.target===p.id)throw Error('サブブラウザのIDを確認してください。');
+    if(p.operation==='linkedRevoke') {
+      const grant=linkedAuditGrant_(p.target,generation);
+      if(!grant||grant.parentId!==p.id||grant.serial!==p.serial)throw Error('許可の状態が変わりました。一覧を更新してください。');
+      props.deleteProperty(AUDIT_LINKED_PREFIX_+p.target);
+      cache.put(key,JSON.stringify(pending.filter(r=>r.id!==p.target)),600);
+      return {ok:true};
+    }
+    const request=pending.find(r=>r.id===p.target&&r.serial===p.serial);
+    if(p.operation!=='linkedGrant'||!request)throw Error('申請が変わったか期限切れです。サブブラウザで設定を開き直してください。');
+    props.setProperty(AUDIT_LINKED_PREFIX_+p.target,JSON.stringify({proof:request.proof,generation,
+      serial:Utilities.getUuid(),parentId:p.id,parentSerial:current.serial}));
+    cache.put(key,JSON.stringify(pending.filter(r=>r!==request)),600);
+    auditAdminOperation_(token,'linkedAuditGrant');
+    return {ok:true};
+  });
 }
 
 function manageAuditBrowsers(p, token) {
@@ -8151,3 +8232,4 @@ function reviewConversation_(peer,p,admin,token,registered) {
   };
   return ['send','markRead'].includes(p.operation)?reviewLock_(work):work();
 }
+

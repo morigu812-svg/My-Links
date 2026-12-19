@@ -856,6 +856,8 @@ function watchSessionExpiry(deadline, onExpired) {
     accessEpoch++;
     auditEntry.remove();
     $('staffAuditInfo').textContent = '';
+    $('staffLinkedAudit').hidden = true;
+    $('staffLinkedAuditList').replaceChildren();
     $('staffNickname').value = '';
     $('staffBrowserLink').value = '';
     stopAdminExpiry();
@@ -3545,7 +3547,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   });
   $('closeStaffNickname').addEventListener('click', () => staffNicknameDialog.close());
 
-  // The chat identity can be linked. Only the original browser holds the separate approval secret.
+  // Each browser proves its own approval; sharing a chat code never grants access.
   const auditAccessKey = 'lb.admin.audit.device.v1';
   let accessEpoch = 0;
   const auditEntry = document.createElement('button');
@@ -3554,8 +3556,8 @@ $('closeChat').addEventListener('click', closeMainChat);
   auditEntry.id = 'openDelegatedAudit';
   auditEntry.dataset.lbIconTone = 'blue';
   auditEntry.innerHTML = '<span class="lb-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3 4 6v6q0 6 8 10 8-4 8-10V6Z"/><path d="m8 12 3 3 5-6"/></svg></span><span class="lb-settings-copy"><span class="lb-side-title">最高管理者機能</span><small>操作履歴・配信の承認・各種設定</small></span>';
-  function mainBrowserSecret(create) {
-    if (!originalStaffBrowserId || linkedStaffBrowserId || localStorage.getItem(staffBrowserLinkKey) ||
+  function auditBrowserSecret(create) {
+    if (!originalStaffBrowserId || (localStorage.getItem(staffBrowserLinkKey) || '') !== (linkedStaffBrowserId || '') ||
         localStorage.getItem(staffBrowserKey) !== originalStaffBrowserId) return '';
     let secret = localStorage.getItem(auditAccessKey);
     if (create && !secret) {
@@ -3568,10 +3570,11 @@ $('closeChat').addEventListener('click', closeMainChat);
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     const info = $('staffAuditInfo');
     const epoch = ++accessEpoch;
-    if (operation === 'request') info.textContent = '';
-    if (!token || linkedStaffBrowserId) { auditEntry.remove(); return; }
+    if (operation === 'request') info.textContent = '最高管理者権限を確認中…';
+    $('staffLinkedAudit').hidden = true;
+    if (!token) { auditEntry.remove(); return; }
     try {
-      const secret = mainBrowserSecret(operation === 'request');
+      const secret = auditBrowserSecret(true);
       if (!secret) {
         auditEntry.remove();
         if (operation === 'request') info.textContent = '最高管理者機能を使うには、このブラウザでサイトの保存を許可してください。';
@@ -3579,7 +3582,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       }
       const started = Date.now();
       const result = await window.linkBaseBrowserAccess(GAS_URL,'adminAuditAccess',{operation,id:originalStaffBrowserId,secret},token);
-      if (epoch !== accessEpoch || token !== adminSession.getItem(ADMIN_TOKEN_KEY) || secret !== mainBrowserSecret(false)) return;
+      if (epoch !== accessEpoch || token !== adminSession.getItem(ADMIN_TOKEN_KEY) || secret !== auditBrowserSecret(false)) return;
       if (operation === 'open') {
         if (!result?.delegated || !result.token || !handoffAdminAuditSession(result,started)) throw Error('最高管理者機能を開けませんでした。');
         return;
@@ -3587,14 +3590,22 @@ $('closeChat').addEventListener('click', closeMainChat);
       if (result.allowed) {
         $('staffBrowserSettings').after(auditEntry);
         info.textContent = '許可済みです。設定の「最高管理者機能」から開けます。';
+        if (!linkedStaffBrowserId) {
+          $('staffLinkedAudit').hidden = false;
+          void refreshLinkedAuditBrowsers();
+        }
       } else {
         auditEntry.remove();
-        if (result.code) info.textContent = '最高管理者への登録用の確認番号（10分間有効）　' + result.code + '　連携コードと一緒に最高管理者に伝えてください。';
+        info.textContent = '最高管理者権限は未許可です。「最高管理者権限を確認・申請」を押してください。';
+        if (result.message) info.textContent = result.message;
+        else if (result.code) info.textContent = result.linked
+          ? '確認番号（10分間有効）　' + result.code + '　メインブラウザの「設定」→「サブブラウザを設定」→「サブブラウザの最高管理者権限」で、この番号の申請を許可してください。許可後、この画面で再確認してください。'
+          : '最高管理者への登録用の確認番号（10分間有効）　' + result.code + '　連携コードと一緒に最高管理者に伝えてください。';
       }
     } catch (e) {
       if (epoch !== accessEpoch || token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
       auditEntry.remove();
-      if (operation === 'request') info.textContent = '最高管理者の登録を準備できません。' + e.message;
+      info.textContent = '最高管理者権限を確認できません。' + e.message;
       if (operation === 'open') alert(e.message);
     }
   }
@@ -3602,11 +3613,45 @@ $('closeChat').addEventListener('click', closeMainChat);
     auditEntry.disabled = true;
     try { await checkAuditAccess('open'); } finally { auditEntry.disabled = false; }
   };
+  let linkedAuditEpoch = 0;
+  async function refreshLinkedAuditBrowsers() {
+    const token=adminSession.getItem(ADMIN_TOKEN_KEY), secret=auditBrowserSecret(false);
+    const epoch=++linkedAuditEpoch;
+    const current=()=>epoch===linkedAuditEpoch&&token===adminSession.getItem(ADMIN_TOKEN_KEY)&&secret===auditBrowserSecret(false)&&!$('staffLinkedAudit').hidden;
+    if(!token||!secret||linkedStaffBrowserId||$('staffLinkedAudit').hidden)return;
+    const list=$('staffLinkedAuditList'),status=$('staffLinkedAuditStatus');
+    list.replaceChildren();status.textContent='読み込み中…';
+    try {
+      const result=await window.linkBaseBrowserAccess(GAS_URL,'adminAuditAccess',{operation:'linkedList',id:originalStaffBrowserId,secret},token);
+      if(!current())return;
+      status.textContent=result.pending.length||result.approved.length?'':'申請・許可済みのサブブラウザはありません。';
+      for(const [items,pending] of [[result.pending,true],[result.approved,false]])for(const item of items) {
+        const row=document.createElement('p'),label=document.createElement('span'),button=document.createElement('button');
+        label.textContent=(pending?'申請中 · 確認番号 '+item.code:'許可済み')+' · '+item.id+' ';
+        button.type='button';button.className='btn';button.textContent=pending?'許可':'解除';
+        button.onclick=async()=>{
+          if(!current()||!confirm(pending?'確認番号 '+item.code+' はサブブラウザの表示と一致していますか？一致する場合だけ最高管理者機能を許可してください。':'このサブブラウザの最高管理者権限を解除しますか？'))return;
+          button.disabled=true;
+          try {
+            await window.linkBaseBrowserAccess(GAS_URL,'adminAuditAccess',{
+              operation:pending?'linkedGrant':'linkedRevoke',id:originalStaffBrowserId,secret,target:item.id,serial:item.serial
+            },token);
+            if(current())await refreshLinkedAuditBrowsers();
+          } catch(e) {if(current()){status.textContent=e.message;button.disabled=false;}}
+        };
+        row.append(label,button);list.append(row);
+      }
+    } catch(e) {if(current())status.textContent=e.message;}
+  }
+  $('staffAuditRefresh').addEventListener('click',()=>void checkAuditAccess('request'));
+  $('staffLinkedAuditRefresh').addEventListener('click',()=>void refreshLinkedAuditBrowsers());
   $('sidebarSettingsFolder').addEventListener('click',()=>void checkAuditAccess('status'));
   addEventListener('storage',event=>{
     if (!event.key || [staffBrowserLinkKey,staffBrowserKey,auditAccessKey].includes(event.key)) {
       accessEpoch++;
       auditEntry.remove();
+      $('staffLinkedAudit').hidden = true;
+      $('staffLinkedAuditList').replaceChildren();
     }
   });
 
@@ -3644,14 +3689,28 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
   });
 
-  function saveStaffBrowserLink(code) {
+  async function saveStaffBrowserLink(code) {
     if (!adminSession.getItem(ADMIN_TOKEN_KEY)) return;
     try {
+      const secret=auditBrowserSecret(false);
+      if(linkedStaffBrowserId&&secret)await window.linkBaseBrowserAccess(GAS_URL,'adminAuditAccess',{
+        operation:'unlink',id:originalStaffBrowserId,secret
+      },adminSession.getItem(ADMIN_TOKEN_KEY));
+      await serverCall('logoutCurrentSession',adminSession.getItem(ADMIN_TOKEN_KEY));
       if (code) localStorage.setItem(staffBrowserLinkKey, code);
       else localStorage.removeItem(staffBrowserLinkKey);
+      sessionStorage.removeItem(staffBrowserLinkKey);
+      accessEpoch++;
+      auditEntry.remove();
+      // The next login must bind the new linked identity on the server.
+      adminSession.removeItem(ADMIN_TOKEN_KEY);
+      adminSession.removeItem(ADMIN_EXPIRY_KEY);
+      adminSession.removeItem(AUTH_KEY);
+      sessionStorage.removeItem('linkCoreAuditToken');
+      sessionStorage.removeItem('linkCoreAuditExpiresAt');
       location.reload();
-    } catch (_) {
-      $('staffBrowserStatus').textContent = 'ブラウザの設定により、連携を保存できませんでした。';
+    } catch (error) {
+      $('staffBrowserStatus').textContent = '連携を変更できませんでした。' + error.message;
     }
   }
 
@@ -5165,4 +5224,5 @@ window.setupLinkBaseViewHistory?.({root:$('finderWindow'),getSession:()=>adminSe
 window.setupRightSidebarUsage?.({getToken:()=>adminSession.getItem(ADMIN_TOKEN_KEY)||'',send:(records,token)=>serverCall('recordRightSidebarUsage',records,token)});
 
 })();
+
 

@@ -460,6 +460,104 @@ test('a main browser needs a matching device and explicit owner approval, revoke
   assert.throws(()=>access('open',again));
 });
 
+function linkedAuditFixture(){
+  const h=harness(),c=h.context;
+  h.propertyApi.getKeys=()=>Array.from(h.props.keys());
+  const mainId='staff-'+'a'.repeat(32),subId='staff-'+'b'.repeat(32),otherId='staff-'+'c'.repeat(32);
+  const mainSecret='a'.repeat(64),subSecret='b'.repeat(64);
+  const login=(browserId,identityId=browserId)=>c.authenticateAdmin('normal-test-password',false,{browserId,identityId}).token;
+  const main=login(mainId),sub=login(subId,mainId),other=login(otherId);
+  const owner=auditLogin(c,'audit-test-password').token;
+  const access=(operation,linked=false,extra={})=>c.adminAuditAccess({operation,id:linked?subId:mainId,secret:linked?subSecret:mainSecret,...extra},linked?sub:main);
+  const grantMain=()=>{
+    access('request');
+    const preview=c.manageAuditBrowsers({operation:'preview',id:mainId},owner);
+    c.manageAuditBrowsers({operation:'grant',id:mainId,serial:preview.serial},owner);
+  };
+  const grantSub=()=>{
+    const request=access('request',true),pending=access('linkedList').pending.find(r=>r.id===subId);
+    assert.equal(request.code,pending.code);
+    access('linkedGrant',false,{target:subId,serial:pending.serial});
+  };
+  return {...h,c,mainId,subId,otherId,mainSecret,subSecret,main,sub,other,owner,access,grantMain,grantSub,login};
+}
+
+test('linked browsers require main approval and their own secret before audit access',()=>{
+  const {c,access,grantMain,grantSub,subId,mainId,mainSecret,subSecret,main,sub,other,props}=linkedAuditFixture();
+  assert.equal(access('request',true).linked,true);
+  assert.throws(()=>access('open',true));
+  grantMain();
+  const request=access('request',true);
+  assert.match(request.code,/^[A-F0-9]{8}$/);
+  assert.equal(access('status',true).allowed,false);
+  assert.throws(()=>access('open',true));
+  assert.throws(()=>access('linkedList',true));
+  assert.throws(()=>access('linkedGrant',false,{target:subId,serial:'stale'}));
+  assert.throws(()=>c.adminAuditAccess({operation:'linkedList',id:mainId,secret:mainSecret},other));
+  assert.throws(()=>c.adminAuditAccess({operation:'open',id:subId,secret:subSecret},main));
+  grantSub();
+  assert.equal(access('status',true).allowed,true);
+  assert.equal(access('linkedList').pending.length,0);
+  assert.equal(access('linkedList').approved.length,1);
+  assert.throws(()=>access('open',true,{secret:mainSecret}));
+  const session=access('open',true);
+  assert(c.checkAdminAuditSession(session.token).delegated);
+  assert(c.getAdminActivityOverview(session.token));
+  assert.throws(()=>c.manageAuditBrowsers({operation:'list'},session.token));
+  assert.throws(()=>c.reviewAdmin({operation:'status',device:subSecret},session.token));
+  assert(!JSON.stringify([...props]).includes(subSecret));
+  assert(c.isSessionValid_('ADMIN',sub));
+});
+
+test('main revocation and reapproval invalidate all old linked grants and sessions',()=>{
+  const {c,access,grantMain,grantSub,owner,mainId}=linkedAuditFixture();
+  grantMain();grantSub();
+  const session=access('open',true);
+  const serial=c.manageAuditBrowsers({operation:'list'},owner).items.find(r=>r.id===mainId).serial;
+  c.manageAuditBrowsers({operation:'revoke',id:mainId,serial},owner);
+  assert.equal(access('status',true).allowed,false);
+  assert.throws(()=>c.getAdminActivityOverview(session.token));
+  grantMain();
+  assert.throws(()=>access('open',true));
+  grantSub();
+  assert.throws(()=>c.checkAdminAuditSession(session.token));
+  assert(c.checkAdminAuditSession(access('open',true).token).ok);
+});
+
+test('sub revocation, unlinking and parent-login logout invalidate linked audit sessions',()=>{
+  const {c,access,grantMain,grantSub,subId,sub}=linkedAuditFixture();
+  grantMain();grantSub();
+  const a=access('open',true),serial=access('linkedList').approved[0].serial;
+  assert.throws(()=>access('linkedRevoke',false,{target:subId,serial:'stale'}));
+  access('linkedRevoke',false,{target:subId,serial});
+  assert.throws(()=>c.checkAdminAuditSession(a.token));
+  grantSub();
+  const b=access('open',true);
+  access('unlink',true);
+  assert.throws(()=>c.checkAdminAuditSession(b.token));
+  grantSub();
+  const d=access('open',true);
+  c.logoutCurrentSession(sub);
+  assert.throws(()=>c.checkAdminAuditSession(d.token));
+});
+
+test('expired, replaced and wrong-main sub requests cannot be approved',()=>{
+  const {c,access,grantMain,subId,subSecret,cache,mainId,otherId,login}=linkedAuditFixture();
+  grantMain();access('request',true);
+  const key='LB_AUDIT_LINKED_REQUEST_V1_'+mainId;
+  const pending=JSON.parse(cache.get(key));
+  pending[0].expiresAt=1;cache.set(key,JSON.stringify(pending));
+  assert.equal(access('linkedList').pending.length,0);
+  assert.throws(()=>access('linkedGrant',false,{target:subId,serial:pending[0].serial}));
+  access('request',true);
+  const current=access('linkedList').pending[0];
+  assert.notEqual(current.serial,pending[0].serial);
+  access('linkedGrant',false,{target:subId,serial:current.serial});
+  const wrong=login(subId,otherId);
+  assert.equal(c.adminAuditAccess({operation:'status',id:subId,secret:subSecret},wrong).allowed,false);
+  assert.throws(()=>c.adminAuditAccess({operation:'open',id:subId,secret:subSecret},wrong));
+});
+
 function staffFixture(){
   const h=harness(),c=h.context;
   c.SpreadsheetApp.create=()=>({getId:()=> 'private'});
@@ -547,3 +645,4 @@ test('grants for add and edit use the actual row, and partial grants never issue
   assert.equal(Object.keys(profile.histories).length,0);
   assert.equal(profile.warning,undefined);
 });
+

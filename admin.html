@@ -390,11 +390,12 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
         <li>サブブラウザでも管理者としてログインし、同じ設定画面を開きます。</li>
         <li>「メインブラウザのコード」に貼り付けて、「サブとして登録」を押します。</li>
       </ol>
-      <p>連携すると、管理者専用チャットでニックネーム・既読・オンライン状態を共有します。元に戻すには、サブブラウザで「連携を解除」を押してください。</p>
+      <p>連携すると、管理者専用チャットでニックネーム・既読・オンライン状態を共有します。連携・解除後は再ログインしてください。最高管理者機能を使うには、サブ側で権限を申請し、許可済みのメイン側で確認番号を照合して許可します。元に戻すには、サブブラウザで「連携を解除」を押してください。</p>
     </details>
     <label for="staffBrowserCode">このブラウザの連携コード</label>
     <input id="staffBrowserCode" type="text" readonly autocomplete="off">
     <p id="staffAuditInfo" role="status"></p>
+    <button type="button" class="btn" id="staffAuditRefresh">最高管理者権限を確認・申請</button>
     <label for="staffBrowserLink">メインブラウザのコード</label>
     <input id="staffBrowserLink" type="text" required pattern="staff-[0-9a-f]{32}" maxlength="38" autocomplete="off" spellcheck="false">
     <p id="staffBrowserStatus" role="status"></p>
@@ -404,6 +405,13 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
       <button type="submit" class="btn primary">サブとして登録</button>
     </div>
   </form>
+  <details id="staffLinkedAudit" hidden>
+    <summary>サブブラウザの最高管理者権限</summary>
+    <p>サブブラウザの設定に表示される確認番号と照合してから許可してください。メインの権限を解除すると、サブの権限も無効になります。</p>
+    <button type="button" class="btn" id="staffLinkedAuditRefresh">申請・許可一覧を更新</button>
+    <p id="staffLinkedAuditStatus" role="status"></p>
+    <div id="staffLinkedAuditList"></div>
+  </details>
 </section>
 <section class="lb-admin-setting-detail" hidden id="adminHelp" aria-labelledby="adminHelpTitle">
   <h2 id="adminHelpTitle">管理者機能の使い方</h2>
@@ -502,7 +510,7 @@ if(location.hostname.endsWith('.onrender.com')&&location.origin!=='https://link-
   <iframe id="memoFrame" class="memo-overlay-frame" title="メモ帳" src="about:blank"></iframe>
 </section>
 <link rel="stylesheet" href="./thumbnail-editor.css?v=1"><script src="./thumbnail-editor.js?v=720"></script>
-<script src="./right-sidebar-usage.js?v=2"></script><link rel="stylesheet" href="./chat-device-notifications.css?v=3"><script>(()=>{const trigger=document.getElementById('lbDeviceChatSettings'),dialog=document.getElementById('lbDeviceChatDialog'),status=document.getElementById('lbDeviceChatStatus');function recover(){if(trigger.dataset.lbPushReady==='1')return;if(!dialog.open)dialog.showModal();status.textContent='通知機能の読み込みが完了していません。再試行しています。通信を確認してください。';window.LinkBaseStartup?.retry();}trigger.addEventListener('click',recover);dialog.addEventListener('click',event=>{if(event.target.closest?.('[data-lb-push-switch]'))recover();});})()</script><script src="./chat-device-notifications.js?v=7"></script><link rel="stylesheet" href="./improvement-requests.css?v=1"><script src="./improvement-requests.js?v=1"></script><link rel="stylesheet" href="./view-history.css?v=5"><script src="./view-history.js?v=6"></script><link rel="stylesheet" href="./login-support.css?v=3"><script src="./login-support.js?v=1"></script><link rel="stylesheet" href="./staff-desk.css?v=1"><script src="./admin-browser-access.js?v=desk1"></script><script src="./staff-desk.js?v=1"></script><script src="./admin-page.js?v=desk1"></script>
+<script src="./right-sidebar-usage.js?v=2"></script><link rel="stylesheet" href="./chat-device-notifications.css?v=3"><script>(()=>{const trigger=document.getElementById('lbDeviceChatSettings'),dialog=document.getElementById('lbDeviceChatDialog'),status=document.getElementById('lbDeviceChatStatus');function recover(){if(trigger.dataset.lbPushReady==='1')return;if(!dialog.open)dialog.showModal();status.textContent='通知機能の読み込みが完了していません。再試行しています。通信を確認してください。';window.LinkBaseStartup?.retry();}trigger.addEventListener('click',recover);dialog.addEventListener('click',event=>{if(event.target.closest?.('[data-lb-push-switch]'))recover();});})()</script><script src="./chat-device-notifications.js?v=7"></script><link rel="stylesheet" href="./improvement-requests.css?v=1"><script src="./improvement-requests.js?v=1"></script><link rel="stylesheet" href="./view-history.css?v=5"><script src="./view-history.js?v=6"></script><link rel="stylesheet" href="./login-support.css?v=3"><script src="./login-support.js?v=1"></script><link rel="stylesheet" href="./staff-desk.css?v=1"><script src="./admin-browser-access.js?v=desk1"></script><script src="./staff-desk.js?v=1"></script><script src="./admin-page.js?v=linked-audit1"></script>
 
 <link rel="stylesheet" href="./ui-admin-guide-share.css?v=2">
 <div id="lc-page-guide-overlay" aria-hidden="true">
@@ -772,6 +780,7 @@ html body {
 <script src="./toolbar-search.js?v=power-idle1"></script>
 <script src="./site-refresh.js?v=1" defer></script><aside id="lbRightSitePanel" aria-label="右サイドバー" data-site-url="https://script.google.com/macros/s/AKfycbwtumg4suF9CifsEX_KpxaHX1CjPoAEBH8Rf7OZSDitE52NNZOGw6-MdiH-zKK3Kcsd/exec" hidden><div id="lbRightSiteFrameHost"></div></aside><p id="lbRightSiteMusicNotice" role="status" aria-live="polite" hidden>BGMはここから再生できます</p><link rel="stylesheet" href="./right-site-panel.css?v=22"><script src="./right-site-panel.js?v=9"></script><script src="./sidebar-resize.js?v=4"></script></body>
 </html>
+
 
 
 
