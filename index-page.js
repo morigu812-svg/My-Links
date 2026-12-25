@@ -555,6 +555,7 @@ function showVisitorLogin(message, preserveNotifications=false){
   if (message !== 'ログアウトしました。') void checkVisitorBanStatus();
 }
 async function visitorIdentitySecret() {
+ if(typeof databaseVisitor!=='undefined'&&databaseVisitor)return databaseVisitor.secret;
  // Existing identity key also preserves favorites and current browser chat binding.
  const storageKey = 'linkCorePrivateChatSecretV1';
  try {
@@ -1097,7 +1098,7 @@ $('list').addEventListener('click',event=>{
 });
 
 const NOTICE_BROWSER_KEY='linkCoreNoticeBrowserIdV1';
-let noticeBrowserId='';
+let noticeBrowserId='',databaseVisitor=null;
 function readNoticeStorage(key){
  try{return localStorage.getItem(key)}catch(_){return null}
 }
@@ -1343,6 +1344,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
 const visitorSecretKey='linkCorePrivateChatSecretV1';
 const visitorRegistrationKey='linkBaseRegisteredBrowserV1';
 function storedVisitorPair(){
+ if(databaseVisitor)return databaseVisitor;
  return {browserId:readNoticeStorage(NOTICE_BROWSER_KEY),secret:readNoticeStorage(visitorSecretKey)};
 }
 function validVisitorPair(pair){
@@ -1372,8 +1374,18 @@ function visitorBackupStore(pair){
      if(pair){
       const live=storedVisitorPair();
       if(live.browserId!==pair.browserId||live.secret!==pair.secret){tx.abort();return;}
-      store.put({browserId:pair.browserId,secret:pair.secret},'current');
-      value=true;
+      const save=()=>{
+       store.put({browserId:pair.browserId,secret:pair.secret},'current');
+       value=true;
+      };
+      if(databaseVisitor){
+       const previous=store.get('current');
+       previous.onsuccess=()=>{
+        const old=previous.result;
+        if(old&&(old.browserId!==pair.browserId||old.secret!==pair.secret)){tx.abort();return;}
+        save();
+       };
+      }else save();
      }else{
       const read=store.get('current');
       read.onsuccess=()=>{value=read.result??null};
@@ -1384,6 +1396,12 @@ function visitorBackupStore(pair){
  });
 }
 function backupVerifiedVisitor(id){
+ if(databaseVisitor&&databaseVisitor.browserId===id){
+  void visitorBackupStore(databaseVisitor).then(ok=>{
+   if(!ok&&visitorToken&&noticeBrowserId===id)alert('このブラウザでは利用者情報を保存できませんでした。サイトの保存設定を確認してください。');
+  });
+  return;
+ }
  const pair=storedVisitorPair();
  if(validVisitorPair(pair)&&pair.browserId===id)void visitorBackupStore(pair);
 }
@@ -1397,14 +1415,30 @@ async function recoverVisitorPair(){
  try{registeredId=JSON.parse(marker)?.browserId}catch{}
  if(!validVisitorPair(backup)){
   if(marker||current.secret||current.browserId||backup!=null)throw Error('以前の利用者情報を確認できません。');
+  // Managed browsers can allow IndexedDB while denying localStorage writes.
+  const probe='linkBaseProbe-'+Date.now()+'-'+Math.random();
+  try{
+   localStorage.setItem(probe,'1');
+   if(localStorage.getItem(probe)!=='1')throw Error();
+   localStorage.removeItem(probe);
+  }catch{
+   if(backup!==null)throw Error('利用者情報を保存できません。');
+   const randomHex=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+   databaseVisitor={browserId:crypto.randomUUID?.()||randomHex(),secret:randomHex()};
+   noticeBrowserId=databaseVisitor.browserId;
+   return;
+  }
   if(backup===undefined&&!window.confirm('バックアップを読み込めませんでした。新しい利用者として続けますか？ 以前の利用者として再試行するにはキャンセルしてください。'))throw Error('復元待ち');
   return;
  }
  if((current.browserId&&current.browserId!==backup.browserId)||(current.secret&&current.secret!==backup.secret)||
     (marker&&registeredId!==backup.browserId))throw Error('保存された利用者情報が一致しません。');
  // Never replace a different account, even if another tab logged in during the read.
- if(!current.secret)localStorage.setItem(visitorSecretKey,backup.secret);
- if(!current.browserId)localStorage.setItem(NOTICE_BROWSER_KEY,backup.browserId);
+ try{
+  if(!current.secret)localStorage.setItem(visitorSecretKey,backup.secret);
+  if(!current.browserId)localStorage.setItem(NOTICE_BROWSER_KEY,backup.browserId);
+  if(!validVisitorPair(storedVisitorPair()))databaseVisitor=backup;
+ }catch{databaseVisitor=backup;}
  noticeBrowserId=backup.browserId;
  return true;
 }
@@ -1462,7 +1496,7 @@ async function loginWithIdentityFallback(password,prepared){
  };
  try{return await attempt(prepared)}catch(error){
   if(!/ブラウザの識別情報が一致しません。管理者に復旧コードを伝えてください。復旧コード:\s*[0-9a-f]{32}(?![0-9a-f])/.test(String(error?.message||error))||isVisitorBanError(error))throw error;
-  if(typeof recoveredVisitor!=='undefined'&&recoveredVisitor)throw error;
+  if((typeof recoveredVisitor!=='undefined'&&recoveredVisitor)||(typeof databaseVisitor!=='undefined'&&databaseVisitor))throw error;
   const replace=async()=>{
    const secretKey='linkCorePrivateChatSecretV1',registered='linkBaseRegisteredBrowserV1';
    const unchanged=()=>readNoticeStorage(NOTICE_BROWSER_KEY)===prepared.browserId&&readNoticeStorage(secretKey)===prepared.secret;
@@ -1562,7 +1596,7 @@ function clearLoginSupport(){
 }
 
 function loginSupportProof(){
- const browser=getNoticeBrowserId(),secret=readNoticeStorage('linkCorePrivateChatSecretV1')||'';
+ const browser=getNoticeBrowserId(),secret=databaseVisitor?.secret||readNoticeStorage('linkCorePrivateChatSecretV1')||'';
  return /^[0-9a-f]{64}$/.test(secret)?{browser,secret}:null;
 }
 function paintLoginSupport(data){
