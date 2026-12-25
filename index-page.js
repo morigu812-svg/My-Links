@@ -1408,109 +1408,6 @@ async function loginWithIdentityFallback(password,prepared){
   return globalThis.navigator?.locks?.request ? navigator.locks.request('link-base-visitor-replacement',replace) : replace();
  }
 }
-let recognizedVisitor=null,visitorKeyRequired=false;
-function visitorKeyOptions(){
- return {challenge:crypto.getRandomValues(new Uint8Array(32)),userVerification:'required',
-  extensions:{prf:{eval:{first:new TextEncoder().encode('LINK BASE visitor recovery v1')}}}};
-}
-async function visitorWrappingKey(credential){
- const raw=credential.getClientExtensionResults().prf?.results?.first;
- if(!raw)throw Error('このパスキーは暗号化に対応していません。');
- return crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
-}
-async function registerVisitorKey(){
- const session=readVisitorSession();
- const id=getNoticeBrowserId(),secret=readNoticeStorage('linkCorePrivateChatSecretV1');
- if(!session||session.token!==visitorToken||session.browserId!==id||readNoticeStorage(NOTICE_BROWSER_KEY)!==id||!/^[a-f0-9]{64}$/.test(secret))throw Error('再ログインしてください。');
- const label='LINK BASE '+id.slice(-8);
- const options=visitorKeyOptions();
- options.extensions.largeBlob={support:'required'};
- const credential=await navigator.credentials.create({publicKey:{
-  challenge:options.challenge,extensions:options.extensions,rp:{name:'LINK BASE'},
-  user:{id:crypto.getRandomValues(new Uint8Array(32)),name:label,displayName:label},
-  pubKeyCredParams:[-7,-257].map(alg=>({type:'public-key',alg})),
-  authenticatorSelection:{residentKey:'required',userVerification:'required'}
- }});
- const result=credential.getClientExtensionResults();
- if(!result.largeBlob?.supported||!result.prf?.enabled&&!result.prf?.results)throw Error('この保存先では利用者情報を保存できません。');
- const allowCredentials=[{type:'public-key',id:credential.rawId}];
- const key=await visitorWrappingKey(result.prf?.results?credential:await navigator.credentials.get({publicKey:{...visitorKeyOptions(),allowCredentials}}));
- const iv=crypto.getRandomValues(new Uint8Array(12));
- const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:credential.rawId},key,new TextEncoder().encode(JSON.stringify([id,secret])));
- const write=new Uint8Array(12+encrypted.byteLength);
- write.set(iv);write.set(new Uint8Array(encrypted),12);
- if(session.token!==visitorToken)throw Error('再ログインしてください。');
- const saved=await navigator.credentials.get({publicKey:{challenge:visitorKeyOptions().challenge,userVerification:'required',allowCredentials,extensions:{largeBlob:{write:write.buffer}}}});
- if(!saved.getClientExtensionResults().largeBlob?.written)throw Error('保存できませんでした。');
-}
-async function recognizeVisitorKey(){
- const publicKey=visitorKeyOptions();
- publicKey.extensions.largeBlob={read:true};
- const credential=await navigator.credentials.get({publicKey});
- const data=new Uint8Array(credential.getClientExtensionResults().largeBlob?.blob||0);
- if(data.length<28)throw Error('利用者情報がありません。登録したURLとパスキーを確認してください。');
- const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData:credential.rawId},await visitorWrappingKey(credential),data.slice(12));
- const [browserId,secret]=JSON.parse(new TextDecoder().decode(plain));
- if(!/^[A-Za-z0-9_-]{8,100}$/.test(browserId)||!/^[a-f0-9]{64}$/.test(secret))throw Error('利用者情報が破損しています。');
- return {browserId,secret};
-}
-function installVisitorKeyControls(){
- const form=$('loginForm'),settings=$('lbDeviceChatSettings');
- if(!form||!settings||typeof window==="undefined"||!window.PublicKeyCredential||!window.isSecureContext)return;
- const add=document.createElement('button'),pick=document.createElement('button');
- add.type=pick.type='button';
- add.className='side-item';
- add.textContent='パスキーを登録';
- settings.after(add);
- pick.className='retry-button';
- pick.textContent='パスキーで利用者を確認';
- form.prepend(pick);
- const explain=e=>e.name==='NotAllowedError'?'操作をキャンセルしたか、端末が対応していません。':e.name==='Error'?e.message:'この端末または保存先ではパスキーを利用できません。';
- add.onclick=async()=>{
-  if(!confirm('現在の利用者情報をパスキーに保存します。本人確認が複数回表示されます。復元には同じURLとサイトのパスワードが必要です。'))return;
-  add.disabled=true;
-  try{await registerVisitorKey();alert('登録しました。復元用にこのURLをブックマークしてください。\n'+location.origin);}
-  catch(e){alert('登録できませんでした。'+explain(e));}
-  finally{add.disabled=false;}
- };
- pick.onclick=async()=>{
-  const button=$('loginButton');
-  if(button.disabled)return;
-  button.disabled=pick.disabled=true;
-  recognizedVisitor=null;
-  visitorKeyRequired=true;
-  try{
-   const candidate=await recognizeVisitorKey();
-   if(candidate.browserId!==getNoticeBrowserId()&&readNoticeStorage('linkBaseRegisteredBrowserV1')&&!confirm('ログイン成功後、このブラウザの利用者を切り替えますか？'))return;
-   recognizedVisitor=candidate;
-   setTimeout(()=>{if(recognizedVisitor===candidate){recognizedVisitor=null;$('loginError').textContent='パスキーで再確認してください。';}},120000);
-   $('loginError').textContent='利用者を確認しました。サイトのパスワードを入力してください。';
-   $('sitePassword').focus();
-  }catch(e){$('loginError').textContent=explain(e);}
-  finally{button.disabled=pick.disabled=false;}
- };
-}
-async function loginRecognizedVisitor(password,identity){
- const started=Date.now();
- const auth=await call('authenticateVisitor',password,identity.browserId,identity.secret,{deferInitial:true});
- if(!auth?.token||auth.browserId!==identity.browserId)throw Error('利用者を確認できませんでした。');
- const keys=[NOTICE_BROWSER_KEY,'linkCorePrivateChatSecretV1','linkBaseRegisteredBrowserV1'];
- const old=keys.map(k=>localStorage.getItem(k));
- try{
-  localStorage.removeItem(keys[2]);
-  localStorage.setItem(keys[1],identity.secret);
-  localStorage.setItem(keys[0],identity.browserId);
- }catch(e){
-  keys.forEach((k,i)=>old[i]===null?localStorage.removeItem(k):localStorage.setItem(k,old[i]));
-  throw e;
- }
- noticeBrowserId=identity.browserId;
- visitorLoginPreparation=Promise.resolve(identity);
- recognizedVisitor=null;
- visitorKeyRequired=false;
- return {auth,started,links:null};
-}
-installVisitorKeyControls();
 $('loginForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const button=$('loginButton'), password=$('sitePassword');
@@ -1526,11 +1423,7 @@ $('loginForm').addEventListener('submit',async event=>{
  try{
   try{sessionStorage.removeItem('linkBaseSkipAdminSsoV1');}catch(_){}
   const prepared=await prepareVisitorLogin();
-  if(visitorKeyRequired&&!recognizedVisitor){
-   if(!confirm('パスキーでの確認が完了していません。このブラウザの情報で続けますか？ サイトデータを削除した場合は別の利用者になります。'))return;
-   visitorKeyRequired=false;
-  }
-  const {auth,started,links:initialLinks}=recognizedVisitor?await loginRecognizedVisitor(password.value,recognizedVisitor):await loginWithIdentityFallback(password.value,prepared);
+  const {auth,started,links:initialLinks}=await loginWithIdentityFallback(password.value,prepared);
   await finishVisitorLogin(auth,loginSessionDeadline(auth,started),initialLinks);
  }catch(error){
   if (isVisitorBanError(error)) { showVisitorBan(); return; }
