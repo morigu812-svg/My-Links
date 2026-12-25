@@ -1308,6 +1308,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
     if(initialData.profileRequired)throw new Error('利用者情報の保存を確認できません。もう一度ログインしてください。');
     visitorViewCounts.clear();visitorLinkSortMode='popular';
     applyVisitorLinks(initialData);
+    if(typeof backupVerifiedVisitor==='function')backupVerifiedVisitor(auth.browserId);
     writeNoticeStorage('linkBaseRegisteredBrowserV1',JSON.stringify({browserId:getNoticeBrowserId(),registered:true}));
     view='all';
     selectedCategory='';
@@ -1337,6 +1338,90 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
   }
 }
 // Begin password-independent preparation as soon as the login markup is ready.
+// Keep a second, origin-local copy of the verified identity only.
+// No password, session token, fingerprint or cross-site identifier.
+const visitorSecretKey='linkCorePrivateChatSecretV1';
+const visitorRegistrationKey='linkBaseRegisteredBrowserV1';
+function storedVisitorPair(){
+ return {browserId:readNoticeStorage(NOTICE_BROWSER_KEY),secret:readNoticeStorage(visitorSecretKey)};
+}
+function validVisitorPair(pair){
+ return typeof pair?.browserId==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(pair.browserId)
+  &&typeof pair.secret==='string'&&/^[a-f0-9]{64}$/.test(pair.secret);
+}
+function visitorBackupStore(pair){
+ return new Promise(resolve=>{
+  let settled=false,db,tx,value;
+  const finish=result=>{
+   if(settled)return;
+   settled=true;clearTimeout(timer);db?.close();resolve(result);
+  };
+  const timer=setTimeout(()=>{try{tx?.abort()}catch{}finish(undefined)},2500);
+  try{
+   const request=indexedDB.open('linkBaseVisitorRecoveryV1',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('identity');
+   request.onerror=request.onblocked=()=>finish(undefined);
+   request.onsuccess=()=>{
+    db=request.result;
+    if(settled){db.close();return;}
+    try{
+     tx=db.transaction('identity',pair?'readwrite':'readonly');
+     tx.oncomplete=()=>finish(value);
+     tx.onabort=()=>finish(undefined);
+     const store=tx.objectStore('identity');
+     if(pair){
+      const live=storedVisitorPair();
+      if(live.browserId!==pair.browserId||live.secret!==pair.secret){tx.abort();return;}
+      store.put({browserId:pair.browserId,secret:pair.secret},'current');
+      value=true;
+     }else{
+      const read=store.get('current');
+      read.onsuccess=()=>{value=read.result??null};
+     }
+    }catch{finish(undefined)}
+   };
+  }catch{finish(undefined)}
+ });
+}
+function backupVerifiedVisitor(id){
+ const pair=storedVisitorPair();
+ if(validVisitorPair(pair)&&pair.browserId===id)void visitorBackupStore(pair);
+}
+async function recoverVisitorPair(){
+ if(validVisitorPair(storedVisitorPair()))return;
+ const backup=await visitorBackupStore();
+ const current=storedVisitorPair();
+ if(validVisitorPair(current))return;
+ const marker=readNoticeStorage(visitorRegistrationKey);
+ let registeredId;
+ try{registeredId=JSON.parse(marker)?.browserId}catch{}
+ if(!validVisitorPair(backup)){
+  if(marker||current.secret||current.browserId||backup!=null)throw Error('以前の利用者情報を確認できません。');
+  if(backup===undefined&&!window.confirm('バックアップを読み込めませんでした。新しい利用者として続けますか？ 以前の利用者として再試行するにはキャンセルしてください。'))throw Error('復元待ち');
+  return;
+ }
+ if((current.browserId&&current.browserId!==backup.browserId)||(current.secret&&current.secret!==backup.secret)||
+    (marker&&registeredId!==backup.browserId))throw Error('保存された利用者情報が一致しません。');
+ // Never replace a different account, even if another tab logged in during the read.
+ if(!current.secret)localStorage.setItem(visitorSecretKey,backup.secret);
+ if(!current.browserId)localStorage.setItem(NOTICE_BROWSER_KEY,backup.browserId);
+ noticeBrowserId=backup.browserId;
+ return true;
+}
+let recoveredVisitor=false,visitorIdentityReady=false;
+const visitorIdentityStartup=recoverVisitorPair().then(restored=>{
+ recoveredVisitor=!!restored;
+ visitorIdentityReady=true;
+ void prepareVisitorLogin().catch(()=>{});
+ return true;
+},()=>{
+ $('loginButton').disabled=true;
+ $('loginError').textContent='利用者情報を安全に復元できませんでした。再読み込みしても続く場合は管理者に連絡してください。';
+ const retry=$('loginRetry');
+ retry.classList.remove('hidden');
+ retry.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();location.reload();},{capture:true});
+ return false;
+});
 let visitorLoginPreparation;
 function prepareVisitorLogin() {
  if (!visitorLoginPreparation) {
@@ -1354,7 +1439,7 @@ function prepareVisitorLogin() {
  }
  return visitorLoginPreparation;
 }
-void prepareVisitorLogin().catch(() => {});
+void waitForBridge().catch(()=>{});
 // Dispatch both RPCs without awaiting either one. The random attempt proof
 // is not a session token; only the server can create and validate the token.
 function startParallelVisitorLogin(password,prepared){
@@ -1377,6 +1462,7 @@ async function loginWithIdentityFallback(password,prepared){
  };
  try{return await attempt(prepared)}catch(error){
   if(!/ブラウザの識別情報が一致しません。管理者に復旧コードを伝えてください。復旧コード:\s*[0-9a-f]{32}(?![0-9a-f])/.test(String(error?.message||error))||isVisitorBanError(error))throw error;
+  if(typeof recoveredVisitor!=='undefined'&&recoveredVisitor)throw error;
   const replace=async()=>{
    const secretKey='linkCorePrivateChatSecretV1',registered='linkBaseRegisteredBrowserV1';
    const unchanged=()=>readNoticeStorage(NOTICE_BROWSER_KEY)===prepared.browserId&&readNoticeStorage(secretKey)===prepared.secret;
@@ -1411,7 +1497,7 @@ async function loginWithIdentityFallback(password,prepared){
 $('loginForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const button=$('loginButton'), password=$('sitePassword');
- if(button.disabled)return;
+ if(!visitorIdentityReady||button.disabled)return;
  if (password.value === 'MoriLinks') {
    location.assign('https://ea-deta.onrender.com/');
    return;
@@ -1516,7 +1602,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&loginSupp
 
 let checkingVisitorBanStatus=false;
 async function checkVisitorBanStatus() {
-  if (visitorToken || !$('visitorBanPanel').hidden || checkingVisitorBanStatus || visitorDowntimeDialog.open) return;
+  if (!visitorIdentityReady || visitorToken || !$('visitorBanPanel').hidden || checkingVisitorBanStatus || visitorDowntimeDialog.open) return;
   checkingVisitorBanStatus=true;
   try {
     const proof=loginSupportEligible()&&!document.hidden?loginSupportProof():null;
@@ -1575,7 +1661,11 @@ async function restoreVisitorSession() {
  } finally { $('loginButton').disabled=false; }
 }
 // All login markup is above this script; do not wait for later page resources.
-queueMicrotask(()=>{void restoreVisitorSession();});
+void visitorIdentityStartup.then(ready=>{
+ if(!ready)return;
+ window.setupLinkBaseSidebarPreferences?.('visitor',getNoticeBrowserId);
+ return restoreVisitorSession();
+});
   $('loginRetry').addEventListener('click',()=>$('loginForm').requestSubmit());
 
 $('refreshLinks').addEventListener('click',async()=>{
@@ -1642,7 +1732,7 @@ document.addEventListener('DOMContentLoaded', () => {
 }, { once: true });
 {const start=()=>window.setupLinkBaseBroadcasts({getToken:()=>visitorToken,issueSession:async()=>call('getChatRealtimeSession',visitorToken,await visitorIdentitySecret(),'')});if(window.LinkBaseStartup)window.LinkBaseStartup.run('broadcasts',start,[{src:document.querySelector('script[src*="visitor-main-panels.js"]')?.src||'./visitor-main-panels.js',available:()=>typeof window.mountLinkBaseVisitorPanel==='function'}, {src:document.querySelector('script[src*="broadcasts.js"]')?.src||'./broadcasts.js',available:()=>typeof window.setupLinkBaseBroadcasts==='function'}]);else{try{start();}catch(error){console.warn('[LINK BASE] broadcastsを初期化できませんでした。',error);}}}
 window.setupRightSidebarUsage?.({getToken:()=>visitorToken,send:(records,token)=>call('recordRightSidebarUsage',records,token)});
-window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId);
+
 
 
 window.setupLinkBaseViewHistory?.({root:$('linksPanel'),getSession:()=>visitorToken,
