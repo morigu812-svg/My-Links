@@ -6145,6 +6145,12 @@ function adminAuditAccess(p, token) {
     if (linked || !allowed) throw Error('許可済みのメインブラウザで操作してください。');
     return manageLinkedAuditBrowsers_(p,token,grant);
   }
+  // Only an approved main browser proving its own secret can restore staff access.
+  if (!linked && independent && (p.operation === 'status' || p.operation === 'request')) {
+    CacheService.getScriptCache().put('LB_DESK_OWNER_V1_'+token,JSON.stringify({id,serial:directGrant.serial}),SESSION_TTL_SECONDS);
+    const memberId=deskMemberId_(token);
+    return {allowed:true,staffAccess:deskSnapshot_(memberId,deskMember_(memberId),token)};
+  }
   if (p.operation === 'status') return {allowed};
   if (p.operation === 'request') {
     if (allowed) return {allowed:true};

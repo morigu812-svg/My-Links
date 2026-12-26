@@ -980,6 +980,7 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       const renderStartedAt = performance.now();
       staffDesk.init(result.staffAccess);
+      restoreMainAccess();
       apply(result);
       scheduleAdminSecondaryReads();
       const renderMs = performance.now() - renderStartedAt;
@@ -3581,7 +3582,13 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
     return /^[a-f0-9]{64}$/.test(secret || '') ? secret : '';
   }
-  async function checkAuditAccess(operation, password) {
+  function restoreMainAccess() {
+    if (linkedStaffBrowserId) return;
+    try {
+      if (auditBrowserSecret(false)) void checkAuditAccess('status', undefined, true);
+    } catch (_) { /* Keep ordinary staff access if storage is unavailable. */ }
+  }
+  async function checkAuditAccess(operation, password, restoring = false) {
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     const info = $('staffAuditInfo');
     const epoch = ++accessEpoch;
@@ -3606,6 +3613,12 @@ $('closeChat').addEventListener('click', closeMainChat);
       }
       if (result.allowed) {
         $('staffBrowserSettings').after(auditEntry);
+        const access = result.staffAccess;
+        if (!linkedStaffBrowserId && access?.version === 1 && access.features.some(key => !staffDesk.allowed(key))) {
+          staffDesk.init(access);
+          scheduleAdminSecondaryReads();
+        }
+        if (restoring) return;
         if (operation === 'selfGrant' && result.fullAccess === true) {
           // Reinitialize features that are only started during session restoration.
           location.reload();
@@ -5169,6 +5182,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       }
       const renderStartedAt = performance.now();
       staffDesk.init(result.staffAccess);
+      restoreMainAccess();
       apply(result);
       scheduleAdminSecondaryReads();
       renderMs = performance.now() - renderStartedAt;

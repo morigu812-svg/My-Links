@@ -432,7 +432,11 @@ test('a main browser needs a matching device and explicit owner approval, revoke
   assert.equal(request.code,preview.code);
   assert.throws(()=>manage('grant','stale'));
   manage('grant',preview.serial);
-  assert.equal(access('status').allowed,true);
+  assert.equal(access('status',admin,'f'.repeat(64)).allowed,false);
+  assert.throws(()=>c.deskRequire_(admin,'edit'));
+  assert.equal(access('status').staffAccess.features.length,33);
+  c.deskRequire_(admin,'edit');
+  assert.throws(()=>c.deskRequire_(sub,'edit'));
   assert.throws(()=>access('open',sub));
   assert.throws(()=>access('open',admin,'f'.repeat(64)));
   const session=access('open');
@@ -446,6 +450,7 @@ test('a main browser needs a matching device and explicit owner approval, revoke
   assert.ok(!JSON.stringify([...props]).includes(secret));
   assert.throws(()=>manage('revoke','stale'));
   manage('revoke',list[0].serial);
+  assert.throws(()=>c.deskRequire_(admin,'edit'));
   assert.throws(()=>c.getAdminActivityOverview(session.token));
   access('request');
   manage('grant',manage('preview').serial);
@@ -454,6 +459,9 @@ test('a main browser needs a matching device and explicit owner approval, revoke
   c.logoutCurrentSession(admin);
   assert.throws(()=>c.checkAdminAuditSession(next.token));
   const again=c.authenticateAdmin('normal-test-password',false,{browserId:id,identityId:id}).token;
+  assert.throws(()=>c.deskRequire_(again,'edit'));
+  assert.equal(access('request',again).staffAccess.features.length,33);
+  c.deskRequire_(again,'edit');
   const active=access('open',again);
   props.set(LEGACY_PROPERTY,'rotated');
   assert.throws(()=>c.checkAdminAuditSession(active.token));

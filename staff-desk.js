@@ -211,17 +211,17 @@
     }
     save.onclick=()=>void saveRights([...checks.querySelectorAll(':checked')].map(n=>n.value));
     reset.onclick=()=>void saveRights([]);
-    let checking=false;
+    let checking=false,accessRevision=0;
     async function poll(){
       if(document.hidden||!getToken()||checking)return;
       if(owner){if(host.open)void chat();return;}
       if(!activeToken||getToken()!==activeToken)return;
       if(visible()){void chat();return;}
       checking=true;
-      const token=activeToken;
+      const token=activeToken,currentRevision=accessRevision;
       try{
         const state=await request({operation:'status'});
-        if(token===getToken()&&!visible())paint(state);
+        if(currentRevision===accessRevision&&token===getToken()&&!visible())paint(state);
       }catch(e){if(token===getToken()&&e.message.includes('ログイン'))location.reload();}
       finally{checking=false;}
     }
@@ -231,6 +231,7 @@
     const slow=setInterval(()=>{if(owner)void list();else if(!visible())void poll();},30000);
     document.addEventListener('visibilitychange',poll);
     return {allowed,open,request,init(state){
+      accessRevision++;
       if(!state||activeToken!==getToken())resetRoom();
       activeToken=state?.version===1&&!state.needsLogin?getToken():'';
       paint(state);

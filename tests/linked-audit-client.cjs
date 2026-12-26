@@ -56,6 +56,19 @@ test('main browser lists pending devices and grants the selected confirmation on
   const grant=h.calls.find(r=>r.p.operation==='linkedGrant');
   assert.equal(grant.p.id,h.mainId);assert.equal(grant.p.target,h.subId);assert.equal(grant.p.serial,'serial');
 });
+test('approved main restores staff features after login without creating a new request',async()=>{
+  const h=client({linked:false});
+  let rights=[],reads=0;
+  h.c.staffDesk={allowed:key=>rights.includes(key),init:data=>rights=data.features};
+  h.c.scheduleAdminSecondaryReads=()=>reads++;
+  h.c.window.linkBaseBrowserAccess=async(url,method,p)=>{
+    assert.equal(p.operation,'status');assert.equal(p.id,h.mainId);assert.equal(p.secret,h.secret);
+    return {allowed:true,staffAccess:{version:1,features:['edit','dashboard']}};
+  };
+  h.c.restoreMainAccess();await new Promise(setImmediate);
+  assert.deepEqual(rights,['edit','dashboard']);assert.equal(reads,1);
+  assert.equal(h.$('staffLinkedAudit').hidden,true);
+});
 test('stale permission responses and storage changes never leave an entry visible',async()=>{
   const h=client({allowed:true});let respond;
   h.c.window.linkBaseBrowserAccess=()=>new Promise(resolve=>{respond=resolve;});
