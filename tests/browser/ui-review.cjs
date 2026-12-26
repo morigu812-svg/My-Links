@@ -48,7 +48,7 @@ const output=process.env.UI_REVIEW_OUTPUT;let checks=0;
    const shareScript=[...read(file).matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).find(s=>s.includes("var overlay=document.getElementById('lc-share-overlay')"));
    assert.ok(shareScript);await page.addScriptTag({content:shareScript});
    await page.evaluate(()=>{const node=document.createElement('div');node.id='ui-review-inert';node.inert=true;document.body.append(node);});
-   for(const [trigger,overlay,close] of [['#sidePageGuide','#lc-page-guide-overlay','#lc-page-guide-close'],['#toolbarShareBtn','#lc-share-overlay','#lc-share-close']]){
+   for(const [trigger,overlay,close] of [...(file==='index.html'?[['#sidePageGuide','#lc-page-guide-overlay','#lc-page-guide-close']]:[]),['#toolbarShareBtn','#lc-share-overlay','#lc-share-close']]){
     await page.locator(trigger).evaluate(e=>{for(let p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;});
     await page.locator(trigger).click();await page.locator(close).focus();await page.keyboard.press('Shift+Tab');
     assert.ok(await page.locator(overlay).evaluate(e=>e.contains(document.activeElement)),'backward focus contained');

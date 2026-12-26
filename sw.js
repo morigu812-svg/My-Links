@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-desk1';
+var CACHE_VERSION = 'link-base-main-audit2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -82,7 +82,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=inline-pencil1',
- './admin-page.js?v=desk1',
+ './admin-page.js?v=independent-audit1',
  './login-support.js?v=1',
  './login-support.css?v=3',
  './chat-device-notifications.js?v=7',
@@ -123,6 +123,7 @@ var STATIC_ASSETS = [
   './virtual/factory/index.html',
   './virtual/factory/quarry.html',
   './virtual/factory/quarry-game.js?v=5',
+  './virtual/factory/quarry-game.js?v=batch1',
   './virtual/factory/quarry.css?v=3',
   './virtual/factory/flow-foundry.html',
   './virtual/factory/game.js?v=3',
@@ -159,7 +160,7 @@ var STATIC_ASSETS = [
   './sidebar-customize.js?v=settings-pages1',
   './sidebar-customize.css?v=5',
   './sidebar-layout.css?v=2',
-  './site-thumbnails.js?v=thumb720-scroll1',
+  './site-thumbnails.js?v=thumb720-cards2',
   './site-thumbnails.css?v=6',
   './log-dashboard.js?v=profile-actions1',
   './log-dashboard.css?v=sidebar-usage2',

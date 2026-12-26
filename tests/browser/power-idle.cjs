@@ -96,7 +96,7 @@ async function broadcastsCase(browser,ref){
  await page.evaluate(()=>{
   setupLinkBaseBroadcasts({getToken:()=>token,issueSession:async()=>({enabled:true,token,expiresAt:Date.now()+120000})});
   window.noticeWrites=0;
-  new MutationObserver(records=>noticeWrites+=records.length).observe(document.querySelector('.lb-announcements'),{attributes:true,childList:true});
+  new MutationObserver(records=>noticeWrites+=records.length).observe(document.querySelector('.lb-survey-notifications'),{attributes:true,childList:true});
  });await settle(page);
  for(let i=0;i<4;i++){await page.evaluate(()=>timers.find(t=>t.ms===20000).fn());await settle(page);}
  const idleWrites=await page.evaluate(()=>noticeWrites);

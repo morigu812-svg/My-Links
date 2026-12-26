@@ -33,7 +33,7 @@ async function verifyRefresh(refresh, assert) {
   if (count > 0) {
     const button = html.indexOf('data-site-refresh');
     assert.ok(button > html.indexOf('id="finderWindow"'), 'refresh button must be inside the manager workspace');
-    assert.ok(button > html.indexOf('<aside') && button < html.indexOf('</aside>'), 'refresh button must be in the sidebar');
+    assert.ok(html.slice(html.lastIndexOf('<button',button),button).includes('lb-settings-action'), 'refresh must be a settings action');
   }
  }
  console.log('PASS site refresh, scoped cache removal, offline/failure safety and page integration');

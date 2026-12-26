@@ -2,11 +2,11 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 function run(read){
  const sw=read('sw.js');
- for(const [file,count] of [['index.html',21],['admin.html',48]]){
+ for(const [file,count] of [['index.html',21],['admin.html',36]]){
   const html=read(file),side=html.slice(html.indexOf('<aside class="sidebar"'),html.indexOf('</aside>'));
   assert.equal((side.match(/class="lb-side-icon" aria-hidden="true"/g)||[]).length,count,file);
-  assert.equal((side.match(/class="lb-side-title"/g)||[]).length,file==='admin.html'?48:21,file);
-  for(const asset of ['sidebar-layout.css?v=2','sidebar-customize.css?v=5','sidebar-customize.js?v=admin-groups1',html.match(/visitor-direct-chat\.css\?v=[a-zA-Z0-9_.-]+/)[0],'broadcasts.css?v=6','chat-reply.css?v=2']){assert.ok(html.includes(asset),file+' '+asset);assert.ok(sw.includes(asset),'cache '+asset);}
+  assert.equal((side.match(/class="lb-side-title"/g)||[]).length,file==='admin.html'?36:21,file);
+  for(const asset of ['sidebar-layout.css?v=2','sidebar-customize.css?v=5',file==='admin.html'?'sidebar-customize.js?v=settings-pages1':'sidebar-customize.js?v=admin-groups1',html.match(/visitor-direct-chat\.css\?v=[a-zA-Z0-9_.-]+/)[0],'broadcasts.css?v=6','chat-reply.css?v=2']){assert.ok(html.includes(asset),file+' '+asset);assert.ok(sw.includes(asset),'cache '+asset);}
  }
  const adminSidebar=read('admin.html').split('<aside class="sidebar"')[1].split('</aside>')[0];
  assert.ok(!adminSidebar.includes('id="sideOverview"'));
@@ -21,7 +21,7 @@ function run(read){
  for(const id of ['launch','menu','title','close','back','full','reload','move','transfer','metric','name-form','name','mode','refresh','retry','status','rank-status','rank-scroll','rows','rank-policy','old-save','podium','rank-empty','rank-loading'])assert.equal(markup.split('id="'+id+'"').length,2,id);
  assert.ok(markup.includes('class="menu-scroll"'));assert.ok(markup.includes('class="game-tools"'));assert.ok(markup.includes('table-layout:fixed;color:inherit'));
  assert.ok(host.includes('if(id!==rankEpoch)return;'));assert.ok(host.includes('title.textContent=name;'));assert.ok(host.includes('formatRankingScore(game,row.score)'));
- return 'PASS: 64 icons, stable preferences, 13 game documents, ranking controls and cache versions';
+ return 'PASS: 57 sidebar icons, stable preferences, 13 game documents, ranking controls and cache versions';
 }
 if(require.main===module)console.log(run(p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')));
 module.exports=run;

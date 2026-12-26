@@ -35,7 +35,7 @@ assert.ok(game.includes('safeQuarryPosition(s,old?.position)'));
 for(const file of ['virtual/factory/index.html','virtual/factory/quarry.html']){
  const html=read(file);
  for(const id of ['restartFromStart','restartFromPause','returnToMine','restartDialog','restartConfirm','restartCancel'])assert.ok(html.includes('id="'+id+'"'),file+' '+id);
- assert.ok(html.includes('quarry-game.js?v=5'));assert.ok(html.includes('quarry.css?v=3'));
+ assert.ok(html.includes(file.endsWith('index.html')?'quarry-game.js?v=batch1':'quarry-game.js?v=5'));assert.ok(html.includes('quarry.css?v=3'));
 }
 assert.ok(read('sw.js').includes('quarry-state.js?v=3'));
 assert.ok(read('sw.js').includes('quarry-game.js?v=5'));

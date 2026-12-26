@@ -4,6 +4,17 @@ const files={"f290b219-4132-45ab-9639-e2bde221d2ea":"f290b219-4132-45ab-9639-e2b
 const assetBase=new URL('./assets/site-thumbnails/',document.currentScript.src);
 const defaultUrl=id=>files[id]?new URL(files[id],assetBase).href+'?v=lite720':'';
 window.LinkBaseThumbnails={defaultUrl};
+const cardVariants=new Set([
+  "upload-3b83c8e1d86498740c12f61c282b40e5631eb8af36391c15943c9425afe2dea2.webp",
+  "upload-796efcad598e8faaad82c499f351ea221143e68007096c720c413d91df21c8e8.webp",
+  "upload-9bd369e881ad391acea47ed5c4b74dc026e46180b1106bd3abb05704510e4182.webp",
+  "upload-ff5fec237d65bb54850d1a26d577199a9f3455c7fd117b5dc8f48643bddeea6f.webp"
+]);
+function cardUrl(src){
+ if(!src||!src.startsWith(assetBase.href))return src;
+ const name=src.slice(assetBase.href.length);
+ return cardVariants.has(name)?new URL('cards/'+name,assetBase).href:src;
+}
 function customUrl(value){if(!value)return '';try{const url=new URL(value,document.baseURI);if(url.protocol!=='https:'||url.username||url.password)return '';return url.href;}catch{return '';}}
 Object.assign(files,{"c7b8ff15-2719-43d3-8f4e-59d5bdb700df":"c7b8ff15-2719-43d3-8f4e-59d5bdb700df.webp","12db7093-cdd0-4607-8e4b-b70b437d2741":"12db7093-cdd0-4607-8e4b-b70b437d2741.webp","60f839c4-c377-42a1-9cc5-d54b68ab242b":"60f839c4-c377-42a1-9cc5-d54b68ab242b.webp","d26dc956-192b-410f-a6b7-0aa14a08c412":"d26dc956-192b-410f-a6b7-0aa14a08c412.webp","daa2cf45-5ed8-40fd-94b9-2a447b489bd7":"daa2cf45-5ed8-40fd-94b9-2a447b489bd7.webp","7475ce08-4303-42ce-9a99-1235f05fa274":"7475ce08-4303-42ce-9a99-1235f05fa274.webp","7e27acd5-7214-47c0-9509-998486b09a53":"7e27acd5-7214-47c0-9509-998486b09a53.webp","fcc07425-67c9-4ac7-ad2e-a91451d38c2a":"fcc07425-67c9-4ac7-ad2e-a91451d38c2a.webp","dad8ed12-7632-4fa0-a0ca-9b25abb4f0f3":"dad8ed12-7632-4fa0-a0ca-9b25abb4f0f3.webp","90910cd6-3242-4fbd-a2df-dc7ecb94710c":"90910cd6-3242-4fbd-a2df-dc7ecb94710c.webp"});
 const root=document.getElementById('list');
@@ -38,7 +49,12 @@ function decorate(card){
   image.loading='lazy';image.decoding='async';
   image.addEventListener('error',()=>{image.remove();card.classList.remove('has-site-thumbnail')},{once:true});
   image.referrerPolicy='no-referrer';
-  image.src=src;
+  const variant=cardUrl(src);
+  if(variant!==src)image.addEventListener('error',function retryOriginal(event){
+   event.stopImmediatePropagation();
+   image.src=src;
+  },{capture:true,once:true});
+  image.src=variant;
   const media=card.querySelector('.lc-card-media');
   card.classList.add('has-site-thumbnail');
   if(media)media.prepend(image);else card.prepend(image);

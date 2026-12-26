@@ -22,5 +22,5 @@ data.VisitorLoginLogs=Array.from({length:65},()=>[stamp,id]);
 const page=run(id,{profileHistory:'logins',offset:50});
 assert.equal(page.histories.logins.items.length,15);assert.equal(page.histories.logins.nextOffset,null);assert.deepEqual(Object.keys(page.histories),['logins']);
 assert.throws(()=>run('invalid',{}));assert.throws(()=>run(id,{profileHistory:'unknown'}));
-assert.ok(src.includes("requireAdmin_(adminToken);\n  if(options && Object.prototype.hasOwnProperty.call(options,'profileBrowserId'))"));
+assert.ok(src.includes("requireAdmin_(adminToken,null,'directory');\n  return deskProfile_(visitorDirectoryData_(options),adminToken);\n}\nfunction visitorDirectoryData_(options) {\n  if(options && Object.prototype.hasOwnProperty.call(options,'profileBrowserId'))"));
 console.log('PASS: scoped visitor profile details, bounded history, unknown time, legacy consent, and anonymous data exclusion');

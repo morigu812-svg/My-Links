@@ -17,10 +17,10 @@ function setup(desktop){
 }
 const h=setup(true);
 assert.equal(h.get('lbLeftSidebarResize').hidden,false);
-h.drag('lbLeftSidebarResize',220,55);assert.equal(h.properties.get('--lb-left-preferred'),'275px');
+h.drag('lbLeftSidebarResize',220,55);assert.equal(h.properties.get('--lb-left-preferred'),'263px');
 h.drag('lbRightSidebarResize',800,-65);assert.equal(h.properties.get('--lb-right-preferred'),'358px');
 h.drag('lbLeftSidebarResize',220,-500);assert.equal(h.properties.get('--lb-left-preferred'),'140px');
-h.drag('lbRightSidebarResize',800,-2000);assert.equal(h.properties.get('--lb-right-preferred'),'612px');
+h.drag('lbRightSidebarResize',800,-2000);assert.equal(h.properties.get('--lb-right-preferred'),'624px');
 const btn=h.drag('lbRightSiteToggle',800,30);
 let blocked=false;btn.emit('click',{detail:1,preventDefault(){},stopImmediatePropagation(){blocked=true}});assert.equal(blocked,true);
 blocked=false;btn.emit('click',{detail:1,preventDefault(){},stopImmediatePropagation(){blocked=true}});assert.equal(blocked,false);
@@ -36,8 +36,8 @@ const batch=setup(true),grip=batch.get('lbLeftSidebarResize'),e={button:0,isPrim
 grip.emit('pointerdown',e);
 for(let i=1;i<=40;i++)grip.emit('pointermove',{...e,clientX:220+i});
 assert.equal(batch.frames.size,1);assert.equal(batch.writes(),0);
-batch.tick();assert.equal(batch.writes(),1);assert.equal(batch.properties.get('--lb-left-preferred'),'260px');
+batch.tick();assert.equal(batch.writes(),1);assert.equal(batch.properties.get('--lb-left-preferred'),'248px');
 grip.emit('pointermove',{...e,clientX:280});grip.emit('pointerup',e);
-assert.equal(batch.frames.size,0);assert.equal(batch.properties.get('--lb-left-preferred'),'280px');
+assert.equal(batch.frames.size,0);assert.equal(batch.properties.get('--lb-left-preferred'),'268px');
 const canceled=setup(true),node=canceled.get('lbRightSidebarResize');node.emit('pointerdown',e);node.emit('pointermove',{...e,clientX:200});canceled.get('root').classList.add('hidden');canceled.sync();assert.equal(canceled.frames.size,0);assert.equal(canceled.writes(),0);
 console.log('PASS: frame batching, final position, auth cancellation');

@@ -3,7 +3,7 @@ const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const source=read('admin-page.js'),start=source.indexOf('  let visitorProfileDialog = null;'),end=source.indexOf('  function buildVisitorDirectoryRow(',start);
 assert.ok(start>=0&&end>start);
 class El {
- constructor(tag){this.tag=tag;this.children=[];this.events={};this.textContent='';this.open=false;this.removed=false;}
+ constructor(tag){this.classList={toggle(){}};this.tag=tag;this.children=[];this.events={};this.textContent='';this.open=false;this.removed=false;}
  append(...items){this.children.push(...items);}
  replaceChildren(...items){this.children=items;}
  setAttribute(k,v){this[k]=v;}
@@ -41,8 +41,8 @@ assert.ok(css.includes('--vp-surface:#111b2b'));
 assert.ok(css.includes('data-lb-wallpaper-tone="light"'));
 assert.ok(css.includes('background:var(--vp-surface)!important'));
 assert.ok(css.includes('-webkit-text-fill-color:var(--vp-ink)!important'));
-assert.ok(read('admin.html').includes('ui-admin-directory-history.css?v=profile4'));
-assert.ok(read('sw.js').includes('ui-admin-directory-history.css?v=profile4'));
+assert.ok(read('admin.html').includes('ui-admin-directory-history.css?v=profile5'));
+assert.ok(read('sw.js').includes('ui-admin-directory-history.css?v=profile5'));
 (async()=>{
  ctx.serverCall=async()=>({browserId:log.browserId,histories:{logins:{total:1,items:[{date:'2026-12-14T01:00:00Z'}],nextOffset:null}},registration:{nickname:'最新ニックネーム',school:'新しい学校',filter:'新しいフィルター',deviceInfo:{device:'iPad',browser:'Safari'},updatedAt:'2026/12/14'},terms:{version:'1.0',accepted:true,acceptedAt:'2026-12-14T01:00:00Z'},sidebar:{totalMs:123000,todayMs:123000,last30DaysMs:123000,activeDays:1}});
  api.openVisitorProfile(log,history);const dialog=body.children.at(-1);

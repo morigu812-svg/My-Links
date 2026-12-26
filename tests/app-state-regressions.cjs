@@ -5,9 +5,9 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function bind(code,context){return new Function('ctx','with(ctx){'+code+'}')(context)}
 test('visitor sidebar preferences initialize inside the browser identity scope',()=>{
  const source=read('index-page.js'),boundary=source.indexOf('/* Dismiss search focus');
- const call=source.indexOf("window.setupLinkBaseSidebarPreferences('visitor', getNoticeBrowserId)");
+ const call=source.indexOf("window.setupLinkBaseSidebarPreferences?.('visitor',getNoticeBrowserId)");
  assert(call>source.indexOf('function getNoticeBrowserId(')&&call<boundary);
- assert.match(source.slice(call,boundary),/\);\s*\}\)\(\);/);
+ assert.match(source.slice(0,call),/visitorIdentityStartup\.then\(ready=>\{\s*if\(!ready\)return;\s*$/);
  let identity;new Function('window',"const getNoticeBrowserId=()=> 'browser-test';"+source.slice(call,source.indexOf('\n',call)))({setupLinkBaseSidebarPreferences:(role,getId)=>{assert.equal(role,'visitor');identity=getId()}});
  assert.equal(identity,'browser-test');
 });

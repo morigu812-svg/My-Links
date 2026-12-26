@@ -54,7 +54,7 @@ const root = path.resolve(__dirname, '../..');
       };
     });
     assert.ok(layout.pageHeight <= layout.viewportHeight + 1, 'long lists must not expand the whole document');
-    assert.ok(layout.windowHeight < layout.viewportHeight, 'Finder leaves room for its footer');
+    assert.ok(Math.abs(layout.windowHeight-layout.viewportHeight)<=1, 'Finder fills the viewport');
     assert.ok(layout.paneScrollHeight > layout.paneHeight, 'main pane scrolls independently');
     assert.ok(layout.sidebarScrollHeight > layout.sidebarHeight && layout.sidebarOverflow === 'auto', 'long navigation stays reachable');
     await page.locator('#finderWindow .finder-content').hover();

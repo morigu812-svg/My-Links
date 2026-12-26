@@ -42,7 +42,7 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
     if(width>760){
      const fill=await page.evaluate(id=>{
       const finder=document.getElementById(id),footer=document.querySelector(id==='linksPanel'?'.visitor-site-footer':'.site-footer');
-      const r=finder.getBoundingClientRect(),f=footer.getBoundingClientRect();
+      const r=finder.getBoundingClientRect(),f=footer?.getBoundingClientRect()??{top:innerHeight,bottom:innerHeight,height:0};
       return {gap:f.top-r.bottom,bottom:innerHeight-f.bottom,height:r.height,footerHeight:f.height};
      },rootId);
      assert.ok(Math.abs(fill.gap)<=3,'no reserved gap between finder and footer: '+JSON.stringify(fill));
