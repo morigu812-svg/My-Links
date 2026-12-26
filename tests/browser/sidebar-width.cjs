@@ -107,6 +107,9 @@ const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=2,message+': '+a+' vs '+b);
     if(await page.locator('#lbRightSiteToggle').getAttribute('aria-expanded')==='true'){
       await page.locator('#lbRightSiteToggle').evaluate(e=>e.click());
     }
+    if(rootId==="finderWindow"&&!await page.locator("#sidebarOperationsFolder").evaluate(el=>el.open)){
+     await page.locator("#sidebarOperationsFolder > summary").click();
+    }
     await music.click();
     await page.waitForFunction(()=>document.getElementById('lbRightSiteToggle').getAttribute('aria-expanded')==='true');
     assert.equal(await page.locator('#lbRightSiteFrameHost iframe').count(),1,'music opens exactly one embedded player');
