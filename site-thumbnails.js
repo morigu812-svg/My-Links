@@ -5,6 +5,8 @@ const assetBase=new URL('./assets/site-thumbnails/',document.currentScript.src);
 const defaultUrl=id=>files[id]?new URL(files[id],assetBase).href+'?v=lite720':'';
 window.LinkBaseThumbnails={defaultUrl};
 const cardVariants=new Set([
+  "upload-624e2d74cca416191df811140d41efab9fe6a808af90f3125f0ede3d484277ab.webp",
+  "upload-7c138e05d455640175650860acd286f29cc4cdb15c4c5ca01de4eb590168ae0f.webp",
   "upload-3b83c8e1d86498740c12f61c282b40e5631eb8af36391c15943c9425afe2dea2.webp",
   "upload-796efcad598e8faaad82c499f351ea221143e68007096c720c413d91df21c8e8.webp",
   "upload-9bd369e881ad391acea47ed5c4b74dc026e46180b1106bd3abb05704510e4182.webp",

@@ -93,6 +93,19 @@ const output=process.env.UI_REVIEW_OUTPUT;let checks=0;
    await page.setViewportSize({width,height});await load(file);
    for(const id of ['displayModeDialog',...(file==='admin.html'?['dlg']:[])]){
     const dialog=page.locator('#'+id);if(!await dialog.count())continue;
+    if(file==='admin.html'&&id==='displayModeDialog'){
+     await dialog.evaluate(e=>{
+      if(!e.matches('section.lb-admin-setting-detail'))throw Error('Expected inline settings');
+      document.querySelector('#finderWindow .workspace').hidden=true;
+      e.hidden=false;
+     });
+     const done=dialog.locator('.lb-display-done');
+     await done.scrollIntoViewIfNeeded();await done.click({trial:true,timeout:2500});
+     const box=await done.boundingBox();
+     assert.ok(box&&box.x>=-1&&box.x+box.width<=width+1&&box.y>=-1&&box.y+box.height<=height+1,'settings completion reachable '+width);
+     await dialog.evaluate(e=>{e.hidden=true;document.querySelector('#finderWindow .workspace').hidden=false;});
+     checks++;continue;
+    }
     await dialog.evaluate(e=>e.showModal());
     const b=await dialog.boundingBox();assert.ok(b&&b.x>=-1&&b.y>=-1&&b.x+b.width<=width+1&&b.y+b.height<=height+1,id+' geometry '+width);
     const last=dialog.locator('button:visible').last();await last.scrollIntoViewIfNeeded();await last.click({trial:true,timeout:2000});

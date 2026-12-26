@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-audit2';
+var CACHE_VERSION = 'link-base-main-audit3';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -160,7 +160,7 @@ var STATIC_ASSETS = [
   './sidebar-customize.js?v=settings-pages1',
   './sidebar-customize.css?v=5',
   './sidebar-layout.css?v=2',
-  './site-thumbnails.js?v=thumb720-cards2',
+  './site-thumbnails.js?v=thumb720-cards3',
   './site-thumbnails.css?v=6',
   './log-dashboard.js?v=profile-actions1',
   './log-dashboard.css?v=sidebar-usage2',
