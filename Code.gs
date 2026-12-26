@@ -993,7 +993,7 @@ function logoutCurrentSession(token) {
     try { visitorOnlineSnapshot_(token, browser, false, false); } catch (_) { /* Session revocation must still succeed. */ }
   }
   revokeNightSession_(token);
-  CacheService.getScriptCache().removeAll(['LINK_CORE_ADMIN_' + token, 'LINK_CORE_ADMIN_ACTIVITY_' + token, 'LB_STAFF_DEVICE_V1_' + token, 'LINK_CORE_VISITOR_' + token, 'LINK_CORE_VISITOR_DM_' + token, 'LINK_CORE_VISITOR_DM_VERSION_' + token, 'LINK_CORE_VISITOR_PROFILE_' + token, 'LINK_CORE_PROFILE_READY_' + token, 'LINK_CORE_VISITOR_BROWSER_' + token]);
+  CacheService.getScriptCache().removeAll(['LINK_CORE_ADMIN_' + token, 'LINK_CORE_ADMIN_ACTIVITY_' + token, 'LB_STAFF_DEVICE_V1_' + token, 'LB_DESK_OWNER_V1_' + token, 'LINK_CORE_VISITOR_' + token, 'LINK_CORE_VISITOR_DM_' + token, 'LINK_CORE_VISITOR_DM_VERSION_' + token, 'LINK_CORE_VISITOR_PROFILE_' + token, 'LINK_CORE_PROFILE_READY_' + token, 'LINK_CORE_VISITOR_BROWSER_' + token]);
   return { ok: true };
 }
 
@@ -1457,7 +1457,7 @@ function getLinks(viewerToken, options) {
   }
   const performanceData = { authMs: authMs };
   const memberId=deskMemberId_(viewerToken);
-  const result = {...getLinksForToken_(viewerToken, true, performanceData),staffAccess:deskSnapshot_(memberId,deskMember_(memberId))};
+  const result = {...getLinksForToken_(viewerToken, true, performanceData),staffAccess:deskSnapshot_(memberId,deskMember_(memberId),viewerToken)};
   if (performanceData) {
     performanceData.serverTotalMs = Date.now() - startedAt;
     performanceData.linkCount = result.links.length;
@@ -4393,7 +4393,7 @@ function getChatRealtimeSession(viewerToken, browserSecret, staffBrowserId) {
   // The existing Supabase staff session includes multiple capabilities. Use GAS polling
   // for a partial grant and never hand that combined bearer token to a limited account.
   if(isSessionValid_('ADMIN',viewerToken)){
-    const grants=deskMember_(deskMemberId_(viewerToken))?.features||[];
+    const grants=deskFeatures_(viewerToken);
     if(!['staff','publicChat','direct','broadcast'].every(k=>grants.includes(k)))return {enabled:false};
   }
   return chatCredentials_(viewerToken,staffBrowserId);
@@ -5906,8 +5906,20 @@ function deskMember_(id) {
 function deskSave_(id,member) {
   PropertiesService.getScriptProperties().setProperty(DESK_MEMBER_+id,JSON.stringify(member));
 }
-function deskSnapshot_(id,member) {
-  return {version:1,number:id.slice(0,10),features:member?.features||[],revision:member?.revision||0,
+// A password grant belongs to one live admin session, never to the shared staff record.
+function deskOwnerSession_(token) {
+  if(!token)return false;
+  const raw=CacheService.getScriptCache().get('LB_DESK_OWNER_V1_'+token);
+  if(!raw||!isSessionValid_('ADMIN',token))return false;
+  const {id,serial}=JSON.parse(raw);
+  return !!serial && auditGrant_(id,auditGeneration_())?.serial===serial;
+}
+function deskFeatures_(token) {
+  return deskOwnerSession_(token)?Object.keys(DESK_FEATURES_):deskMember_(deskMemberId_(token))?.features||[];
+}
+function deskSnapshot_(id,member,token) {
+  const fullAccess=deskOwnerSession_(token);
+  return {version:1,number:id.slice(0,10),features:fullAccess?Object.keys(DESK_FEATURES_):member?.features||[],revision:member?.revision||0,
     unread:!!member?.staffUnread,needsLogin:!id};
 }
 function deskLogin_(token) {
@@ -5925,7 +5937,7 @@ function deskLogin_(token) {
   });
 }
 function deskRequire_(token,features) {
-  const assigned=deskMember_(deskMemberId_(token))?.features || [];
+  const assigned=deskFeatures_(token);
   const required=Array.isArray(features)?features:[features];
   if(!required.every(key=>key.split('|').some(feature=>assigned.includes(feature))))throw Error('この機能は許可されていません。最高管理者にご相談ください。');
 }
@@ -5944,7 +5956,7 @@ function deskBroadcast_(p,token) {
   return data;
 }
 function deskProfile_(data,token) {
-  const allowed=deskMember_(deskMemberId_(token))?.features || [];
+  const allowed=deskFeatures_(token);
   if(!data.histories){
     for(const row of data.logs||[]){
       if(!allowed.includes('clicks')){delete row.lastClick;delete row.lastClickTitle;}
@@ -5985,7 +5997,7 @@ function staffOwnerDesk(p,token) {
   if(!owner && p?.id!==undefined)throw Error('他の管理者の会話は開けません。');
   const id=owner?p.id:deskMemberId_(token);
   if(!owner&&op==='broadcast')return deskBroadcast_(p,token);
-  if(!owner&&op==='status')return deskSnapshot_(id,deskMember_(id));
+  if(!owner&&op==='status')return deskSnapshot_(id,deskMember_(id),token);
   if(!id||!deskMember_(id))throw Error('管理者画面にもう一度ログインしてください。');
   const execute=()=>{
     check();
@@ -6019,7 +6031,7 @@ function staffOwnerDesk(p,token) {
       m.last=key;m.updated=Date.now();m[owner?'staffUnread':'ownerUnread']=true;
       deskSave_(id,m);
     }
-    const result={...deskSnapshot_(id,m),name:m.name,last:m.last};
+    const result={...deskSnapshot_(id,m,owner?null:token),name:m.name,last:m.last};
     if(op==='read'&&p.after&&p.after===m.last)return result;
     result.messages=[];
     if(m.last){
@@ -6034,7 +6046,7 @@ function staffOwnerDesk(p,token) {
   if(op==='read'){
     const m=deskMember_(id);
     if(!m[owner?'ownerUnread':'staffUnread'] && (!m.last||p.after===m.last)){
-      return {...deskSnapshot_(id,m),name:m.name,last:m.last,...(!m.last?{messages:[]}:{} )};
+      return {...deskSnapshot_(id,m,owner?null:token),name:m.name,last:m.last,...(!m.last?{messages:[]}:{} )};
     }
   }
   return reviewLock_(execute);
@@ -6100,10 +6112,12 @@ function adminAuditAccess(p, token) {
       return reviewLock_(() => {
         requireAdmin_(token);
         if(requireAdminAudit_(owner.token))throw Error('最高管理者パスワードで認証してください。');
+        const serial=Utilities.getUuid();
         PropertiesService.getScriptProperties().setProperty(AUDIT_GRANT_PREFIX_+id,JSON.stringify({
-          proof,generation:auditGeneration_(),serial:Utilities.getUuid()
+          proof,generation:auditGeneration_(),serial
         }));
-        return {allowed:true,independent:true};
+        CacheService.getScriptCache().put('LB_DESK_OWNER_V1_'+token,JSON.stringify({id,serial}),SESSION_TTL_SECONDS);
+        return {allowed:true,independent:true,fullAccess:deskOwnerSession_(token)};
       });
     } finally {
       revokeNightSession_(owner.token);

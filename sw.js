@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-traffic1';
+var CACHE_VERSION = 'link-base-main-owner-session1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -81,7 +81,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=inline-pencil1',
- './admin-page.js?v=traffic1',
+ './admin-page.js?v=owner-session1',
  './login-support.js?v=1',
  './login-support.css?v=3',
  './chat-device-notifications.js?v=7',

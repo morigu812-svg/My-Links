@@ -483,12 +483,20 @@ function linkedAuditFixture(){
 }
 
 test('a sub browser can grant itself independent access using the highest administrator password',()=>{
-  const {c,access,mainId,subId,owner,props,cache}=linkedAuditFixture();
+  const {c,access,mainId,subId,owner,props,cache,main,sub,login}=linkedAuditFixture();
   const before=[...cache.keys()].filter(k=>k.startsWith('LINK_CORE_AUDIT_')).length;
   assert.throws(()=>access('selfGrant',true,{password:'wrong'}));
   assert.equal(access('status',true).allowed,false);
   assert.equal(props.has('LB_AUDIT_GRANT_V1_'+subId),false);
-  assert.equal(access('selfGrant',true,{password:'audit-test-password'}).independent,true);
+  assert.throws(()=>c.deskRequire_(sub,'edit'));
+  const approval=access('selfGrant',true,{password:'audit-test-password'});
+  assert.equal(approval.independent,true);
+  assert.equal(approval.fullAccess,true);
+  const features=c.staffOwnerDesk({operation:'status'},sub).features;
+  assert.equal(features.length,33);
+  c.deskRequire_(sub,features);
+  assert.throws(()=>c.deskRequire_(main,'edit'));
+  assert.throws(()=>c.deskRequire_(login(subId,mainId),'edit'));
   assert.equal(access('status',true).allowed,true);
   assert.equal(props.has('LB_AUDIT_GRANT_V1_'+mainId),false);
   assert.equal([...cache.keys()].filter(k=>k.startsWith('LINK_CORE_AUDIT_')).length,before);
@@ -498,6 +506,7 @@ test('a sub browser can grant itself independent access using the highest admini
   assert.throws(()=>access('linkedList',true));
   const grant=c.manageAuditBrowsers({operation:'list'},owner).items.find(r=>r.id===subId);
   c.manageAuditBrowsers({operation:'revoke',id:subId,serial:grant.serial},owner);
+  assert.throws(()=>c.deskRequire_(sub,'edit'));
   assert.throws(()=>c.checkAdminAuditSession(session.token));
 });
 

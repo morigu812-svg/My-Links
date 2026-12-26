@@ -72,15 +72,18 @@ test('failed requests show an actionable error instead of a blank confirmation a
 
 test('password setup works on a linked browser and clears the input before transmission',async()=>{
   const h=client();
+  let reloads=0;
+  h.c.location={reload(){reloads++}};
   h.$('staffAuditPassword').value='fixture-owner-password';
   h.c.window.linkBaseBrowserAccess=async(url,method,p)=>{
     assert.equal(h.$('staffAuditPassword').value,'');
     assert.equal(p.operation,'selfGrant');assert.equal(p.password,'fixture-owner-password');
     assert.equal(p.id,h.subId);
-    return {allowed:true,independent:true};
+    return {allowed:true,independent:true,fullAccess:true};
   };
   await h.$('staffAuditPasswordForm').listeners.submit({preventDefault(){}});
   assert.equal(h.$('staffBrowserSettings').next.id,'openDelegatedAudit');
+  assert.equal(reloads,1);
   assert.equal(h.$('staffAuditPasswordSubmit').disabled,false);
 });
 

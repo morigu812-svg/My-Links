@@ -3606,6 +3606,11 @@ $('closeChat').addEventListener('click', closeMainChat);
       }
       if (result.allowed) {
         $('staffBrowserSettings').after(auditEntry);
+        if (operation === 'selfGrant' && result.fullAccess === true) {
+          // Reinitialize features that are only started during session restoration.
+          location.reload();
+          return;
+        }
         info.textContent = '許可済みです。設定の「最高管理者機能」から開けます。';
         if (!linkedStaffBrowserId) {
           $('staffLinkedAudit').hidden = false;
