@@ -42,7 +42,7 @@ const root = path.resolve(__dirname, "../..");
         if (url.hostname === "script.google.com")
           return route.fulfill({
             contentType: "text/html;charset=utf-8",
-            body: `<script>addEventListener('message',e=>{const d=e.data;if(d?.type!=='DAILY_CORE_REQUEST')return;parent.postMessage({type:'test-rpc',method:d.method},'*');const result=d.method==='authenticateVisitor'?{token:'a'.repeat(72),expiresIn:1800,browserId:d.args[1],profile:{school:'Test School',filter:'I-FILTER'},termsStatus:{required:false}}:d.method==='getLinks'?{links:[{id:'startup-link',title:'起動検証リンク',url:'https://example.com/',category:'',visibleToVisitors:true}],blockedLinkIds:[]}:d.method==='checkViewerSession'?{ok:true,banned:false}:d.method==='getChatRealtimeSession'?{enabled:false}:{};parent.postMessage({type:'DAILY_CORE_RESPONSE',id:d.id,ok:true,result},'*');});setTimeout(()=>parent.postMessage({type:'DAILY_CORE_BRIDGE_READY'},'*'),20);</script>`,
+            body: `<script>addEventListener('message',e=>{const d=e.data;if(d?.type!=='DAILY_CORE_REQUEST')return;parent.postMessage({type:'test-rpc',method:d.method},'*');if(d.method==='getLinks'&&d.args[0]&&!window.failedRead){window.failedRead=true;parent.postMessage({type:'DAILY_CORE_RESPONSE',id:d.id,ok:false,error:'通信エラー'},'*');return;}const result=d.method==='authenticateVisitor'?{token:'a'.repeat(72),expiresIn:1800,browserId:d.args[1],profile:{school:'Test School',filter:'I-FILTER'},termsStatus:{required:false}}:d.method==='getLinks'?{links:[{id:'startup-link',title:'起動検証リンク',url:'https://example.com/',category:'',visibleToVisitors:true}],blockedLinkIds:[]}:d.method==='checkViewerSession'?{ok:true,banned:false}:d.method==='getChatRealtimeSession'?{enabled:false}:{};parent.postMessage({type:'DAILY_CORE_RESPONSE',id:d.id,ok:true,result},'*');});setTimeout(()=>parent.postMessage({type:'DAILY_CORE_BRIDGE_READY'},'*'),20);</script>`,
           });
         if (url.hostname !== "startup.test") return route.abort();
         const file = url.pathname.slice(1),
@@ -134,6 +134,7 @@ const root = path.resolve(__dirname, "../..");
             document.querySelector("#list").getAttribute("aria-busy") ===
               "false",
         );
+        assert.equal(await p.frames().find(f=>f.url().startsWith('https://script.google.com/')&&f.url().includes('mode=bridge')).evaluate(()=>window.failedRead),true,'first authenticated link read failed');
         await p.locator("#search").fill("起動検証リンク");
         await p
           .waitForSelector('[data-link-id="startup-link"]', { timeout: 3000 })

@@ -19,9 +19,9 @@ test('a delayed favorite save leaves a newly opened panel open',async()=>{
  assert(panelOpen);assert(ctx.favoriteIds.has('link'));assert.equal(button.disabled,false);
 });
 test('a delayed link refresh leaves the current panel open',async()=>{
- const source=read('index-page.js'),start=source.indexOf("$('refreshLinks').addEventListener('click',async()=>{"),end=source.indexOf('\n});',start)+4;
+ const source=read('index-page.js'),start=source.indexOf('async function refreshVisitorLinks()'),end=source.indexOf("addEventListener('click',refreshVisitorLinks);",start)+"addEventListener('click',refreshVisitorLinks);".length;
  let handler,panelOpen=false,applied=0;const request=defer(),nodes={refreshLinks:{disabled:false,addEventListener:(_,fn)=>handler=fn},loadStatus:{textContent:''}};
- const ctx={$:id=>nodes[id],visitorToken:'token',call:()=>request.promise,selectedCategory:'',links:[],applyVisitorLinks:()=>applied++,render:options=>{if(!options?.preservePanels)panelOpen=false},refreshLinkViewCounts(){},favoritesReady:true,isVisitorAuthError:()=>false};
+ const ctx={$:id=>nodes[id],visitorToken:'token',linkReadRevision:0,visitorReplyLocked:false,call:()=>request.promise,selectedCategory:'',links:[],applyVisitorLinks:()=>applied++,render:options=>{if(!options?.preservePanels)panelOpen=false},refreshLinkViewCounts(){},favoritesReady:true,isVisitorAuthError:()=>false};
  bind(source.slice(start,end),ctx);const refreshing=handler();panelOpen=true;request.resolve({links:[],categories:[]});await refreshing;
  assert(panelOpen);assert.equal(applied,1);assert.equal(nodes.refreshLinks.disabled,false);
 });

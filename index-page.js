@@ -46,7 +46,7 @@ function waitForBridge() {
 let visitorWarningResponseSequence=0;
 function call(method, ...args) {
   const warningSequence=(method==='checkViewerSession'||method==='authenticateVisitor')?++visitorWarningResponseSequence:0;
-  return waitForBridge().then(() => new Promise((resolve, reject) => {
+  const send = () => waitForBridge().then(() => new Promise((resolve, reject) => {
     const id = (crypto.randomUUID && crypto.randomUUID()) || String(Date.now() + Math.random());
     const timer = setTimeout(() => {
       pending.delete(id);
@@ -64,7 +64,15 @@ function call(method, ...args) {
       clearTimeout(timer);
       reject(error);
     }
-  })).then(value=>{if(warningSequence&&warningSequence===visitorWarningResponseSequence&&value&&Object.prototype.hasOwnProperty.call(value,'warning'))applyVisitorWarning(value.warning);return value;}).catch(error=>{
+  }));
+  // Retry only authenticated, read-only listing calls. Never replay login or writes.
+  return send().catch(async error=>{
+    if(method!=='getLinks'||!args[0]||args[0]!==visitorToken||
+       !/通信エラー|ネットワーク|Failed to fetch|NetworkError|Load failed|サーバーから応答がありません|接続に時間がかかっています|Service unavailable/i.test(error.message))throw error;
+    await new Promise(resolve=>setTimeout(resolve,650));
+    if(args[0]!==visitorToken)throw error;
+    return send();
+  }).then(value=>{if(warningSequence&&warningSequence===visitorWarningResponseSequence&&value&&Object.prototype.hasOwnProperty.call(value,'warning'))applyVisitorWarning(value.warning);return value;}).catch(error=>{
   // The speculative request must not change the UI before authentication.
   // A failed parallel request is retried with the real authenticated token.
   if(!(method==='getLinks'&&args[1]?.parallelLogin))handleVisitorDowntime(error);
@@ -377,7 +385,6 @@ function render({preservePanels=false}={}){
   if(uncategorized)folders.push({name:'未分類',key:'__uncategorized__',count:uncategorized});
   const blockedCount=links.filter(x=>browserBlockedLinks.has(x.id)).length;if(blockedCount)folders.push({name:'制限されているリンク',key:'__blocked__',count:blockedCount});
   $('count').textContent=folders.length+' フォルダ';
-  $('loadStatus').textContent='';
   $('list').innerHTML=folders.length?folders.map(f=>folderButton(f.name,f.key,f.count)).join(''):'<div class="empty">フォルダがありません。</div>';
   return;
  }
@@ -392,7 +399,6 @@ function render({preservePanels=false}={}){
  const back=query?'':selectedCategory&&selectedCategory!=='__uncategorized__'?'<div class="folder-toolbar"><button type="button" data-folder-back>‹ '+(folderParent(selectedCategory)?'親フォルダーに戻る':'フォルダー一覧に戻る')+'</button><span>My Desktop　›　'+esc(selectedCategory.split('/').join('　›　'))+'</span></div>':(selectedCategory?'<div class="folder-toolbar"><button type="button" data-folder-back>‹ フォルダー一覧に戻る</button><span>My Desktop　›　未分類</span></div>':'');
  const childHtml=folderChildren.map(f=>folderButton(f.name,f.key,f.count)).join('');
  $('count').textContent=(folderChildren.length?folderChildren.length+' フォルダー / ':'')+currentLinks.length+' 件';
- $('loadStatus').textContent='';
  $('list').innerHTML=back+childHtml+linkCards+(!folderChildren.length&&!currentLinks.length?'<div class="empty">'+(query?'検索条件に一致するリンクがありません。<button type="button" class="lc-empty-clear" data-clear-search>検索をクリア</button>':selectedCategory?'このフォルダーは空です。':view==='history'?'このブラウザで開いたリンクが、新しい順にここに表示されます。':view==='favorites'?(favoritesReady?'リンクカードの ☆ を押すと、ここに表示されます。':''):'表示できるリンクがありません。')+'</div>':'');
  
 }
@@ -520,6 +526,8 @@ function showVisitorLogin(message, preserveNotifications=false){
   if (visitorToken) void call('pulseVisitorOnline', false, visitorToken).catch(() => {});
   if (!$('visitorBanPanel').hidden) return;
   visitorToken='';
+  invalidateLinkRead();
+  setVisitorReplyGate(false,true);
   viewerDirectChat?.close();
   viewerChatRealtime?.stop();
   viewerReply?.clear();
@@ -626,6 +634,12 @@ function markVisitorDmRead(messages) {
 }
 
 let visitorReplyLocked = false;
+let linkReadRevision=0;
+function invalidateLinkRead(){
+ ++linkReadRevision;
+ $('refreshLinks').disabled=false;
+ $('loadStatus').textContent='';
+}
 const replyGateBanner = document.createElement('section');
 replyGateBanner.setAttribute('role','status');
 replyGateBanner.hidden = true;
@@ -639,8 +653,9 @@ replyGateButton.textContent = '管理者とのチャットを開く';
 replyGateButton.addEventListener('click', () => viewerDirectChat.open());
 replyGateBanner.append(replyGateText, replyGateButton);
 document.querySelector('#linksPanel .finder-content').prepend(replyGateBanner);
-function setVisitorReplyGate(required) {
+function setVisitorReplyGate(required,fromList=false) {
  const wasLocked = visitorReplyLocked;
+ if(required!==wasLocked&&!fromList)invalidateLinkRead();
  visitorReplyLocked = required;
  document.body.classList.toggle('reply-required-locked', required);
  replyGateBanner.hidden = !required;
@@ -648,12 +663,8 @@ function setVisitorReplyGate(required) {
   links = [];window.LinkBaseChatLinks?.setLinks(links); categories = [];
   document.querySelector('#list')?.replaceChildren();
   if (visitorToken && !document.querySelector('.visitor-dm')?.open) viewerDirectChat.open();
- } else if (wasLocked && visitorToken) {
-  const token = visitorToken;
-  call('getLinks', token).then(data => {
-   if (token !== visitorToken) return;
-   applyVisitorLinks(data); render();
-  }).catch(() => { /* Manual refresh remains available after a network failure. */ });
+ } else if (wasLocked && visitorToken && !fromList) {
+  void refreshVisitorLinks();
  }
 }
 document.querySelector('#linksPanel').addEventListener('click', event => {
@@ -877,9 +888,10 @@ async function ensureVisitorChatProfileImpl(edit=false,mandatory=false){
      if(!result?.school?.trim()||!result?.filter?.trim())throw new Error('学校名とフィルターの保存を確認できませんでした。');
      const previousFilter=visitorChatProfile?.filter;visitorChatProfile={...visitorChatProfile,...result};
      if(previousFilter!==visitorChatProfile.filter){
+      invalidateLinkRead();
       links=[];window.LinkBaseChatLinks?.setLinks(links);categories=[];renderedSidebarLinks=null;render({preservePanels:true});
       // Mandatory login already fetches fresh links after the form closes.
-      if(!mandatory)void call('getLinks',token).then(data=>{if(token!==visitorToken)return;applyVisitorLinks(data);render({preservePanels:true});}).catch(error=>{if(token===visitorToken)$('loadStatus').textContent='公開範囲を再取得できませんでした。リンクを更新してください。';});
+      if(!mandatory)void refreshVisitorLinks();
      }
      cleanup();dialog.close();resolve(true);
     }catch(error){if(token===visitorToken)$('chatProfileStatus').textContent=error.message||'保存できませんでした。';}
@@ -1141,9 +1153,11 @@ async function refreshVisitorCounter() {
 }
 $('visitorCounterRefresh').addEventListener('click', () => { void refreshVisitorCounter(); });
 function applyVisitorLinks(data){
- setVisitorReplyGate(!!data?.replyRequired);
+ if(data?.profileRequired)throw new Error('利用者情報の確認が必要です。もう一度ログインしてください。');
  if(data?.termsRequired)throw new Error('利用規約が更新されました。再読み込みしてご確認ください。');
  if(!data||!Array.isArray(data.links))throw new Error('リンク一覧を取得できませんでした。');
+ setVisitorReplyGate(!!data.replyRequired,true);
+ if(data.replyRequired)return;
  links=publicLinks(data.links);window.LinkBaseChatLinks?.setLinks(links);
  browserBlockedLinks.configure(getNoticeBrowserId(),visitorChatProfile?.filter||'',data.blockedLinkIds);
  renderedSidebarLinks=null;
@@ -1237,6 +1251,7 @@ async function finishVisitorLogin(auth, expiresAt, parallelLinks=null) {
    noticeBrowserId=auth.browserId;writeNoticeStorage(NOTICE_BROWSER_KEY,noticeBrowserId);
   }
   visitorToken=auth.token;
+  invalidateLinkRead();
   visitorChatProfile=auth.profile && typeof auth.profile.school === 'string' && typeof auth.profile.filter === 'string' ? auth.profile : null;
   saveVisitorSession(auth.token, expiresAt);
   stopViewerExpiry();
@@ -1702,16 +1717,20 @@ void visitorIdentityStartup.then(ready=>{
 });
   $('loginRetry').addEventListener('click',()=>$('loginForm').requestSubmit());
 
-$('refreshLinks').addEventListener('click',async()=>{
+async function refreshVisitorLinks(){
  const button=$('refreshLinks'), token=visitorToken;
- if(!token||button.disabled)return;
+ if(!token||button.disabled||visitorReplyLocked)return;
+ const revision=++linkReadRevision;
+ const current=()=>token===visitorToken&&revision===linkReadRevision;
  button.disabled=true;
  $('loadStatus').textContent='リンク一覧を更新中…';
  try{
   const data=await call('getLinks',token);
-  if(token!==visitorToken)return;
+  if(!current())return;
+  if(data?.profileRequired){showVisitorLogin('利用者情報を確認するため、もう一度ログインしてください。');return;}
   if(data?.termsRequired){const saved=readVisitorSession();if(!saved){showVisitorLogin();return;}await finishVisitorLogin({token,browserId:saved.browserId,profile:visitorChatProfile,termsStatus:data.termsStatus},saved.expiresAt);return;}
   applyVisitorLinks(data);
+  if(data.replyRequired){$('loadStatus').textContent='';return;}
   if(selectedCategory&&!links.some(link=>{
    const path=folderPath(link.category);
    return selectedCategory==='__uncategorized__'?!path:path===selectedCategory||path.startsWith(selectedCategory+'/');
@@ -1721,11 +1740,12 @@ $('refreshLinks').addEventListener('click',async()=>{
   $('loadStatus').textContent='リンク一覧を更新しました。';
   if(!favoritesReady)void loadVisitorFavorites(token);
  }catch(error){
-  if(token!==visitorToken)return;
+  if(!current())return;
   if(isVisitorAuthError(error))showVisitorLogin();
-  else $('loadStatus').textContent='リンクの再取得に失敗しました：'+(error.message||'通信エラー');
- }finally{button.disabled=false;}
-});
+  else $('loadStatus').textContent='リンクを読み込めませんでした。「リンクを更新」で再試行してください。';
+ }finally{if(current())button.disabled=false;}
+}
+$('refreshLinks').addEventListener('click',refreshVisitorLinks);
 
 document.addEventListener('DOMContentLoaded', () => {
   const dialog = $('linkReportDialog');
