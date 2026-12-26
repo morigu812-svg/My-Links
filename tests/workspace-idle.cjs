@@ -10,7 +10,7 @@ async function run(){
   adminChatRealtime:null,chatOverlay:{classList:{contains:()=>open}},lastVisitorChatMessages:[],
   renderChatMessages:m=>rendered.push(m),updateVisitorChatUnread:m=>unreads.push(m),$:()=>status};
  const refresh=new Function('c','with(c){'+extract(admin,'async function refreshAdminChat()','  function hideMainChats()')+';return refreshAdminChat;}')(context);
- await refresh();assert.equal(rendered.length,0);assert.equal(unreads.length,1);assert.deepEqual(context.lastVisitorChatMessages,messages);
+ await refresh();assert.equal(rendered.length,0);assert.equal(unreads.length,1);assert.deepEqual(context.lastVisitorChatMessages,[]);assert.deepEqual(unreads[0],messages);
  open=true;messages=[{id:'b'}];await refresh();assert.equal(rendered.length,1);assert.deepEqual(rendered[0],messages);
  let finish;context.serverCall=()=>new Promise(r=>finish=r);
  const inFlight=refresh();await Promise.resolve();open=false;finish({messages:[{id:'c'}]});await inFlight;

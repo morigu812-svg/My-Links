@@ -47,7 +47,6 @@
 - [chat-realtime.js](../chat-realtime.js)
 - [chat-reply.css](../chat-reply.css) · [chat-reply.js](../chat-reply.js)
 - [chat-screenshot.js](../chat-screenshot.js)
-- [emoji-broadcast.css](../emoji-broadcast.css) · [emoji-broadcast.js](../emoji-broadcast.js)
 - [visitor-direct-chat.css](../visitor-direct-chat.css) · [visitor-direct-chat.js](../visitor-direct-chat.js)
 
 ## ナビゲーション・検索

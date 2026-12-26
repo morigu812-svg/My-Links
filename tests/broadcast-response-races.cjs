@@ -13,7 +13,7 @@ async function run(source){
  const response=(r,data)=>r.resolve({ok:true,json:async()=>data});
  const notice=id=>({id,kind:'notice',title:id,body:'text',active:true,created_at:'2026-11-29'});
  const articles=p=>p.children.filter(n=>n.tagName==='article');
- const a=make();await tick();response(a.queue.shift(),[]);await tick();const manage=a.side.children[0].onclick;
+ const a=make();await tick();assert.equal(a.queue.length,0);const manage=a.side.children[0].onclick;
  const p1=manage(),p2=manage();await tick();const r1=a.queue.shift(),r2=a.queue.shift();response(r2,[notice('new')]);await p2;response(r1,[notice('old')]);await p1;
  const panel=a.body.children[0];assert.equal(articles(panel).length,1,'old response duplicates cards');assert.equal(articles(panel)[0].children[0].textContent,'new');
  const p3=manage();await tick();panel.children[0].onclick();response(a.queue.shift(),[notice('closed')]);await p3;assert.equal(articles(panel).length,0,'closed view repopulated');

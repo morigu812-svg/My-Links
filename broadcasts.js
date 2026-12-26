@@ -68,7 +68,7 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  }
  async function refresh(){
   if(busy)return;const token=getToken();if(!token){items=[];last='';session=null;render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();return;}
-  const revision=generation;busy=true;
+  const revision=generation;busy=true;lastCheck=Date.now();
   try{const data=await rpc('list');if(token!==getToken())return;const json=JSON.stringify(data);if(json!==last){items=data;last=json;if(!admin)render();}}
   catch(e){if(revision===generation&&admin&&dialog.open)fail(e);}
   finally{busy=false;if(revision!==generation&&getToken())void refresh();}
@@ -186,11 +186,20 @@ window.setupLinkBaseBroadcasts = function ({admin=false,reviewer=false,mountPane
  }catch(e){if(currentDialog(revision))fail(e);}}
  if(!admin){const sidebar=document.querySelector('#linksPanel .sidebar');let b=document.getElementById('visitorAnnouncementsTab');if(b){b.onclick=()=>showAnnouncements();}else{b=button('お知らせ',()=>showAnnouncements());b.classList.add('side-item');b.id='visitorAnnouncementsTab';const anchor=sidebar?.querySelector('.sidebar-section');if(anchor)anchor.before(b);else sidebar?.append(b);}}
  if(admin){const sidebar=document.querySelector('#finderWindow .sidebar')||document.querySelector('.sidebar');const b=button('お知らせ・アンケート',manage);b.classList.add('side-item');b.id='broadcastManagementTab';b.setAttribute('data-lb-icon-tone','amber');b.setAttribute('aria-label','お知らせ・アンケート');b.innerHTML='<span class="lb-side-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 9h4l12-5v16L7 15H3zM7 15l2 6h4l-2-5M22 9v6"/></svg></span><span class="lb-side-title">お知らせ・アンケート</span>';const management=document.querySelector('#sidebarOperationsFolder .sidebar-log-items');(management||sidebar)?.append(b);}
- setInterval(()=>{if(!document.hidden&&getToken())void refresh();},20000);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
+ const updateInterval=1800000;
+ let lastCheck=0;
+ // The timer starts at page load. Re-arm it after login so the first update is not skipped.
+ let timer;
+ function startTimer(){
+  if(admin)return;
+  if(timer!=null)clearInterval(timer);
+  timer=setInterval(()=>{if(!document.hidden&&getToken())void refresh();},updateInterval);
+ }
+ startTimer();
+ document.addEventListener('visibilitychange',()=>{if(!admin&&!document.hidden&&getToken()&&Date.now()-lastCheck>=updateInterval){startTimer();void refresh();}});
  // Login changes are observed without starting any unauthenticated network request.
- setInterval(()=>{const t=getToken();if(t!==pending){pending=t;generation++;dialogRevision++;announcementRevision++;items=[];last='';session=null;sessionToken='';render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();void refresh();}},1500);
- void refresh();
+ setInterval(()=>{const t=getToken();if(t!==pending){pending=t;generation++;dialogRevision++;announcementRevision++;items=[];last='';session=null;sessionToken='';render();if(dialog.open)dialog.close();if(announcementPanel?.open)announcementPanel.close();if(!admin){startTimer();void refresh();}}},1500);
+ if(!admin)void refresh();
 };
 
 

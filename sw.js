@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-link-read2';
+var CACHE_VERSION = 'link-base-main-traffic1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -19,12 +19,11 @@ var STATIC_ASSETS = [
  './visit-duration.js?v=recovery1',
  './sidebar-customize.js?v=admin-groups1',
  './link-card-click.js?v=1',
- './emoji-broadcast.js?v=4',
  './admin-ux.css?v=1',
  './admin-browser-access.js?v=desk1',
  './staff-desk.js?v=1',
  './staff-desk.css?v=1',
- './broadcasts.js?v=desk1',
+ './broadcasts.js?v=traffic1',
  './admin-audit.js?v=desk1',
  './admin-audit.css?v=desk1',
  './admin-audit-shell.css?v=2',
@@ -82,24 +81,20 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=inline-pencil1',
- './admin-page.js?v=independent-audit1',
+ './admin-page.js?v=traffic1',
  './login-support.js?v=1',
  './login-support.css?v=3',
  './chat-device-notifications.js?v=7',
  './chat-device-notifications.css?v=3',
- './emoji-broadcast.js?v=public-chat-off1',
- './emoji-broadcast.css?v=2',
  './index-page.css?v=4',
- './index-page.js?v=link-read2',
+ './index-page.js?v=traffic1',
  './memos-page.css?v=3',
  './memos-page.js?v=navall3',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
- './visitor-direct-chat.js?v=navall2',
- './visitor-direct-chat.js?v=route1',
+ './visitor-direct-chat.js?v=traffic1',
  './visitor-direct-chat.css?v=review1',
   './visitor-main-panels.js?v=navall1',
-  './broadcasts.js?v=recovery1',
   './broadcasts.css?v=6',
   './virtual/arcade/core.mjs',
   './virtual/arcade/common-ranking.html',
@@ -107,7 +102,7 @@ var STATIC_ASSETS = [
   './virtual/arcade/gas-ranking.mjs',
   './virtual/arcade/fullscreen.mjs',
   './virtual/arcade/catalog.mjs',
-  './virtual/entry-guard.js?v=combined-v89',
+  './virtual/entry-guard.js?v=traffic1',
   './virtual/visitor-downtime.js?v=3',
   './virtual/arcade/app.mjs?v=partner19',
   './virtual/arcade/partner-catalog.mjs?v=1',

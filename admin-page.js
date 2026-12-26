@@ -162,7 +162,10 @@
     }
     const protectedMethods = ['submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'renameLinkFolder', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
         'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'adminLoginSupport', 'listPreLoginSupportBrowsers', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
-    if (protectedMethods.includes(method)) {
+    if(method==='getChatMessages' && args[0]?.summary===true){
+      // Keep the token first for compatibility with the previous GAS deployment.
+      args.unshift(adminSession.getItem(ADMIN_TOKEN_KEY)||'');
+    } else if (protectedMethods.includes(method)) {
       const token = adminSession.getItem(ADMIN_TOKEN_KEY) || '';
       // 呼び出し元（埋め込みメモ帳など）が既にトークンを渡している場合は二重追加しない。
       if (!['getStaffChatMessages', 'sendStaffChatMessage', 'markStaffChatRead'].includes(method) && args[args.length - 1] !== token) args.push(token);
@@ -747,7 +750,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const token=syncAdminViewCountSession();
     if(!token)return Promise.resolve([]);
     if(adminViewCountsPending)return adminViewCountsPending;
-    if(!force&&Date.now()-adminViewCountsAt<30000)return Promise.resolve(adminViewItems);
+    if(!force&&Date.now()-adminViewCountsAt<300000)return Promise.resolve(adminViewItems);
     if($('lbCountStatus')&&!adminViewCountsAt)$('lbCountStatus').textContent='閲覧数を読み込み中…';
     const request=serverCall('getLinkViewCounts').then(result=>{
       if(token!==adminSession.getItem(ADMIN_TOKEN_KEY)||token!==adminViewCountsToken)return [];
@@ -766,7 +769,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(document.hidden||document.querySelector('.workspace')?.hidden||!$('list').querySelector('.lc-link-card[data-id], [data-folder-views]'))return;
     void fetchAdminViewCounts().catch(()=>{});
   }
-  setInterval(refreshAdminCardViewCounts,30000);
+  setInterval(refreshAdminCardViewCounts,30000); // Only fetch after the five-minute cache expires.
   document.addEventListener('visibilitychange',refreshAdminCardViewCounts);
   function paintAdminViews(){
     const host=$('linkViewsRows'),q=$('linkViewsSearch').value.trim().toLowerCase();host.replaceChildren();
@@ -1574,6 +1577,17 @@ function openForm(link) {
     chatLoading = true;
     try {
       await loadVisitorChatRead();
+      if(token!==adminSession.getItem(ADMIN_TOKEN_KEY)||revision!==visitorChatRevision)return;
+      if(!chatOverlay.classList.contains('open')){
+        const summary=await serverCall('getChatMessages',{summary:true});
+        if(token!==adminSession.getItem(ADMIN_TOKEN_KEY)||revision!==visitorChatRevision)return;
+        if(!chatOverlay.classList.contains('open')){
+          // Older GAS returns full messages. Never put summary rows in the transcript.
+          const incoming=Array.isArray(summary.incomingIds)?summary.incomingIds.map(id=>({id})):summary.messages;
+          if(Array.isArray(incoming))updateVisitorChatUnread(incoming);
+          return;
+        }
+      }
       const fallback = () => serverCall('getChatMessages');
       const result = await (adminChatRealtime?.read({chat_type:'visitor'}, fallback) ?? fallback());
       if (token !== adminSession.getItem(ADMIN_TOKEN_KEY) || revision !== visitorChatRevision) return;
@@ -3320,7 +3334,7 @@ function openForm(link) {
 
 
 $('closeChat').addEventListener('click', closeMainChat);
-  setInterval(()=>{if(document.visibilityState==='visible'&&adminSession.getItem(ADMIN_TOKEN_KEY))refreshAdminChat();},30000);
+  setInterval(()=>{if(document.visibilityState==='visible'&&adminSession.getItem(ADMIN_TOKEN_KEY))refreshAdminChat();},180000);
   
   const screenshotButton = $('chatScreenshot');
   const screenshotInput = $('chatScreenshotFile');
@@ -4420,7 +4434,6 @@ $('closeChat').addEventListener('click', closeMainChat);
     if (room !== staffActiveRoom || reset) staffImagePreviews.clear();
     staffActiveRoom = room;
     document.dispatchEvent(new Event('lb:navigation-change'));
-    staffChat.dataset.emojiChat = room === null ? '' : room ? 'staff-direct' : 'staff-group';
     showStaffPeerPresence(null);
     if (room) void refreshStaffPresence();
     staffTalkApiReady = false;
@@ -4475,10 +4488,20 @@ $('closeChat').addEventListener('click', closeMainChat);
       if (document.hidden) return;
       if (topics.some(topic => topic.startsWith('lc-chat-staff-'))) void refreshStaffChat();
       if (topics.includes('lc-chat-direct-admin')) void adminVisitorDirectChat.refresh();
-      if (topics.some(topic => !topic.startsWith('lc-chat-staff-'))) void refreshAdminChat();
+      if (chatOverlay.classList.contains('open') && topics.some(topic => !topic.startsWith('lc-chat-staff-') && topic!=='lc-chat-direct-admin')) void refreshAdminChat();
     }
   );
+  function applyPersonalChatSummary(result){
+    if(!readVisitorChatIds)return;
+      const unread=(result.incoming || []).filter(item =>
+        /^[A-Za-z0-9_-]{8,100}$/.test(item.browserId) && !readVisitorChatIds.has(String(item.id)));
+      if(document.hidden)return;
+      (result.rooms || []).forEach(room => { if (typeof room.browserName === 'string') visitorBrowserNames.set(room.browserId, room.browserName); });
+      personalChatUnread = unread;
+      updatePersonalChatNotice();
+  }
   const adminVisitorDirectChat = window.createVisitorDirectChat(params => serverCall('visitorDirectChatProxy', params), true, {
+    onRooms:applyPersonalChatSummary,
     getSession:()=>adminSession.getItem(ADMIN_TOKEN_KEY) || '',
     createProfileShortcut:(id,visible,status)=>visitorProfileShortcut({browserId:id},visible,status),
     onProfileContextChange:closeVisitorProfile,
@@ -4549,20 +4572,15 @@ $('closeChat').addEventListener('click', closeMainChat);
     if(!canUse('direct'))return;
     const token = adminSession.getItem(ADMIN_TOKEN_KEY);
     if (!token || document.hidden) { personalChatNotice.hidden = true; return; }
-    if (personalChatChecking) return;
+    if (personalChatChecking || adminVisitorDirectChat.isListing?.()) return;
     personalChatChecking = true;
     try {
       await loadVisitorChatRead();
       if(token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
       const result = await serverCall('visitorDirectChatProxy',{operation:'list'});
       if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
-      const unread=(result.incoming || []).filter(item =>
-        /^[A-Za-z0-9_-]{8,100}$/.test(item.browserId) && !readVisitorChatIds.has(String(item.id)));
-      if(document.hidden)return;
-      (result.rooms || []).forEach(room => { if (typeof room.browserName === 'string') visitorBrowserNames.set(room.browserId, room.browserName); });
-      personalChatUnread = unread;
-      updatePersonalChatNotice();
-      if (personalChatUnread.length) void adminVisitorDirectChat.refresh();
+      applyPersonalChatSummary(result);
+
     } catch (_) {
     } finally { personalChatChecking = false; }
   }
@@ -4584,7 +4602,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       if (adminSession.getItem(ADMIN_TOKEN_KEY) && chatOverlay.classList.contains('open')) renderChatMessages(lastVisitorChatMessages);
-      void refreshAdminChat();
+      if(chatOverlay.classList.contains('open'))void refreshAdminChat();
       void refreshStaffChat();
       void refreshStaffPresence();
       if (adminSession.getItem(ADMIN_TOKEN_KEY)) startAdminChatRealtime();
@@ -4605,7 +4623,6 @@ $('closeChat').addEventListener('click', closeMainChat);
 
   setInterval(() => {
     if (document.hidden || !adminSession.getItem(ADMIN_TOKEN_KEY) || adminChatRealtime?.isConnected()) return;
-    if (chatOverlay.classList.contains('open')) void refreshAdminChat();
     if (staffChat.classList.contains('open')) void refreshStaffChat();
   }, 5000);
 

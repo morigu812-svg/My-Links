@@ -98,13 +98,13 @@ async function broadcastsCase(browser,ref){
   window.noticeWrites=0;
   new MutationObserver(records=>noticeWrites+=records.length).observe(document.querySelector('.lb-survey-notifications'),{attributes:true,childList:true});
  });await settle(page);
- for(let i=0;i<4;i++){await page.evaluate(()=>timers.find(t=>t.ms===20000).fn());await settle(page);}
+ for(let i=0;i<4;i++){await page.evaluate(()=>timers.find(t=>t.ms===1800000).fn());await settle(page);}
  const idleWrites=await page.evaluate(()=>noticeWrites);
  if(!ref)assert.equal(idleWrites,0,'signed-out announcement timer must not rewrite DOM');
  assert.equal(await page.evaluate(()=>calls),0);
  await page.evaluate(()=>{token='test';timers.find(t=>t.ms===1500).fn();});await settle(page);
  assert.equal(await page.evaluate(()=>calls),1,'login still fetches announcements immediately');
- await page.evaluate(()=>timers.find(t=>t.ms===20000).fn());await settle(page);
+ await page.evaluate(()=>timers.find(t=>t.ms===1800000).fn());await settle(page);
  assert.equal(await page.evaluate(()=>calls),2,'signed-in notifications retain their update cadence');
  await page.close();return{signedOutWrites:idleWrites};
 }

@@ -211,9 +211,12 @@ async function refreshVisitorOnline(active = !document.hidden) {
 setInterval(() => {
  if(document.hidden)return;
  void refreshVisitorOnline();
+}, 60000);
+setInterval(() => {
+ if(document.hidden)return;
  const workspace=document.querySelector('#linksPanel .workspace');
  if(visitorToken&&workspace&&!workspace.hidden&&!document.getElementById('chatOverlay')?.classList.contains('open')&&$('list').querySelector('.lc-link-card[data-link-id]'))void refreshLinkViewCounts();
-}, 30000);
+}, 30000); // Local check only. Network reads are gated by the five-minute cache.
 document.addEventListener('visibilitychange', () => { void refreshVisitorOnline(!document.hidden); });
 window.addEventListener('pagehide', () => { void refreshVisitorOnline(false); });
 
@@ -712,7 +715,7 @@ let visitorDeviceNotifications;
  else window.LinkBaseStartup?.run('device-notifications',mountvisitorDeviceNotifications,[{src:'./chat-device-notifications.js?v=7',available:()=>typeof window.LinkBaseChatDeviceNotifications?.create==='function'}]);
 async function checkVisitorDmNotice() {
  if (!visitorToken || document.hidden || visitorDowntimeDialog.open) { visitorDmNotice.hidden = true; return; }
- if (visitorDmChecking) return;
+ if (visitorDmChecking || document.querySelector('#linksPanel .visitor-dm-main[open]')) return;
  const token = visitorToken;
  visitorDmChecking = true;
  try {
@@ -726,7 +729,7 @@ async function checkVisitorDmNotice() {
   const count = unread.length;
   visitorDmNotice.textContent = '管理者から個人チャットが届いています · 未読 ' + count + '件';
   visitorDmNotice.hidden = count === 0;
-  if (count) void viewerDirectChat.refresh();
+
  } catch (_) {
  } finally { visitorDmChecking = false; }
 }
@@ -791,7 +794,7 @@ let viewCountsRequest=0,queuedCountToken='',viewCountsBusyToken='',viewCountsFet
 async function refreshLinkViewCounts(force=false){
  const token=visitorToken;if(!token||visitorDowntimeDialog.open)return;
  if(viewCountsBusyToken===token){if(force)queuedCountToken=token;return;}
- if(!force&&viewCountsFetchedToken===token&&Date.now()-viewCountsFetchedAt<30000)return;
+ if(!force&&viewCountsFetchedToken===token&&Date.now()-viewCountsFetchedAt<300000)return;
  const request=++viewCountsRequest;viewCountsBusyToken=token;
  try{
   const result=await call('getLinkViewCounts',token);
@@ -1094,9 +1097,7 @@ $('list').addEventListener('click',event=>{
     if(token!==visitorToken){linkVisitDuration.failed(visitId);return;}
     if(!result?.ok)throw new Error('GASから保存完了の応答がありませんでした。');
     linkVisitDuration.registered(visitId,result);
-    // A concurrent snapshot may already include this click.
-    if(document.hidden)viewCountsFetchedToken='';
-    else void refreshLinkViewCounts(true);
+    // The next scheduled snapshot includes this click without another full read.
   })
   .catch(error=>{
     if(token!==visitorToken){linkVisitDuration.failed(visitId);return;}
