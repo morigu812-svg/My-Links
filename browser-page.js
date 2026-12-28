@@ -1,0 +1,423 @@
+// Document preparation is shared by the static reader and the isolated preview.
+// Only edit the detached document. The original HTML is kept separately.
+export function preparePage(doc,address){
+  const page=new URL(address);
+  let base=page;
+  try{
+    const raw=doc.querySelector('base[href]')?.getAttribute('href');
+    const parsed=new URL(raw||page.href,page);
+    if(parsed.protocol==='https:'&&!parsed.username&&!parsed.password)base=parsed;
+  }catch{}
+  for(const node of doc.querySelectorAll('img, picture source')){
+    // Libraries often leave only a transparent pixel until their observer runs.
+    const srcset=node.dataset.srcset||node.dataset.lazySrcset;
+    if(srcset&&!node.getAttribute('srcset'))node.setAttribute('srcset',srcset);
+    if(node.localName!=='img')continue;
+    const src=node.dataset.src||node.dataset.original||node.dataset.lazySrc||node.dataset.originalSrc;
+    if(!src)continue;
+    try{
+      const url=new URL(src,base);
+      if(url.protocol!=='https:'||url.username||url.password)continue;
+      const current=node.getAttribute('src')||'';
+      if(!current||/^(?:data:|about:blank)|(?:placeholder|spacer|blank|transparent)\./i.test(current)){
+        node.setAttribute('src',url.href);
+        if(!node.hasAttribute('loading'))node.loading='lazy';
+      }
+    }catch{}
+  }
+  return {base:base.href,title:doc.title?.replace(/\s+/g,' ').trim().slice(0,200)};
+}
+
+// Serialized into srcdoc. No closures over the administrator document, account,
+// or GAS bridge. The port is established before any site script runs.
+export function installPage(port,send,initial,searchKey,findText){
+  const NativeURL=window.URL;
+  const site=new NativeURL(initial);
+  const base=document.querySelector('base[href]');
+  const fixedBase=document.baseURI!==initial;
+  let current=site.href;
+  const isSrcdoc=value=>value==='about:srcdoc'||value===location;
+  // Libraries use new URL(relative, location.href) instead of document.baseURI.
+  // Leave actual origin checks, fetch, and the Location object to the browser.
+  window.URL=class URL extends NativeURL{
+    constructor(value,relativeTo){
+      super(isSrcdoc(value)?current:value,isSrcdoc(relativeTo)?current:relativeTo);
+    }
+  };
+
+  function visible(el){
+    if(!el||el.disabled||el.readOnly||el.closest('[hidden],[inert],[aria-hidden="true"]'))return false;
+    const rect=el.getBoundingClientRect();
+    return rect.width>1&&rect.height>1&&rect.top<innerHeight&&rect.bottom>0&&rect.left<innerWidth&&rect.right>0&&
+      (el.checkVisibility?el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}):getComputedStyle(el).visibility==='visible');
+  }
+  // A public site search is a single search term, never a serialized form.
+  // Keep changes made by script, hidden fields and credentials out of the URL.
+  const edits=new WeakMap();
+  addEventListener('input',event=>{
+    const el=event.target;
+    if(event.isTrusted&&(el.type==='text'||el.type==='search'||(searchKey&&el.localName==='textarea')))
+      edits.set(el,el.value);
+  },true);
+  function search(event,field,button){
+    if(!event.isTrusted||event.defaultPrevented||!visible(field)||edits.get(field)!==field.value)return;
+    const value=field.value.trim();
+    if(!value||value.length>2048||field.matches('[autocomplete*="password" i],[autocomplete*="one-time-code" i]'))return;
+    const form=field.form;
+    if(form?.querySelector('input[type=password i],input[type=file i],input[type=email i]'))return;
+    if(searchKey&&field.name===searchKey){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      send({type:'query',query:value});
+      return;
+    }
+    if(!form||!['search','text'].includes(field.type)||! /^(?:q|s|query|search|search_query|searchterm|searchword|keyword|keywords|term|word|text|k|p)$/i.test(field.name))return;
+    const method=button?.getAttribute('formmethod')??form.getAttribute('method')??'get';
+    if(method.toLowerCase()!=='get')return;
+    let target;
+    try{
+      const raw=button?.getAttribute('formaction')??form.getAttribute('action');
+      target=new NativeURL(raw||current,document.baseURI);
+    }catch{return;}
+    if(target.origin!==site.origin||target.username||target.password)return;
+    if(field.type!=='search'&&form.getAttribute('role')!=='search'&&
+      !/search|find|lookup|検索/i.test([target.pathname,field.placeholder,form.className,form.id].join(' ')))return;
+    target.search='';target.hash='';
+    target.searchParams.set(field.name,value);
+    const lang=form.querySelector('select[name="language"],select[name="lang"]');
+    if(lang&&!lang.disabled&&lang.getClientRects().length&&!lang.closest('[hidden],[inert]')&&/^[a-z]{2,3}(-[a-z]{2,8})?$/i.test(lang.value))target.searchParams.set(lang.name,lang.value);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    send({type:'search',href:target.href,top:scrollY});
+  }
+  function searchField(form){
+    if(!form)return;
+    const candidates=Array.from(form.querySelectorAll('input,textarea')).filter(e=>edits.has(e)&&visible(e));
+    return candidates.length===1?candidates[0]:undefined;
+  }
+  addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229&&!event.shiftKey&&edits.has(event.target)){
+      const button=event.target.form?.querySelector('button:not([type]),button[type="submit" i],input[type="submit" i]');
+      search(event,event.target,button);
+    }
+  },true);
+  addEventListener('click',event=>{
+    const button=event.target.closest?.('button,input[type="submit" i],input[type="image" i]');
+    if(button&&(button.type==='submit'||button.type==='image')&&button.name!=='btnI')
+      search(event,searchField(button.form),button);
+  },true);
+  addEventListener('submit',event=>search(event,searchField(event.target),event.submitter),true);
+
+  // A mobile disclosure can be inert when the site's menu bundle fails.
+  // Only offer links from its own menu, after giving the real button time
+  // to open it. Keep the dialog, labels and link targets inside the sandbox.
+  function linkText(a){
+    const text=a.getAttribute('aria-label')?.trim();
+    if(text)return [text];
+    const labels=[];
+    const nodes=document.createTreeWalker(a,NodeFilter.SHOW_TEXT);
+    for(let node=nodes.nextNode();node;node=nodes.nextNode()){
+      if(node.parentElement.closest('svg,style,script,[aria-hidden=true]'))continue;
+      if(node.data.trim())labels.push(node.data.trim().replace(/\s+/g,' '));
+    }
+    if(!labels.length&&a.querySelector('img')?.alt)labels.push(a.querySelector('img').alt);
+    return labels;
+  }
+  let disclosureTimer;
+  function checkMenu(event){
+    clearTimeout(disclosureTimer);
+    const button=event.target.closest?.('button,[role=button]');
+    if(!button||button.form||button.closest('a[href]')||button.getAttribute('aria-expanded')==='true')return;
+    const label=button.getAttribute('aria-label')||button.textContent.trim();
+    const named=/^(?:(?:toggle|open|show|main|site|global)\s+)*(?:menu|navigation|nav)|^(?:メイン|サイト|グローバル)?(?:メニュー|ナビゲーション)/i.test(label);
+    const id=button.getAttribute('aria-controls');
+    const nav=(id&&document.getElementById(id))||(named&&(
+      button.closest('nav')||button.closest('header')?.querySelector('nav')||document.querySelector('nav,[role=navigation]')));
+    if(!nav||(!named&&!(button.closest('nav,[role=navigation]')&&button.getAttribute('aria-expanded')==='false')))return;
+    const open=()=>!button.isConnected||!nav.isConnected||button.getAttribute('aria-expanded')==='true'||
+      document.querySelector('dialog[open],[role=dialog][aria-modal=true]:not([hidden])')||
+      Array.from(nav.querySelectorAll('a[href]')).some(visible);
+    if(open())return;
+    const before=current;
+    disclosureTimer=setTimeout(()=>{
+      if(open()||before!==current||!visible(button)||!document.hasFocus())return;
+      const links=new Map();
+      for(const a of nav.querySelectorAll('a[href]:not([download])')){
+        const text=linkText(a);
+        const raw=a.getAttribute('href').trim();
+        if(!text.length||!raw||raw==='#')continue;
+        try{
+          const url=new NativeURL(raw,raw.startsWith('#')?current:document.baseURI);
+          if(url.protocol==='https:'&&!url.username&&!url.password&&!links.has(url.href))links.set(url.href,text);
+        }catch{}
+      }
+      if(!links.size)return;
+      const host=document.createElement('div'),root=host.attachShadow({mode:'open'});
+      root.innerHTML='<style>dialog{color-scheme:light dark;box-sizing:border-box;width:min(430px,94vw);max-height:82vh;overflow:auto;overscroll-behavior:contain;padding:0 18px 9px;color:CanvasText;background:Canvas;border:0;border-radius:20px;font:16px/1.45 system-ui;overflow-wrap:anywhere}dialog::backdrop{background:#11182770}header{display:flex;align-items:center;gap:8px;position:sticky;top:0;padding:8px 0;background:Canvas}button{border:0;background:none;color:LinkText;margin-left:auto;font:inherit;padding:10px;cursor:pointer}a{display:block;text-decoration:none;color:inherit;padding:13px 4px;border-top:1px solid #8884}a:hover{text-decoration:underline}small{display:block;color:GrayText}</style>'+
+        '<dialog aria-label="メニュー"><header><strong>メニュー</strong><button type="button">閉じる</button></header></dialog>';
+      const dialog=root.querySelector('dialog');
+      if(!dialog.showModal)return;
+      for(const [href,[title,...rest]] of links){
+        const a=document.createElement('a');
+        a.href=href;a.textContent=title;
+        if(a.origin!==site.origin)rest.push(a.hostname);
+        if(rest.length){
+          const details=document.createElement('small');
+          details.textContent=rest.join(' ');a.append(details);
+        }
+        dialog.append(a);
+      }
+      dialog.addEventListener('click',e=>{
+        if(e.target.closest('a,button')||e.target===dialog)dialog.close();
+      });
+      dialog.onclose=()=>host.remove();
+      document.body.append(host);
+      dialog.showModal();
+    },500);
+  }
+  let click=null;
+  addEventListener('click',event=>{
+    if(!event.isTrusted||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+    checkMenu(event);
+    click={event,top:scrollY,handled:false};
+    const gesture=click;
+    setTimeout(()=>{if(click===gesture)click=null;},0);
+  },true);
+  addEventListener('click',event=>{
+    if(click?.event!==event||event.defaultPrevented)return;
+    const link=event.composedPath().find(el=>['a','area'].includes(el.localName)&&el.hasAttribute('href'));
+    if(!link||link.hasAttribute('download'))return;
+    const raw=link.getAttribute('href').trim();
+    if(!raw)return;
+    let dest;
+    try{dest=new NativeURL(raw,document.baseURI);}catch{return;}
+    if(!['http:','https:'].includes(dest.protocol)||dest.username||dest.password)return;
+    event.preventDefault();
+    if(click.handled)return;
+    if(raw.startsWith('#')||dest.href.split('#')[0]===current.split('#')[0]&&dest.href.includes('#')){
+      send({type:'anchor',hash:dest.hash||'#',top:click.top});
+    }else send({type:'link',href:dest.href,top:click.top});
+  });
+
+  // Keep client-side route state inside this frame. In particular, a site's
+  // replaceState during startup cannot change the parent URL or request a page.
+  const states=new Map();
+  let route=0,sequence=0;
+  const originalState=history.state;
+  states.set(route,{url:current,state:originalState});
+  function setBase(url){
+    current=url;
+    if(!fixedBase&&base)base.href=url;
+  }
+  function stateChange(replace,state,href){
+    const url=href==null||isSrcdoc(href)?new NativeURL(current):new NativeURL(href,current);
+    if(url.origin!==site.origin||url.username||url.password)
+      throw new DOMException('Invalid route origin','SecurityError');
+    const copy=typeof structuredClone==='function'?structuredClone(state):state;
+    const changed=url.href!==current;
+    const user=click&&!click.handled&&changed&&url.href.length<=2048;
+    if(user&&!replace)route=++sequence;
+    setBase(url.href);
+    states.set(route,{url:current,state:copy});
+    if(user){
+      click.handled=true;
+      send({type:'route',href:current,route,replace,top:click.top});
+    }
+  }
+  function travel(step){
+    if(!click||click.handled||(step!==1&&step!==-1))return;
+    click.handled=true;
+    send({type:'travel',step,top:click.top});
+  }
+  try{
+    Object.defineProperties(history,{
+      state:{configurable:true,get:()=>states.get(route)?.state},
+      back:{configurable:true,writable:true,value:()=>travel(-1)},
+      forward:{configurable:true,writable:true,value:()=>travel(1)},
+      go:{configurable:true,writable:true,value:step=>travel(Number(step))},
+      pushState:{configurable:true,writable:true,value:(state,title,url)=>stateChange(false,state,url)},
+      replaceState:{configurable:true,writable:true,value:(state,title,url)=>stateChange(true,state,url)}
+    });
+  }catch{}
+  let queued=false;
+  addEventListener('scroll',()=>{
+    if(queued)return;
+    queued=true;
+    requestAnimationFrame(()=>{queued=false;send({type:'scroll',top:scrollY});});
+  },{passive:true});
+  let cancelRestore=()=>{};
+  function restore({hash,top,route:destination}){
+    cancelRestore();
+    if(destination!==route&&states.has(destination)){
+      route=destination;
+      const item=states.get(route);
+      setBase(item.url);
+      dispatchEvent(new PopStateEvent('popstate',{state:item.state}));
+    }
+    const oldURL=current;
+    current=current.split('#')[0]+hash;
+    if(oldURL!==current)dispatchEvent(new HashChangeEvent('hashchange',{oldURL,newURL:current}));
+    let id=hash.slice(1);
+    try{id=decodeURIComponent(id);}catch{}
+    function apply(){
+      if(typeof top==='number'||!id){
+        scrollTo({top:top||0,behavior:'instant'});
+        return !top||scrollY>=top-1;
+      }
+      const match=document.getElementById(id)||document.getElementsByName(id)[0];
+      if(match){match.scrollIntoView({block:'start',behavior:'instant'});return true;}
+      if(id.toLowerCase()==='top'){scrollTo(0,0);return true;}
+      return false;
+    }
+    if(apply())return;
+    // Late rendering and images can move the target. User input always wins.
+    const observer=new MutationObserver(()=>{if(apply())cancelRestore();});
+    const events=['wheel','touchstart','pointerdown','keydown'];
+    const timer=setTimeout(()=>cancelRestore(),3000);
+    const stop=cancelRestore=()=>{
+      observer.disconnect();clearTimeout(timer);
+      for(const key of events)removeEventListener(key,stop,true);
+      removeEventListener('load',retry,true);
+    };
+    function retry(){if(apply())stop();}
+    for(const key of events)addEventListener(key,stop,true);
+    addEventListener('load',retry,true);
+    observer.observe(document,{subtree:true,childList:true});
+  }
+  addEventListener('keydown',event=>{
+    if(event.isTrusted&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='f'){
+      event.preventDefault();send({type:'findOpen'});
+    }
+  },true);
+  port.onmessage=({data})=>{
+    if(data?.type==='restore')restore(data);
+    if(data?.type==='find'){
+      const result=findText(document.body,data.query,data.index);
+      send({type:'matches',id:data.id,...result});
+    }
+  };
+}
+
+// Some applications only deliver a navigation shell before their APIs run.
+// Offer the public links that are actually present, without fabricating results.
+export function siteNavigation(doc,page,base){
+  const main=doc.querySelector('main,[role="main"]');
+  if(!main||main.querySelector('img[src],iframe,video,canvas,input,button,textarea,select,object,picture')||
+     main.querySelector('h1,h2,p,article')?.textContent.trim().length>32)return;
+  const text=main.cloneNode(true);
+  text.querySelectorAll('script,style,template,noscript,svg,[hidden],[aria-hidden="true"]').forEach(el=>el.remove());
+  if(!/^(?:loading|読み込み中|読込中|please wait)?[.…\s]*$/i.test(text.textContent.trim()))return;
+  const site=new URL(page);
+  const links=new Map();
+  for(const a of doc.querySelectorAll('a[href]')){
+    if(a.closest('[hidden],footer,[aria-hidden=true],template')||a.hasAttribute('download'))continue;
+    const raw=a.getAttribute('href').trim();
+    if(!raw||raw.startsWith('#'))continue;
+    try{
+      const href=new URL(raw,base);
+      if(href.origin!==site.origin||href.username||href.password||href.href===site.href||links.has(href.href))continue;
+      const label=(a.getAttribute('aria-label')||a.textContent||a.querySelector('img')?.alt||'')
+        .trim().replace(/\s+/g,' ').slice(0,120).replace(/^(.{2,})\1$/u,'$1');
+      if(label)links.set(href.href,label);
+    }catch{}
+  }
+  if(!links.size)return;
+  return links;
+}
+
+// A static copy cannot run the site's form. Build a separate, visibly labelled
+// search box using only a same-origin GET endpoint and its search parameter.
+export function searchDescriptor(doc,page,base){
+  const site=new URL(page);
+  for(const form of doc.querySelectorAll('form')){
+    if((form.getAttribute('method')||'get').toLowerCase()!=='get'||
+       form.closest('[hidden],[aria-hidden=true]')||
+       form.querySelector('input[type="password" i],input[type="email" i],input[type="file" i],[formaction],[formmethod]'))continue;
+    const field=form.querySelector('input[type="search" i][name]:not([disabled])');
+    if(!field||field.closest('[hidden],[aria-hidden=true]')||
+       !/^(?:q|s|query|search|search_query|searchterm|searchword|keyword|keywords|term|word|text|k|p)$/i.test(field.name))continue;
+    try{
+      const url=new URL(form.getAttribute('action')||page,base);
+      if(url.origin!==site.origin||url.username||url.password)continue;
+      url.hash='';url.search='';
+      return {name:site.hostname,key:field.name,url:url.href};
+    }catch{}
+  }
+}
+
+// Direct fallback only for an explicit public document whose network fetch
+// failed. Cross-origin opt-in, content type and browser permission still apply.
+export async function readPublicPage(target,signal){
+  if(target.protocol!=='https:'||target.port||target.origin===location.origin||
+     target.username||target.password||!/^([a-z0-9-]+\.)+[a-z]{2,63}$/i.test(target.hostname)||
+     /\.(local|localhost|test|invalid|lan|home|internal|corp|arpa|onion)$/i.test(target.hostname))return;
+  const controller=new AbortController();
+  const abort=()=>controller.abort();
+  if(signal.aborted)return;
+  const timeout=setTimeout(abort,9000);
+  signal.addEventListener('abort',abort,{once:true});
+  try{
+    const response=await fetch(target.href,{method:'GET',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',
+      cache:'no-store',redirect:'error',signal:controller.signal});
+    const type=response.headers.get('content-type')||'';
+    const mime=type.split(';')[0].trim().toLowerCase();
+    if(!response.ok||response.type!=='cors'||!['text/html','application/xhtml+xml','text/plain','application/json','text/markdown'].includes(mime))return;
+    const limit=5*1024*1024;
+    if(!response.body?.getReader||Number(response.headers.get('content-length'))>limit)return;
+    const stream=response.body.getReader();
+    const decoder=new TextDecoder(/charset\s*=\s*["']?([\w-]+)/i.exec(type)?.[1]||'utf-8');
+    let total=0,html='';
+    while(true){
+      const {value,done}=await stream.read();
+      if(done)break;
+      total+=value.byteLength;
+      if(total>limit)return;
+      html+=decoder.decode(value,{stream:true});
+    }
+    html+=decoder.decode();
+    if(html.trim()&&!html.includes('\0'))return {base:target.href,host:target.hostname,html,mime,direct:true};
+  }finally{
+    abort();clearTimeout(timeout);signal.removeEventListener('abort',abort);
+  }
+}
+
+// One active Range, even when a source file contains thousands of matches.
+// Text nodes stay intact so React and other frameworks keep ownership of them.
+export function findText(root,query,index,viewport){
+  const marks=globalThis.CSS?.highlights;
+  const selection=getSelection();
+  marks?.delete('lb-match');
+  if(!marks&&selection?.rangeCount)selection.removeAllRanges();
+  if(!query||!root)return {index:0,total:0};
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const pattern=new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'giu');
+  let first,last,chosen,total=0;
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+    if(!node.data.trim())continue;
+    const el=node.parentElement;
+    if(!el||el.closest('script,style,template,noscript,select,textarea,[hidden],[inert]'))continue;
+    let checked=false;
+    for(const match of node.data.matchAll(pattern)){
+      if(!checked){
+        if(!el.getClientRects().length||el.checkVisibility?.({checkOpacity:true,checkVisibilityCSS:true})===false)break;
+        checked=true;
+      }
+      last={node,offset:match.index,length:match[0].length};
+      first??=last;
+      if(++total===index)chosen=last;
+    }
+  }
+  if(!total)return {index:0,total};
+  if(!chosen){chosen=index<1?last:first;index=index<1?total:1;}
+  const range=document.createRange();
+  range.setStart(chosen.node,chosen.offset);
+  range.setEnd(chosen.node,chosen.offset+chosen.length);
+  if(marks&&globalThis.Highlight)marks.set('lb-match',new Highlight(range));
+  else selection?.addRange(range);
+  chosen.node.parentElement.scrollIntoView({block:'nearest',inline:'nearest'});
+  const box=range.getBoundingClientRect();
+  const bounds=viewport?.getBoundingClientRect()||{top:0,bottom:innerHeight};
+  if(box.top<bounds.top+12||box.bottom>bounds.bottom-12)
+    (viewport||window).scrollBy({top:box.top-(bounds.top+bounds.bottom)/2,behavior:'instant'});
+  return {index,total};
+}

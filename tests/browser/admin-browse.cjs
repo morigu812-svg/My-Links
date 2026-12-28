@@ -52,6 +52,28 @@ const root = path.resolve(__dirname, '../..');
           headline:'多言語',articleBody:'こんにちは World 안녕하세요 مرحبا สวัสดี नमस्ते'})+'</script>'},
       '/next':{mime:'text/html',html:'<div id="app"></div><script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({
         props:{pageProps:{title:'記事',contentHtml:'<p>本文です</p><a href="/next2">次</a>'}}})+'</script>'},
+      '/features':{mime:'text/html',html:`<title>Docs &amp; Help</title><base href="/assets/">
+        <main><h1>Guide</h1><a href="#part" id="toc">Part</a> <a href="next" id="relative">Next</a>
+        <button id="route" onclick="history.pushState({n:2},'', '/topic');out.textContent='two'">Topic</button>
+        <button id="back" onclick="history.back()">Back</button>
+        <button id="forward" onclick="history.forward()">Forward</button>
+        <output id="out">one</output><img data-src="icon.png" alt="cover">
+        <script>window.initial=new URL('other',location.href).href;
+          addEventListener('popstate',e=>out.textContent=e.state?.n===2?'two':'one');</script>
+        <p style="height:1850px">Intro needle</p>
+        <h2 id="part">Section NEEDLE</h2><a href="../features2">More</a><div style="height:1200px"></div></main>`},
+      '/shell':{mime:'text/html',html:'<title>Catalog</title><nav><a href="/features">Docs</a><a href="javascript:bad()">bad</a></nav><form method="get" action="/search"><input type="search" name="q"><input type="hidden" name="secret"></form><main><div></div></main>'},
+      '/features2':{mime:'text/html',html:'<h1>Second</h1>'},
+      '/navigation':{mime:'text/html',html:'<header><button aria-label="Open menu" aria-expanded="false">Menu</button>'+
+        '<nav style="display:none"><a href="/features2"><span>Docs</span><span>Learn more</span></a>'+
+        '<a href="javascript:bad()">Invalid</a><a href="/features2">Duplicate</a></nav></header><main>Home</main>'},
+      '/find':{mime:'text/html',html:`<main>
+        <form action="/search" method="get"><input type="search" name="q"><input type="hidden" name="token" value="skip">
+        <select name="lang"><option value="ja">Japanese</option></select><button>Find</button></form>
+        <form action="https://other.example.org/search"><input name="q" type="search"><button>Other</button></form>
+        <form action="/search" method="post"><input name="q" type="search"><button>Post</button></form>
+        <form action="/search"><input name="q" type="search"><input type="password"><button>Login</button></form>
+        </main>`},
       '/long':{mime:'text/html',html:'<main style="height:3600px"><h1>Long</h1><section style="overflow:auto;height:220px"><div style="height:1300px">nested</div></section></main>'},
       '/test.js':{mime:'application/javascript',html:'const text = "<script>window.bad=true</script>";'},
       '/x.svg':{mime:'image/svg+xml',html:'<svg onload="alert(1)"></svg>'},
@@ -59,8 +81,9 @@ const root = path.resolve(__dirname, '../..');
       '/intro.md':{mime:'text/markdown',html:'# Hello Markdown\n\n[go](/x.json)\n\n<script>alert(1)</script>'}
     };
     const gasMock=`<script>
+      let retried=false;
       const runner={
-        withSuccessHandler(fn){this.done=fn;return this;},
+        withSuccessHandler(fn){return Object.assign(Object.create(this),{done:fn});},
         withFailureHandler(fn){this.fail=fn;return this;},
         async fetchPublicCss(urls,token){
           if(token==='fixture-admin'&&urls.length<=12&&urls.every(u=>u.startsWith('https://example.org/styles/'))){
@@ -87,8 +110,8 @@ const root = path.resolve(__dirname, '../..');
           }
           if(target.hostname==='www.google.com'||target.hostname==='google.co.jp'){
             const q=target.searchParams.get('q');
-            if(q==='blocked'||(q==='retry'&&this.retried))return this.fail(Error('HTTP 429'));
-            if(q==='retry')this.retried=true;
+            if(q==='blocked'||(q==='retry'&&retried))return this.fail(Error('HTTP 429'));
+            if(q==='retry')retried=true;
             let html=${JSON.stringify(googleHome)};
             if(q)html+='<div id="rso"><div class="g"><a target="_blank" href="/url?q=https%3A%2F%2Fexample.org%2Fitem&amp;sa=test"><h3>記事</h3></a><div class="VwiC3b">検索の説明</div></div><a href="javascript:alert(1)"><h3>不正</h3></a><a href="https://example.org/item"><h3>重複</h3></a></div>';
             if(q==='bootstrap'||q==='realResults'){
@@ -98,6 +121,8 @@ const root = path.resolve(__dirname, '../..');
             if(q==='challenge')html='<form id="captcha-form">確認</form>';
             return this.done({base:'https://www.google.com'+target.pathname,host:'www.google.com',html});
           }
+          if(args[0].endsWith('/photo.png'))return this.fail(Error('HTML形式またはテキスト形式のページを指定してください。'));
+          if(args[0].endsWith('/cors-public'))return this.fail(Error('GASからサイトに接続できませんでした。'));
           if(args[0].endsWith('/deny'))return this.fail(new Error('取得先が HTTP 403 を返しました。'));
           if(args[0].endsWith('/delayed')){window.resolveLater=this.done;return;}
           if(args[0].endsWith('/dynamic'))return this.done({base:'https://www.example.org/docs/article',html:'<main></main><script src="app.js"><\\/script>',host:'www.example.org'});
@@ -207,6 +232,131 @@ const root = path.resolve(__dirname, '../..');
     await page.waitForSelector('.lb-source-runner:not([inert])');
     await action('#clearSource');
     requests.length=0;
+    const openLive=async path=>{
+      await page.fill('#browseAddress','example.org/'+path);
+      await page.press('#browseAddress','Enter');
+      await page.waitForSelector('.lb-source-runner:not([inert])');
+    };
+    const live=page.frameLocator('.lb-source-runner');
+    const waitAddress=value=>page.waitForFunction(url=>document.getElementById('browseAddress').value===url,'https://example.org/'+value);
+    const waitScroll=async lower=>{
+      await live.locator('body').evaluate(async(el,down)=>{
+        for(let i=0;i<90&&(down?scrollY<1200:scrollY>50);i++)await new Promise(r=>requestAnimationFrame(r));
+        if(down?scrollY<1200:scrollY>50)throw Error('Unexpected scroll position '+scrollY);
+      },lower);
+    };
+    await openLive('features');
+    assert.equal(await page.innerText('#browseTitle'),'Docs & Help');
+    assert.equal(await live.locator('body').evaluate(()=>window.initial),'https://example.org/other');
+    assert.equal(await live.locator('img').evaluate(el=>el.src),'https://example.org/assets/icon.png');
+    assert.equal(await live.locator('#relative').evaluate(el=>el.href),'https://example.org/assets/next');
+    await action('#browseFind');
+    await page.fill('#browseFindText','needle');
+    await page.waitForFunction(()=>document.getElementById('browseMatches').textContent==='1/2');
+    await page.press('#browseFindText','Enter');
+    await page.waitForFunction(()=>document.getElementById('browseMatches').textContent==='2/2');
+    await waitScroll(true);
+    await page.press('#browseFindText','Shift+Enter');
+    await page.waitForFunction(()=>document.getElementById('browseMatches').textContent==='1/2');
+    await page.press('#browseFindText','Escape');
+    await live.locator('body').evaluate(()=>scrollTo(0,0));
+    assert.ok(await page.isHidden('#browseFindForm'));
+    await page.fill('#browseAddress','unfinished');
+    assert.ok(await page.isVisible('.lb-source-runner'));
+    await page.press('#browseAddress','Escape');
+    await waitAddress('features');
+    await live.locator('#route').click();
+    await waitAddress('topic');
+    await live.locator('#back').click();
+    await live.getByText('one',{exact:true}).waitFor();
+    await live.locator('#forward').click();
+    await live.getByText('two',{exact:true}).waitFor();
+    await page.click('#browsePrev');
+    await live.locator('#toc').click();
+    await waitAddress('features#part');
+    await waitScroll(true);
+    await page.click('#browsePrev');
+    await waitScroll(false);
+    await page.click('#browseNext');
+    await waitScroll(true);
+    assert.equal(requests.length,1);
+    await live.getByText('More',{exact:true}).click();
+    await waitAddress('features2');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    await page.click('#browsePrev');
+    await waitAddress('features#part');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    await waitScroll(true);
+    assert.equal(requests.length,2); // Back restores the recent public response.
+    await page.click('#browseRefresh');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.equal(requests.length,3);
+    assert.equal(requests.at(-1)[0],'https://example.org/features');
+    await openLive('find');
+    await action('#browseFind');
+    await page.selectOption('#browseFindMode','site');
+    await page.fill('#browseFindText','query');
+    await page.press('#browseFindText','Enter');
+    await waitAddress('search?q=query');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    await openLive('find');
+    const beforeForms=requests.length;
+    for(const name of ['Post','Other','Login']){
+      const form=live.locator('form').filter({hasText:name});
+      await form.locator('[type=search]').fill('must not send');
+      await form.getByText(name).click();
+    }
+    await live.locator('body').evaluate(()=>document.querySelector('button').click());
+    assert.equal(requests.length,beforeForms);
+    await live.locator('input[type=search]').first().fill('夏 & C++');
+    await live.getByText('Find',{exact:true}).click();
+    await waitAddress('search?q=%E5%A4%8F+%26+C%2B%2B&lang=ja');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.equal(requests.at(-1)[0],'https://example.org/search?q=%E5%A4%8F+%26+C%2B%2B&lang=ja');
+    await openLive('find');
+    await live.locator('input[type=search]').first().fill('music');
+    await live.locator('input[type=search]').first().press('Enter');
+    await waitAddress('search?q=music&lang=ja');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    await openLive('navigation');
+    await live.getByRole('button',{name:'Open menu'}).click();
+    const fallbackMenu=live.getByRole('dialog',{name:'メニュー'});
+    await fallbackMenu.waitFor();
+    assert.equal(await fallbackMenu.locator('a').count(),1);
+    await fallbackMenu.getByText('Docs',{exact:false}).click();
+    await waitAddress('features2');
+    await live.getByRole('heading',{name:'Second'}).waitFor();
+    await action('#clearSource');
+    requests.length=0;
+    let direct=0;
+    await page.route('https://example.org/cors-public',r=>{
+      direct++;
+      assert.equal(r.request().headers()['cookie'],undefined);
+      assert.equal(r.request().headers()['referer'],undefined);
+      return r.fulfill({contentType:'text/html',headers:{'access-control-allow-origin':'*'},body:'<title>Direct</title><h1>Public document</h1>'});
+    });
+    await page.context().addCookies([{name:'example',value:'test',domain:'example.org',path:'/',sameSite:'None',secure:true}]);
+    await openLive('cors-public');
+    assert.equal(await live.locator('h1').innerText(),'Public document');
+    assert.equal(direct,1);
+    await page.route('https://example.org/photo.png',r=>r.fulfill({contentType:'image/png',body:fs.readFileSync(path.join(root,'favicon.png'))}));
+    await page.fill('#browseAddress','example.org/photo.png');
+    await page.press('#browseAddress','Enter');
+    await page.waitForFunction(()=>document.querySelector('.lb-image-page img')?.naturalWidth>0);
+    await page.click('.lb-image-page img');
+    assert.ok(await page.isVisible('.lb-image-page.natural'));
+    await page.fill('#browseAddress','example.org/shell');
+    await page.press('#browseAddress','Enter');
+    await page.waitForSelector('.lb-site-links');
+    assert.equal(await page.locator('.lb-site-links nav a').count(),1);
+    assert.equal(await page.getAttribute('.lb-site-links nav a','href'),'https://example.org/features');
+    await page.fill('.lb-site-links input','docs');
+    await page.press('.lb-site-links input','Enter');
+    await waitAddress('search?q=docs');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.equal(requests.at(-1)[0],'https://example.org/search?q=docs');
+    await action('#clearSource');
+    requests.length=0;
     const openDoc=async path=>{
       await page.fill('#browseAddress',path);
       await page.press('#browseAddress','Enter');
@@ -222,6 +372,10 @@ const root = path.resolve(__dirname, '../..');
     await page.selectOption('.lb-file-info select','plaintext');
     assert.equal(await page.locator('.lb-file-code span').count(),0);
     assert.equal(await page.textContent('.lb-file-code code'),'def greet():\n    print("hello")');
+    await action('#browseFind');
+    await page.fill('#browseFindText','greet()');
+    await page.waitForFunction(()=>document.getElementById('browseMatches').textContent==='1/1');
+    await page.click('#browseFindClose');
     assert.equal(await page.inputValue('#browseAddress'),'https://github.com/sample/demo/blob/main/a%20b.py');
     await page.click('#browsePrev');
     await page.waitForSelector('.lb-file-list a');
@@ -599,11 +753,19 @@ const root = path.resolve(__dirname, '../..');
     await page.fill('#browseAddress','example.org/delayed');
     await page.click('#browseSubmit');
     const bridge=page.frames().find(f=>f.url().startsWith('https://script.google.com/'));
-    await bridge.waitForFunction(()=>window.resolveLater!==undefined);
+    // The hidden bridge may not receive animation frames in Chromium.
+    const waitForRequest=()=>bridge.waitForFunction(()=>window.resolveLater!==undefined,undefined,{polling:50});
+    await waitForRequest();
     assert.ok(await page.isVisible('#browseLoading'));
     assert.ok(await page.isHidden('#sourceGuide'));
     assert.ok(await page.isHidden('#browseReader'));
     assert.ok(await page.isHidden('.lb-browser-info'));
+    await page.click('#browseStop');
+    assert.ok(await page.isVisible('#browseFailure'));
+    assert.ok(await page.isHidden('#browseLoading'));
+    await bridge.evaluate(()=>{window.resolveLater({html:'late',host:'example.org'});window.resolveLater=undefined;});
+    await page.click('#browseRetry');
+    await waitForRequest();
     await page.fill('#browseAddress','example.org/deny');
     await page.click('#browseSubmit');
     await page.getByText(/HTTP 403/).waitFor();

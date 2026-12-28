@@ -344,3 +344,50 @@ html body #browsePanel .lb-file-info select{width:auto;max-width:100%;padding:5p
     html body #browsePanel #sourceActions #clearSource{color:#dd3030!important}
   }
 }
+
+/* Explicit recovery actions remain available after the short status fades. */
+#browsePanel #sourceGuide:has(#browseFailure:not([hidden])){
+  max-width:560px;margin:auto;width:100%;box-sizing:border-box;padding:28px 28px calc(28px + var(--dock,0px));
+  display:flex;flex-direction:column;justify-content:safe center;align-items:flex-start;
+}
+#sourceGuide:has(#browseFailure:not([hidden]))>:not(#browseFailure,#sourceChoose){display:none!important}
+#browseFailure{color:var(--text);overflow-wrap:anywhere}
+#browsePanel #browseFailure svg{height:44px;width:44px;margin:0 0 18px;stroke-width:1.55;color:var(--blue)}
+#browseFailure>div{display:flex;gap:8px;flex-wrap:wrap}
+#browseFailure p{color:var(--text)!important;opacity:.8;margin:10px 0 24px}
+@layer lb-browser{
+  html body #browsePanel :is(#browseStop,#browseRetry,#browseDirect){background:var(--surface)!important;color:var(--blue)!important;height:40px;padding:0 18px;font-size:14px!important;border-radius:99px!important}
+  html body #browsePanel #browseRetry{background:#175bbb!important;color:white!important}
+  html body #browsePanel #browseFailure:not([hidden])~button#sourceChoose{background:transparent!important;color:var(--blue)!important;margin-top:18px;padding:0}
+}
+#browseReader .lb-source-page:has(>.lb-site-links){background:var(--paper)!important}
+#browseReader .lb-site-links{max-width:890px;padding:clamp(18px,4vw,44px);margin:auto;color:var(--text);overflow-wrap:anywhere}
+html body #browseReader .lb-site-links h2{font:700 clamp(21px,4vw,29px)/1.38 system-ui;margin:0 0 10px;color:var(--text)!important}
+#browseReader .lb-site-links p{opacity:.76;margin:0 0 18px}
+#browseReader .lb-site-links form.lb-web-search{padding:4px 0 22px;margin:0;max-width:none}
+#browseReader .lb-site-links nav{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr))}
+#browseReader .lb-site-links a{display:flex;align-items:center;gap:14px;justify-content:space-between;background:var(--surface)!important;border-radius:12px!important;min-height:46px;box-sizing:border-box;padding:10px 16px;text-decoration:none;font-weight:500}
+#browseReader .lb-site-links a:after{content:"";border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);width:7px;height:7px;flex:none}
+#browseReader .lb-site-links a:hover{text-decoration:underline}
+#browsePanel #browseReader .lb-site-links h2{text-wrap:balance}
+#browseReader .lb-image-page{display:grid;place-items:center;min-height:100%;background:#17181a}
+#browseReader .lb-image-page img{display:block;max-width:100%;max-height:calc(100dvh - 144px);cursor:zoom-in}
+#browseReader .lb-image-page.natural{width:max-content;min-width:100%}
+#browseReader .lb-image-page.natural img{max-width:none;max-height:none;cursor:zoom-out}
+#browsePanel:has(:is(#browseLoading,#browseFindForm):not([hidden])) .lb-browser-info{display:none!important}
+::highlight(lb-match){color:#1b1c1e;background:#ffcf44}
+#browsePanel #browseFindForm{display:flex;justify-content:flex-end;align-items:center;gap:3px;max-width:none;padding:6px 12px;margin:0;background:var(--paper)!important;border-bottom:1px solid var(--edge)}
+html body #browsePanel #browseFindForm :is(input,select){height:36px;min-width:0;margin:0;border:0!important;border-radius:12px!important;background:var(--surface)!important;color:var(--text)!important;font:14px system-ui;padding:0 10px}
+html body #browsePanel #browseFindText{flex:1;width:auto;max-width:370px}
+html body #browsePanel #browseFindForm #browseFindText::placeholder{color:var(--text)!important;opacity:.65}
+html body #browsePanel #browseFindMode{width:102px}
+#browsePanel #browseMatches{font-size:12px;color:var(--text)!important;font-variant-numeric:tabular-nums;padding-inline:4px}
+#browsePanel #browseFindForm:has(option[value="site"]:checked) #browseFindNext svg{transform:rotate(-90deg)}
+@layer lb-browser {
+  html body #browsePanel #browseFindForm button{width:36px;height:36px;padding:0;color:var(--blue)!important}
+}
+@media(max-width:700px){
+  #browsePanel #browseFindForm{gap:0;padding:4px}
+  html body #browsePanel #browseFindForm #browseFindMode{width:94px;padding-inline:5px}
+  html body #browsePanel #browseFindForm #browseFindText{font-size:16px;margin-left:4px;max-width:none}
+}
