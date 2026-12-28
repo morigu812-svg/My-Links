@@ -3,13 +3,18 @@
 const maxHTML=16*1024*1024;
 const bytesToText=(bytes,encoding)=>{
   if(bytes.length>maxHTML)throw Error('HTMLは16MB以内のものを選んでください。');
+  if(bytes[0]===255&&bytes[1]===254)encoding='utf-16le';
+  else if(bytes[0]===254&&bytes[1]===255)encoding='utf-16be';
+  else if(bytes[0]===239&&bytes[1]===187&&bytes[2]===191)encoding='utf-8';
   if(!encoding){
     const head=new TextDecoder().decode(bytes.subarray(0,1024));
     encoding=head.match(/<meta\b[^>]*?charset\s*=\s*["']?([\w.-]+)/i)?.[1];
   }
   let decoder;
   try{decoder=new TextDecoder(encoding||'utf-8');}catch{decoder=new TextDecoder();}
-  return decoder.decode(bytes);
+  const text=decoder.decode(bytes);
+  if(text.includes('\0'))throw Error('バイナリファイルは表示できません。');
+  return text;
 };
 
 function mainResource(bytes){
@@ -69,6 +74,5 @@ export async function readSourceFile(file){
   if(!archive&&file.size>maxHTML)throw Error('HTMLは16MB以内のものを選んでください。');
   const bytes=new Uint8Array(await file.arrayBuffer());
   if(archive)return mainResource(bytes);
-  if(bytes.includes(0))throw Error('HTMLまたはSafariのWebアーカイブを選んでください。');
   return bytesToText(bytes);
 }

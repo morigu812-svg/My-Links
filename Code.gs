@@ -8389,17 +8389,27 @@ function readPublicHtml_(page) {
     }
     if(status<200||status>=300)throw Error('取得先が HTTP '+status+' を返しました。');
     const type=header('content-type');
-    if(!/^(text\/(html|plain)|application\/xhtml\+xml)(\s*;|$)/i.test(type))throw Error('HTML形式のページではありません。');
+    const mime=type.split(';')[0].trim().toLowerCase();
+    if(!/^(?:text\/[a-z0-9.+_-]+|application\/(?:[a-z0-9._-]+\+(?:json|xml)|json|xml|(?:x-)?(?:javascript|ecmascript|typescript|yaml|toml|ndjson|python|ruby|php|sh|sql|graphql|httpd-php|tex|latex|markdown|jsonlines)|manifest\+json)|image\/svg\+xml)$/.test(mime))
+      throw Error('HTML形式またはテキスト形式のページを指定してください。');
     const limit=5*1024*1024;
-    if(Number(header('content-length'))>limit||res.getContent().length>limit)throw Error('GASで取得できるHTMLは5MBまでです。');
+    if(Number(header('content-length'))>limit)throw Error('GASで取得できるHTML・テキストは5MBまでです。');
+    const bytes=res.getContent();
+    if(bytes.length>limit)throw Error('GASで取得できるHTML・テキストは5MBまでです。');
+    const a=bytes[0]&255,b=bytes[1]&255,c=bytes[2]&255;
+    const bom=a===255&&b===254?'UTF-16LE':a===254&&b===255?'UTF-16BE':a===239&&b===187&&c===191?'UTF-8':'';
     let html=res.getContentText();
-    const charset=/charset\s*=\s*["']?([a-z0-9._-]+)/i.exec(type)||
-      /<meta\b[^>]*?charset\s*=\s*["']?([a-z0-9._-]+)/i.exec(html.slice(0,2048));
-    if(charset&&!/^utf-?8$/i.test(charset[1])){
-      try{html=res.getContentText(charset[1]);}catch(e){}
+    const declared=/charset\s*=\s*["']?([a-z0-9._-]+)/i.exec(type);
+    const meta=/^(text\/html|application\/xhtml\+xml|.*xml)$/.test(mime)&&
+      /(?:<meta\b[^>]*?charset|<\?xml\b[^>]*?encoding)\s*=\s*["']?([a-z0-9._-]+)/i.exec(html.slice(0,2048));
+    const charset=bom||(declared&&declared[1])||(meta&&meta[1]);
+    if(charset&&!/^utf-?8$/i.test(charset)){
+      try{html=res.getContentText(charset);}catch(e){}
     }
+    html=html.replace(/^\uFEFF/,'');
     if(!html.trim())throw Error('HTMLが空です。');
-    return {host:page.host,base:page.url.split('?')[0],html};
+    if(html.indexOf('\x00')!==-1)throw Error('バイナリファイルは表示できません。');
+    return {host:page.host,base:page.url.split('?')[0],html,mime};
   }
   throw Error('ページの転送が多すぎます。最終ページのURLを指定してください。');
 }

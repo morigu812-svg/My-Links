@@ -76,3 +76,16 @@ cache.set('LB_CSS_1_member','48');
 assert.throws(()=>css(['https://example.org/style.css']),/集中/);
 assert.match(fs.readFileSync('bridge.html','utf8'),/'fetchPublicCss'/);
 console.log('PASS CSS batching, access, redirects, type, size and quota');
+
+cache.clear();
+for(const mime of ['text/css','text/x-python','application/javascript','text/markdown','application/ld+json','application/json','application/xml','application/yaml','image/svg+xml']){
+  queue.push(response(200,{'Content-Type':mime+'; charset=UTF-8'},'<script>literal</script>'));
+  const doc=read();
+  assert.equal(doc.mime,mime);
+  assert.equal(doc.html,'<script>literal</script>');
+}
+queue.push(response(200,{'Content-Type':'text/plain'},'binary\x00data'));
+assert.throws(()=>read(),/バイナリ/);
+queue.push({...response(200,{'Content-Type':'text/plain'}),getContent:()=>[-1,-2,65,0],getContentText:charset=>charset==='UTF-16LE'?'\uFEFFA':'?'});
+assert.equal(read().html,'A');
+console.log('PASS document media types, binary rejection and UTF-16');

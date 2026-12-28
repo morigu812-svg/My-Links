@@ -31,6 +31,24 @@ const root = path.resolve(__dirname, '../..');
     const requests=[];
     await page.addInitScript(()=>{if(location.hostname==='admin-scroll.test')sessionStorage.setItem('linkCoreAdminRoleProtocol','2');});
     await page.exposeFunction('captureRequest',args=>requests.push(args));
+    const embedded=payload=>'<script type="application/json" data-target="react-app.embeddedData">'+JSON.stringify({payload})+'</script>';
+    const repoPath={repo:{ownerLogin:'sample',name:'demo'},refInfo:{name:'main'},path:'/'};
+    const docs={
+      '/sample/demo':{mime:'text/html',html:embedded({codeViewLayoutRoute:repoPath,codeViewRepoRoute:{
+        tree:{items:[{name:'a b.py',path:'a b.py',contentType:'file'}]},
+        overview:{overviewFiles:[{preferredFileType:'readme',richText:'<h2>Overview</h2><img onerror="alert(1)"><a href="javascript:x()">bad</a>'}]}
+      }})},
+      '/sample/demo/blob/main/a%20b.py':{mime:'text/html',html:embedded({codeViewLayoutRoute:{...repoPath,path:'a b.py'},
+        'codeViewBlobLayoutRoute.StyledBlob':{rawLines:['def greet():','    print("hello")']}})},
+      '/story':{mime:'text/html',html:'<main>Loading</main><script type="application/ld+json">'+JSON.stringify({
+          headline:'多言語',articleBody:'こんにちは World 안녕하세요 مرحبا สวัสดี नमस्ते'})+'</script>'},
+      '/next':{mime:'text/html',html:'<div id="app"></div><script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({
+        props:{pageProps:{title:'記事',contentHtml:'<p>本文です</p><a href="/next2">次</a>'}}})+'</script>'},
+      '/test.js':{mime:'application/javascript',html:'const text = "<script>window.bad=true</script>";'},
+      '/x.svg':{mime:'image/svg+xml',html:'<svg onload="alert(1)"></svg>'},
+      '/x.json':{mime:'application/json',html:'{"hello":"<b>test</b>"}'},
+      '/intro.md':{mime:'text/markdown',html:'# Hello Markdown\n\n[go](/x.json)\n\n<script>alert(1)</script>'}
+    };
     const gasMock=`<script>
       const runner={
         withSuccessHandler(fn){this.done=fn;return this;},
@@ -48,6 +66,8 @@ const root = path.resolve(__dirname, '../..');
           if(target.hostname==='www.yahoo.co.jp'){
             return this.done({base:target.href,host:target.hostname,html:'<form><input name="p"><button type="submit">検索</button></form><h1>Yahoo! JAPAN</h1>'});
           }
+          const formatDoc=${JSON.stringify(docs).replaceAll('<','\\u003c')}[target.pathname];
+          if(formatDoc)return this.done({base:target.href,host:target.hostname,...formatDoc});
           if(target.hostname==='search.yahoo.co.jp'){
             if(target.searchParams.get('p')==='failed')return this.fail(Error('HTTP 429'));
             const html='<div id="web"><h2>ウェブ</h2><ol><li><a href="https://example.org/read" ping="/track"><b>Yahoo記事</b></a><div>記事の説明</div></li><li><a href="javascript:alert(1)">不可</a></li></ol></div><a rel="next" href="/search?p=OpenAI&amp;b=11">次へ</a>';
@@ -93,7 +113,7 @@ const root = path.resolve(__dirname, '../..');
       }
     });
     await page.goto('https://admin-scroll.test/admin.html', { waitUntil: 'domcontentloaded' });
-    page.setDefaultTimeout(3000);
+    page.setDefaultTimeout(7000);
     await page.route('https://example.org/**',r=>r.fulfill({body:'opened'}));
     await page.fill('#authPassword','https://');
     await page.click('#authSubmit');
@@ -117,6 +137,47 @@ const root = path.resolve(__dirname, '../..');
     await page.click('#browseClose');
     assert.ok(await page.isHidden('#browsePanel'));
     await page.click('#sideBrowsing');
+    assert.equal(await page.inputValue('#browseMode'),'source');
+    const openDoc=async path=>{
+      await page.fill('#browseAddress',path);
+      await page.press('#browseAddress','Enter');
+      await page.waitForSelector('.lb-doc');
+    };
+    await openDoc('github.com/sample/demo');
+    await page.getByText('Overview',{exact:true}).waitFor();
+    assert.equal(await page.locator('.lb-doc [onerror],.lb-doc a[href^="javascript"]').count(),0);
+    await page.click('.lb-file-list a');
+    await page.waitForSelector('.lb-file-code .hljs-keyword');
+    assert.equal(await page.locator('.lb-file-info option').count(),192);
+    assert.equal(await page.inputValue('.lb-file-info select'),'python');
+    await page.selectOption('.lb-file-info select','plaintext');
+    assert.equal(await page.locator('.lb-file-code span').count(),0);
+    assert.equal(await page.textContent('.lb-file-code code'),'def greet():\n    print("hello")');
+    assert.equal(await page.inputValue('#browseAddress'),'https://github.com/sample/demo/blob/main/a%20b.py');
+    await page.click('#browsePrev');
+    await page.waitForSelector('.lb-file-list a');
+    for(const path of ['/test.js','/x.svg','/x.json']){
+      await openDoc('example.org'+path);
+      assert.equal(await page.textContent('.lb-file-code code'),docs[path].html);
+      assert.equal(await page.locator('.lb-doc script,.lb-doc svg,.lb-source-runner').count(),0);
+      assert.ok(await page.isHidden('#sourceScript'));
+    }
+    await openDoc('example.org/intro.md');
+    await page.waitForSelector('.lb-prose h1');
+    assert.equal(await page.textContent('.lb-prose h1'),'Hello Markdown');
+    assert.equal(await page.locator('.lb-prose script').count(),0);
+    await page.click('.lb-prose a');
+    await page.waitForSelector('.lb-file-code');
+    assert.equal(await page.inputValue('#browseAddress'),'https://example.org/x.json');
+    await openDoc('example.org/story');
+    await page.locator('.lb-text').getByText(/こんにちは World 안녕하세요/).waitFor();
+    await page.waitForFunction(()=>document.querySelector('.lb-source-runner')?.contentWindow!=null);
+    assert.equal(await page.locator('.lb-file-info').count(),0);
+    await openDoc('example.org/next');
+    await page.getByText('本文です',{exact:true}).waitFor();
+    assert.equal(await page.getAttribute('.lb-prose a','href'),'https://example.org/next2');
+    await page.click('#clearSource');
+    requests.length=0;
     // A new browser starts with JS enabled. Keyword navigation takes the
     // embedded search path even from the initial tab, while URLs stay URLs.
     const activeFrame=page.frameLocator('.lb-source-runner');
@@ -183,7 +244,8 @@ const root = path.resolve(__dirname, '../..');
     await page.route('https://www.example.org/docs/logo.svg',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"/>'}));
     await page.route('https://sample.test/never',r=>{unexpected++;return r.abort();});
     await page.route('https://example.org/source',r=>{unexpected++;return r.abort();});
-    await page.click('[data-start-mode=source]');
+    assert.deepEqual(await page.locator('#browseMode option').evaluateAll(list=>list.map(x=>x.value)),['source','same']);
+    assert.equal(await page.locator('#browseCapture,#browseAdd,#captureHTML,[data-start-mode]').count(),0);
     assert.ok(await page.isChecked('#runOnFetch'));
     await page.uncheck('#runOnFetch');
     await page.fill('#browseAddress','example.org/source#private');
@@ -221,10 +283,7 @@ const root = path.resolve(__dirname, '../..');
     await page.click('#saveSource');
     const file=await saved;
     assert.equal(fs.readFileSync(await file.path(),'utf8'),source);
-    await page.click('#browseAdd');
-    await page.locator('#browseTabs [role=tab]').first().click();
     assert.equal(await page.textContent('#browseReader .lb-source-code'),source);
-    await page.click('#browseTabs .lb-tab:not(.active) button:last-child');
     assert.ok(await page.isVisible('#browseReader h1'));
     await page.click('#browseReader a');
     await page.waitForSelector('#browseReader h1');
@@ -260,11 +319,8 @@ const root = path.resolve(__dirname, '../..');
     assert.ok(await page.isVisible('.lb-source-code'));
     await page.click('#toggleSource');
     assert.equal(await runFrame.locator('output').innerText(),'JavaScript 動作確認');
-    await page.click('#browseAdd');
-    await page.locator('#browseTabs [role=tab]').first().click();
     await runFrame.locator('output').waitFor();
     assert.ok(await page.isChecked('#runOnFetch'));
-    await page.click('#browseTabs .lb-tab:not(.active) button:last-child');
     await page.click('#clearSource');
     assert.ok(await page.isChecked('#runOnFetch'));
     await page.uncheck('#runOnFetch');
@@ -426,7 +482,7 @@ const root = path.resolve(__dirname, '../..');
     await bridge.evaluate(()=>window.resolveLater({html:'late',host:'example.org'}));
     assert.ok(await page.isHidden('#browseReader'));
     assert.ok(await page.isVisible('#sourceChoose'));
-    assert.equal(await page.getAttribute('#browseOriginal','target'),'_blank');
+    assert.equal(await page.getAttribute('#browseOriginal','target'),'_self');
     const choose=(name,buffer)=>page.setInputFiles('#sourceFile',{name,mimeType:'application/octet-stream',buffer});
     await choose('test.html',Buffer.from(source));
     assert.equal(await page.textContent('#browseReader pre'),source);
@@ -444,71 +500,8 @@ const root = path.resolve(__dirname, '../..');
     await page.fill('#browseAddress','javascript:alert(1)');
     await page.click('#browseSubmit');
     assert.match(await page.innerText('#browsePanel [role=alert]'),/有効なURL/);
-    await page.route('https://reader.test/**',r=>r.fulfill({contentType:'text/html',headers:{'access-control-allow-origin':'*'},body:'<link rel="stylesheet" href="/css/main.css"><style>h1{color:rgb(12,34,56)}#browseAddress{display:none}</style><main><h1>確認</h1><p class="article" style="font-weight:700">本文</p><script>window.bad=true</script><a href="/abc">次</a><a href="javascript:alert(1)">危険</a><img src="/x" onload="window.bad=true"></main>'}));
-    await page.route('https://reader.test/css/main.css',r=>r.fulfill({contentType:'text/css',headers:{'access-control-allow-origin':'*'},body:'.article{font-size:23px;background-image:url(../x)}'}));
-    await page.route('https://reader.test/x',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>'}));
-    await page.selectOption('#browseMode','reader');
-    await page.fill('#browseAddress','reader.test/article');
-    await page.click('#browseSubmit');
-    await page.waitForSelector('#browseReader h1');
-    assert.equal(await page.innerText('#browseReader p'),'本文');
-    await page.waitForFunction(()=>document.querySelector('#browseReader>div').shadowRoot.querySelector('img').naturalWidth===20);
-    assert.equal(await page.locator('#browseReader script,#browseReader [onload]').count(),0);
-    assert.equal(await page.locator('#browseReader h1').evaluate(e=>getComputedStyle(e).color),'rgb(12, 34, 56)');
-    assert.ok(await page.isVisible('#browseAddress'));
-    assert.deepEqual(await page.locator('#browseReader p').evaluate(e=>{const s=getComputedStyle(e);return [s.fontWeight,s.fontSize,s.backgroundImage]}),['700','23px','url("https://reader.test/x")']);
-    assert.equal(await page.locator('#browseReader a').count(),1);
-    assert.equal(await page.getAttribute('#browseReader a','href'),'https://reader.test/abc');
-    await page.click('#browseReader a');
-    await page.waitForSelector('#browseReader h1');
-    assert.equal(await page.inputValue('#browseAddress'),'https://reader.test/abc');
-    await page.click('#browsePrev');
-    assert.equal(await page.inputValue('#browseAddress'),'https://reader.test/article');
-    await page.click('#browseNext');
-    await page.waitForSelector('#browseReader h1');
-    assert.equal(await page.inputValue('#browseAddress'),'https://reader.test/abc');
-    await page.click('#browseRefresh');
-    await page.waitForSelector('#browseReader h1');
-    await page.click('#browseAdd');
-    assert.equal(await page.locator('#browseTabs [role=tab]').count(),2);
-    assert.equal(await page.inputValue('#browseAddress'),'');
-    await page.locator('#browseTabs [role=tab]').first().click();
-    assert.equal(await page.innerText('#browseReader p'),'本文');
-    await page.click('#browseTabs .lb-tab:not(.active) button:last-child');
-    assert.equal(await page.locator('#browseTabs [role=tab]').count(),1);
-    await page.fill('#browseAddress','google.com');
-    await page.click('#browseSubmit');
-    await page.waitForSelector('#readerWebQuery');
-    assert.equal(await page.getAttribute('#browseReader form','target'),null);
-    assert.ok(await page.isHidden('#browseOriginal'));
-    await page.fill('#readerWebQuery','test query');
-    await page.click('#browseReader button');
-    await page.waitForSelector('.lb-web-results h3');
-    assert.equal(requests.at(-1)[0],'https://www.google.com/search?q=test+query');
-    await page.click('.lb-web-results a');
-    await page.waitForSelector('#browseReader h1');
-    await page.click('#browsePrev');
-    await page.waitForSelector('.lb-web-results h3');
     assert.deepEqual(popupUrls,[]);
-    await page.click('#browseNext');
-    await page.waitForSelector('#browseReader h1');
-    assert.equal(requests.at(-1)[0],'https://example.org/item');
     page.off('popup',recordPopup);
-    await page.route('https://reader.test/xml',r=>r.fulfill({contentType:'application/xhtml+xml',headers:{'access-control-allow-origin':'*'},body:'<p>XML本文</p>'}));
-    await page.fill('#browseAddress','reader.test/xml');
-    await page.click('#browseSubmit');
-    await page.getByText('XML本文').waitFor();
-    await page.route('https://example.org/blocked',r=>r.abort());
-    await page.fill('#browseAddress','example.org/blocked');
-    await page.click('#browseSubmit');
-    await page.getByText(/CORS/).waitFor();
-    assert.equal(await page.getAttribute('#browseOriginal','href'),'https://example.org/blocked');
-    await page.unroute('https://example.org/blocked');
-    await page.selectOption('#browseMode','new');
-    const popup=page.waitForEvent('popup');
-    await page.click('#browseSubmit');
-    await (await popup).close();
-    await page.selectOption('#browseMode','same');
     await page.fill('#browseAddress','example.org/main');
     await page.click('#browseSubmit');
     await page.waitForURL('https://example.org/main');

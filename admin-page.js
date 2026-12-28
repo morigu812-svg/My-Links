@@ -389,7 +389,7 @@ function watchSessionExpiry(deadline, onExpired) {
         if(target.username||target.password)throw Error();
       }else{
         target=searchAddress(value);
-        if(!['source','reader'].includes(browseMode.value)){
+        if(browseMode.value!=='source'){
           browseMode.value='source';
           browseMode.dispatchEvent(new Event('change'));
         }
@@ -398,8 +398,7 @@ function watchSessionExpiry(deadline, onExpired) {
       error.textContent=kind==='query'?'検索キーワードを短くしてください。':'有効なURLを入力してください（例 https://example.com）。';
       return;
     }
-    if(!login&&['reader','source'].includes(browseMode.value))return readWebsite(target);
-    if(!login&&['new','capture'].includes(browseMode.value))return window.open(target.href,'_blank','noopener,noreferrer');
+    if(!login&&browseMode.value==='source')return readWebsite(target);
     if(login)authField.value='';
     error.textContent='';
     location.assign(target.href);
@@ -409,8 +408,7 @@ function watchSessionExpiry(deadline, onExpired) {
   browsePanel.innerHTML=`
     <header class="lb-tabs">
       <span class="lb-browser-brand"><span>LB</span> LINK BASE</span>
-      <div id="browseTabs" role="tablist" aria-label="ブラウジングのタブ"></div>
-      <button id="browseAdd" type="button" aria-label="新しいタブ" title="新しいタブ">＋</button>
+      <span id="browseTitle">HTML取得</span>
       <div class="lb-window-actions">
         <button id="browseExpand" type="button" title="全画面を切り替え" aria-label="全画面を切り替え"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
         <button type="button" id="browseClose" title="ブラウジングを閉じる" aria-label="ブラウジングを閉じる">×</button>
@@ -425,48 +423,31 @@ function watchSessionExpiry(deadline, onExpired) {
         <input id="browseAddress" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" aria-label="Yahoo! JAPANで検索またはURLを入力" spellcheck="false" placeholder="Yahoo!で検索またはURLを入力" required>
       </label>
       <select id="browseMode" aria-label="表示方法">
-        <option value="same">同じタブで開く</option>
-        <option value="new">新しいタブで開く</option>
-        <option value="reader">簡易表示</option>
         <option value="source">HTML取得</option>
-        <option value="capture">開いたページを取り込む</option>
+        <option value="same">同じタブで開く</option>
       </select>
       <button id="browseSubmit" type="submit">アクセス</button>
     </form>
     <div class="lb-browser-info">
       <span role="alert"></span>
       <a id="browseOriginal" hidden rel="noreferrer">元のページを開く ↗</a>
-      <button type="button" id="focusOrigin" hidden>元のタブに戻る</button>
-      <button type="button" id="stopCapture" hidden>ライブ同期を停止</button>
-      <button type="button" id="clearCapture" hidden>表示を消去</button>
     </div>
-    <section class="lb-new-page">
+    <section class="lb-new-page" hidden>
       <h2>LINK <span>BASE</span></h2>
-      <p>上のアドレスバーにURLか検索キーワードを入力してください。検索結果はLINK BASE内で開きます。</p>
-      <div>
-        <button type="button" data-start-mode="new"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18m-9 3v5m-2.5-2.5h5"/></svg>新しいタブ</button>
-        <button type="button" data-start-mode="reader"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg>簡易表示</button>
-        <button type="button" data-start-mode="source"><svg viewBox="0 0 24 24"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 3l-4 18"/></svg>HTML取得</button>
-        <button type="button" data-start-mode="capture"><svg viewBox="0 0 24 24"><path d="M5 9a7.5 7.5 0 0 1 13-2l2 3m0-5v5h-5M19 15a7.5 7.5 0 0 1-13 2l-2-3m0 5v-5h5"/></svg>ライブ同期</button>
-      </div>
-      <p id="browseHint" hidden>簡易表示は外部からの読み取りを許可したページに対応します。</p>
+      <p>URLを入力するとこの画面から移動します。キーワード検索はLINK BASE内で開きます。</p>
     </section>
     <section id="sourceGuide" hidden>
-      <h2>HTMLを取得して表示</h2>
+      <h2>HTML・コードを取得して表示</h2>
       <p>URLを入力するとページが開き、キーワードを入力するとYahoo! JAPANで検索します。「HTMLを見る」で元のコードも確認できます。ログイン情報や認証コードを含むURLは入力しないでください。</p>
       <label class="lb-run-option"><input id="runOnFetch" type="checkbox" checked autocomplete="off">取得時にJavaScriptを実行</label>
       <p class="lb-source-note">このブラウザで設定を保持します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。ログインや一般のフォーム送信には対応していません。</p>
-      <p class="lb-source-note">Google Apps Script（GAS）で公開HTTPSページを5MBまで取得します。外部CSSはブラウザとGASで取得し、最大12件をページに組み込みます。画像はブラウザから読み込みます。</p>
+      <p class="lb-source-note">公開HTTPSページ、Markdown、JSON、ソースコードなどを5MBまで取得できます。コードファイルは実行せずに表示します。外部CSSはブラウザとGASで取得し、最大12件をページに組み込みます。画像はブラウザから読み込みます。</p>
       <button id="sourceChoose" type="button">ファイルを選択</button>
-      <input id="sourceFile" type="file" hidden aria-label="HTMLまたはWebアーカイブ">
-      <p class="lb-source-note">HTML・テキストは16MBまで、SafariのWebアーカイブは100MBまで。ファイルは端末内で読み取ります。</p>
+      <input id="sourceFile" type="file" hidden aria-label="HTML・コード・Webアーカイブ">
+      <p class="lb-source-note">HTML・テキスト・コードは16MBまで、SafariのWebアーカイブは100MBまで。ファイルは端末内で読み取ります。</p>
       <details>
         <summary>iPadのSafariで保存する</summary>
         <p>対象ページで「共有」→「オプション」→「Webアーカイブ」→「完了」→「“ファイル”に保存」を選びます。この画面に戻り、保存したファイルを選んでください。</p>
-      </details>
-      <details>
-        <summary>PC版Chromeで開いたタブのHTMLを取得する</summary>
-        <p><a href="./assets/link-base-reader.zip?v=110" download>専用拡張機能 v1.1</a> を展開して chrome://extensions で読み込みます。対象タブで拡張機能を開き「このタブのHTMLを取得」を押すと、JavaScript実行後のコードを確認できます。保存したテキストはここで開けます。</p>
       </details>
       <p class="lb-source-note">HTMLに個人情報が含まれる場合があります。ログイン画面や非公開ページのコードは共有しないでください。</p>
     </section>
@@ -477,37 +458,13 @@ function watchSessionExpiry(deadline, onExpired) {
       <button type="button" id="saveSource">テキストで保存</button>
       <button type="button" id="clearSource">消去</button>
     </div>
-    <section id="browseCapture" hidden>
-      <p id="captureGuide"></p>
-      <details id="captureSetup">
-        <summary>PC版Chromeの初回設定</summary>
-        <ol>
-          <li><a href="./assets/link-base-reader.zip?v=110" download>拡張機能をダウンロード</a>して展開します。</li>
-          <li>chrome://extensions を開き、デベロッパーモードをオンにします。</li>
-          <li>「パッケージ化されていない拡張機能を読み込む」で manifest.json のあるフォルダを選び、この画面を再読み込みします。</li>
-        </ol>
-      </details>
-      <details id="manualCapture">
-        <summary>HTMLを貼り付ける・ファイルを選択</summary>
-        <p>開発者ツールの「要素」で表示したい箇所を右クリックし、Copy → Copy outerHTML でコピーします。相対リンクには上のURLを使います。</p>
-        <textarea id="captureHTML" rows="4" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="取り込むHTML" placeholder="HTMLをここに貼り付け"></textarea>
-        <input id="captureFile" type="file" accept=".html,.htm,text/html" aria-label="HTMLファイルを選択">
-        <label><input id="captureExternal" type="checkbox"> 元サイトの画像・CSSを読み込む（外部通信あり）</label>
-        <button type="button" id="importHTML">HTMLを表示</button>
-      </details>
-      <p>元のタブで操作した結果がここに反映されます。URLが変わった場合は同期を開始し直してください。拡張機能では画像の読み込み時に外部通信が発生します。個人情報を含むページは取り込まないでください。</p>
-    </section>
-    <details id="capturedStructure" hidden>
-      <summary>表示用のHTMLを確認</summary>
-      <pre></pre>
-    </details>
     <article id="browseReader" hidden></article>`;
   browsePanel.hidden=true;
   browsePanel.setAttribute('aria-label','LINK BASE ブラウジング');
   document.body.append(browsePanel);
   const browseMode=$('browseMode'),reader=$('browseReader'),original=$('browseOriginal');
   const browseStatus=browsePanel.querySelector('[role=alert]');
-  const addressField=$('browseAddress'),tabs=[];
+  const addressField=$('browseAddress');
   const runOnFetch=$('runOnFetch');
   const scriptPreference='linkBaseBrowseJavaScript';
   try{runOnFetch.checked=localStorage.getItem(scriptPreference)!=='off';}catch{}
@@ -517,14 +474,11 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   runOnFetch.addEventListener('change',()=>setScriptPreference(runOnFetch.checked));
   let reading,currentTab=null,ownFullscreen=false;
-  const newTab=()=>({history:[''],position:0,mode:'same',value:'',title:'新しいタブ'});
   function updateTools(){
     if(!currentTab)return;
     $('browsePrev').disabled=currentTab.position===0;
     $('browseNext').disabled=currentTab.position===currentTab.history.length-1;
-    $('browseRefresh').disabled=!((['reader','source'].includes(browseMode.value)&&addressField.value.trim())||!$('stopCapture').hidden);
-    $('focusOrigin').hidden=$('stopCapture').hidden;
-    $('browseAdd').disabled=tabs.length>=8;
+    $('browseRefresh').disabled=browseMode.value!=='source'||!addressField.value.trim();
     const open=!reader.hidden;
     const source=browseMode.value==='source';
     $('sourceGuide').hidden=!source||open;
@@ -535,79 +489,28 @@ function watchSessionExpiry(deadline, onExpired) {
     $('sourceScript').setAttribute('aria-pressed',String(!!running));
     $('sourceScript').textContent=running?'実行を停止':'JavaScriptを実行';
     $('toggleSource').hidden=!preview||!!(running&&running.hasAttribute('inert'));
-    $('toggleSource').textContent=preview&&preview.hidden?'ページを見る':'HTMLを見る';
-    browsePanel.dataset.page=open?'open':browseMode.value;
-    const label=currentTab.button;
+    const file=reader.firstElementChild?.dataset.file;
+    $('toggleSource').textContent=preview&&preview.hidden?'ページを見る':file?'原文を見る':'HTMLを見る';
+    $('copySource').textContent=file?'原文をコピー':'HTMLをコピー';
+    $('saveSource').textContent=file?'原文を保存':'テキストで保存';
+    browsePanel.querySelector('.lb-new-page').hidden=source||open;
+    $('browseSubmit').textContent=addressKind(addressField.value.trim())==='query'?'検索':source?'取得して表示':'アクセス';
+    const label=$('browseTitle');
     label.textContent=currentTab.title;
     label.title=currentTab.title;
-  }
-  function drawTabs(){
-    $('browseTabs').replaceChildren(...tabs.map(tab=>{
-      const wrap=document.createElement('div'),button=document.createElement('button'),close=document.createElement('button');
-      wrap.className='lb-tab'+(tab===currentTab?' active':'');
-      button.type=close.type='button';button.setAttribute('role','tab');
-      button.setAttribute('aria-selected',String(tab===currentTab));
-      button.textContent=button.title=tab.title;
-      tab.button=button;
-      close.textContent='×';close.setAttribute('aria-label','タブを閉じる');
-      button.onclick=()=>chooseTab(tab);
-      close.onclick=()=>{
-        if(tabs.length===1)return closeBrowser();
-        const index=tabs.indexOf(tab);
-        tabs.splice(index,1);
-        if(tab===currentTab){currentTab=null;chooseTab(tabs[Math.min(index,tabs.length-1)]);}
-        else {drawTabs();updateTools();}
-      };
-      wrap.append(button,close);return wrap;
-    }));
-    currentTab.button.scrollIntoView({block:'nearest',inline:'nearest'});
-  }
-  function chooseTab(tab){
-    if(currentTab===tab)return;
-    if(currentTab)currentTab.resumeScript=!!reader.querySelector('.lb-source-runner');
-    stopSourceScript();
-    if(currentTab){
-      Object.assign(currentTab,{mode:browseMode.value,value:addressField.value,content:reader.firstElementChild,
-        status:!$('stopCapture').hidden?'タブを切り替えたため同期を停止しました。':browseStatus.textContent,
-        url:original.hidden?(reading&&reader.hidden?currentTab.history[currentTab.position]:''):original.href,top:reader.scrollTop,code:$('capturedStructure').querySelector('pre').textContent});
-    }
-    clearCapture();resetReader();
-    currentTab=tab;
-    browseMode.value=tab.mode;addressField.value=tab.value;
-    syncCapture();
-    $('browseHint').hidden=tab.mode!=='reader';
-    drawTabs();
-    if(tab.content){
-      reader.replaceChildren(tab.content);tab.content=null;reader.hidden=false;
-      if(tab.code){
-        $('capturedStructure').querySelector('pre').textContent=tab.code;
-        $('capturedStructure').hidden=false;$('clearCapture').hidden=false;tab.code='';
-      }
-      reader.scrollTop=tab.top;
-    }
-    if(tab.url&&!searchEngine(new URL(tab.url))){original.href=tab.url;original.target=tab.mode==='source'?'_blank':'_self';original.hidden=false;}
-    browseStatus.textContent=tab.status||'';
-    if(tab.resumeScript&&tab.mode==='source'&&runOnFetch.checked&&!reader.hidden)startSourceScript();
-    if(reader.hidden&&tab.url&&['reader','source'].includes(tab.mode))readWebsite(new URL(tab.url),false);
-    updateTools();
-    if(reader.hidden)addressField.focus();
-  }
-  function addTab(){
-    if(tabs.length>=8)return;
-    const tab=newTab();tabs.push(tab);chooseTab(tab);
   }
   function closeBrowser(){
     if(ownFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
     ownFullscreen=false;
     if(browsePanel.open)browsePanel.close();
-    browsePanel.hidden=true;currentTab=null;tabs.length=0;addressField.value='';
-    $('browseTabs').replaceChildren();resetReader();clearCapture();
+    browsePanel.hidden=true;currentTab=null;addressField.value='';resetReader();
   }
   $('sideBrowsing').addEventListener('click',()=>{
     if(browsePanel.open)return;
-    browsePanel.hidden=false;browsePanel.showModal();addTab();
+    currentTab={history:[''],position:0,title:'HTML取得'};
+    browseMode.value='source';
+    browsePanel.hidden=false;browsePanel.showModal();updateTools();addressField.focus();
   });
-  $('browseAdd').onclick=addTab;
   $('browseClose').onclick=closeBrowser;
   browsePanel.addEventListener('cancel',event=>{event.preventDefault();closeBrowser();});
   $('browseExpand').hidden=!document.fullscreenEnabled||!browsePanel.requestFullscreen;
@@ -625,20 +528,15 @@ function watchSessionExpiry(deadline, onExpired) {
     const value=currentTab.history[next];
     addressField.value=value;
     if(value)readWebsite(new URL(value),false);
-    else {currentTab.title='新しいタブ';updateTools();}
+    else {currentTab.title='HTML取得';updateTools();}
   }
   $('browsePrev').onclick=()=>travel(-1);
   $('browseNext').onclick=()=>travel(1);
   $('browseRefresh').onclick=()=>{
-    if(!$('stopCapture').hidden)return;
-    if(['reader','source'].includes(browseMode.value))browsePanel.querySelector('form').requestSubmit();
+    if(browseMode.value==='source')browsePanel.querySelector('form').requestSubmit();
   };
-  for(const choice of browsePanel.querySelectorAll('[data-start-mode]')){
-    choice.onclick=()=>{browseMode.value=choice.dataset.startMode;browseMode.dispatchEvent(new Event('change'));addressField.focus();};
-  }
   reader.addEventListener('click',event=>{
-    if(!['reader','source'].includes(browseMode.value))return;
-    if(!event.target.closest?.('.lb-web-results')&&(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey))return;
+    if(browseMode.value!=='source')return;
     const link=event.composedPath().find(node=>node.tagName==='A');
     if(!link||!webAddress(link.href,'about:blank'))return;
     event.preventDefault();
@@ -651,121 +549,27 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     const fromResults=!!link.closest('.lb-web-results');
     if(fromResults&&currentTab.searchPage)currentTab.searchPage.top=reader.scrollTop;
-    resetReader();readWebsite(target,true,fromResults);
+    resetReader();readWebsite(target);
   });
   const browserChanges=new MutationObserver(updateTools);
-  for(const control of [reader,$('stopCapture')])browserChanges.observe(control,{attributes:true,attributeFilter:['hidden']});
-  function stopCapture(){
-    window.dispatchEvent(new Event('lb-stop-capture'));
-    $('stopCapture').hidden=true;
-  }
-  $('stopCapture').addEventListener('click',()=>{
-    stopCapture();
-    browseStatus.textContent='同期を停止しました。最後の表示内容を残しています。';
-  });
-  function resetReader(keepStream=false){
+  browserChanges.observe(reader,{attributes:true,attributeFilter:['hidden']});
+  function resetReader(){
     disposeRunner?.();
-    if(keepStream!==true)stopCapture();
     reading?.abort();reading=null;
     reader.replaceChildren();reader.hidden=true;
     original.hidden=true;original.removeAttribute('href');
     browseStatus.textContent='';
-    $('browseHint').hidden=browseMode.value!=='reader';
-    $('clearCapture').hidden=true;
-    $('capturedStructure').hidden=true;
-    if(keepStream!==true)$('capturedStructure').open=false;
-    $('capturedStructure').querySelector('pre').textContent='';
-    if(browsePanel.hidden||browseMode.value!=='capture')clearCapture();
-    syncCapture();
     updateTools();
   }
   browseMode.addEventListener('change',()=>{
-    if(currentTab){currentTab.searchPage=null;currentTab.history=[''];currentTab.position=0;currentTab.title=browseMode.value==='capture'?'ページ取り込み':browseMode.value==='source'?'HTML取得':'新しいタブ';}
+    if(currentTab){
+      currentTab.searchPage=null;currentTab.history=[''];currentTab.position=0;
+      currentTab.title=browseMode.value==='source'?'HTML取得':'同じタブで開く';
+    }
     resetReader();
   });
   $('browseAddress').addEventListener('input',resetReader);
   new MutationObserver(()=>{if(browsePanel.hidden)resetReader();}).observe(browsePanel,{attributes:true,attributeFilter:['hidden']});
-  function clearCapture(){
-    $('captureHTML').value='';
-    $('captureFile').value='';
-    $('captureExternal').checked=false;
-  }
-  function syncCapture(){
-    const capture=browseMode.value==='capture';
-    $('browseCapture').hidden=!capture;
-    $('browseSubmit').textContent=addressKind(addressField.value.trim())==='query'?'検索':capture?'別タブで開く':browseMode.value==='source'?'取得して表示':'アクセス';
-    $('captureSetup').hidden=document.documentElement.dataset.lbCapture==='1';
-    $('captureGuide').textContent=$('captureSetup').hidden
-      ?'取り込み待ちです。別タブで対象ページを開き、拡張機能の「ライブ同期を開始」を押してください。'
-      :'PC版Chromeでは専用拡張機能を使えます。拡張機能がなくても、下の欄からHTMLを取り込めます。';
-  }
-  async function importCapture({html,file,base,partial=false,external=false,stream=false}){
-    const updating=stream&&!$('stopCapture').hidden;
-    const top=reader.scrollTop, codeTop=$('capturedStructure').querySelector('pre').scrollTop;
-    resetReader(stream);
-    $('stopCapture').hidden=!stream;
-    const controller=reading=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),15000);
-    const limit=5000000;
-    try{
-      if(file){
-        if(file.size>limit)throw new RangeError();
-        html=await file.text();
-      }
-      if(reading!==controller)return;
-      if(!html?.trim()){browseStatus.textContent='HTMLを貼り付けるか、ファイルを選択してください。';return;}
-      if(html.length>limit||new Blob([html]).size>limit)throw new RangeError();
-      const template=document.createElement('template');
-      template.innerHTML=html;
-      const doc=template.content;
-      // Imported markup is never mounted. Strip interactive and private fields
-      // before rebuilding any of the inert nodes in the isolated reader.
-      doc.querySelectorAll('input,select,textarea,button,[contenteditable],[role="textbox"],[inert],dialog,script,iframe,object,embed').forEach(n=>n.remove());
-      doc.querySelectorAll('form').forEach(n=>n.replaceWith(...n.childNodes));
-      const address=base||$('browseAddress').value.trim();
-      const page=webAddress(address&&!address.includes(':')?'https://'+address:address,'about:blank')||'about:blank';
-      const incomplete=await renderReader(doc,page,controller,external);
-      if(reading!==controller)return;
-      currentTab.title=base?new URL(base).hostname:'取り込んだHTML';
-      if(base&&!updating)addressField.value=base;
-      updateTools();
-      clearCapture();
-      $('manualCapture').open=false;
-      $('clearCapture').hidden=false;
-      const tree=reader.firstElementChild.shadowRoot.querySelector('body');
-      $('capturedStructure').querySelector('pre').textContent=tree.innerHTML.replace(/></g,'>\n<');
-      $('capturedStructure').hidden=false;
-      browseStatus.textContent=(base?new URL(base).hostname+' の表示内容':'HTML')+'を取り込みました。'+
-        (partial?'大きなページのため一部を省略しました。':'')+(incomplete?'一部の装飾を省略しました。':'');
-      if(stream)browseStatus.textContent='ライブ同期中 ・ '+new URL(base).hostname+' ・ '+new Date().toLocaleTimeString('ja-JP')+(partial?'（一部省略）':'');
-      if(updating){reader.scrollTop=top;$('capturedStructure').querySelector('pre').scrollTop=codeTop;}
-      else reader.scrollTop=0;
-    }catch(e){
-      if(reading===controller&&stream)stopCapture();
-      if(reading===controller)browseStatus.textContent=e instanceof RangeError?'5MB以内のHTMLを選択してください。':'表示できる内容がありません。ページの読み込み後に取り込み直してください。';
-    }finally{clearTimeout(timer);}
-  }
-  $('captureFile').addEventListener('change',()=>{
-    if($('captureFile').files.length)$('captureHTML').value='';
-  });
-  $('captureHTML').addEventListener('input',()=>{$('captureFile').value='';});
-  $('importHTML').addEventListener('click',()=>importCapture({
-    file:$('captureFile').files[0],html:$('captureHTML').value,external:$('captureExternal').checked
-  }));
-  $('clearCapture').addEventListener('click',()=>{clearCapture();resetReader();});
-  window.addEventListener('message',event=>{
-    const msg=event.data;
-    if(event.source!==window||event.origin!==location.origin)return;
-    if(msg?.type==='lb-end'&&!$('stopCapture').hidden){
-      $('stopCapture').hidden=true;
-      browseStatus.textContent='ライブ同期が終了しました。';
-      return;
-    }
-    if(msg?.type!=='lb-import'||
-        browseMode.value!=='capture'||browsePanel.hidden||!authGate.classList.contains('is-hidden')||
-        typeof msg.html!=='string'||typeof msg.base!=='string'||!webAddress(msg.base,'about:blank'))return;
-    void importCapture({html:msg.html,base:msg.base,partial:msg.partial,external:true,stream:msg.stream===true});
-  });
   new MutationObserver(()=>{if(!authGate.classList.contains('is-hidden')&&browsePanel.open)closeBrowser();})
     .observe(authGate,{attributes:true,attributeFilter:['class']});
   function webAddress(value,base){
@@ -776,14 +580,14 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch{return '';}
   }
   // Rebuild declarations from parsed CSS. Never attach a remote sheet or its imports.
-  function readerDeclarations(input,base,external){
+  function readerDeclarations(input,base){
     const result=document.createElement('span').style;
     for(const prop of Array.from(input)){
       if(!/^(?:--[\w-]+|(?:background|border|font|text|line|list-style|flex|grid|column|row|align|justify|place|margin|padding|gap|box|object|outline|overflow|white-space|word|vertical-align|display|color|opacity|letter-spacing|order|aspect-ratio|float|clear|position|top|right|bottom|left|inset|transform|(?:min-|max-)?(?:width|height))(?:-[a-z-]+)?)$/.test(prop))continue;
       let value=input.getPropertyValue(prop);
       if(/[\\@]|(?:image-set|image|paint|element|attr|expression|src)\s*\(/i.test(value))continue;
       if(/url\s*\(/i.test(value)){
-        const match=external&&prop==='background-image'&&/^url\("([^"]+)"\)$/i.exec(value);
+        const match=prop==='background-image'&&/^url\("([^"]+)"\)$/i.exec(value);
         const url=match&&webAddress(match[1],base);
         if(!url)continue;
         value='url("'+url+'")';
@@ -793,7 +597,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return result.cssText;
   }
-  function readerCSS(text,base,external){
+  function readerCSS(text,base){
     const sheet=new CSSStyleSheet();
     sheet.replaceSync(text);
     let remaining=3500;
@@ -808,7 +612,7 @@ function watchSessionExpiry(deadline, onExpired) {
         }else if(rule.constructor.name==='CSSLayerBlockRule'){
           css+='@layer '+rule.name+'{'+rules(rule.cssRules,depth+1)+'}';
         }else if(rule.type===1&&!/host|::|[\\{}@]/i.test(rule.selectorText)){
-          const declarations=readerDeclarations(rule.style,base,external);
+          const declarations=readerDeclarations(rule.style,base);
           if(declarations)css+=rule.selectorText.replace(/:root\b/g,'html')+'{'+declarations+'}';
         }
       }
@@ -816,7 +620,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return rules(sheet.cssRules,0);
   }
-  async function renderReader(doc,page,controller,external=true,output=reader){
+  async function renderReader(doc,page,controller,output){
     const base=webAddress(doc.querySelector('base[href]')?.getAttribute('href'),page)||page;
     const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
     const html=document.createElement('html'),body=document.createElement('body');
@@ -824,51 +628,38 @@ function watchSessionExpiry(deadline, onExpired) {
     const defaults=document.createElement('style');
     defaults.textContent='html{display:block;background:white;color:#222;font:16px/1.6 system-ui;overflow-wrap:anywhere}body{display:block;margin:12px}img{max-width:100%;height:auto}pre{white-space:pre-wrap}';
     shadow.append(defaults,html);
-    const sheets=Array.from(doc.querySelectorAll('style,link[rel~="stylesheet" i]')).slice(0,output===reader?16:96);
-    const tasks=sheets.map(async node=>{
+    const sheets=Array.from(doc.querySelectorAll('style,link[rel~="stylesheet" i]')).slice(0,96);
+    const tasks=sheets.map(node=>{
       const style=document.createElement('style');
       style.media=node.getAttribute('media')||'all';
       shadow.insertBefore(style,html);
       try{
-        let text=node.textContent,url=base;
-        if(node.localName==='link'){
-          if(!external)return true;
-          if(output!==reader)return false; // Already attempted during CSS collection.
-          const href=webAddress(node.getAttribute('href'),base);
-          if(!href)return false;
-          const res=await fetch(href,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
-          if(!res.ok||!/^text\/css\b/i.test(res.headers.get('content-type')||''))return false;
-          url=res.url;
-          text=await readLimited(res,650000);
-        }
+        const text=node.textContent,url=base;
+        if(node.localName==='link')return false; // CSS collection already tried this URL.
         if(controller.signal.aborted)return false;
-        style.textContent=readerCSS(text,url,external);
+        style.textContent=readerCSS(text,url);
         return true;
       }catch{return false;}
     });
-    if(output!==reader){
-      // Keep page layout without importing editable controls or their values.
-      doc.querySelectorAll('select,textarea,button,[contenteditable],input[type=hidden i]').forEach(n=>n.remove());
-    }
-    if(output===reader)doc.querySelectorAll('form').forEach(n=>n.remove());
+    // Keep page layout without importing editable controls or their values.
+    doc.querySelectorAll('select,textarea,button,[contenteditable],input[type=hidden i]').forEach(n=>n.remove());
     doc.querySelectorAll('script,style,noscript,iframe,object,embed,svg,template,[hidden],title,head,link,base').forEach(n=>n.remove());
     let count=0,images=0,limited=false;
-    const maxNodes=output===reader?25000:75000;
+    const maxNodes=75000;
     function copy(node,parent,depth){
       if(depth>60||++count>maxNodes){
-        if(output===reader)throw Error();
         limited=true;return;
       }
       if(node.nodeType===3){parent.append(document.createTextNode(node.data));return;}
       if(node.nodeType!==1)return;
       let dest=parent;
-      if(/^(H[1-6]|P|DIV|SECTION|ARTICLE|MAIN|ASIDE|HEADER|FOOTER|NAV|SPAN|FIGURE|FIGCAPTION|UL|OL|LI|DL|DT|DD|BLOCKQUOTE|PRE|CODE|STRONG|EM|B|I|SMALL|SUB|SUP|BR|HR|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|CAPTION|TIME|MARK)$/.test(node.tagName)){
+      if(/^(H[1-6]|P|DIV|SECTION|ARTICLE|MAIN|ASIDE|HEADER|FOOTER|NAV|SPAN|FIGURE|FIGCAPTION|UL|OL|LI|DL|DT|DD|BLOCKQUOTE|PRE|CODE|STRONG|EM|B|I|SMALL|SUB|SUP|BR|HR|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|CAPTION|TIME|MARK|RUBY|RT|RP|BDI|BDO|WBR|S|U|DEL|INS|ABBR|CITE|KBD|SAMP|VAR|DFN|DETAILS|SUMMARY|ADDRESS|Q|HGROUP)$/.test(node.tagName)){
         dest=document.createElement(node.localName);
-      }else if(output!==reader&&node.tagName==='FORM'){
+      }else if(node.tagName==='FORM'){
         dest=document.createElement('div');
-      }else if(output!==reader&&node.tagName==='CENTER'){
+      }else if(node.tagName==='CENTER'){
         dest=document.createElement('center');
-      }else if(output!==reader&&node.tagName==='INPUT'){
+      }else if(node.tagName==='INPUT'){
         if(!['search','text','submit','button'].includes(node.type))return;
         dest=document.createElement('span');
         const button=['submit','button'].includes(node.type);
@@ -879,10 +670,9 @@ function watchSessionExpiry(deadline, onExpired) {
       }else if(node.tagName==='A'){
         const href=webAddress(node.getAttribute('href'),base);
         if(href){
-          dest=document.createElement('a');dest.href=href;dest.rel='noopener noreferrer';dest.target='_blank';
+          dest=document.createElement('a');dest.href=href;dest.rel='noopener noreferrer';
         }
       }else if(node.tagName==='IMG'&&images<150){
-        if(!external){if(node.alt)parent.append(document.createTextNode(node.alt));return;}
         const src=webAddress(node.getAttribute('data-src')||node.getAttribute('data-original')||node.getAttribute('src')||node.getAttribute('srcset')?.trim().split(/\s+/)[0],base);
         if(!src)return;
         images++;
@@ -894,8 +684,9 @@ function watchSessionExpiry(deadline, onExpired) {
         for(const key of ['class','id','dir','lang','width','height','colspan','rowspan']){
           if(node.hasAttribute(key))dest.setAttribute(key,node.getAttribute(key));
         }
-        if(node.hasAttribute('style'))dest.style.cssText+=readerDeclarations(node.style,base,external);
-        if(output!==reader&&/^(left|center|right)$/i.test(node.getAttribute('align')))dest.style.textAlign=node.getAttribute('align');
+        if(node.tagName==='DETAILS')dest.open=node.open;
+        if(node.hasAttribute('style'))dest.style.cssText+=readerDeclarations(node.style,base);
+        if(/^(left|center|right)$/i.test(node.getAttribute('align')))dest.style.textAlign=node.getAttribute('align');
         parent.append(dest);
       }
       for(const child of node.childNodes){
@@ -906,7 +697,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(doc.body){
       for(const [src,dest] of [[doc.documentElement,html],[doc.body,body]]){
         for(const key of ['class','id','dir','lang'])if(src.hasAttribute(key))dest.setAttribute(key,src.getAttribute(key));
-        dest.style.cssText=readerDeclarations(src.style,base,external);
+        dest.style.cssText=readerDeclarations(src.style,base);
       }
     }
     for(const child of (doc.body||doc).childNodes)copy(child,body,0);
@@ -917,8 +708,7 @@ function watchSessionExpiry(deadline, onExpired) {
       body.append(notice);
     }
     output.replaceChildren(host);output.hidden=false;
-    const results=await Promise.all(tasks);
-    return results.some(ok=>!ok);
+    return tasks.some(ok=>!ok);
   }
   async function readLimited(response,limit){
     const charset=/charset\s*=\s*["']?([\w.-]+)/i.exec(response.headers.get('content-type')||'')?.[1];
@@ -978,7 +768,7 @@ function watchSessionExpiry(deadline, onExpired) {
     return url;
   }
   function submitSearch(query,engine=yahoo){
-    if(typeof query!=='string'||!query.trim()||query.length>2048||!['source','reader'].includes(browseMode.value))return;
+    if(typeof query!=='string'||!query.trim()||query.length>2048||browseMode.value!=='source')return;
     let url;
     try{url=searchAddress(query,engine);}catch(error){browseStatus.textContent=error.message;return;}
     resetReader();
@@ -1138,11 +928,11 @@ function watchSessionExpiry(deadline, onExpired) {
     updateTools();
   }
   // Only explicit GAS page previews get a runner. Never execute a saved file,
-  // chat attachment, live capture, or raw HTML in the admin document.
+  // chat attachment, or raw HTML in the admin document.
   const styledPages=new WeakMap();
   // Serialized into the opaque sandbox before the first remote script. No parent
   // storage, cookies, URL, DOM or credentials are copied into the frame.
-  function sourceEnvironment(searchKey){
+  function sourceEnvironment(searchKey,minimumText){
     // Only this bootstrap owns the sending end. The sandbox cannot use an
     // ordinary window message to request a URL from the authenticated bridge.
     const channel=new MessageChannel();
@@ -1220,6 +1010,11 @@ function watchSessionExpiry(deadline, onExpired) {
     function painted(){
       const body=document.body;
       if(!body)return false;
+      // A menu or loading indicator must not replace an article already available.
+      if(minimumText){
+        const main=body.querySelector('article,main,[role=main]')||body;
+        if(main.innerText.trim().length<minimumText)return false;
+      }
       const walk=document.createTreeWalker(body,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
       const range=document.createRange();
       for(let node=walk.nextNode();node;node=walk.nextNode()){
@@ -1306,9 +1101,10 @@ function watchSessionExpiry(deadline, onExpired) {
     ].join('; ');
     const baseTag=document.createElement('base');
     baseTag.href=base.href;
+    const minimumText=preview?.classList.contains('lb-doc')?Math.min(600,Math.ceil(preview.textContent.trim().length*.65)):0;
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
       '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+
-      '<script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+')<\/script>'+(styledPages.get(wrap)||code.textContent);
+      '<script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+minimumText+')<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     let deadline,loaded=false,events;
@@ -1402,11 +1198,39 @@ function watchSessionExpiry(deadline, onExpired) {
     reader.scrollTop=Number(entering.dataset.scroll)||0;
     updateTools();
   };
+  function showDocument(raw,doc,name,address){
+    showSource(raw,doc?.title||name);
+    if(!doc)return;
+    const wrap=document.createElement('div'),pre=reader.firstElementChild;
+    if(address)wrap.dataset.sourceBase=address;
+    else wrap.dataset.file='1';
+    pre.hidden=true;
+    wrap.append(pre,doc.view);
+    reader.replaceChildren(wrap);
+    updateTools();
+  }
   async function previewSource(result,target,controller,runScript){
     const name=result.host||target.hostname;
     const address=webAddress(result.base,target.href)||target.href;
     const engine=searchEngine(target);
     const search=engine&&engine===searchEngine(new URL(address));
+    // Classify the response before parsing tags or requesting external styles.
+    // Only HTML documents are eligible for the opaque script sandbox.
+    const file=result.mime&&!['text/html','application/xhtml+xml'].includes(result.mime);
+    if(file||/embeddedData|application\/(?:ld\+)?json|__NEXT_DATA__/i.test(result.html)){
+      let parsedView;
+      try{
+        const {documentView}=await import('./source-documents.js?v=1');
+        if(controller.signal.aborted)return;
+        parsedView=documentView(result,new URL(address),controller.signal);
+      }catch{/* Unknown page formats keep their original rendering path. */}
+      if(controller.signal.aborted||reading!==controller)return;
+      if(parsedView||file){
+        showDocument(result.html,parsedView,name,file?'':address);
+        if(parsedView?.article&&runScript)startSourceScript();
+        return;
+      }
+    }
     let prepared,styles;
     if(/<link\b|@import\b/i.test(result.html)){
       const css=new AbortController();
@@ -1457,7 +1281,7 @@ function watchSessionExpiry(deadline, onExpired) {
           field.remove();
         }
       }
-      const rendered=renderReader(prepared,address,controller,true,preview);
+      const rendered=renderReader(prepared,address,controller,preview);
       if(search&&preview.firstElementChild)preview.prepend(searchForm(target));
       if(runScript&&preview.firstElementChild)startSourceScript();
       const partial=await rendered;
@@ -1491,10 +1315,15 @@ function watchSessionExpiry(deadline, onExpired) {
     const controller=reading=new AbortController();
     browseStatus.textContent='ファイルを読み込んでいます…';
     try{
-      const {readSourceFile}=await import('./html-source.js?v=1');
+      const {readSourceFile}=await import('./html-source.js?v=2');
       if(controller.signal.aborted)return;
       const code=await readSourceFile(file);
-      if(!controller.signal.aborted)showSource(code,file.name);
+      if(controller.signal.aborted)return;
+      if(/\.(?:html?|xhtml|webarchive|txt)$/i.test(file.name))return showSource(code,file.name);
+      const {documentView}=await import('./source-documents.js?v=1');
+      if(controller.signal.aborted)return;
+      const url=new URL('file:///'+encodeURIComponent(file.name));
+      showDocument(code,documentView({html:code,mime:'text/plain'},url,controller.signal),file.name);
     }catch(error){
       if(!controller.signal.aborted)browseStatus.textContent=error.message||'ファイルを読み取れませんでした。';
     }
@@ -1504,7 +1333,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!pre)return;
     try{
       await navigator.clipboard.writeText(pre.textContent);
-      if(pre.isConnected)browseStatus.textContent='HTMLをコピーしました。';
+      if(pre.isConnected)browseStatus.textContent='コピーしました。';
     }catch{
       if(!pre.isConnected)return;
       if(pre.hidden)$('toggleSource').click();
@@ -1517,7 +1346,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!pre)return;
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([pre.textContent],{type:'text/plain;charset=utf-8'}));
-    link.download='source.html.txt';
+    link.download=pre.parentElement.dataset.file?'source.txt':'source.html.txt';
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   };
@@ -1525,18 +1354,13 @@ function watchSessionExpiry(deadline, onExpired) {
     addressField.value='';
     browseMode.dispatchEvent(new Event('change'));
   };
-  async function readWebsite(target,remember=true,fromResults=false){
+  async function readWebsite(target,remember=true){
     const runScript=browseMode.value==='source'&&runOnFetch.checked;
-    if(target.protocol==='http:'&&!target.port&&isGoogleHost(target))target.protocol='https:';
+    if(!currentTab)return;
+    if(target.protocol==='http:')target.protocol='https:';
+    target.hash='';
     const engine=searchEngine(target);
     const results=engine&&target.pathname.startsWith('/search')&&!!target.searchParams.get(engine.key)?.trim();
-    if(!currentTab)return;
-    const resultLink=!remember&&currentTab.searchPage?.items.some(item=>item.href===target.href);
-    const fromGas=browseMode.value==='source'||results||fromResults||resultLink;
-    if(fromGas){
-      if(target.protocol==='http:')target.protocol='https:';
-      target.hash='';
-    }
     if(remember&&currentTab.history[currentTab.position]!==target.href){
       currentTab.history.splice(currentTab.position+1);
       currentTab.history.push(target.href);
@@ -1544,12 +1368,10 @@ function watchSessionExpiry(deadline, onExpired) {
       currentTab.position=currentTab.history.length-1;
     }
     addressField.value=target.href;
-    syncCapture();
     currentTab.title=target.hostname;
     updateTools();
     if(engine){
       original.hidden=true;
-      // Retain the pending address when switching tabs, never expose a search popup.
       original.removeAttribute('href');
       if(!remember&&results&&currentTab.searchPage?.url===target.href){
         const saved=currentTab.searchPage;
@@ -1557,83 +1379,40 @@ function watchSessionExpiry(deadline, onExpired) {
         reader.scrollTop=saved.top;
         return;
       }
-      if(!fromGas||(engine===yahoo&&!results&&target.hostname==='search.yahoo.co.jp'))return showSearchForm(target,'キーワードを入力すると、ここに検索結果を表示します。');
+      if(engine===yahoo&&!results&&target.hostname==='search.yahoo.co.jp')return showSearchForm(target,'キーワードを入力すると、ここに検索結果を表示します。');
     }else{
-      original.href=target.href;original.hidden=false;original.target=fromGas?'_blank':'_self';
-    }
-    if(fromGas){
-      const controller=reading=new AbortController();
-      const token=adminSession.getItem(ADMIN_TOKEN_KEY);
-      browseStatus.textContent=results?engine.name+'で検索しています…':runScript?'HTMLを取得後にJavaScriptを実行します…':'GASでHTMLを取得しています…';
-      try{
-        const result=await serverCall('fetchPublicHtml',target.href);
-        if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
-        if(typeof result?.html!=='string'||!result.html.trim())throw Error('HTMLが空です。');
-        if(results&&engine!==searchEngine(new URL(result.base||target.href))){
-          return showSearchForm(target,engine.name+'側で確認が必要です。');
-        }
-        const notice=engine===googleEngine&&googleNotice(result);
-        if(notice){
-          showSearchForm(target,notice);
-          return;
-        }
-        if(results){
-          const items=engine===yahoo?yahooResults(result,target):googleResults(result,target);
-          if(items.length){
-            currentTab.searchPage={url:target.href,items,raw:result.html,top:0};
-            return displaySearchResults(target,items,result.html);
-          }
-          return showSearchForm(target,'この応答には表示できる検索結果がありません。');
-        }
-        await previewSource(result,target,controller,runScript);
-      }catch(error){
-        if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
-        const reason=(error.message||'HTMLを取得できませんでした。').replace(/^(?:Exception|Error):\s*/,'');
-        if(engine)showSearchForm(target,reason);
-        else browseStatus.textContent=reason;
-      }
-      return;
+      original.href=target.href;original.hidden=false;original.target='_self';
     }
     const controller=reading=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),15000);
-    browseStatus.textContent='ページを読み込んでいます…';
-    let message='接続できません。外部からの読み取り制限（CORS）または通信環境が原因の可能性があります。';
+    const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+    browseStatus.textContent=results?engine.name+'で検索しています…':runScript?'HTMLを取得後にJavaScriptを実行します…':'GASでHTMLを取得しています…';
     try{
-      const address=new URL(target.href);
-      if(location.protocol==='https:'&&address.protocol==='http:')address.protocol='https:';
-      const response=await fetch(address.href,{credentials:'omit',mode:'cors',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});
-      if(reading!==controller)return;
-      if(!response.ok){message='アクセス先がHTTP '+response.status+' を返しました。';throw Error();}
-      const type=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
-      message='本文を読み取れませんでした。';
-      const source=await readLimited(response,5000000);
-      if(reading!==controller)return;
-      const template=document.createElement('template');
-      if(['text/html','application/xhtml+xml'].includes(type)||(!type&&/^\s*</.test(source))){
-        template.innerHTML=source;
-      }else if(type.startsWith('text/')||type==='application/json'||!type){
-        const pre=document.createElement('pre');pre.textContent=source;template.content.append(pre);
-      }else{message='このファイル形式は簡易表示に対応していません。';throw Error();}
-      message='表示できる本文がありません。JavaScriptやログインが必要な場合があります。';
-      const page=response.url||address.href;
-      let partial;
-      try{partial=await renderReader(template.content,page,controller);}
-      catch(error){
-        if(reading!==controller)return;
-        const text=template.content.textContent.trim();
-        if(!text)throw error;
-        const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=text;
-        reader.replaceChildren(pre);reader.hidden=false;partial=true;
+      const result=await serverCall('fetchPublicHtml',target.href);
+      if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
+      if(typeof result?.html!=='string'||!result.html.trim())throw Error('HTMLが空です。');
+      if(results&&engine!==searchEngine(new URL(result.base||target.href))){
+        return showSearchForm(target,engine.name+'側で確認が必要です。');
       }
-      if(reading!==controller)return;
-      browseStatus.textContent=new URL(page).hostname+' の簡易表示'+(partial?'（一部の装飾を省略しました）':'');
+      const notice=engine===googleEngine&&googleNotice(result);
+      if(notice){
+        showSearchForm(target,notice);
+        return;
+      }
+      if(results){
+        const items=engine===yahoo?yahooResults(result,target):googleResults(result,target);
+        if(items.length){
+          currentTab.searchPage={url:target.href,items,raw:result.html,top:0};
+          return displaySearchResults(target,items,result.html);
+        }
+        return showSearchForm(target,'この応答には表示できる検索結果がありません。');
+      }
+      await previewSource(result,target,controller,runScript);
     }catch(error){
-      if(reading!==controller)return;
-      if(controller.signal.aborted)message='読み込みがタイムアウトしました。';
-      else if(error instanceof RangeError)message='本文が5MBを超えています。';
-      else if(!navigator.onLine)message='ネットワークに接続されていません。';
-      browseStatus.textContent=message+' 元のページを開いてください。';
-    }finally{clearTimeout(timer);}
+      if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
+      const reason=(error.message||'HTMLを取得できませんでした。').replace(/^(?:Exception|Error):\s*/,'');
+      if(engine)showSearchForm(target,reason);
+      else browseStatus.textContent=reason;
+    }
   }
   browsePanel.querySelector('form').addEventListener('submit',event=>{
     event.preventDefault();
