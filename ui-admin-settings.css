@@ -96,3 +96,5 @@ html body #finderWindow #adminSidebarCustomizePage .lb-sidebar-edit-head{border-
 #browsePanel a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 #browseReader{width:100%;min-width:0;box-sizing:border-box;margin-top:20px;border:1px solid #8697ab60;border-radius:12px;contain:layout paint style;isolation:isolate;overflow:auto;max-height:75vh;user-select:text;-webkit-user-select:text}
 #browseReader[hidden]{display:none!important}
+#browseReader form{box-sizing:border-box;margin:0;padding:clamp(14px,4vw,32px)}
+#browseReader #readerGoogleQuery{box-sizing:border-box;flex:1 1 200px;min-width:0;width:100%;padding:12px 16px;border-radius:20px;border:1px solid #8697ab80;color:inherit;background:transparent;font-size:16px}

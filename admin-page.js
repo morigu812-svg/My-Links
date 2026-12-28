@@ -430,7 +430,7 @@ function watchSessionExpiry(deadline, onExpired) {
   // Rebuild declarations from parsed CSS. Never attach a remote sheet or its imports.
   function readerDeclarations(input,base){
     const result=document.createElement('span').style;
-    for(const prop of input){
+    for(const prop of Array.from(input)){
       if(!/^(?:--[\w-]+|(?:background|border|font|text|line|list-style|flex|grid|column|row|align|justify|place|margin|padding|gap|box|object|outline|overflow|white-space|word|vertical-align|display|color|opacity|letter-spacing|order|aspect-ratio|float|clear|position|top|right|bottom|left|inset|transform|(?:min-|max-)?(?:width|height))(?:-[a-z-]+)?)$/.test(prop))continue;
       let value=input.getPropertyValue(prop);
       if(/[\\@]|(?:image-set|image|paint|element|attr|expression|src)\s*\(/i.test(value))continue;
@@ -451,7 +451,7 @@ function watchSessionExpiry(deadline, onExpired) {
     let remaining=3500;
     function rules(list,depth){
       let css='';
-      for(const rule of list){
+      for(const rule of Array.from(list)){
         if(--remaining<0||depth>5)break;
         if(rule.type===4){
           css+='@media '+rule.conditionText+'{'+rules(rule.cssRules,depth+1)+'}';
@@ -530,36 +530,77 @@ function watchSessionExpiry(deadline, onExpired) {
     return results.some(ok=>!ok);
   }
   async function readLimited(response,limit){
-    const stream=response.body.getReader(),decoder=new TextDecoder();
+    const charset=/charset\s*=\s*["']?([\w.-]+)/i.exec(response.headers.get('content-type')||'')?.[1];
+    let decoder;
+    try{decoder=new TextDecoder(charset||'utf-8');}catch{decoder=new TextDecoder();}
+    if(!response.body?.getReader){
+      if(Number(response.headers.get('content-length'))>limit)throw new RangeError();
+      const bytes=await response.arrayBuffer();
+      if(bytes.byteLength>limit)throw new RangeError();
+      return decoder.decode(bytes);
+    }
+    const stream=response.body.getReader();
     let source='',size=0;
     while(true){
       const {done,value}=await stream.read();
       if(done)break;
       size+=value.byteLength;
-      if(size>limit){void stream.cancel();throw Error();}
+      if(size>limit){void stream.cancel();throw new RangeError();}
       source+=decoder.decode(value,{stream:true});
     }
     return source+decoder.decode();
   }
+  function showGoogleSearch(){
+    const form=document.createElement('form');
+    form.action='https://www.google.com/search';
+    form.method='get';form.target='_blank';form.rel='noopener noreferrer';
+    form.innerHTML='<label for="readerGoogleQuery">Googleで検索</label><div><input id="readerGoogleQuery" name="q" type="search" placeholder="検索キーワード" required><button type="submit" class="btn primary">検索</button></div><p>検索結果はGoogleの新しいタブで開きます。</p>';
+    reader.replaceChildren(form);reader.hidden=false;
+    browseStatus.textContent='Googleのトップページは外部から本文を読み取れないため、LINK BASEの検索欄を表示しています。';
+  }
   async function readWebsite(target){
-    const controller=reading=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),12000);
     original.href=target.href;original.hidden=false;
+    if(['google.com','www.google.com','google.co.jp','www.google.co.jp'].includes(target.hostname)&&
+        target.pathname==='/'&&!target.port&&!target.search&&!target.hash)return showGoogleSearch();
+    const controller=reading=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),15000);
     browseStatus.textContent='ページを読み込んでいます…';
+    let message='接続できません。外部からの読み取り制限（CORS）または通信環境が原因の可能性があります。';
     try{
-      const response=await fetch(target.href,{credentials:'omit',mode:'cors',referrerPolicy:'no-referrer',signal:controller.signal});
-      const type=response.headers.get('content-type')||'';
-      if(!response.ok||!/^text\/(html|plain)\b/i.test(type)||!response.body)throw Error();
-      const source=await readLimited(response,2000000);
+      const address=new URL(target.href);
+      if(location.protocol==='https:'&&address.protocol==='http:')address.protocol='https:';
+      const response=await fetch(address.href,{credentials:'omit',mode:'cors',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});
+      if(reading!==controller)return;
+      if(!response.ok){message='アクセス先がHTTP '+response.status+' を返しました。';throw Error();}
+      const type=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+      message='本文を読み取れませんでした。';
+      const source=await readLimited(response,5000000);
       if(reading!==controller)return;
       const template=document.createElement('template');
-      if(/^text\/plain/i.test(type))template.content.append(document.createTextNode(source));
-      else template.innerHTML=source;
-      const partial=await renderReader(template.content,response.url,controller);
+      if(['text/html','application/xhtml+xml'].includes(type)||(!type&&/^\s*</.test(source))){
+        template.innerHTML=source;
+      }else if(type.startsWith('text/')||type==='application/json'||!type){
+        const pre=document.createElement('pre');pre.textContent=source;template.content.append(pre);
+      }else{message='このファイル形式は簡易表示に対応していません。';throw Error();}
+      message='表示できる本文がありません。JavaScriptやログインが必要な場合があります。';
+      const page=response.url||address.href;
+      let partial;
+      try{partial=await renderReader(template.content,page,controller);}
+      catch(error){
+        if(reading!==controller)return;
+        const text=template.content.textContent.trim();
+        if(!text)throw error;
+        const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=text;
+        reader.replaceChildren(pre);reader.hidden=false;partial=true;
+      }
       if(reading!==controller)return;
-      browseStatus.textContent=new URL(response.url).hostname+' の簡易表示 ・ リンクは新しいタブで開きます'+(partial?'（一部のCSSを読み込めませんでした）':'');
-    }catch{
-      if(reading===controller)browseStatus.textContent='このページは簡易表示できません。元のページを開いてください。';
+      browseStatus.textContent=new URL(page).hostname+' の簡易表示 ・ リンクは新しいタブで開きます'+(partial?'（一部の装飾を省略しました）':'');
+    }catch(error){
+      if(reading!==controller)return;
+      if(controller.signal.aborted)message='読み込みがタイムアウトしました。';
+      else if(error instanceof RangeError)message='本文が5MBを超えています。';
+      else if(!navigator.onLine)message='ネットワークに接続されていません。';
+      browseStatus.textContent=message+' 元のページを開いてください。';
     }finally{clearTimeout(timer);}
   }
   browsePanel.querySelector('form').addEventListener('submit',event=>{
