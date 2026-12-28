@@ -14,6 +14,19 @@ const root = path.resolve(__dirname, '../..');
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
     const source='<!DOCTYPE html><html><head><title>例</title><style>h1{color:rgb(12,34,56)}#browseSubmit{display:none}</style></head><body><script>window.bad=1</script><h1>本文</h1><form><input type=password><a href="next">次へ</a></form><img src="logo.svg" onload="window.bad=1"><iframe src="https://sample.test/never"></iframe></body></html>';
     const styled='<html class="site"><head><link rel="stylesheet" href="style/main.css"><style>h1{color:#123456}</style><link rel="stylesheet" media="print" href="style/main.css"></head><body class="article"><h1>Styles</h1><iframe src="https://sample.test/never"></iframe></body></html>';
+    const startup={
+      storage:`<h1>元の本文</h1><script>
+        document.body.replaceChildren();
+        const previous=localStorage.getItem('theme');
+        localStorage.setItem('theme','dark');
+        sessionStorage.setItem('tab','one');
+        document.body.innerHTML='<h1>起動完了</h1>';
+        window.result=[previous,localStorage.getItem('theme'),sessionStorage.getItem('tab'),
+          sessionStorage.getItem('linkCoreAdminToken'),document.cookie];
+      </script>`,
+      waiting:'<h1>読み込み前</h1><script>document.body.replaceChildren();window.draw=()=>document.body.innerHTML="<p>描画完了</p>"</script>',
+      failed:'<h1>表示を維持</h1><script>document.body.replaceChildren();throw Error("startup failed")</script>'
+    };
     const requests=[];
     await page.addInitScript(()=>{if(location.hostname==='admin-scroll.test')sessionStorage.setItem('linkCoreAdminRoleProtocol','2');});
     await page.exposeFunction('captureRequest',args=>requests.push(args));
@@ -26,6 +39,8 @@ const root = path.resolve(__dirname, '../..');
           this.done([{base:'https://cdn.example.org/v1/main.css',css:'@import "common.css" screen; h1{color:red;background:url(../cover.png)} #browseSubmit{display:none}'}]);
         },
         async fetchPublicHtml(...args){
+          const sample=${JSON.stringify(startup).replaceAll('<','\\u003c')}[args[0].split('/').pop()];
+          if(sample)return this.done({base:args[0],html:sample,host:'example.org'});
           if(args[0].endsWith('/styled'))return this.done({base:'https://www.example.org/docs/article',html:${JSON.stringify(styled)},host:'www.example.org'});
           await captureRequest(args);
           if(args[0].endsWith('/deny'))return this.fail(new Error('取得先が HTTP 403 を返しました。'));
@@ -196,6 +211,42 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await runFrame.locator('link[rel=stylesheet]').count(),0);
     assert.deepEqual(await runFrame.locator('h1').evaluate(computed),expected);
     assert.equal(cssRequests,1);
+    await page.click('#clearSource');
+    const launchSample=async name=>{
+      await page.fill('#browseAddress','example.org/'+name);
+      await page.check('#runOnFetch');
+      await page.click('#browseSubmit');
+      await page.waitForSelector('iframe.lb-source-runner',{state:'attached'});
+    };
+    await page.evaluate(()=>localStorage.setItem('theme','admin'));
+    for(let i=0;i<2;i++){
+      await launchSample('storage');
+      await runFrame.getByText('起動完了').waitFor();
+      await page.waitForSelector('.lb-source-runner:not([inert])');
+      assert.deepEqual(await runFrame.locator('body').evaluate(()=>window.result),[null,'dark','one',null,'']);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('theme')),'admin');
+      await page.click('#clearSource');
+    }
+    await launchSample('waiting');
+    await runFrame.locator('body').evaluate(()=>{if(!window.draw)throw Error('missing setup');});
+    assert.ok(await page.isVisible('#browseReader h1'));
+    assert.equal(await page.locator('.lb-source-runner').evaluate(f=>f.inert),true);
+    await page.evaluate(()=>window.postMessage('lb-source-visible','*'));
+    assert.ok(await page.isVisible('#browseReader h1'));
+    await runFrame.locator('body').evaluate(()=>window.draw());
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.ok(await page.isHidden('#browseReader h1'));
+    assert.equal(await runFrame.locator('p').innerText(),'描画完了');
+    await runFrame.locator('body').evaluate(body=>body.replaceChildren());
+    await page.waitForSelector('#browseReader h1');
+    await runFrame.locator('body').evaluate(()=>window.draw());
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    await page.click('#clearSource');
+    await launchSample('failed');
+    await page.getByText('表示を維持',{exact:true}).waitFor();
+    await page.waitForSelector('.lb-source-runner',{state:'detached',timeout:16000});
+    assert.ok(await page.isVisible('#browseReader h1'));
+    assert.match(await page.innerText('#browsePanel [role=alert]'),/元の表示/);
     await page.click('#clearSource');
     await page.fill('#browseAddress','example.org/delayed');
     await page.click('#browseSubmit');

@@ -193,10 +193,13 @@ html body #browsePanel #runOnFetch{appearance:auto!important;width:20px!importan
 @layer lb-browser {
   html body #browsePanel #sourceActions #sourceScript[aria-pressed=true]{color:#a6251b!important;background:#fce8e6!important}
 }
-#browseReader:has(.lb-source-runner:not([hidden])){overflow:hidden!important}
-#browseReader:has(.lb-source-runner:not([hidden]))>div{height:100%}
+#browseReader:has(.lb-source-runner:not([hidden],[inert])){overflow:hidden!important}
+#browseReader:has(.lb-source-runner:not([hidden],[inert]))>div{height:100%}
 html body #browsePanel #browseReader .lb-source-runner{display:block;position:static;width:100%;height:100%;max-width:none;max-height:none;border:0;margin:0;background:#fff;color-scheme:normal}
 html body #browsePanel #browseReader .lb-source-runner[hidden]{display:none!important}
 @media(max-width:580px){
   html body #browsePanel #sourceActions{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
 }
+
+/* Keep the last readable view in place while the sandbox lays out at full size. */
+html body #browsePanel #browseReader .lb-source-runner[inert]{position:absolute;inset:0;opacity:0;pointer-events:none}

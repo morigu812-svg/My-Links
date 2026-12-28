@@ -511,7 +511,7 @@ function watchSessionExpiry(deadline, onExpired) {
     $('sourceScript').hidden=!(source&&open&&reader.firstElementChild?.dataset.sourceBase);
     $('sourceScript').setAttribute('aria-pressed',String(!!running));
     $('sourceScript').textContent=running?'実行を停止':'JavaScriptを実行';
-    $('toggleSource').hidden=!preview;
+    $('toggleSource').hidden=!preview||!!(running&&running.hasAttribute('inert'));
     $('toggleSource').textContent=preview&&preview.hidden?'ページを見る':'HTMLを見る';
     browsePanel.dataset.page=open?'open':browseMode.value;
     const label=currentTab.button;
@@ -638,6 +638,7 @@ function watchSessionExpiry(deadline, onExpired) {
     browseStatus.textContent='同期を停止しました。最後の表示内容を残しています。';
   });
   function resetReader(keepStream=false){
+    disposeRunner?.();
     if(keepStream!==true)stopCapture();
     reading?.abort();reading=null;
     reader.replaceChildren();reader.hidden=true;
@@ -939,10 +940,90 @@ function watchSessionExpiry(deadline, onExpired) {
   // Only explicit GAS page previews get a runner. Never execute a saved file,
   // chat attachment, live capture, or raw HTML in the admin document.
   const styledPages=new WeakMap();
+  // Serialized into the opaque sandbox before the first remote script. No parent
+  // storage, cookies, URL, DOM or credentials are copied into the frame.
+  function sourceEnvironment(){
+    for(const name of ['localStorage','sessionStorage']){
+      try{if(window[name])continue;}catch{}
+      try{
+        const data=new Map();
+        const storage={
+          get length(){return data.size;},
+          key(i){return Array.from(data.keys())[Number(i)]??null;},
+          getItem(k){return data.get(String(k))??null;},
+          setItem(k,v){data.set(String(k),String(v));},
+          removeItem(k){data.delete(String(k));},
+          clear(){data.clear();}
+        };
+        Object.defineProperty(window,name,{configurable:true,value:new Proxy(storage,{
+          get(target,k){return k in target?target[k]:data.get(k);},
+          set(target,k,v){target.setItem(k,v);return true;},
+          deleteProperty(target,k){target.removeItem(k);return true;},
+          ownKeys(){return Array.from(data.keys());},
+          getOwnPropertyDescriptor(target,k){
+            if(data.has(k))return {configurable:true,enumerable:true,value:data.get(k)};
+          }
+        })});
+      }catch{}
+    }
+    try{void document.cookie;}catch{
+      try{Object.defineProperty(document,'cookie',{get:()=>'',set:()=>{}});}catch{}
+    }
+
+    // load fires even for an empty document. Check actual layout instead, also
+    // after delayed hydration or a script replacing the initial page.
+    function painted(){
+      const body=document.body;
+      if(!body)return false;
+      const walk=document.createTreeWalker(body,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
+      const range=document.createRange();
+      for(let node=walk.nextNode();node;node=walk.nextNode()){
+        const text=node.nodeType===3;
+        const el=text?node.parentElement:node;
+        if(text){
+          if(!node.data.trim()||el.matches('script,style,noscript,template,title'))continue;
+          range.selectNodeContents(node);
+        }else if(!el.matches('input,button,textarea,select,canvas,svg,video,audio,progress,hr')&&
+                 !(el.localName==='img'&&(el.naturalWidth||el.alt))&&!el.shadowRoot)continue;
+        const rect=(text?range:el).getBoundingClientRect();
+        if(!rect.width||!rect.height)continue;
+        if(el.checkVisibility){
+          if(!el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))continue;
+        }else{
+          let p=el;
+          while(p&&getComputedStyle(p).visibility==='visible'&&getComputedStyle(p).opacity!=='0')p=p.parentElement;
+          if(p)continue;
+        }
+        return true;
+      }
+      return false;
+    }
+    let reported=false,scheduled=false;
+    function check(){
+      scheduled=false;
+      if(!innerWidth||!innerHeight)return;
+      const visible=painted();
+      if(visible===reported)return;
+      reported=visible;
+      parent.postMessage(visible?'lb-source-visible':'lb-source-empty','*');
+    }
+    function schedule(){
+      if(scheduled)return;
+      scheduled=true;
+      setTimeout(()=>requestAnimationFrame(check),reported?180:40);
+    }
+    new MutationObserver(schedule).observe(document,{childList:true,subtree:true,characterData:true,
+      attributes:true,attributeFilter:['class','style','hidden','src']});
+    for(const event of ['load','DOMContentLoaded','resize','transitionend','animationend'])
+      addEventListener(event,schedule,true);
+    schedule();
+  }
+  let disposeRunner;
   function stopSourceScript(){
     const frame=reader.querySelector('.lb-source-runner');
     if(!frame)return;
     const wrap=frame.parentElement;
+    disposeRunner?.();
     frame.remove();
     const preview=wrap.querySelector('.lb-source-page');
     const code=wrap.querySelector('.lb-source-code');
@@ -963,7 +1044,7 @@ function watchSessionExpiry(deadline, onExpired) {
       browseStatus.textContent='このページはJavaScript実行に対応していません。';
       return;
     }
-    // Never add allow-same-origin. No messaging channel back to the admin APIs.
+    // Never add allow-same-origin. Only frame-specific paint signals are accepted.
     frame.className='lb-source-runner';
     frame.title='JavaScriptプレビュー ・ '+base.hostname;
     frame.setAttribute('sandbox','allow-scripts');
@@ -979,12 +1060,47 @@ function watchSessionExpiry(deadline, onExpired) {
     const baseTag=document.createElement('base');
     baseTag.href=base.href;
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
-      '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+(styledPages.get(wrap)||code.textContent);
+      '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+
+      '<script>('+sourceEnvironment.toString()+')()<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
-    code.hidden=true;
-    if(preview)preview.hidden=true;
-    let loaded=false;
+    let deadline,loaded=false;
+    function waitForPaint(){
+      frame.setAttribute('inert','');
+      if(preview)preview.hidden=false;
+      code.hidden=!!preview;
+      reader.scrollTop=Number((preview||code).dataset.scroll)||0;
+      browseStatus.textContent=base.hostname+' ・ JavaScriptの描画を待っています…';
+      clearTimeout(deadline);
+      deadline=setTimeout(()=>{
+        if(!frame.isConnected)return;
+        stopSourceScript();
+        browseStatus.textContent='JavaScriptで本文を表示できなかったため、'+(preview?'元の表示':'取得したHTML')+'に戻しました。';
+      },12000);
+      updateTools();
+    }
+    function onPaint(event){
+      if(!frame.isConnected||event.source!==frame.contentWindow||event.origin!=='null'||frame.hidden)return;
+      if(event.data==='lb-source-empty'){
+        if(!frame.hasAttribute('inert'))waitForPaint();
+        return;
+      }
+      if(event.data!=='lb-source-visible'||!frame.hasAttribute('inert'))return;
+      clearTimeout(deadline);
+      if(preview)preview.hidden=true;
+      code.hidden=true;
+      frame.removeAttribute('inert');
+      reader.scrollTop=0;
+      browseStatus.textContent=base.hostname+' ・ JavaScript実行中。個人情報を入力しないでください。';
+      updateTools();
+    }
+    disposeRunner=()=>{
+      clearTimeout(deadline);
+      window.removeEventListener('message',onPaint);
+      frame.onload=null;
+      disposeRunner=null;
+    };
+    window.addEventListener('message',onPaint);
     frame.onload=()=>{
       if(!frame.isConnected)return;
       if(loaded){
@@ -994,9 +1110,7 @@ function watchSessionExpiry(deadline, onExpired) {
       loaded=true;
     };
     wrap.append(frame);
-    reader.scrollTop=0;
-    browseStatus.textContent=base.hostname+' ・ JavaScript実行中。個人情報を入力しないでください。';
-    updateTools();
+    waitForPaint();
   }
   $('sourceScript').onclick=()=>{
     if(reader.querySelector('.lb-source-runner'))stopSourceScript();
