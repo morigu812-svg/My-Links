@@ -8403,3 +8403,57 @@ function readPublicHtml_(page) {
   }
   throw Error('ページの転送が多すぎます。最終ページのURLを指定してください。');
 }
+
+// Only public stylesheets. Do not forward credentials or follow unchecked redirects.
+function fetchPublicCss(urls,adminToken) {
+  requireAdmin_(adminToken);
+  if(!Array.isArray(urls)||!urls.length||urls.length>12)throw Error('CSSは一度に12件までです。');
+  let batch=urls.map((url,index)=>({index,url:htmlSourceUrl_(url).url}));
+  const result=urls.map(()=>null);
+  let remaining=2*1024*1024;
+  for(let round=0;round<3&&batch.length&&remaining>0;round++){
+    reviewLock_(()=>{
+      const cache=CacheService.getScriptCache();
+      const key='LB_CSS_'+Math.floor(Date.now()/60000);
+      const user=key+'_'+(deskMemberId_(adminToken)||adminToken);
+      const total=Number(cache.get(key))+batch.length,used=Number(cache.get(user))+batch.length;
+      if(total>180||used>48)throw Error('CSSの取得が集中しています。');
+      cache.put(key,String(total),65);
+      cache.put(user,String(used),65);
+    });
+    const responses=UrlFetchApp.fetchAll(batch.map(({url})=>({
+      url,method:'get',headers:{Accept:'text/css'},validateHttpsCertificates:true,
+      followRedirects:false,muteHttpExceptions:true
+    })));
+    const next=[];
+    responses.forEach((res,i)=>{
+      try{
+        const {url,index}=batch[i],status=res.getResponseCode(),headers=res.getHeaders();
+        const header=name=>String(headers[Object.keys(headers).find(k=>k.toLowerCase()===name)]||'');
+        if([301,302,303,307,308].includes(status)){
+          let dest=header('location').trim();
+          if(!dest)return;
+          const base=url.split('?')[0];
+          if(dest.startsWith('//'))dest='https:'+dest;
+          else if(dest.startsWith('/'))dest='https://'+htmlSourceUrl_(url).host+dest;
+          else if(dest.startsWith('?'))dest=base+dest;
+          else if(!/^[a-z][a-z0-9+.-]*:/i.test(dest))dest=base.slice(0,base.lastIndexOf('/')+1)+dest;
+          next.push({index,url:htmlSourceUrl_(dest).url});
+          return;
+        }
+        const type=header('content-type');
+        if(status!==200||!/^text\/css(?:\s*;|$)/i.test(type))return;
+        const limit=Math.min(remaining,650000);
+        if(Number(header('content-length'))>limit)return;
+        const size=res.getContent().length;
+        if(size>limit)return;
+        const charset=/charset\s*=\s*["']?([a-z0-9._-]+)/i.exec(type);
+        const css=charset?res.getContentText(charset[1]):res.getContentText();
+        result[index]={base:url.split('?')[0],css};
+        remaining-=size;
+      }catch(e){/* Keep the other stylesheets if one is invalid. */}
+    });
+    batch=next;
+  }
+  return result;
+}

@@ -160,7 +160,7 @@
       const i=method==='authenticateAdmin'?2:1;
       args[i]={...args[i],staffDevice:window.LinkBaseStaffDesk.device()};
     }
-    const protectedMethods = ['fetchPublicHtml','submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'renameLinkFolder', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
+    const protectedMethods = ['fetchPublicHtml','fetchPublicCss','submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'renameLinkFolder', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
         'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'adminLoginSupport', 'listPreLoginSupportBrowsers', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if(method==='getChatMessages' && args[0]?.summary===true){
       // Keep the token first for compatibility with the previous GAS deployment.
@@ -440,7 +440,7 @@ function watchSessionExpiry(deadline, onExpired) {
       <p>URLを入力して「取得して表示」を押すと、ページがここに開きます。「HTMLを見る」で元のコードも確認できます。ログイン情報や認証コードを含むURLは入力しないでください。</p>
       <label class="lb-run-option"><input id="runOnFetch" type="checkbox" autocomplete="off">取得時にJavaScriptを実行</label>
       <p class="lb-source-note">今回のページだけで実行します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。ログインやフォーム送信は使えません。</p>
-      <p class="lb-source-note">Google Apps Script（GAS）で公開HTTPSページを5MBまで取得します。画像やCSSはブラウザから読み込みます。</p>
+      <p class="lb-source-note">Google Apps Script（GAS）で公開HTTPSページを5MBまで取得します。外部CSSはブラウザとGASで取得し、最大12件をページに組み込みます。画像はブラウザから読み込みます。</p>
       <button id="sourceChoose" type="button">ファイルを選択</button>
       <input id="sourceFile" type="file" hidden aria-label="HTMLまたはWebアーカイブ">
       <p class="lb-source-note">HTML・テキストは16MBまで、SafariのWebアーカイブは100MBまで。ファイルは端末内で読み取ります。</p>
@@ -777,6 +777,10 @@ function watchSessionExpiry(deadline, onExpired) {
         if(--remaining<0||depth>5)break;
         if(rule.type===4){
           css+='@media '+rule.conditionText+'{'+rules(rule.cssRules,depth+1)+'}';
+        }else if(rule.type===12){
+          css+='@supports '+rule.conditionText+'{'+rules(rule.cssRules,depth+1)+'}';
+        }else if(rule.constructor.name==='CSSLayerBlockRule'){
+          css+='@layer '+rule.name+'{'+rules(rule.cssRules,depth+1)+'}';
         }else if(rule.type===1&&!/host|::|[\\{}@]/i.test(rule.selectorText)){
           const declarations=readerDeclarations(rule.style,base,external);
           if(declarations)css+=rule.selectorText.replace(/:root\b/g,'html')+'{'+declarations+'}';
@@ -794,7 +798,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const defaults=document.createElement('style');
     defaults.textContent='html{display:block;background:white;color:#222;font:16px/1.6 system-ui;overflow-wrap:anywhere}body{display:block;margin:12px}img{max-width:100%;height:auto}pre{white-space:pre-wrap}';
     shadow.append(defaults,html);
-    const sheets=Array.from(doc.querySelectorAll('style,link[rel~="stylesheet" i]')).slice(0,16);
+    const sheets=Array.from(doc.querySelectorAll('style,link[rel~="stylesheet" i]')).slice(0,output===reader?16:96);
     const tasks=sheets.map(async node=>{
       const style=document.createElement('style');
       style.media=node.getAttribute('media')||'all';
@@ -803,6 +807,7 @@ function watchSessionExpiry(deadline, onExpired) {
         let text=node.textContent,url=base;
         if(node.localName==='link'){
           if(!external)return true;
+          if(output!==reader)return false; // Already attempted during CSS collection.
           const href=webAddress(node.getAttribute('href'),base);
           if(!href)return false;
           const res=await fetch(href,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
@@ -872,7 +877,13 @@ function watchSessionExpiry(deadline, onExpired) {
         copy(child,dest,depth+1);
       }
     }
-    for(const child of doc.childNodes)copy(child,body,0);
+    if(doc.body){
+      for(const [src,dest] of [[doc.documentElement,html],[doc.body,body]]){
+        for(const key of ['class','id','dir','lang'])if(src.hasAttribute(key))dest.setAttribute(key,src.getAttribute(key));
+        dest.style.cssText=readerDeclarations(src.style,base,external);
+      }
+    }
+    for(const child of (doc.body||doc).childNodes)copy(child,body,0);
     if(!body.textContent.trim()&&!images)throw Error();
     if(limited){
       const notice=document.createElement('p');
@@ -927,6 +938,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   // Only explicit GAS page previews get a runner. Never execute a saved file,
   // chat attachment, live capture, or raw HTML in the admin document.
+  const styledPages=new WeakMap();
   function stopSourceScript(){
     const frame=reader.querySelector('.lb-source-runner');
     if(!frame)return;
@@ -967,7 +979,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const baseTag=document.createElement('base');
     baseTag.href=base.href;
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
-      '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+code.textContent;
+      '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     code.hidden=true;
@@ -1005,26 +1017,53 @@ function watchSessionExpiry(deadline, onExpired) {
   };
   async function previewSource(result,target,controller,runScript){
     const name=result.host||target.hostname;
+    const address=webAddress(result.base,target.href)||target.href;
+    let prepared,styles;
+    if(/<link\b|@import\b/i.test(result.html)){
+      const css=new AbortController();
+      const cancel=()=>css.abort();
+      controller.signal.addEventListener('abort',cancel,{once:true});
+      browseStatus.textContent=name+' ・ CSSを取得しています…';
+      try{
+        const {combineStyles}=await import('./source-css.js?v=1');
+        if(controller.signal.aborted)return;
+        const doc=new DOMParser().parseFromString(result.html,'text/html');
+        let timer;
+        try{
+          styles=await Promise.race([
+            combineStyles(doc,address,css.signal,readLimited,urls=>serverCall('fetchPublicCss',urls)),
+            new Promise(resolve=>{timer=setTimeout(()=>resolve(null),15000);})
+          ]);
+        }finally{clearTimeout(timer);}
+        if(styles)prepared=doc;
+      }catch{/* Preserve the HTML even if CSS collection fails. */}
+      finally{cancel();controller.signal.removeEventListener('abort',cancel);}
+      if(controller.signal.aborted||reading!==controller)return;
+      if(!styles)styles={count:0,partial:true};
+    }
     showSource(result.html,name);
     const pre=reader.firstElementChild;
     const wrap=document.createElement('div'),preview=document.createElement('div');
     preview.className='lb-source-page';
-    const address=webAddress(result.base,target.href)||target.href;
+    if(prepared&&styles.count)styledPages.set(wrap,prepared.documentElement.outerHTML);
     wrap.dataset.sourceBase=address;
     wrap.append(pre,preview);
     reader.replaceChildren(wrap);
-    const status=browseStatus.textContent+' ・ GASで取得';
+    const status=browseStatus.textContent+' ・ GASで取得'+(styles?.count?' ・ CSS '+styles.count+'件を適用':'');
     browseStatus.textContent=status;
     const timer=setTimeout(()=>controller.abort(),15000);
     try{
-      const template=document.createElement('template');
-      template.innerHTML=result.html;
+      if(!prepared){
+        const template=document.createElement('template');
+        template.innerHTML=result.html;
+        prepared=template.content;
+      }
       pre.hidden=true;
       updateTools();
-      const rendered=renderReader(template.content,address,controller,true,preview);
+      const rendered=renderReader(prepared,address,controller,true,preview);
       if(runScript&&preview.firstElementChild)startSourceScript();
       const partial=await rendered;
-      if(reading===controller&&partial&&browseStatus.textContent===status)
+      if(reading===controller&&(partial||styles?.partial)&&browseStatus.textContent===status)
         browseStatus.textContent+='（一部の装飾を省略）';
     }catch{
       if(reading!==controller)return;

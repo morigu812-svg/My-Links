@@ -13,6 +13,7 @@ const root = path.resolve(__dirname, '../..');
   try {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
     const source='<!DOCTYPE html><html><head><title>例</title><style>h1{color:rgb(12,34,56)}#browseSubmit{display:none}</style></head><body><script>window.bad=1</script><h1>本文</h1><form><input type=password><a href="next">次へ</a></form><img src="logo.svg" onload="window.bad=1"><iframe src="https://sample.test/never"></iframe></body></html>';
+    const styled='<html class="site"><head><link rel="stylesheet" href="style/main.css"><style>h1{color:#123456}</style><link rel="stylesheet" media="print" href="style/main.css"></head><body class="article"><h1>Styles</h1><iframe src="https://sample.test/never"></iframe></body></html>';
     const requests=[];
     await page.addInitScript(()=>{if(location.hostname==='admin-scroll.test')sessionStorage.setItem('linkCoreAdminRoleProtocol','2');});
     await page.exposeFunction('captureRequest',args=>requests.push(args));
@@ -20,7 +21,12 @@ const root = path.resolve(__dirname, '../..');
       const runner={
         withSuccessHandler(fn){this.done=fn;return this;},
         withFailureHandler(fn){this.fail=fn;return this;},
+        async fetchPublicCss(urls,token){
+          if(token!=='fixture-admin'||urls.length!==1||urls[0]!=='https://www.example.org/docs/style/main.css')return this.fail(Error('CSS request'));
+          this.done([{base:'https://cdn.example.org/v1/main.css',css:'@import "common.css" screen; h1{color:red;background:url(../cover.png)} #browseSubmit{display:none}'}]);
+        },
         async fetchPublicHtml(...args){
+          if(args[0].endsWith('/styled'))return this.done({base:'https://www.example.org/docs/article',html:${JSON.stringify(styled)},host:'www.example.org'});
           await captureRequest(args);
           if(args[0].endsWith('/deny'))return this.fail(new Error('取得先が HTTP 403 を返しました。'));
           if(args[0].endsWith('/delayed')){window.resolveLater=this.done;return;}
@@ -167,6 +173,30 @@ const root = path.resolve(__dirname, '../..');
     await runFrame.locator('output').waitFor();
     await page.click('#clearSource');
     assert.equal(await page.locator('.lb-source-runner').count(),0);
+    // The sheet denies cross-origin reads. GAS returns a redirected CSS URL.
+    let cssRequests=0;
+    await page.route('https://www.example.org/docs/style/main.css',r=>{
+      cssRequests++;
+      return r.fulfill({contentType:'text/css',headers:{'access-control-allow-origin':'https://other.test'},body:'h1{color:pink}'});
+    });
+    await page.route('https://cdn.example.org/v1/common.css',r=>r.fulfill({contentType:'text/css',
+      headers:{'access-control-allow-origin':'*'},body:'@supports (display:grid){html.site body.article h1{font-size:31px}}'}));
+    await page.route('https://cdn.example.org/cover.png',r=>r.abort());
+    await page.fill('#browseAddress','example.org/styled');
+    await page.click('#browseSubmit');
+    await page.waitForSelector('#browseReader h1');
+    const computed=e=>{const s=getComputedStyle(e);return [s.color,s.backgroundImage,s.fontSize];};
+    const expected=['rgb(18, 52, 86)','url("https://cdn.example.org/cover.png")','31px'];
+    assert.deepEqual(await page.locator('#browseReader h1').evaluate(computed),expected);
+    assert.equal(await page.textContent('#browseReader pre'),styled);
+    assert.match(await page.innerText('#browsePanel [role=alert]'),/CSS 2件/);
+    assert.ok(await page.isVisible('#browseSubmit'));
+    await page.click('#sourceScript');
+    await runFrame.locator('h1').waitFor();
+    assert.equal(await runFrame.locator('link[rel=stylesheet]').count(),0);
+    assert.deepEqual(await runFrame.locator('h1').evaluate(computed),expected);
+    assert.equal(cssRequests,1);
+    await page.click('#clearSource');
     await page.fill('#browseAddress','example.org/delayed');
     await page.click('#browseSubmit');
     const bridge=page.frames().find(f=>f.url().startsWith('https://script.google.com/'));
