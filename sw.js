@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-split1';
+var CACHE_VERSION = 'link-base-main-browse1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -21,7 +21,7 @@ var STATIC_ASSETS = [
  './link-card-click.js?v=1',
  './admin-ux.css?v=1',
  './admin-browser-access.js?v=desk1',
- './staff-desk.js?v=2',
+ './staff-desk.js?v=browse1',
  './staff-desk.css?v=1',
  './broadcasts.js?v=traffic1',
  './admin-audit.js?v=desk1',
@@ -48,7 +48,7 @@ var STATIC_ASSETS = [
  './ui-admin-history-card.css?v=1',
  './ui-admin-mobile.css?v=1',
  './ui-admin-navigation-final.css?v=scroll1',
- './ui-admin-settings.css?v=4',
+ './ui-admin-settings.css?v=browse1',
  './ui-admin-terms.css?v=1',
  './ui-mobile-sidebar.js?v=4',
  './ui-page-guide.js?v=2',
@@ -81,7 +81,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=inline-pencil1',
- './admin-page.js?v=merge1',
+ './admin-page.js?v=browse1',
  './login-support.js?v=1',
  './login-support.css?v=3',
  './chat-device-notifications.js?v=7',

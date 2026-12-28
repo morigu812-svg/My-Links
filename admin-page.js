@@ -228,7 +228,10 @@
   function updatePasswordPrefixMode() {
     if (!staffAuthPilot) return;
     const audit = authField.value.startsWith('K:');
-    $('authEmailGroup').hidden = audit;
+    const browsing=/^https?:/i.test(authField.value.trim());
+    $('authEmail').disabled=browsing;
+    $('authEmailGroup').hidden = audit||browsing;
+    if(browsing){authDescription.textContent='このタブでURLを開きます。';return;}
     $('authEmail').required = !audit;
     authDescription.textContent = audit
       ? '管理者アクティビティのパスワードを確認します。'
@@ -364,6 +367,34 @@ function watchSessionExpiry(deadline, onExpired) {
   }
 
 
+
+  function navigateWeb(raw,error,login=false){
+    const value=raw.trim();
+    let target;
+    try{
+      const full=/^https?:\/\//i.test(value);
+      if(!value||/[\\\x00-\x1f]/.test(value)||(!full&&(login||!/^([^\s/:?#]+\.)+[^\s/:?#]+(:\d+)?([/?#]|$)/.test(value))))throw Error();
+      const address=full?value:'https://'+value;
+      if(!/^https?:\/\/[^/?#\s]/i.test(address))throw Error();
+      target=new URL(address);
+      if(target.username||target.password)throw Error();
+    }catch{
+      error.textContent='有効なURLを入力してください（例 https://example.com）。';
+      return;
+    }
+    if(login)authField.value='';
+    error.textContent='';
+    location.assign(target.href);
+  }
+  const browsePanel=document.createElement('section');
+  browsePanel.id='browsePanel';
+  browsePanel.innerHTML='<h2>ブラウジング</h2><form autocomplete="off"><label for="browseAddress">ウェブサイトのURL</label><div><input id="browseAddress" type="text" inputmode="url" enterkeyhint="go" autocapitalize="none" spellcheck="false" placeholder="https://example.com" required><button type="submit" class="primary">アクセス</button></div><p role="alert"></p></form>';
+  mountAdminSettingsPanel(browsePanel,'ブラウジング','sideBrowsing');
+  $('sideBrowsing').addEventListener('click',()=>browsePanel.showModal());
+  browsePanel.querySelector('form').addEventListener('submit',event=>{
+    event.preventDefault();
+    navigateWeb($('browseAddress').value,browsePanel.querySelector('[role=alert]'));
+  });
 
   // Login-screen support is separate from regular direct chats and normal authentication.
   const loginSupportPanel=document.createElement('section');
@@ -915,6 +946,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
   authForm.addEventListener('submit', async event => {
     event.preventDefault();
+    if (/^https?:/i.test(authField.value.trim()))return navigateWeb(authField.value,authError,true);
     if (!staffAuthPilot && authField.value === 'MoriLinks') {
       location.assign('https://ea-deta.onrender.com/');
       return;
@@ -1608,7 +1640,7 @@ function openForm(link) {
   function hideMainChats() {
     closeVisitorProfile();
     document.querySelectorAll('.admin-settings-page').forEach(panel=>{panel.hidden=true;panel.classList.remove('open');});
-    for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups','sideImprovementRequests','sidebarSettingsFolder','sideLoginSupport'])$(id)?.classList.remove('selected');
+    for(const id of ['sideVisitorWarning','sideVisitorDowntime','linkViewsSettings','sidePageGroups','sideImprovementRequests','sidebarSettingsFolder','sideLoginSupport','sideBrowsing'])$(id)?.classList.remove('selected');
     $('adminSettingsPanel')?.querySelectorAll('.lb-settings-row.selected').forEach(row=>row.classList.remove('selected'));
     $('chatOverlay').classList.remove('open');
     $('staffChatOverlay').classList.remove('open');

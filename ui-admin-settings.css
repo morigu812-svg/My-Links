@@ -82,3 +82,10 @@ html body #finderWindow #adminSidebarCustomizePage .lb-sidebar-edit-head{border-
  html body #finderWindow .lb-settings-rows>.lb-settings-row{gap:10px!important;min-height:60px!important;padding:10px!important}
  html body #finderWindow #adminSidebarCustomizePage>.lb-sidebar-edit{max-height:calc(100dvh - 190px)}
 }
+
+#browsePanel form{max-width:680px;margin-top:26px}
+#browsePanel label{display:block;font-weight:600;margin-bottom:10px}
+#browsePanel form>div{display:flex;flex-wrap:wrap;gap:10px}
+#browsePanel #browseAddress{box-sizing:border-box;flex:1 1 235px;min-width:0;width:100%;padding:12px 14px;font-size:16px;border-radius:12px;color:inherit;background:rgba(128,140,155,.08);border:1px solid rgba(128,140,155,.45)}
+#browsePanel button.btn{min-height:46px;white-space:nowrap}
+#browsePanel [role=alert]{font-size:14px;overflow-wrap:anywhere}

@@ -38,7 +38,7 @@
   };
   const groups={
     'directory warning downtime recovery':'#sidebarManagementFolder','reports ban requests':'#sidebarReportsFolder',
-    'dashboard filters clicks logins security operations':'#sidebarLogsFolder','games music memos broadcast':'#sidebarOperationsFolder',
+    'dashboard filters clicks logins security operations':'#sidebarLogsFolder',
     'edit remove':'.lc-link-actions','staff direct':'#lbDeviceChatSettings'
   };
   function setup({owner=false,getToken,gas,mount,close}){
