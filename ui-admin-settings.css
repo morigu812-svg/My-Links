@@ -203,3 +203,13 @@ html body #browsePanel #browseReader .lb-source-runner[hidden]{display:none!impo
 
 /* Keep the last readable view in place while the sandbox lays out at full size. */
 html body #browsePanel #browseReader .lb-source-runner[inert]{position:absolute;inset:0;opacity:0;pointer-events:none}
+
+#browseReader form.lb-google-search{box-sizing:border-box;width:100%;max-width:720px;margin:0 auto;padding:18px 16px;background:var(--paper)!important;color:var(--text)!important}
+#browseReader .lb-google-search label{display:block;font:600 14px/1.5 system-ui;margin-bottom:8px}
+#browseReader .lb-google-search>div{align-items:center}
+#browseReader .lb-google-search #readerGoogleQuery{min-width:0;width:0;height:40px}
+@layer lb-browser {
+  html body #browsePanel #browseReader form.lb-google-search label{color:var(--text)!important;opacity:1!important;margin:0 0 8px}
+  html body #browsePanel #readerGoogleQuery::placeholder{color:var(--text)!important;opacity:.65!important}
+  html body #browsePanel #browseReader .lb-google-search>button{color:var(--blue)!important;margin-top:4px}
+}

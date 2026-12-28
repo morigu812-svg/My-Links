@@ -27,6 +27,7 @@ const root = path.resolve(__dirname, '../..');
       waiting:'<h1>読み込み前</h1><script>document.body.replaceChildren();window.draw=()=>document.body.innerHTML="<p>描画完了</p>"</script>',
       failed:'<h1>表示を維持</h1><script>document.body.replaceChildren();throw Error("startup failed")</script>'
     };
+    const googleHome='<form action="/search"><textarea name="q"></textarea><input name="hidden" value="skip"><button type="submit" name="btnK">Google 検索</button></form>';
     const requests=[];
     await page.addInitScript(()=>{if(location.hostname==='admin-scroll.test')sessionStorage.setItem('linkCoreAdminRoleProtocol','2');});
     await page.exposeFunction('captureRequest',args=>requests.push(args));
@@ -43,6 +44,19 @@ const root = path.resolve(__dirname, '../..');
           if(sample)return this.done({base:args[0],html:sample,host:'example.org'});
           if(args[0].endsWith('/styled'))return this.done({base:'https://www.example.org/docs/article',html:${JSON.stringify(styled)},host:'www.example.org'});
           await captureRequest(args);
+          const target=new URL(args[0]);
+          if(target.hostname==='www.google.com'||target.hostname==='google.co.jp'){
+            const q=target.searchParams.get('q');
+            if(q==='blocked')return this.fail(Error('HTTP 429'));
+            let html=${JSON.stringify(googleHome)};
+            if(q)html+='<h1>検索結果</h1><a href="https://example.org/item">記事</a>';
+            if(q==='bootstrap'||q==='realResults'){
+              html='<noscript><style>div{display:none}</style><meta content="0;url=/httpservice/retry/enablejs" http-equiv="refresh"></noscript>';
+              if(q==='realResults')html+='<a href="https://example.org/article"><h3>本文リンク</h3></a>';
+            }
+            if(q==='challenge')html='<form id="captcha-form">確認</form>';
+            return this.done({base:'https://www.google.com'+target.pathname,host:'www.google.com',html});
+          }
           if(args[0].endsWith('/deny'))return this.fail(new Error('取得先が HTTP 403 を返しました。'));
           if(args[0].endsWith('/delayed')){window.resolveLater=this.done;return;}
           if(args[0].endsWith('/dynamic'))return this.done({base:'https://www.example.org/docs/article',html:'<main></main><script src="app.js"><\\/script>',host:'www.example.org'});
@@ -248,6 +262,63 @@ const root = path.resolve(__dirname, '../..');
     assert.ok(await page.isVisible('#browseReader h1'));
     assert.match(await page.innerText('#browsePanel [role=alert]'),/元の表示/);
     await page.click('#clearSource');
+    // Only the query is forwarded. Google works in both previews with no
+    // permission to submit general forms or access the parent document.
+    await page.setViewportSize({width:390,height:760});
+    await page.fill('#browseAddress','google.co.jp/?hl=ja');
+    await page.click('#browseSubmit');
+    await page.waitForSelector('#readerGoogleQuery');
+    assert.ok(await page.locator('#readerGoogleQuery').evaluate(el=>el.clientWidth>100));
+    assert.equal(await page.textContent('#browseReader pre'),googleHome);
+    await page.fill('#readerGoogleQuery','大阪 & C++');
+    await page.click('.lb-google-search button.primary');
+    await page.waitForSelector('#browseReader h1');
+    assert.equal(requests.at(-1)[0],'https://www.google.com/search?q=%E5%A4%A7%E9%98%AA+%26+C%2B%2B');
+    assert.equal(await page.inputValue('#readerGoogleQuery'),'大阪 & C++');
+    await page.fill('#readerGoogleQuery','query2');
+    await page.press('#readerGoogleQuery','Enter');
+    await page.waitForFunction(()=>document.querySelector('#browseAddress').value.endsWith('?q=query2'));
+    await page.click('#sourceScript');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    const query=runFrame.locator('textarea[name=q]');
+    await query.fill('日本語');
+    await query.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#browseAddress').value.endsWith('?q=%E6%97%A5%E6%9C%AC%E8%AA%9E'));
+    await page.waitForSelector('#browseReader h1');
+    assert.equal(await page.locator('.lb-source-runner').count(),0);
+    await page.click('#sourceScript');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    await query.fill('blocked');
+    await runFrame.locator('button').click();
+    await page.getByText(/HTTP 429/).waitFor();
+    assert.equal(await page.inputValue('#readerGoogleQuery'),'blocked');
+    assert.ok(await page.isHidden('#sourceActions'));
+    await page.context().route('https://www.google.com/search**',r=>r.fulfill({body:'検索テスト'}));
+    const googleTab=page.waitForEvent('popup');
+    await page.click('.lb-google-search button.primary');
+    const direct=await googleTab;
+    await direct.waitForURL('https://www.google.com/search?q=blocked');
+    await direct.close();
+    await page.fill('#browseAddress','www.google.com/search?q=challenge');
+    await page.click('#browseSubmit');
+    await page.getByText(/Google側で確認/).waitFor();
+    assert.equal(await page.inputValue('#readerGoogleQuery'),'challenge');
+    await page.fill('#browseAddress','www.google.com/search?q=bootstrap');
+    await page.click('#browseSubmit');
+    await page.getByText(/Googleから検索結果を取得できませんでした/).waitFor();
+    assert.equal(await page.inputValue('#readerGoogleQuery'),'bootstrap');
+    assert.ok(await page.isHidden('#sourceActions'));
+    await page.fill('#browseAddress','www.google.com/search?q=realResults');
+    await page.click('#browseSubmit');
+    await page.getByText('本文リンク',{exact:true}).waitFor();
+    assert.equal(await page.getAttribute('#browseReader a','href'),'https://example.org/article');
+    const openGoogle=page.waitForEvent('popup');
+    await page.fill('#readerGoogleQuery','direct search');
+    await page.getByRole('button',{name:'Googleで直接検索 ↗'}).click();
+    const newGoogle=await openGoogle;
+    await newGoogle.waitForURL('https://www.google.com/search?q=direct+search');
+    await newGoogle.close();
+    await page.setViewportSize({width:1366,height:768});
     await page.fill('#browseAddress','example.org/delayed');
     await page.click('#browseSubmit');
     const bridge=page.frames().find(f=>f.url().startsWith('https://script.google.com/'));

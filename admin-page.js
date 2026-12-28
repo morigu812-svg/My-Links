@@ -439,7 +439,7 @@ function watchSessionExpiry(deadline, onExpired) {
       <h2>HTMLを取得して表示</h2>
       <p>URLを入力して「取得して表示」を押すと、ページがここに開きます。「HTMLを見る」で元のコードも確認できます。ログイン情報や認証コードを含むURLは入力しないでください。</p>
       <label class="lb-run-option"><input id="runOnFetch" type="checkbox" autocomplete="off">取得時にJavaScriptを実行</label>
-      <p class="lb-source-note">今回のページだけで実行します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。ログインやフォーム送信は使えません。</p>
+      <p class="lb-source-note">今回のページだけで実行します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。Google検索以外のフォーム送信やログインは使えません。</p>
       <p class="lb-source-note">Google Apps Script（GAS）で公開HTTPSページを5MBまで取得します。外部CSSはブラウザとGASで取得し、最大12件をページに組み込みます。画像はブラウザから読み込みます。</p>
       <button id="sourceChoose" type="button">ファイルを選択</button>
       <input id="sourceFile" type="file" hidden aria-label="HTMLまたはWebアーカイブ">
@@ -505,7 +505,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const source=browseMode.value==='source';
     $('sourceGuide').hidden=!source||open;
     if(open)$('runOnFetch').checked=false;
-    $('sourceActions').hidden=!source||!open;
+    $('sourceActions').hidden=!source||!open||!reader.querySelector('.lb-source-code');
     const running=source&&open&&reader.querySelector('.lb-source-runner');
     const preview=running||(source&&open&&reader.querySelector('.lb-source-page'));
     $('sourceScript').hidden=!(source&&open&&reader.firstElementChild?.dataset.sourceBase);
@@ -916,13 +916,63 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return source+decoder.decode();
   }
-  function showGoogleSearch(){
+  function isGoogleSearch(url){
+    return url.protocol==='https:'&&!url.port&&
+      ['google.com','www.google.com','google.co.jp','www.google.co.jp'].includes(url.hostname)&&
+      ['/','/webhp','/search'].includes(url.pathname);
+  }
+  function googleNotice(result){
+    const url=new URL(result.base||'https://www.google.com/');
+    if(url.hostname.startsWith('consent.google.')||url.pathname.startsWith('/sorry/')||
+       /id=["']captcha-form["']|action=["'][^"']*\/sorry\//i.test(result.html))
+      return 'Google側で確認が必要です。';
+    // A successful HTTP response may only contain a JS bootstrap page.
+    // Its noscript block can include styles before the refresh directive.
+    if(/\/httpservice\/retry\/enablejs/i.test(result.html)){
+      const template=document.createElement('template');
+      template.innerHTML=result.html;
+      if(!template.content.querySelector('#search h3, #rso h3, a h3, h3 a'))
+        return 'Googleから検索結果を取得できませんでした。';
+    }
+    return '';
+  }
+  function searchGoogle(query){
+    if(typeof query!=='string'||!query.trim()||query.length>2048||browseMode.value!=='source')return;
+    const url=new URL('https://www.google.com/search');
+    url.searchParams.set('q',query.trim());
+    resetReader();
+    readWebsite(url);
+  }
+  function googleForm(target,inside){
     const form=document.createElement('form');
+    form.className='lb-google-search';
+    form.autocomplete='off';
     form.action='https://www.google.com/search';
     form.method='get';form.target='_blank';form.rel='noopener noreferrer';
-    form.innerHTML='<label for="readerGoogleQuery">Googleで検索</label><div><input id="readerGoogleQuery" name="q" type="search" placeholder="検索キーワード" required><button type="submit" class="btn primary">検索</button></div><p>検索結果はGoogleの新しいタブで開きます。</p>';
-    reader.replaceChildren(form);reader.hidden=false;
-    browseStatus.textContent='Googleのトップページは外部から本文を読み取れないため、LINK BASEの検索欄を表示しています。';
+    form.setAttribute('role','search');
+    form.innerHTML='<label for="readerGoogleQuery">Googleで検索</label><div><input id="readerGoogleQuery" name="q" type="search" enterkeyhint="search" maxlength="2048" placeholder="検索キーワード" required><button type="submit" class="btn primary">検索</button></div>';
+    const field=form.elements.namedItem('q');
+    field.value=target.searchParams.get('q')||'';
+    if(inside){
+      const direct=document.createElement('button');
+      direct.type='submit';
+      direct.textContent='Googleで直接検索 ↗';
+      form.append(direct);
+      form.onsubmit=event=>{
+        if(event.submitter===direct)return;
+        event.preventDefault();
+        searchGoogle(field.value);
+      };
+    }else{
+      form.querySelector('button').textContent='Googleで検索 ↗';
+    }
+    return form;
+  }
+  function showGoogleSearch(target,message){
+    reader.replaceChildren(googleForm(target,false));
+    reader.hidden=false;
+    browseStatus.textContent=message+' 検索結果はGoogleの新しいタブで開きます。';
+    updateTools();
   }
   function showSource(code,name){
     if(!code.trim())throw Error('HTMLが空です。');
@@ -942,7 +992,28 @@ function watchSessionExpiry(deadline, onExpired) {
   const styledPages=new WeakMap();
   // Serialized into the opaque sandbox before the first remote script. No parent
   // storage, cookies, URL, DOM or credentials are copied into the frame.
-  function sourceEnvironment(){
+  function sourceEnvironment(google){
+    // Handle only an explicit search in Google's visible query field. Never
+    // forward arbitrary forms, destinations, cookies or hidden input values.
+    if(google){
+      function sendSearch(event,field){
+        if(!event.isTrusted||!field?.getClientRects().length||!field.value.trim())return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        parent.postMessage({type:'lb-google-query',query:field.value},'*');
+      }
+      const selector='input[name="q"]:not([type="hidden"]),textarea[name="q"]';
+      addEventListener('keydown',event=>{
+        if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229&&!event.shiftKey&&event.target.matches?.(selector))
+          sendSearch(event,event.target);
+      },true);
+      addEventListener('click',event=>{
+        const button=event.target.closest?.('input[type="submit"],button[type="submit"],button[name="btnK"]');
+        if(button&&button.name!=='btnI')sendSearch(event,button.form?.querySelector(selector));
+      },true);
+      addEventListener('submit',event=>sendSearch(event,event.target.querySelector(selector)),true);
+    }
+
     for(const name of ['localStorage','sessionStorage']){
       try{if(window[name])continue;}catch{}
       try{
@@ -1044,7 +1115,8 @@ function watchSessionExpiry(deadline, onExpired) {
       browseStatus.textContent='このページはJavaScript実行に対応していません。';
       return;
     }
-    // Never add allow-same-origin. Only frame-specific paint signals are accepted.
+    // Keep the frame opaque. Search is limited to the selected Google page.
+    const google=wrap.dataset.googleSearch==='true'&&isGoogleSearch(base);
     frame.className='lb-source-runner';
     frame.title='JavaScriptプレビュー ・ '+base.hostname;
     frame.setAttribute('sandbox','allow-scripts');
@@ -1061,7 +1133,7 @@ function watchSessionExpiry(deadline, onExpired) {
     baseTag.href=base.href;
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
       '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+
-      '<script>('+sourceEnvironment.toString()+')()<\/script>'+(styledPages.get(wrap)||code.textContent);
+      '<script>('+sourceEnvironment.toString()+')('+google+')<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     let deadline,loaded=false;
@@ -1079,8 +1151,13 @@ function watchSessionExpiry(deadline, onExpired) {
       },12000);
       updateTools();
     }
-    function onPaint(event){
+    function onRunnerMessage(event){
       if(!frame.isConnected||event.source!==frame.contentWindow||event.origin!=='null'||frame.hidden)return;
+      if(google&&event.data?.type==='lb-google-query'){
+        if(!frame.hasAttribute('inert')&&document.activeElement===frame&&navigator.userActivation?.isActive)
+          searchGoogle(event.data.query);
+        return;
+      }
       if(event.data==='lb-source-empty'){
         if(!frame.hasAttribute('inert'))waitForPaint();
         return;
@@ -1096,11 +1173,11 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     disposeRunner=()=>{
       clearTimeout(deadline);
-      window.removeEventListener('message',onPaint);
+      window.removeEventListener('message',onRunnerMessage);
       frame.onload=null;
       disposeRunner=null;
     };
-    window.addEventListener('message',onPaint);
+    window.addEventListener('message',onRunnerMessage);
     frame.onload=()=>{
       if(!frame.isConnected)return;
       if(loaded){
@@ -1132,6 +1209,7 @@ function watchSessionExpiry(deadline, onExpired) {
   async function previewSource(result,target,controller,runScript){
     const name=result.host||target.hostname;
     const address=webAddress(result.base,target.href)||target.href;
+    const google=isGoogleSearch(target)&&isGoogleSearch(new URL(address));
     let prepared,styles;
     if(/<link\b|@import\b/i.test(result.html)){
       const css=new AbortController();
@@ -1161,6 +1239,7 @@ function watchSessionExpiry(deadline, onExpired) {
     preview.className='lb-source-page';
     if(prepared&&styles.count)styledPages.set(wrap,prepared.documentElement.outerHTML);
     wrap.dataset.sourceBase=address;
+    if(google)wrap.dataset.googleSearch='true';
     wrap.append(pre,preview);
     reader.replaceChildren(wrap);
     const status=browseStatus.textContent+' ・ GASで取得'+(styles?.count?' ・ CSS '+styles.count+'件を適用':'');
@@ -1174,13 +1253,29 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       pre.hidden=true;
       updateTools();
+      // Use a trusted form outside remote styles instead of a disabled copy.
+      if(google){
+        for(const field of prepared.querySelectorAll('form input[name="q"],form textarea[name="q"]')){
+          field.closest('form').querySelectorAll('input[type="submit"]').forEach(button=>button.remove());
+          field.remove();
+        }
+      }
       const rendered=renderReader(prepared,address,controller,true,preview);
+      if(google&&preview.firstElementChild)preview.prepend(googleForm(target,true));
       if(runScript&&preview.firstElementChild)startSourceScript();
       const partial=await rendered;
       if(reading===controller&&(partial||styles?.partial)&&browseStatus.textContent===status)
         browseStatus.textContent+='（一部の装飾を省略）';
     }catch{
       if(reading!==controller)return;
+      if(google){
+        preview.replaceChildren(googleForm(target,true));
+        pre.hidden=true;
+        browseStatus.textContent='検索結果を表示できないときは「Googleで直接検索」を押してください。';
+        updateTools();
+        if(runScript)startSourceScript();
+        return;
+      }
       preview.remove();
       pre.hidden=false;
       browseStatus.textContent='静的な本文が見つかりません。「JavaScriptを実行」で表示できる場合があります。';
@@ -1260,15 +1355,21 @@ function watchSessionExpiry(deadline, onExpired) {
         const result=await serverCall('fetchPublicHtml',target.href);
         if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
         if(typeof result?.html!=='string'||!result.html.trim())throw Error('HTMLが空です。');
+        const notice=isGoogleSearch(target)&&googleNotice(result);
+        if(notice){
+          showGoogleSearch(target,notice);
+          return;
+        }
         await previewSource(result,target,controller,runScript);
       }catch(error){
         if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
-        browseStatus.textContent=(error.message||'HTMLを取得できませんでした。').replace(/^(?:Exception|Error):\s*/,'');
+        const reason=(error.message||'HTMLを取得できませんでした。').replace(/^(?:Exception|Error):\s*/,'');
+        if(isGoogleSearch(target))showGoogleSearch(target,reason);
+        else browseStatus.textContent=reason;
       }
       return;
     }
-    if(['google.com','www.google.com','google.co.jp','www.google.co.jp'].includes(target.hostname)&&
-        target.pathname==='/'&&!target.port&&!target.search&&!target.hash)return showGoogleSearch();
+    if(isGoogleSearch(target))return showGoogleSearch(target,'簡易表示です。');
     const controller=reading=new AbortController();
     const timer=setTimeout(()=>controller.abort(),15000);
     browseStatus.textContent='ページを読み込んでいます…';
