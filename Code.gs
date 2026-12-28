@@ -8335,3 +8335,71 @@ function reviewConversation_(peer,p,admin,token,registered) {
   return ['send','markRead'].includes(p.operation)?reviewLock_(work):work();
 }
 
+// Public HTML only. Never forward browser credentials, headers or the admin token.
+function fetchPublicHtml(url,adminToken) {
+  requireAdmin_(adminToken);
+  const page=htmlSourceUrl_(url);
+  reviewLock_(()=>{
+    const cache=CacheService.getScriptCache();
+    const key='LB_HTML_'+Math.floor(Date.now()/60000);
+    const user=key+'_'+(deskMemberId_(adminToken)||adminToken);
+    const total=Number(cache.get(key)),used=Number(cache.get(user));
+    if(total>=60||used>=12)throw Error('HTML取得が集中しています。1分後に再度お試しください。');
+    cache.put(key,String(total+1),65);
+    cache.put(user,String(used+1),65);
+  });
+  return readPublicHtml_(page);
+}
+
+function htmlSourceUrl_(value) {
+  const invalid=()=>{throw Error('公開サイトのHTTPS URLを指定してください。');};
+  if(typeof value!=='string'||value.length>2048||/[\s\\\x00-\x1f\x7f]/.test(value))invalid();
+  const m=/^https:\/\/([a-z0-9.-]+)(?::443)?([/?][^#]*)?(?:#.*)?$/i.exec(value);
+  if(!m)invalid();
+  const host=m[1].toLowerCase(),labels=host.split('.');
+  if(host.length>253||labels.length<2||labels.some(x=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))||
+     !/^(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/.test(labels.pop())||
+     /\.(?:local|localhost|internal|intranet|arpa|invalid|test|onion|lan|home|corp|localdomain)$/.test(host))invalid();
+  const path=m[2]||'/';
+  return {host,url:'https://'+host+(path[0]==='?'?'/':'')+path};
+}
+
+function readPublicHtml_(page) {
+  const seen=new Set();
+  for(let step=0;step<=4;step++){
+    if(seen.has(page.url))break;
+    seen.add(page.url);
+    let res;
+    try{
+      res=UrlFetchApp.fetch(page.url,{method:'get',followRedirects:false,validateHttpsCertificates:true,
+        muteHttpExceptions:true,headers:{Accept:'text/html,application/xhtml+xml,text/plain;q=0.8'}});
+    }catch(e){throw Error('GASからサイトに接続できませんでした。');}
+    const status=res.getResponseCode(),headers=res.getHeaders();
+    const header=name=>String(headers[Object.keys(headers).find(k=>k.toLowerCase()===name)]||'');
+    if([301,302,303,307,308].includes(status)){
+      let next=header('location').trim();
+      if(!next)throw Error('転送先がありません。');
+      const base=page.url.split('?')[0];
+      if(next.startsWith('//'))next='https:'+next;
+      else if(next.startsWith('/'))next='https://'+page.host+next;
+      else if(next.startsWith('?'))next=base+next;
+      else if(!/^[a-z][a-z0-9+.-]*:/i.test(next))next=base.slice(0,base.lastIndexOf('/')+1)+next;
+      page=htmlSourceUrl_(next);
+      continue;
+    }
+    if(status<200||status>=300)throw Error('取得先が HTTP '+status+' を返しました。');
+    const type=header('content-type');
+    if(!/^(text\/(html|plain)|application\/xhtml\+xml)(\s*;|$)/i.test(type))throw Error('HTML形式のページではありません。');
+    const limit=5*1024*1024;
+    if(Number(header('content-length'))>limit||res.getContent().length>limit)throw Error('GASで取得できるHTMLは5MBまでです。');
+    let html=res.getContentText();
+    const charset=/charset\s*=\s*["']?([a-z0-9._-]+)/i.exec(type)||
+      /<meta\b[^>]*?charset\s*=\s*["']?([a-z0-9._-]+)/i.exec(html.slice(0,2048));
+    if(charset&&!/^utf-?8$/i.test(charset[1])){
+      try{html=res.getContentText(charset[1]);}catch(e){}
+    }
+    if(!html.trim())throw Error('HTMLが空です。');
+    return {host:page.host,html};
+  }
+  throw Error('ページの転送が多すぎます。最終ページのURLを指定してください。');
+}

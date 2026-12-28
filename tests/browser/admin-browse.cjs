@@ -12,8 +12,28 @@ const root = path.resolve(__dirname, '../..');
   });
   try {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    const source='<!DOCTYPE html><html><head><title>例</title></head><body><script>window.bad=1</script><img src="https://sample.test/never"><div>本文</div></body></html>';
+    const requests=[];
+    await page.addInitScript(()=>{if(location.hostname==='admin-scroll.test')sessionStorage.setItem('linkCoreAdminRoleProtocol','2');});
+    await page.exposeFunction('captureRequest',args=>requests.push(args));
+    const gasMock=`<script>
+      const runner={
+        withSuccessHandler(fn){this.done=fn;return this;},
+        withFailureHandler(fn){this.fail=fn;return this;},
+        async fetchPublicHtml(...args){
+          await captureRequest(args);
+          if(args[0].endsWith('/deny'))return this.fail(new Error('取得先が HTTP 403 を返しました。'));
+          if(args[0].endsWith('/delayed')){window.resolveLater=this.done;return;}
+          this.done({html:${JSON.stringify(source).replaceAll('<','\\u003c')},host:'example.org'});
+        }
+      };
+      window.google={script:{run:runner}};
+    </script>`;
+    const bridgeHTML=fs.readFileSync(path.join(root,'bridge.html'),'utf8')
+      .replace('https://link-base2.onrender.com','https://admin-scroll.test').replace('<body>','<body>'+gasMock);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
+      if(url.hostname==='script.google.com')return route.fulfill({contentType:'text/html; charset=utf-8',body:bridgeHTML});
       if (url.hostname !== 'admin-scroll.test') return route.abort();
       const file = path.resolve(root, url.pathname.slice(1));
       if (!file.startsWith(root + path.sep)) return route.abort();
@@ -37,6 +57,7 @@ const root = path.resolve(__dirname, '../..');
     await page.waitForURL('https://example.org/login?q=1#abc');
     await page.goto('https://admin-scroll.test/admin.html',{waitUntil:'domcontentloaded'});
     await page.evaluate(()=>{
+      sessionStorage.setItem('linkCoreAdminToken','fixture-admin');
       document.getElementById('authGate').style.display='none';
       const finder=document.getElementById('finderWindow');
       finder.hidden=false;finder.classList.remove('hidden');finder.style.display='flex';
@@ -52,13 +73,13 @@ const root = path.resolve(__dirname, '../..');
     await page.click('#sideBrowsing');
     // Inspect the response, including scripts, without activating any markup.
     let unexpected=0;
-    const source='<!DOCTYPE html><html><head><title>例</title></head><body><script>window.bad=1</script><img src="https://sample.test/never"><div>本文</div></body></html>';
     await page.route('https://sample.test/never',r=>{unexpected++;return r.abort();});
-    await page.route('https://example.org/source',r=>r.fulfill({headers:{'access-control-allow-origin':'*'},contentType:'text/html; charset=utf-8',body:source}));
+    await page.route('https://example.org/source',r=>{unexpected++;return r.abort();});
     await page.click('[data-start-mode=source]');
-    await page.fill('#browseAddress','example.org/source');
+    await page.fill('#browseAddress','example.org/source#private');
     await page.click('#browseSubmit');
     assert.equal(await page.textContent('#browseReader .lb-source-code'),source);
+    assert.deepEqual(requests,[['https://example.org/source','fixture-admin']]);
     assert.equal(await page.locator('#browseReader script,#browseReader img').count(),0);
     assert.equal(await page.evaluate(()=>window.bad),undefined);
     const saved=page.waitForEvent('download');
@@ -71,10 +92,15 @@ const root = path.resolve(__dirname, '../..');
     await page.click('#browseTabs .lb-tab:not(.active) button:last-child');
     await page.click('#clearSource');
     assert.equal(await page.locator('#browseReader pre').count(),0);
-    await page.route('https://example.org/nocors',r=>r.fulfill({headers:{'access-control-allow-origin':'https://different.test'},body:'not readable',contentType:'text/html'}));
-    await page.fill('#browseAddress','example.org/nocors');
+    await page.fill('#browseAddress','example.org/delayed');
     await page.click('#browseSubmit');
-    await page.getByText(/CORS/).waitFor();
+    const bridge=page.frames().find(f=>f.url().startsWith('https://script.google.com/'));
+    await bridge.waitForFunction(()=>window.resolveLater!==undefined);
+    await page.fill('#browseAddress','example.org/deny');
+    await page.click('#browseSubmit');
+    await page.getByText(/HTTP 403/).waitFor();
+    await bridge.evaluate(()=>window.resolveLater({html:'late',host:'example.org'}));
+    assert.ok(await page.isHidden('#browseReader'));
     assert.ok(await page.isVisible('#sourceChoose'));
     assert.equal(await page.getAttribute('#browseOriginal','target'),'_blank');
     const choose=(name,buffer)=>page.setInputFiles('#sourceFile',{name,mimeType:'application/octet-stream',buffer});

@@ -160,7 +160,7 @@
       const i=method==='authenticateAdmin'?2:1;
       args[i]={...args[i],staffDevice:window.LinkBaseStaffDesk.device()};
     }
-    const protectedMethods = ['submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'renameLinkFolder', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
+    const protectedMethods = ['fetchPublicHtml','submitImprovementRequest','getMyImprovementRequests','uploadLinkThumbnail', 'uploadBgmMp3', 'authenticateVisitorFromAdmin', 'attachAdminActivitySession', 'recordAdminActivities', 'getLogDashboard', 'getLinkPageGroups', 'setLinkPageGroup', 'getSecurityEvents', 'getFilterAccessSummary', 'getFilterAccessActivitySummary', 'mergeFilterAccessNames', 'requestVisitorSchoolCorrection', 'requestVisitorFilterCorrection', 'requestVisitorSchoolAndFilterCorrection', 'getVisitorDirectory', 'getClickBrowserNames', 'getOnlineVisitors', 'getBanVisitors', 'getBanAppeals', 'sendChatReply', 'getChatRealtimeSession', 'getLinks', 'getOfficialLinks', 'saveLink', 'renameLinkFolder', 'deleteLink', 'getLinkReports', 'markLinkReportChecked', 'getLinkOperationLogs', 'getVisitorLoginLogs', 'getVisitorCounterStats', 'deleteVisitorLoginLog', 'deleteVisitorLoginLogs', 'saveOfficialLink', 'deleteOfficialLink', 'authenticateMemo', 'getMemos', 'saveMemo', 'deleteMemo', 'getAdminVisitorChatRead', 'markAdminVisitorChatRead', 'getChatMessages', 'deleteVisitorChatMessage', 'getChatScreenshot', 'sendChatMessage', 'sendChatScreenshot', 'sendChatHtmlDocument', 'getChatHtmlDocument', 'getStaffChatMessages', 'getStaffChatAttachment', 'setStaffNickname', 'sendStaffChatMessage', 'markStaffChatRead', 'sendStaffChatAttachment', 'startStaffChatLargeUpload', 'appendStaffChatLargeUploadChunk',
         'finishStaffChatLargeUpload', 'getStaffChatAttachmentChunk', 'deleteStaffChatMessage', 'visitorDirectChatProxy', 'getVisitorIdentityRecovery', 'approveVisitorIdentityRecovery', 'getClickLogs', 'setVisitorBan', 'setClickBrowserName', 'deleteClickLogs', 'deleteClickLog', 'getTrash', 'restoreTrash', 'deleteTrashPermanently', 'emptyTrash', 'diagnoseLinks', 'logoutAllBrowsers', 'logoutAllVisitors', 'getVisitorDowntime', 'saveVisitorDowntime', 'getVisitorWarning', 'setVisitorWarning', 'adminLoginSupport', 'listPreLoginSupportBrowsers', 'getLinkViewCounts', 'setLinkViewVisibility', 'logoutCurrentSession'];
     if(method==='getChatMessages' && args[0]?.summary===true){
       // Keep the token first for compatibility with the previous GAS deployment.
@@ -437,7 +437,8 @@ function watchSessionExpiry(deadline, onExpired) {
     </section>
     <section id="sourceGuide" hidden>
       <h2>HTMLを取得</h2>
-      <p>上の欄にURLを入力すると、サイトが返すHTMLを取得します。直接取得できないページは、ブラウザで保存したファイルを選んでください。</p>
+      <p>公開ページのURLを入力すると、Google Apps Script（GAS）が最初のHTMLを取得します。ログイン情報や認証コードを含むURLは入力しないでください。</p>
+      <p class="lb-source-note">HTTPSの公開ページに対応しています。GASでは5MBまで取得でき、JavaScriptは実行しません。</p>
       <button id="sourceChoose" type="button">ファイルを選択</button>
       <input id="sourceFile" type="file" hidden aria-label="HTMLまたはWebアーカイブ">
       <p class="lb-source-note">HTML・テキストは16MBまで、SafariのWebアーカイブは100MBまで。ファイルは端末内で読み取ります。</p>
@@ -917,6 +918,10 @@ function watchSessionExpiry(deadline, onExpired) {
   async function readWebsite(target,remember=true){
     const sourceOnly=browseMode.value==='source';
     if(!currentTab)return;
+    if(sourceOnly){
+      if(target.protocol==='http:')target.protocol='https:';
+      target.hash='';
+    }
     if(remember&&currentTab.history[currentTab.position]!==target.href){
       currentTab.history.splice(currentTab.position+1);
       currentTab.history.push(target.href);
@@ -927,7 +932,23 @@ function watchSessionExpiry(deadline, onExpired) {
     currentTab.title=target.hostname;
     updateTools();
     original.href=target.href;original.hidden=false;original.target=sourceOnly?'_blank':'_self';
-    if(!sourceOnly&&['google.com','www.google.com','google.co.jp','www.google.co.jp'].includes(target.hostname)&&
+    if(sourceOnly){
+      const controller=reading=new AbortController();
+      const token=adminSession.getItem(ADMIN_TOKEN_KEY);
+      browseStatus.textContent='GASでHTMLを取得しています…';
+      try{
+        const result=await serverCall('fetchPublicHtml',target.href);
+        if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
+        if(typeof result?.html!=='string'||!result.html.trim())throw Error('HTMLが空です。');
+        showSource(result.html,result.host||target.hostname);
+        browseStatus.textContent+=' ・ GASで取得';
+      }catch(error){
+        if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
+        browseStatus.textContent=(error.message||'HTMLを取得できませんでした。').replace(/^(?:Exception|Error):\s*/,'');
+      }
+      return;
+    }
+    if(['google.com','www.google.com','google.co.jp','www.google.co.jp'].includes(target.hostname)&&
         target.pathname==='/'&&!target.port&&!target.search&&!target.hash)return showGoogleSearch();
     const controller=reading=new AbortController();
     const timer=setTimeout(()=>controller.abort(),15000);
@@ -941,15 +962,8 @@ function watchSessionExpiry(deadline, onExpired) {
       if(!response.ok){message='アクセス先がHTTP '+response.status+' を返しました。';throw Error();}
       const type=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
       message='本文を読み取れませんでした。';
-      if(sourceOnly&&type&&!['text/html','application/xhtml+xml','text/plain'].includes(type)){
-        message='HTML形式のページではありません。';throw Error();
-      }
-      const source=await readLimited(response,sourceOnly?16*1024*1024:5000000);
+      const source=await readLimited(response,5000000);
       if(reading!==controller)return;
-      if(sourceOnly){
-        if(!source.trim()){message='HTMLが空です。';throw Error();}
-        return showSource(source,new URL(response.url||address.href).hostname);
-      }
       const template=document.createElement('template');
       if(['text/html','application/xhtml+xml'].includes(type)||(!type&&/^\s*</.test(source))){
         template.innerHTML=source;
@@ -972,9 +986,9 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch(error){
       if(reading!==controller)return;
       if(controller.signal.aborted)message='読み込みがタイムアウトしました。';
-      else if(error instanceof RangeError)message=sourceOnly?'HTMLが16MBを超えています。':'本文が5MBを超えています。';
+      else if(error instanceof RangeError)message='本文が5MBを超えています。';
       else if(!navigator.onLine)message='ネットワークに接続されていません。';
-      browseStatus.textContent=message+(sourceOnly?' 保存したファイルからも取得できます。':' 元のページを開いてください。');
+      browseStatus.textContent=message+' 元のページを開いてください。';
     }finally{clearTimeout(timer);}
   }
   browsePanel.querySelector('form').addEventListener('submit',event=>{

@@ -1,0 +1,50 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const cache=new Map(),requests=[],queue=[];
+const context={
+  requireAdmin_:token=>{if(token!=='admin')throw Error('no session');},
+  deskMemberId_:()=> 'member',
+  reviewLock_:fn=>fn(),
+  CacheService:{getScriptCache:()=>({get:key=>cache.get(key)||null,put:(key,value)=>cache.set(key,value)})},
+  UrlFetchApp:{fetch(url,options){
+    requests.push(url);
+    assert.equal(options.followRedirects,false);
+    assert.equal(options.validateHttpsCertificates,true);
+    assert.equal(options.method,'get');
+    assert.deepEqual(Object.keys(options.headers),['Accept']);
+    return queue.shift();
+  }},
+  Date:{now:()=>100000}
+};
+const gs=fs.readFileSync('Code.gs','utf8');
+vm.runInNewContext(gs.slice(gs.indexOf('function fetchPublicHtml(')),context);
+const read=(url='https://example.org/')=>context.fetchPublicHtml(url,'admin');
+const response=(status,headers,body='hello')=>({
+  getHeaders:()=>headers,getResponseCode:()=>status,getContent:()=>Buffer.from(body),
+  getContentText:enc=>enc==='Shift_JIS'?'日本語':body
+});
+assert.throws(()=>context.fetchPublicHtml('https://example.org/',null),/session/);
+for(const url of ['http://example.org','https://localhost','https://127.0.0.1','https://[::1]','https://example.org:8080/',
+  'https://user@example.org','https://server.local','https://example.org\\@other.org','https://example.org\n','file:///etc','https://long.org/'+'x'.repeat(2050)]){
+  assert.throws(()=>read(url),/HTTPS/);
+}
+assert.equal(requests.length,0);
+queue.push(response(302,{Location:'//www.example.org/dir/a'}),response(301,{location:'next?q=1'}),
+  response(200,{'Content-Type':'text/html; charset=UTF-8'},'<script>example()</script>'));
+assert.equal(read('https://Example.org/#ignore').html,'<script>example()</script>');
+assert.deepEqual(requests,['https://example.org/','https://www.example.org/dir/a','https://www.example.org/dir/next?q=1']);
+queue.push(response(302,{Location:'https://example.internal/'}));
+assert.throws(()=>read(),/HTTPS/);
+assert.equal(requests.length,4);
+queue.push(response(302,{Location:'/'}));
+assert.throws(()=>read(),/転送/);
+queue.push(response(200,{'content-type':'text/html'},'<meta charset=Shift_JIS>'));
+assert.equal(read().html,'日本語');
+queue.push(response(403,{}),response(200,{'Content-Type':'image/png'}),response(200,{'Content-Type':'text/html','Content-Length':'6500000'}));
+assert.throws(()=>read(),/403/);
+assert.throws(()=>read(),/HTML形式/);
+assert.throws(()=>read(),/5MB/);
+cache.set('LB_HTML_1_member','12');
+assert.throws(()=>read(),/1分/);
+assert.match(fs.readFileSync('bridge.html','utf8'),/'fetchPublicHtml'/);
+console.log('PASS HTML source access, redirects, response types, encoding and quota');
