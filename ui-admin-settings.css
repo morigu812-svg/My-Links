@@ -96,7 +96,7 @@ html body #browsePanel button:hover{background:var(--hover)!important}
 html body #browsePanel button:disabled{opacity:.38;cursor:default}
 html body #browsePanel :is(.lb-window-actions button,.lb-address-row button:not(#browseSubmit)){width:34px;padding:0;font-size:23px!important}
 html body #browsePanel :is(#sourceChoose,#browseSubmit,#browseReader button.primary){padding:0 18px;height:38px;border-radius:24px!important;background:#175bbb!important;color:#fff!important}
-html body #browsePanel #sourceActions button,html body #browsePanel .lb-browser-info button{background:var(--surface)!important;color:var(--blue)!important}
+html body #browsePanel #sourceActions button{background:var(--surface)!important;color:var(--blue)!important}
 }
 
 /* The browser owns the viewport while its native dialog is open. */
@@ -115,8 +115,19 @@ html body #browsePanel:not([open]),html body #browsePanel [hidden]{display:none!
 #browsePanel svg{display:block;flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linejoin:round;stroke-linecap:round}
 #browsePanel .lb-tabs{display:flex;align-items:center;gap:6px;background:var(--tabs)!important;padding:calc(5px + env(safe-area-inset-top)) 8px 0;min-height:43px}
 #browsePanel .lb-browser-brand{display:flex;align-items:center;gap:7px;padding:0 10px 4px 4px;font-size:11px;font-weight:700;letter-spacing:.06em}
-#browsePanel .lb-browser-brand span{display:grid;place-items:center;width:26px;height:26px;border-radius:8px!important;color:#fff!important;background:#2659af!important;letter-spacing:0}
-#browsePanel #browseTitle{min-width:0;max-width:min(52vw,460px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;align-self:stretch;padding:9px 20px;background:var(--paper)!important;border-radius:12px 12px 0 0!important;font-weight:550}
+#browsePanel .lb-browser-brand img{display:block;border-radius:7px;object-fit:contain}
+#browsePanel .lb-current-tab{display:flex;align-items:center;gap:9px;min-width:0;max-width:min(52vw,460px);align-self:stretch;padding:8px 18px;background:var(--paper)!important;border-radius:12px 12px 0 0!important;font-weight:550}
+#browsePanel #browseTitle{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#browsePanel #browseIcon{display:grid;place-items:center;width:18px;height:18px;flex:none}
+#browsePanel #browseIcon :is(svg,img){width:18px;height:18px;object-fit:contain}
+#browsePanel #browseIcon:has(img) svg{display:none}
+#browsePanel #browseOriginal{display:grid;place-items:center;color:var(--text)!important;width:34px;height:34px;border-radius:50%}
+#browsePanel #browseOriginal:hover{background:var(--hover)!important}
+#browsePanel #browseOriginal svg{width:18px;height:18px}
+#browsePanel #browseClose span+span,#browsePanel #browseSubmit svg,#browsePanel #browseHost,#browsePanel :is(#browsePrev,#browseNext) path+path{display:none}
+@layer lb-browser {
+  html body #browsePanel #browseMore{display:none}
+}
 #browsePanel .lb-window-actions{display:flex;align-items:center;margin-left:auto;gap:4px;padding-bottom:3px}
 #browsePanel .lb-address-row{display:flex;align-items:center;gap:4px;margin:0;padding:8px 12px 8px 8px;border-bottom:1px solid var(--edge);background:var(--paper)!important;max-width:none}
 html body #browsePanel .lb-omnibox{display:flex;gap:10px;align-items:center;margin:0 5px;padding:0 14px;background:var(--surface)!important;border-radius:24px!important;min-width:0;flex:1;height:39px;color:var(--text)!important}
@@ -125,9 +136,26 @@ html body #browsePanel #browseAddress::placeholder{color:var(--text)!important;o
 #browsePanel .lb-omnibox svg{width:17px}
 html body #browsePanel #browseAddress{flex:1;min-width:0;width:100%;height:100%;background:transparent!important;color:var(--text)!important;border:0!important;outline:0!important;box-shadow:none!important;margin:0;padding:0;font:400 16px/1.3 system-ui}
 html body #browsePanel #browseMode{width:min(196px,22vw);min-width:0;height:38px;color:var(--text)!important;font:inherit;padding:0 10px;border:1px solid var(--edge)!important;border-radius:20px!important;background:var(--paper)!important}
-#browsePanel .lb-browser-info{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:6px 16px;color:var(--blue)!important;font-size:13px;border-bottom:1px solid var(--edge)}
-#browsePanel .lb-browser-info:has([role=alert]:empty):not(:has(a:not([hidden]),button:not([hidden]))){display:none}
-#browsePanel .lb-browser-info [role=alert]{flex:1;min-width:150px;overflow-wrap:anywhere}
+/* Notifications float above the page and never reserve a toolbar row. */
+#browsePanel .lb-browser-info{
+  position:fixed;z-index:12;top:calc(12px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));
+  box-sizing:border-box;max-width:min(390px,calc(100vw - 28px));padding:11px 16px;
+  font:500 13px/1.55 system-ui;overflow-wrap:anywhere;pointer-events:none;
+  border-radius:16px!important;background:rgba(28,32,39,.91)!important;color:white!important;
+  box-shadow:0 5px 24px #0002;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  opacity:0;visibility:hidden;transform:translateY(-5px);filter:blur(5px);
+  transition:opacity .42s,transform .42s,filter .42s,visibility 0s .42s;
+}
+#browsePanel .lb-browser-info.visible{opacity:1;visibility:visible;transform:none;filter:none;transition-duration:.22s,.22s,.22s,0s;transition-delay:0s}
+#browsePanel :is(#browseLoading,.lb-pending-page){flex:1;display:grid;justify-items:center;align-content:center;gap:12px;color:var(--text)!important;font:500 15px/1.4 system-ui;padding:20px}
+#browsePanel .lb-pending-page{position:absolute;inset:0}
+#browsePanel :is(#browseLoading,.lb-pending-page) small{opacity:.7;font-size:13px;max-width:100%;overflow-wrap:anywhere}
+#browsePanel :is(#browseLoading,.lb-pending-page) .lb-load-ring{box-sizing:border-box;width:34px;height:34px;margin-bottom:5px;border:3px solid var(--edge);border-top-color:var(--blue);border-radius:50%!important;animation:lb-load-spin .78s linear infinite}
+@keyframes lb-load-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){
+  #browsePanel .lb-browser-info,#browsePanel .lb-browser-info.visible{transition:none;transform:none;filter:none}
+  #browsePanel :is(#browseLoading,.lb-pending-page) .lb-load-ring{animation:none}
+}
 #browsePanel a{color:var(--blue)!important;text-underline-offset:3px}
 #browsePanel .lb-new-page{text-align:center;margin:auto;padding:40px 12px 14vh}
 html body #browsePanel .lb-new-page h2{font:750 clamp(38px,7vw,72px)/1.08 system-ui;color:var(--text)!important;letter-spacing:-.055em;margin:0 0 20px}
@@ -138,16 +166,6 @@ html body #browsePanel #browseReader{flex:1 0 100px;width:100%;max-width:none;mi
 #browseReader form{max-width:660px;margin:5vh auto;padding:22px}
 #browseReader form>div{display:flex;gap:10px;align-items:center}
 #browseReader #readerWebQuery{flex:1}
-@media(max-width:700px){
-  #browsePanel .lb-browser-brand span{font-size:11px}
-  #browsePanel .lb-browser-brand{font-size:0;padding:0;gap:0}
-  #browsePanel .lb-address-row{flex-wrap:wrap;padding:6px;gap:4px}
-  html body #browsePanel .lb-omnibox{flex-basis:calc(100% - 130px);margin:0}
-  #browsePanel #browseMode{flex:1;width:auto}
-  #browsePanel .lb-browser-info{padding:6px 10px;font-size:12px}
-  #browsePanel .lb-new-page{padding:28px 6px 60px}
-}
-
 #browsePanel #sourceGuide{width:min(620px,90%);margin:5vh auto 24px;line-height:1.7}
 html body #browsePanel #sourceGuide h2{margin:0 0 12px;color:var(--text)!important;font:700 26px/1.4 system-ui}
 #sourceGuide p{margin:8px 0 18px;overflow-wrap:anywhere}
@@ -231,3 +249,61 @@ html body #browsePanel #browseReader .lb-source-runner[inert]{position:absolute;
 #browseReader .lb-file-code :is(.hljs-title,.hljs-type,.hljs-built_in,.hljs-name){color:#d8b6ff!important}
 #browseReader .lb-file-code .hljs-comment{color:#9baebe!important}
 html body #browsePanel .lb-file-info select{width:auto;max-width:100%;padding:5px 10px;margin:0;border:1px solid var(--edge)!important;border-radius:8px!important;background:var(--surface)!important;color:var(--text)!important;font:500 13px system-ui}
+
+
+/* Compact browsing keeps the address and navigation within thumb reach. */
+@media(max-width:700px){
+  html body #browsePanel{top:var(--lb-view-top,0px)!important;bottom:auto!important;height:var(--lb-view-height,100dvh)!important;--dock:calc(104px + env(safe-area-inset-bottom));--ios:#006adc;--bar:rgba(246,246,249,.96);--field:#fff;--separator:rgba(60,60,67,.17);font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+  html body.night-mode #browsePanel{--ios:#63b1ff;--bar:rgba(32,32,34,.97);--field:#3b3b3e;--separator:rgba(230,230,236,.18)}
+  #browsePanel .lb-tabs{min-height:44px;box-sizing:border-box;gap:8px;padding:env(safe-area-inset-top) 9px 0 14px;background:var(--bar)!important;border-bottom:1px solid var(--separator)}
+  #browsePanel .lb-browser-brand{font-size:0;padding:0;gap:0}
+  #browsePanel .lb-browser-brand img{width:25px;height:25px}
+  #browsePanel .lb-current-tab{background:transparent!important;justify-content:center;flex:1;max-width:none;padding:0;gap:6px;font-size:14px;font-weight:600}
+  #browsePanel .lb-window-actions{gap:0;padding:0}
+  html body #browsePanel .lb-window-actions #browseOriginal{width:40px;height:42px;color:var(--ios)!important}
+  #browsePanel #browseClose span:first-child{display:none}
+  #browsePanel #browseClose span+span{display:inline}
+  #browsePanel #sourceGuide,#browsePanel .lb-new-page{margin:0;width:100%;max-width:none;box-sizing:border-box;padding:22px 19px;flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
+  html body #browsePanel #sourceGuide h2{font-size:21px}
+  #browsePanel .lb-address-row{
+    order:5;display:grid;grid-template-columns:44px 44px minmax(0,1fr) 44px 44px;
+    grid-template-rows:44px 44px;gap:4px 5px;align-items:center;box-sizing:border-box;
+    padding:8px max(12px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+    background:var(--bar)!important;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+    border:0;box-shadow:0 -1px 0 var(--separator);
+  }
+  html body #browsePanel .lb-omnibox{grid-area:1/1/2/-1;margin:0;padding:0 46px 0 14px;gap:8px;height:44px;box-sizing:border-box;border-radius:16px!important;background:var(--field)!important;box-shadow:0 2px 9px #0001,0 0 0 .5px var(--separator)}
+  html body #browsePanel .lb-omnibox:focus-within{box-shadow:0 0 0 1.5px var(--ios)}
+  #browsePanel .lb-omnibox svg{opacity:.6}
+  html body #browsePanel #browseAddress{font-size:16px;text-align:center}
+  html body #browsePanel #browseAddress:focus{text-align:left}
+  #browsePanel #browsePrev{grid-area:2/1}
+  #browsePanel #browseNext{grid-area:2/2}
+  #browsePanel #browseRefresh{grid-area:2/4}
+  #browsePanel #browseMore{grid-area:2/5}
+  #browsePanel #browseSubmit{grid-area:1/5;justify-self:center;z-index:1}
+  #browsePanel #browseSubmit span{display:none}
+  #browsePanel #browseSubmit svg{display:block;width:22px;height:22px;stroke:#fff;stroke-width:2.35}
+  #browsePanel .lb-omnibox{position:relative}
+  #browsePanel .lb-omnibox:not(:focus-within) #browseHost:not(:empty){display:block;position:absolute;inset:0 46px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:44px;text-align:center;font-size:16px;pointer-events:none}
+  #browsePanel .lb-omnibox:not(:focus-within):has(#browseHost:not(:empty)) #browseAddress{opacity:0}
+  #browsePanel #browseDismiss{position:absolute;inset:0 0 var(--dock);z-index:7}
+  html body #browsePanel #browseMode{grid-area:2/3;justify-self:center;box-sizing:border-box;width:100%;max-width:160px;text-align:center;text-align-last:center;border:0!important;color:var(--ios)!important;background:transparent!important;padding:0;font:500 14px system-ui}
+  #browsePanel #browseMode option{color:var(--text);background:var(--paper)}
+  #browsePanel :is(#browsePrev,#browseNext) svg{width:24px;height:24px;stroke-width:2}
+  #browsePanel :is(#browsePrev,#browseNext) path:first-child{display:none}
+  #browsePanel :is(#browsePrev,#browseNext) path+path{display:block}
+  #browsePanel #browseNext svg{transform:rotate(180deg)}
+  #browsePanel :is(#browseRefresh,#browseMore) svg{width:23px;height:23px}
+  #browsePanel #sourceActions{position:absolute;right:12px;bottom:calc(var(--dock) + 4px);border:1px solid var(--separator);background:var(--field)!important;z-index:8;box-shadow:0 6px 32px #0002;border-radius:18px!important;padding:5px;flex-flow:column nowrap;align-items:stretch;gap:0;width:min(256px,85%);max-height:calc(100% - var(--dock) - 60px);overflow:auto}
+  @layer lb-browser {
+    html body #browsePanel #browseExpand{display:none}
+    html body #browsePanel .lb-window-actions button#browseClose{padding:0 4px;width:48px;height:44px;color:var(--ios)!important;font:600 16px/1.3 system-ui!important}
+    html body #browsePanel .lb-address-row button:not(#browseSubmit){display:flex;width:44px;height:44px;padding:0;color:var(--ios)!important}
+    html body #browsePanel .lb-address-row button#browseSubmit[type=submit]{width:32px;height:32px;padding:0;font-size:0!important;gap:0;border-radius:50%!important;background:#007aff!important;color:white!important}
+    html body #browsePanel #sourceActions:not(.is-open){display:none!important}
+    html body #browsePanel #sourceActions button{width:100%;justify-content:start;height:44px;font-size:15px!important;padding:0 14px;border-radius:12px!important;background:transparent!important}
+    html body #browsePanel #sourceActions #toggleSource{background:transparent!important;color:var(--ios)!important}
+    html body #browsePanel #sourceActions #clearSource{color:#dd3030!important}
+  }
+}

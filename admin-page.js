@@ -407,31 +407,39 @@ function watchSessionExpiry(deadline, onExpired) {
   browsePanel.id='browsePanel';
   browsePanel.innerHTML=`
     <header class="lb-tabs">
-      <span class="lb-browser-brand"><span>LB</span> LINK BASE</span>
-      <span id="browseTitle">HTML取得</span>
+      <span class="lb-browser-brand"><img src="./favicon.png" alt="" width="26" height="26"> LINK BASE</span>
+      <div class="lb-current-tab">
+        <span id="browseIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></span>
+        <span id="browseTitle">HTML取得</span>
+      </div>
       <div class="lb-window-actions">
+        <a id="browseOriginal" hidden rel="noreferrer" title="元のページを開く" aria-label="元のページを開く"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4 9 15M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a>
         <button id="browseExpand" type="button" title="全画面を切り替え" aria-label="全画面を切り替え"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
-        <button type="button" id="browseClose" title="ブラウジングを閉じる" aria-label="ブラウジングを閉じる">×</button>
+        <button type="button" id="browseClose" title="ブラウジングを閉じる" aria-label="ブラウジングを閉じる"><span>×</span><span>完了</span></button>
       </div>
     </header>
     <form autocomplete="off" class="lb-address-row">
-      <button type="button" id="browsePrev" aria-label="戻る" title="戻る"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-      <button type="button" id="browseNext" aria-label="進む" title="進む"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      <button type="button" id="browsePrev" aria-label="戻る" title="戻る"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/><path d="M15 4 7 12l8 8"/></svg></button>
+      <button type="button" id="browseNext" aria-label="進む" title="進む"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/><path d="M15 4 7 12l8 8"/></svg></button>
       <button type="button" id="browseRefresh" aria-label="再読み込み" title="再読み込み"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-.5 6M20 4v6h-6"/></svg></button>
       <label class="lb-omnibox">
         <svg viewBox="0 0 24 24"><path d="M4 8h3m5 0h8M4 16h8m5 0h3"/><circle cx="9.5" cy="8" r="2.5"/><circle cx="14.5" cy="16" r="2.5"/></svg>
         <input id="browseAddress" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" aria-label="Yahoo! JAPANで検索またはURLを入力" spellcheck="false" placeholder="Yahoo!で検索またはURLを入力" required>
+        <span id="browseHost" aria-hidden="true"></span>
       </label>
       <select id="browseMode" aria-label="表示方法">
         <option value="source">HTML取得</option>
         <option value="same">同じタブで開く</option>
       </select>
-      <button id="browseSubmit" type="submit">アクセス</button>
+      <button id="browseSubmit" type="submit"><span>アクセス</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      <button id="browseMore" type="button" aria-controls="sourceActions" aria-expanded="false" aria-label="ページ操作"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path stroke-width="2.6" d="M7.5 12h.01M12 12h.01M16.5 12h.01"/></svg></button>
     </form>
-    <div class="lb-browser-info">
-      <span role="alert"></span>
-      <a id="browseOriginal" hidden rel="noreferrer">元のページを開く ↗</a>
-    </div>
+    <span class="lb-browser-info" role="alert" aria-atomic="true"></span>
+    <section id="browseLoading" role="status" hidden>
+      <span class="lb-load-ring" aria-hidden="true"></span>
+      <span>読み込み中…</span>
+      <small></small>
+    </section>
     <section class="lb-new-page" hidden>
       <h2>LINK <span>BASE</span></h2>
       <p>URLを入力するとこの画面から移動します。キーワード検索はLINK BASE内で開きます。</p>
@@ -451,6 +459,7 @@ function watchSessionExpiry(deadline, onExpired) {
       </details>
       <p class="lb-source-note">HTMLに個人情報が含まれる場合があります。ログイン画面や非公開ページのコードは共有しないでください。</p>
     </section>
+    <div id="browseDismiss" hidden></div>
     <div id="sourceActions" hidden>
       <button type="button" id="sourceScript" aria-pressed="false" hidden>JavaScriptを実行</button>
       <button type="button" id="toggleSource" hidden>HTMLを見る</button>
@@ -465,6 +474,85 @@ function watchSessionExpiry(deadline, onExpired) {
   const browseMode=$('browseMode'),reader=$('browseReader'),original=$('browseOriginal');
   const browseStatus=browsePanel.querySelector('[role=alert]');
   const addressField=$('browseAddress');
+  const loadingView=$('browseLoading'),more=$('browseMore'),actions=$('sourceActions');
+  const compact=matchMedia('(max-width: 700px)');
+  function menu(open){
+    more.setAttribute('aria-expanded',String(open));
+    actions.classList.toggle('is-open',open);
+    $('browseDismiss').hidden=!open;
+  }
+  more.onclick=()=>menu(more.getAttribute('aria-expanded')!=='true');
+  browsePanel.addEventListener('click',event=>{
+    if(!more.contains(event.target))menu(false);
+  });
+  browsePanel.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&more.getAttribute('aria-expanded')==='true'){
+      event.preventDefault();menu(false);more.focus();
+    }
+  });
+  function fitBrowser(){
+    if(!browsePanel.open)return;
+    const viewport=window.visualViewport;
+    if(compact.matches&&viewport&&viewport.scale===1){
+      browsePanel.style.setProperty('--lb-view-height',viewport.height+'px');
+      browsePanel.style.setProperty('--lb-view-top',viewport.offsetTop+'px');
+    }else{
+      browsePanel.style.removeProperty('--lb-view-height');
+      browsePanel.style.removeProperty('--lb-view-top');
+    }
+  }
+  compact.addEventListener('change',()=>{menu(false);fitBrowser();});
+  window.visualViewport?.addEventListener('resize',fitBrowser);
+  window.visualViewport?.addEventListener('scroll',fitBrowser);
+  // A new status gets its own full two seconds, even during rapid navigation.
+  let noticeTimer;
+  function showNotice(){
+    clearTimeout(noticeTimer);
+    const show=!!browseStatus.textContent&&loadingView.hidden;
+    browseStatus.classList.toggle('visible',show);
+    if(show)noticeTimer=setTimeout(()=>browseStatus.classList.remove('visible'),2000);
+  }
+  new MutationObserver(showNotice).observe(browseStatus,{childList:true});
+  function setLoading(active,label=''){
+    loadingView.hidden=!active;
+    loadingView.querySelector('small').textContent=label;
+    if(!active)showNotice();
+    reader.setAttribute('aria-busy',String(active));
+    if(active)browseStatus.classList.remove('visible');
+    updateTools();
+  }
+
+  // Read icon metadata in an inert template. Do not forward page URLs to
+  // an icon service, or let a late response replace the next site's icon.
+  let iconVersion=0;
+  function tabIcon(url,html=''){
+    const version=++iconVersion,slot=$('browseIcon');
+    slot.querySelector('img')?.remove();
+    if(!url)return;
+    const choices=new Set();
+    if(html){
+      const head=document.createElement('template');
+      head.innerHTML=html.slice(0,100000).split(/<\/head\s*>/i,1)[0];
+      const base=webAddress(head.content.querySelector('base[href]')?.getAttribute('href'),url.href)||url.href;
+      for(const rel of ['icon','apple-touch-icon','apple-touch-icon-precomposed']){
+        const node=head.content.querySelector('link[rel~="'+rel+'" i][href]');
+        const href=webAddress(node?.getAttribute('href'),base);
+        if(href.startsWith('https://')&&href.length<=2048)choices.add(href);
+      }
+    }
+    choices.add(new URL('/favicon.ico',url).href);
+    const candidates=choices.values();
+    function next(){
+      const src=candidates.next().value;
+      if(version!==iconVersion||!src)return;
+      const img=new Image(18,18);
+      img.alt='';img.referrerPolicy='no-referrer';
+      img.onload=()=>{if(version===iconVersion)slot.append(img);};
+      img.onerror=next;
+      img.src=src;
+    }
+    next();
+  }
   const runOnFetch=$('runOnFetch');
   const scriptPreference='linkBaseBrowseJavaScript';
   try{runOnFetch.checked=localStorage.getItem(scriptPreference)!=='off';}catch{}
@@ -481,8 +569,10 @@ function watchSessionExpiry(deadline, onExpired) {
     $('browseRefresh').disabled=browseMode.value!=='source'||!addressField.value.trim();
     const open=!reader.hidden;
     const source=browseMode.value==='source';
-    $('sourceGuide').hidden=!source||open;
-    $('sourceActions').hidden=!source||!open||!reader.querySelector('.lb-source-code');
+    $('sourceGuide').hidden=!source||open||!loadingView.hidden;
+    actions.hidden=!source||!open||!reader.querySelector('.lb-source-code');
+    more.disabled=actions.hidden;
+    if(actions.hidden)menu(false);
     const running=source&&open&&reader.querySelector('.lb-source-runner');
     const preview=running||(source&&open&&reader.querySelector('.lb-source-page'));
     $('sourceScript').hidden=!(source&&open&&reader.firstElementChild?.dataset.sourceBase);
@@ -494,7 +584,10 @@ function watchSessionExpiry(deadline, onExpired) {
     $('copySource').textContent=file?'原文をコピー':'HTMLをコピー';
     $('saveSource').textContent=file?'原文を保存':'テキストで保存';
     browsePanel.querySelector('.lb-new-page').hidden=source||open;
-    $('browseSubmit').textContent=addressKind(addressField.value.trim())==='query'?'検索':source?'取得して表示':'アクセス';
+    const submit=$('browseSubmit');
+    const caption=addressKind(addressField.value.trim())==='query'?'検索':source?'取得して表示':'アクセス';
+    submit.querySelector('span').textContent=caption;
+    submit.setAttribute('aria-label',caption);
     const label=$('browseTitle');
     label.textContent=currentTab.title;
     label.title=currentTab.title;
@@ -509,7 +602,9 @@ function watchSessionExpiry(deadline, onExpired) {
     if(browsePanel.open)return;
     currentTab={history:[''],position:0,title:'HTML取得'};
     browseMode.value='source';
-    browsePanel.hidden=false;browsePanel.showModal();updateTools();addressField.focus();
+    browsePanel.hidden=false;browsePanel.showModal();fitBrowser();updateTools();
+    if(compact.matches)$('browseClose').focus({preventScroll:true});
+    else addressField.focus();
   });
   $('browseClose').onclick=closeBrowser;
   browsePanel.addEventListener('cancel',event=>{event.preventDefault();closeBrowser();});
@@ -559,7 +654,10 @@ function watchSessionExpiry(deadline, onExpired) {
     reader.replaceChildren();reader.hidden=true;
     original.hidden=true;original.removeAttribute('href');
     browseStatus.textContent='';
-    updateTools();
+    tabIcon(null);
+    $('browseHost').textContent='';
+    menu(false);
+    setLoading(false);
   }
   browseMode.addEventListener('change',()=>{
     if(currentTab){
@@ -1108,10 +1206,19 @@ function watchSessionExpiry(deadline, onExpired) {
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     let deadline,loaded=false,events;
+    // With no static body, keep a loader in place until the frame paints.
+    const pending=preview?null:loadingView.cloneNode(true);
+    if(pending){
+      pending.removeAttribute('id');
+      pending.className='lb-pending-page';
+      pending.querySelector('small').textContent=base.hostname;
+      wrap.append(pending);
+    }
     function waitForPaint(){
       frame.setAttribute('inert','');
       if(preview)preview.hidden=false;
-      code.hidden=!!preview;
+      if(pending)pending.hidden=false;
+      code.hidden=true;
       reader.scrollTop=Number((preview||code).dataset.scroll)||0;
       browseStatus.textContent=base.hostname+' ・ JavaScriptの描画を待っています…';
       clearTimeout(deadline);
@@ -1146,6 +1253,7 @@ function watchSessionExpiry(deadline, onExpired) {
       if(event.data!=='lb-source-visible'||!frame.hasAttribute('inert'))return;
       clearTimeout(deadline);
       if(preview)preview.hidden=true;
+      if(pending)pending.hidden=true;
       code.hidden=true;
       frame.removeAttribute('inert');
       reader.scrollTop=0;
@@ -1154,6 +1262,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     disposeRunner=()=>{
       clearTimeout(deadline);
+      pending?.remove();
       events?.close();
       window.removeEventListener('message',onRunnerMessage);
       frame.onload=null;
@@ -1313,6 +1422,7 @@ function watchSessionExpiry(deadline, onExpired) {
     currentTab.searchPage=null;currentTab.history=[''];currentTab.position=0;currentTab.title='HTML取得';
     resetReader();
     const controller=reading=new AbortController();
+    setLoading(true,file.name);
     browseStatus.textContent='ファイルを読み込んでいます…';
     try{
       const {readSourceFile}=await import('./html-source.js?v=2');
@@ -1326,7 +1436,7 @@ function watchSessionExpiry(deadline, onExpired) {
       showDocument(code,documentView({html:code,mime:'text/plain'},url,controller.signal),file.name);
     }catch(error){
       if(!controller.signal.aborted)browseStatus.textContent=error.message||'ファイルを読み取れませんでした。';
-    }
+    }finally{if(reading===controller)setLoading(false);}
   };
   $('copySource').onclick=async()=>{
     const pre=reader.querySelector('.lb-source-code');
@@ -1367,7 +1477,10 @@ function watchSessionExpiry(deadline, onExpired) {
       if(currentTab.history.length>40)currentTab.history.shift();
       currentTab.position=currentTab.history.length-1;
     }
+    addressField.blur();
     addressField.value=target.href;
+    addressField.scrollLeft=0;
+    $('browseHost').textContent=target.hostname;
     currentTab.title=target.hostname;
     updateTools();
     if(engine){
@@ -1375,6 +1488,7 @@ function watchSessionExpiry(deadline, onExpired) {
       original.removeAttribute('href');
       if(!remember&&results&&currentTab.searchPage?.url===target.href){
         const saved=currentTab.searchPage;
+        tabIcon(target,saved.raw);
         displaySearchResults(target,saved.items,saved.raw);
         reader.scrollTop=saved.top;
         return;
@@ -1384,12 +1498,15 @@ function watchSessionExpiry(deadline, onExpired) {
       original.href=target.href;original.hidden=false;original.target='_self';
     }
     const controller=reading=new AbortController();
+    setLoading(true,target.hostname);
     const token=adminSession.getItem(ADMIN_TOKEN_KEY);
     browseStatus.textContent=results?engine.name+'で検索しています…':runScript?'HTMLを取得後にJavaScriptを実行します…':'GASでHTMLを取得しています…';
     try{
       const result=await serverCall('fetchPublicHtml',target.href);
       if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
       if(typeof result?.html!=='string'||!result.html.trim())throw Error('HTMLが空です。');
+      tabIcon(new URL(webAddress(result.base,target.href)||target.href),
+        !result.mime||/^(?:text\/html|application\/xhtml\+xml)$/.test(result.mime)?result.html:'');
       if(results&&engine!==searchEngine(new URL(result.base||target.href))){
         return showSearchForm(target,engine.name+'側で確認が必要です。');
       }
@@ -1412,6 +1529,8 @@ function watchSessionExpiry(deadline, onExpired) {
       const reason=(error.message||'HTMLを取得できませんでした。').replace(/^(?:Exception|Error):\s*/,'');
       if(engine)showSearchForm(target,reason);
       else browseStatus.textContent=reason;
+    }finally{
+      if(reading===controller)setLoading(false);
     }
   }
   browsePanel.querySelector('form').addEventListener('submit',event=>{
