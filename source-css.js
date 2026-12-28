@@ -1,8 +1,8 @@
 // Prepare one set of styles for both the filtered reader and the sandbox.
 // Only operate on an inert document. Never attach unfiltered CSS to the admin page.
-// Component-based pages often put their page-specific styles last.
-// Keep the total bounded independently from the GAS per-request limit.
-const maxSheets=32, maxSize=4*1024*1024, batchLimit=12;
+// These control concurrency and the GAS request format, not page totals.
+// Three full 650,000-byte fallback responses fit in the GAS 2 MiB envelope.
+const parallel=6, batchLimit=3;
 function address(value,base){
   if(!value)return '';
   try{
@@ -36,26 +36,40 @@ function parse(text,base){
   return {parts,imports};
 }
 
-async function download(url,read,signal){
+async function download(url,signal){
   const controller=new AbortController(),abort=()=>controller.abort();
-  const timer=setTimeout(abort,4000);
+  let timer=setTimeout(abort,4000);
   signal.addEventListener('abort',abort,{once:true});
   try{
     const response=await fetch(url,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
     if(!response.ok||!/^text\/css(?:\s*;|$)/i.test(response.headers.get('content-type')||''))return null;
     const base=address(response.url,url);
-    return base?{base,css:await read(response,1024*1024)}:null;
+    if(!base)return null;
+    const charset=/charset\s*=\s*["']?([\w.-]+)/i.exec(response.headers.get('content-type'))?.[1];
+    let decoder;
+    try{decoder=new TextDecoder(charset||'utf-8');}catch{decoder=new TextDecoder();}
+    if(!response.body?.getReader)return {base,css:decoder.decode(await response.arrayBuffer())};
+    const stream=response.body.getReader();
+    let css='';
+    while(true){
+      const {done,value}=await stream.read();
+      if(done)break;
+      // A large sheet making progress should not time out mid-download.
+      clearTimeout(timer);
+      timer=setTimeout(abort,4000);
+      css+=decoder.decode(value,{stream:true});
+    }
+    return {base,css:css+decoder.decode()};
   }catch{return null;}
   finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
 }
 
-export async function combineStyles(doc,page,signal,read,fetchBatch){
+export async function combineStyles(doc,page,signal,fetchBatch){
   const base=address(doc.querySelector('base[href]')?.getAttribute('href'),page)||page;
   const sheets=new Map(),roots=[],queue=new Set();
-  let partial=false,remaining=maxSize;
+  let partial=false;
   function enqueue(href){
     if(!href||sheets.has(href)||queue.has(href))return;
-    if(sheets.size+queue.size>=maxSheets){partial=true;return;}
     queue.add(href);
   }
   const nodes=doc.querySelectorAll('style,link[rel~="stylesheet" i]');
@@ -76,50 +90,59 @@ export async function combineStyles(doc,page,signal,read,fetchBatch){
       for(const item of inline.imports)enqueue(item.href);
     }
   }
+  function storeSheet(url,row){
+    const valid=typeof row?.css==='string'&&address(row.base,url);
+    if(!valid)partial=true;
+    sheets.set(url,valid?parse(row.css.replace(/^@charset\s+["'][^"']+["'];/i,''),valid):null);
+  }
+  // Bound the depth of remote discovery. Deeper imports stay as browser URLs.
   for(let depth=0;depth<3&&queue.size&&!signal.aborted;depth++){
-    const batch=Array.from(queue.keys());
-    const data=await Promise.all(batch.map(url=>download(url,read,signal)));
+    const batch=Array.from(queue);
     queue.clear();
-    const missing=batch.filter((_,i)=>!data[i]);
+    const missing=[];
+    let next=0;
+    async function worker(){
+      while(next<batch.length&&!signal.aborted){
+        const url=batch[next++];
+        const row=await download(url,signal);
+        if(signal.aborted)return;
+        if(row)storeSheet(url,row);
+        else missing.push(url);
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(parallel,batch.length)},worker));
     for(let i=0;i<missing.length&&!signal.aborted;i+=batchLimit){
       const group=missing.slice(i,i+batchLimit);
-      try{
-        const fallback=await fetchBatch(group);
-        group.forEach((url,j)=>{data[batch.indexOf(url)]=fallback?.[j];});
-      }catch{/* Keep independent batches usable. */}
+      let fallback;
+      try{fallback=await fetchBatch(group);}catch{/* Preserve all other styles. */}
+      if(signal.aborted)return;
+      group.forEach((url,j)=>storeSheet(url,fallback?.[j]));
     }
     if(signal.aborted)return;
-    batch.forEach((url,i)=>{
-      const row=data[i];
-      const valid=typeof row?.css==='string'&&row.css.length<=remaining&&address(row.base,url);
-      if(valid)remaining-=row.css.length;
-      else partial=true;
-      sheets.set(url,valid?parse(row.css.replace(/^@charset\s+["'][^"']+["'];/i,''),valid):null);
-    });
     for(const url of batch)for(const item of sheets.get(url)?.imports||[])enqueue(item.href);
   }
   if(signal.aborted)return;
-  // Bound expansion even when many imports reference the same file.
-  let budget=maxSize*2,expanded=0;
-  function expand(sheet,seen){
+  // Expand each imported sheet once per root and media context. Keep repeats
+  // as URLs so a branching graph cannot multiply the downloaded text.
+  function expand(sheet,seen,included,media=[]){
     let output='';
     for(const part of sheet.parts){
       if(typeof part==='string'){
-        budget-=part.length;
-        if(budget<0)throw Error('CSS size limit');
         output+=part;
         continue;
       }
-      if(++expanded>128)throw Error('CSS import limit');
       const {href,condition}=part;
       if(seen.has(href))continue;
       const child=sheets.get(href);
-      if(!child||/^(layer|supports)\b/i.test(condition)){
+      const scope=condition?[...media,condition]:media;
+      const key=JSON.stringify([href,...scope]);
+      if(!child||included.has(key)||/^(layer|supports)\b/i.test(condition)){
         partial=true;
         output+='@import url("'+href+'") '+condition+';';
         continue;
       }
-      const css=expand(child,new Set([...seen,href]));
+      included.add(key);
+      const css=expand(child,new Set([...seen,href]),included,scope);
       output+=condition?'@media '+condition+'{'+css+'}':css;
     }
     return output;
@@ -131,7 +154,7 @@ export async function combineStyles(doc,page,signal,read,fetchBatch){
       const style=doc.createElement('style');
       for(const key of ['media','id','nonce','title'])if(node.hasAttribute(key))style.setAttribute(key,node.getAttribute(key));
       // A literal end tag in CSS must not close the style when serializing srcdoc.
-      style.textContent=expand(sheet,new Set([href])).replace(/<\/style/gi,'<\\/style');
+      style.textContent=expand(sheet,new Set([href]),new Set()).replace(/<\/style/gi,'<\\/style');
       node.replaceWith(style);
     }catch{partial=true;}
   }

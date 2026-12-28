@@ -21,7 +21,8 @@ const root = path.resolve(__dirname, '../..');
       hydrated:intro+'<script>setTimeout(()=>document.querySelector(".intro").style.opacity="0.8",80)</script>',
       header:'<header>Menu</header><main><h1>Server text</h1></main><script>document.querySelector("main").replaceChildren()</script>',
       layers:Array.from({length:14},(_,i)=>'<link rel="stylesheet" href="/styles/'+i+'.css">').join('')+
-        '<link rel="stylesheet" href="/large.css"><main><section class="fade"><h1>Many styles</h1></section></main>',
+        Array.from({length:90},(_,i)=>'<link rel="stylesheet" href="/bundle/'+i+'.css">').join('')+
+        '<main><section class="fade"><h1>Many styles</h1></section></main>',
       storage:`<h1>元の本文</h1><script>
         document.body.replaceChildren();
         const previous=localStorage.getItem('theme');
@@ -464,15 +465,28 @@ const root = path.resolve(__dirname, '../..');
     await action('#clearSource');
     // Simulate a CDN available only via GAS, plus a large CORS-enabled CSS bundle.
     await page.route('https://example.org/styles/**',r=>r.abort());
-    await page.route('https://example.org/large.css',r=>r.fulfill({contentType:'text/css',
-      headers:{'access-control-allow-origin':'*'},body:'/*'+'x'.repeat(820000)+'*/h1{font-size:37px}'}));
+    // The last rule must survive both previews, past the former sheet, byte,
+    // expansion and per-sheet rule limits. Responses can arrive out of order.
+    const loadedSheets=new Set();
+    await page.route('https://example.org/bundle/**',r=>{
+      const i=parseInt(path.basename(r.request().url()),10);
+      loadedSheets.add(i);
+      const body=i<8?'/*'+'x'.repeat(1100000)+'*/h1{--part'+i+':ok}':
+        i===89?'.unused{color:red}'.repeat(3501)+'h1{font-size:37px}':'h1{font-size:14px}';
+      return r.fulfill({contentType:'text/css',headers:{'access-control-allow-origin':'*'},body});
+    });
     await launchSample('layers');
     await page.waitForSelector('.lb-source-runner:not([inert])');
     assert.ok(await runFrame.locator('h1').evaluate(paintedText));
     assert.equal(await runFrame.locator('link[rel=stylesheet]').count(),0);
-    assert.deepEqual(await runFrame.locator('h1').evaluate(computed),['rgb(18, 52, 86)','none','37px']);
-    await action('#sourceScript');
-    assert.ok(await page.locator('#browseReader h1').evaluate(paintedText));
+    assert.equal(loadedSheets.size,90);
+    for(const heading of [runFrame.locator('h1'),page.locator('#browseReader h1')]){
+      assert.ok(await heading.evaluate(paintedText));
+      assert.deepEqual(await heading.evaluate(computed),['rgb(18, 52, 86)','none','37px']);
+      assert.ok(await heading.evaluate(el=>Array.from({length:8},(_,i)=>
+        getComputedStyle(el).getPropertyValue('--part'+i)).every(v=>v==='ok')));
+      if(await page.locator('.lb-source-runner').count())await action('#sourceScript');
+    }
     await action('#clearSource');
     await page.evaluate(()=>localStorage.setItem('theme','admin'));
     for(let i=0;i<2;i++){

@@ -453,7 +453,7 @@ function watchSessionExpiry(deadline, onExpired) {
       <p>URLを入力するとページが開き、キーワードを入力するとYahoo! JAPANで検索します。「HTMLを見る」で元のコードも確認できます。ログイン情報や認証コードを含むURLは入力しないでください。</p>
       <label class="lb-run-option"><input id="runOnFetch" type="checkbox" checked autocomplete="off">取得時にJavaScriptを実行</label>
       <p class="lb-source-note">このブラウザで設定を保持します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。ログインや一般のフォーム送信には対応していません。</p>
-      <p class="lb-source-note">公開HTTPSページ、Markdown、JSON、ソースコードなどを5MBまで取得できます。コードファイルは実行せずに表示します。外部CSSはブラウザとGASで取得し、最大12件をページに組み込みます。画像はブラウザから読み込みます。</p>
+      <p class="lb-source-note">公開HTTPSページ、Markdown、JSON、ソースコードなどを5MBまで取得できます。コードファイルは実行せずに表示します。外部CSSはブラウザとGASで順次取得し、元の順番でページに適用します。画像はブラウザから読み込みます。</p>
       <button id="sourceChoose" type="button">ファイルを選択</button>
       <input id="sourceFile" type="file" hidden aria-label="HTML・コード・Webアーカイブ">
       <p class="lb-source-note">HTML・テキスト・コードは16MBまで、SafariのWebアーカイブは100MBまで。ファイルは端末内で読み取ります。</p>
@@ -747,11 +747,10 @@ function watchSessionExpiry(deadline, onExpired) {
   function readerCSS(text,base){
     const sheet=new CSSStyleSheet();
     sheet.replaceSync(text);
-    let remaining=3500;
     function rules(list,depth){
       let css='';
-      for(const rule of Array.from(list)){
-        if(--remaining<0||depth>5)break;
+      if(depth>5)return css;
+      for(const rule of list){
         if(rule.type===4){
           css+='@media '+rule.conditionText+'{'+rules(rule.cssRules,depth+1)+'}';
         }else if(rule.type===12){
@@ -804,19 +803,22 @@ function watchSessionExpiry(deadline, onExpired) {
     const defaults=document.createElement('style');
     defaults.textContent='html{display:block;background:white;color:#222;font:16px/1.6 system-ui;overflow-wrap:anywhere}body{display:block;margin:12px}img{max-width:100%;height:auto}pre{white-space:pre-wrap}';
     shadow.append(defaults,html);
-    const sheets=Array.from(doc.querySelectorAll('style,link[rel~="stylesheet" i]')).slice(0,96);
-    const tasks=sheets.map(node=>{
-      const style=document.createElement('style');
-      style.media=node.getAttribute('media')||'all';
-      shadow.insertBefore(style,html);
+    let partial=false,lastYield=performance.now();
+    for(const node of doc.querySelectorAll('style,link[rel~="stylesheet" i]')){
+      if(node.localName==='link'){partial=true;continue;} // CSS collection already tried this URL.
+      if(performance.now()-lastYield>16){
+        // Return control between expensive sheets so a new navigation can cancel.
+        await new Promise(resolve=>setTimeout(resolve,0));
+        if(controller.signal.aborted)return;
+        lastYield=performance.now();
+      }
       try{
-        const text=node.textContent,url=base;
-        if(node.localName==='link')return false; // CSS collection already tried this URL.
-        if(controller.signal.aborted)return false;
-        style.textContent=readerCSS(text,url);
-        return true;
-      }catch{return false;}
-    });
+        const style=document.createElement('style');
+        style.media=node.getAttribute('media')||'all';
+        style.textContent=readerCSS(node.textContent,base);
+        shadow.insertBefore(style,html);
+      }catch{partial=true;}
+    }
     // Keep page layout without importing editable controls or their values.
     doc.querySelectorAll('select,textarea,button,[contenteditable],input[type=hidden i]').forEach(n=>n.remove());
     doc.querySelectorAll('script,style,noscript,iframe,object,embed,svg,template,[hidden],dialog:not([open]),[popover],title,head,link,base').forEach(n=>n.remove());
@@ -885,28 +887,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     output.replaceChildren(host);output.hidden=false;
     transparentIntro(body,true);
-    return tasks.some(ok=>!ok);
-  }
-  async function readLimited(response,limit){
-    const charset=/charset\s*=\s*["']?([\w.-]+)/i.exec(response.headers.get('content-type')||'')?.[1];
-    let decoder;
-    try{decoder=new TextDecoder(charset||'utf-8');}catch{decoder=new TextDecoder();}
-    if(!response.body?.getReader){
-      if(Number(response.headers.get('content-length'))>limit)throw new RangeError();
-      const bytes=await response.arrayBuffer();
-      if(bytes.byteLength>limit)throw new RangeError();
-      return decoder.decode(bytes);
-    }
-    const stream=response.body.getReader();
-    let source='',size=0;
-    while(true){
-      const {done,value}=await stream.read();
-      if(done)break;
-      size+=value.byteLength;
-      if(size>limit){void stream.cancel();throw new RangeError();}
-      source+=decoder.decode(value,{stream:true});
-    }
-    return source+decoder.decode();
+    return partial;
   }
   function isGoogleHost(url){
     return !url.port&&
@@ -1442,24 +1423,16 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     let prepared,styles;
     if(/<link\b|@import\b/i.test(result.html)){
-      const css=new AbortController();
-      const cancel=()=>css.abort();
-      controller.signal.addEventListener('abort',cancel,{once:true});
       browseStatus.textContent=name+' ・ CSSを取得しています…';
       try{
-        const {combineStyles}=await import('./source-css.js?v=2');
+        const {combineStyles}=await import('./source-css.js?v=3');
         if(controller.signal.aborted)return;
         const doc=new DOMParser().parseFromString(result.html,'text/html');
-        let timer;
-        try{
-          styles=await Promise.race([
-            combineStyles(doc,address,css.signal,readLimited,urls=>serverCall('fetchPublicCss',urls)),
-            new Promise(resolve=>{timer=setTimeout(()=>resolve(null),15000);})
-          ]);
-        }finally{clearTimeout(timer);}
+        // Downloads and GAS calls have their own timeouts. Never throw away
+        // completed batches simply because the whole page took over 15s.
+        styles=await combineStyles(doc,address,controller.signal,urls=>serverCall('fetchPublicCss',urls));
         if(styles)prepared=doc;
       }catch{/* Preserve the HTML even if CSS collection fails. */}
-      finally{cancel();controller.signal.removeEventListener('abort',cancel);}
       if(controller.signal.aborted||reading!==controller)return;
       if(!styles)styles={count:0,partial:true};
     }
@@ -1474,7 +1447,6 @@ function watchSessionExpiry(deadline, onExpired) {
     reader.replaceChildren(wrap);
     const status=browseStatus.textContent+' ・ GASで取得'+(styles?.count?' ・ CSS '+styles.count+'件を適用':'');
     browseStatus.textContent=status;
-    const timer=setTimeout(()=>controller.abort(),15000);
     try{
       if(!prepared){
         const template=document.createElement('template');
@@ -1490,10 +1462,10 @@ function watchSessionExpiry(deadline, onExpired) {
           field.remove();
         }
       }
-      const rendered=renderReader(prepared,address,controller,preview);
+      const partial=await renderReader(prepared,address,controller,preview);
+      if(controller.signal.aborted||reading!==controller)return;
       if(search&&preview.firstElementChild)preview.prepend(searchForm(target));
       if(runScript&&preview.firstElementChild)startSourceScript();
-      const partial=await rendered;
       if(reading===controller&&(partial||styles?.partial)&&browseStatus.textContent===status)
         browseStatus.textContent+='（一部の装飾を省略）';
     }catch{
@@ -1511,7 +1483,7 @@ function watchSessionExpiry(deadline, onExpired) {
       browseStatus.textContent='静的な本文が見つかりません。「JavaScriptを実行」で表示できる場合があります。';
       updateTools();
       if(runScript)startSourceScript();
-    }finally{clearTimeout(timer);}
+    }
   }
   $('sourceChoose').onclick=()=>$('sourceFile').click();
   $('sourceFile').onchange=async event=>{
