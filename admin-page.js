@@ -383,43 +383,314 @@ function watchSessionExpiry(deadline, onExpired) {
       return;
     }
     if(!login&&browseMode.value==='reader')return readWebsite(target);
-    if(!login&&browseMode.value==='new')return window.open(target.href,'_blank','noopener,noreferrer');
+    if(!login&&['new','capture'].includes(browseMode.value))return window.open(target.href,'_blank','noopener,noreferrer');
     if(login)authField.value='';
     error.textContent='';
     location.assign(target.href);
   }
-  const browsePanel=document.createElement('section');
+  const browsePanel=document.createElement('dialog');
   browsePanel.id='browsePanel';
-  browsePanel.innerHTML=`<h2>ブラウジング</h2>
-    <form autocomplete="off">
-      <label for="browseAddress">ウェブサイトのURL</label>
-      <div><input id="browseAddress" type="text" inputmode="url" enterkeyhint="go" autocapitalize="none" spellcheck="false" placeholder="https://example.com" required><button type="submit" class="primary">アクセス</button></div>
-      <label for="browseMode">表示方法</label>
-      <select id="browseMode">
+  browsePanel.innerHTML=`
+    <header class="lb-tabs">
+      <span class="lb-browser-brand"><span>LB</span> LINK BASE</span>
+      <div id="browseTabs" role="tablist" aria-label="ブラウジングのタブ"></div>
+      <button id="browseAdd" type="button" aria-label="新しいタブ" title="新しいタブ">＋</button>
+      <div class="lb-window-actions">
+        <button id="browseExpand" type="button" title="全画面を切り替え" aria-label="全画面を切り替え"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+        <button type="button" id="browseClose" title="ブラウジングを閉じる" aria-label="ブラウジングを閉じる">×</button>
+      </div>
+    </header>
+    <form autocomplete="off" class="lb-address-row">
+      <button type="button" id="browsePrev" aria-label="戻る" title="戻る"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+      <button type="button" id="browseNext" aria-label="進む" title="進む"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      <button type="button" id="browseRefresh" aria-label="再読み込み" title="再読み込み"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-.5 6M20 4v6h-6"/></svg></button>
+      <label class="lb-omnibox">
+        <svg viewBox="0 0 24 24"><path d="M4 8h3m5 0h8M4 16h8m5 0h3"/><circle cx="9.5" cy="8" r="2.5"/><circle cx="14.5" cy="16" r="2.5"/></svg>
+        <input id="browseAddress" type="text" inputmode="url" enterkeyhint="go" autocapitalize="none" aria-label="ウェブサイトのURL" spellcheck="false" placeholder="URLを入力" required>
+      </label>
+      <select id="browseMode" aria-label="表示方法">
         <option value="same">同じタブで開く</option>
         <option value="new">新しいタブで開く</option>
-        <option value="reader">右画面で読む（簡易表示）</option>
+        <option value="reader">簡易表示</option>
+        <option value="capture">開いたページを取り込む</option>
       </select>
-      <p id="browseHint" hidden>画像とスタイルを含めて表示します。外部からの読み取りを許可していないサイトや、ログイン・動画・動的な操作が必要なページは元のサイトで開いてください。</p>
-      <p role="alert"></p>
-      <a id="browseOriginal" hidden rel="noreferrer">元のページを同じタブで開く ↗</a>
+      <button id="browseSubmit" type="submit">アクセス</button>
     </form>
+    <div class="lb-browser-info">
+      <span role="alert"></span>
+      <a id="browseOriginal" hidden rel="noreferrer">元のページを開く ↗</a>
+      <button type="button" id="focusOrigin" hidden>元のタブに戻る</button>
+      <button type="button" id="stopCapture" hidden>ライブ同期を停止</button>
+      <button type="button" id="clearCapture" hidden>表示を消去</button>
+    </div>
+    <section class="lb-new-page">
+      <h2>LINK <span>BASE</span></h2>
+      <p>上のアドレスバーにURLを入力してください。</p>
+      <div>
+        <button type="button" data-start-mode="new"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18m-9 3v5m-2.5-2.5h5"/></svg>新しいタブ</button>
+        <button type="button" data-start-mode="reader"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg>簡易表示</button>
+        <button type="button" data-start-mode="capture"><svg viewBox="0 0 24 24"><path d="M5 9a7.5 7.5 0 0 1 13-2l2 3m0-5v5h-5M19 15a7.5 7.5 0 0 1-13 2l-2-3m0 5v-5h5"/></svg>ライブ同期</button>
+      </div>
+      <p id="browseHint" hidden>簡易表示は外部からの読み取りを許可したページに対応します。</p>
+    </section>
+    <section id="browseCapture" hidden>
+      <p id="captureGuide"></p>
+      <details id="captureSetup">
+        <summary>PC版Chromeの初回設定</summary>
+        <ol>
+          <li><a href="./assets/link-base-reader.zip" download>拡張機能をダウンロード</a>して展開します。</li>
+          <li>chrome://extensions を開き、デベロッパーモードをオンにします。</li>
+          <li>「パッケージ化されていない拡張機能を読み込む」で manifest.json のあるフォルダを選び、この画面を再読み込みします。</li>
+        </ol>
+      </details>
+      <details id="manualCapture">
+        <summary>HTMLを貼り付ける・ファイルを選択</summary>
+        <p>開発者ツールの「要素」で表示したい箇所を右クリックし、Copy → Copy outerHTML でコピーします。相対リンクには上のURLを使います。</p>
+        <textarea id="captureHTML" rows="4" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="取り込むHTML" placeholder="HTMLをここに貼り付け"></textarea>
+        <input id="captureFile" type="file" accept=".html,.htm,text/html" aria-label="HTMLファイルを選択">
+        <label><input id="captureExternal" type="checkbox"> 元サイトの画像・CSSを読み込む（外部通信あり）</label>
+        <button type="button" id="importHTML">HTMLを表示</button>
+      </details>
+      <p>元のタブで操作した結果がここに反映されます。URLが変わった場合は同期を開始し直してください。拡張機能では画像の読み込み時に外部通信が発生します。個人情報を含むページは取り込まないでください。</p>
+    </section>
+    <details id="capturedStructure" hidden>
+      <summary>表示用のHTMLを確認</summary>
+      <pre></pre>
+    </details>
     <article id="browseReader" hidden></article>`;
-  mountAdminSettingsPanel(browsePanel,'ブラウジング','sideBrowsing');
-  $('sideBrowsing').addEventListener('click',()=>browsePanel.showModal());
+  browsePanel.hidden=true;
+  browsePanel.setAttribute('aria-label','LINK BASE ブラウジング');
+  document.body.append(browsePanel);
   const browseMode=$('browseMode'),reader=$('browseReader'),original=$('browseOriginal');
   const browseStatus=browsePanel.querySelector('[role=alert]');
-  let reading;
-  function resetReader(){
+  const addressField=$('browseAddress'),tabs=[];
+  let reading,currentTab=null,ownFullscreen=false;
+  const newTab=()=>({history:[''],position:0,mode:'same',value:'',title:'新しいタブ'});
+  function updateTools(){
+    if(!currentTab)return;
+    $('browsePrev').disabled=currentTab.position===0;
+    $('browseNext').disabled=currentTab.position===currentTab.history.length-1;
+    $('browseRefresh').disabled=!((browseMode.value==='reader'&&addressField.value.trim())||!$('stopCapture').hidden);
+    $('focusOrigin').hidden=$('stopCapture').hidden;
+    $('browseAdd').disabled=tabs.length>=8;
+    const open=!reader.hidden;
+    browsePanel.dataset.page=open?'open':browseMode.value;
+    const label=currentTab.button;
+    label.textContent=currentTab.title;
+    label.title=currentTab.title;
+  }
+  function drawTabs(){
+    $('browseTabs').replaceChildren(...tabs.map(tab=>{
+      const wrap=document.createElement('div'),button=document.createElement('button'),close=document.createElement('button');
+      wrap.className='lb-tab'+(tab===currentTab?' active':'');
+      button.type=close.type='button';button.setAttribute('role','tab');
+      button.setAttribute('aria-selected',String(tab===currentTab));
+      button.textContent=button.title=tab.title;
+      tab.button=button;
+      close.textContent='×';close.setAttribute('aria-label','タブを閉じる');
+      button.onclick=()=>chooseTab(tab);
+      close.onclick=()=>{
+        if(tabs.length===1)return closeBrowser();
+        const index=tabs.indexOf(tab);
+        tabs.splice(index,1);
+        if(tab===currentTab){currentTab=null;chooseTab(tabs[Math.min(index,tabs.length-1)]);}
+        else {drawTabs();updateTools();}
+      };
+      wrap.append(button,close);return wrap;
+    }));
+    currentTab.button.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  function chooseTab(tab){
+    if(currentTab===tab)return;
+    if(currentTab){
+      Object.assign(currentTab,{mode:browseMode.value,value:addressField.value,content:reader.firstElementChild,
+        status:!$('stopCapture').hidden?'タブを切り替えたため同期を停止しました。':browseStatus.textContent,
+        url:original.hidden?'':original.href,top:reader.scrollTop,code:$('capturedStructure').querySelector('pre').textContent});
+    }
+    clearCapture();resetReader();
+    currentTab=tab;
+    browseMode.value=tab.mode;addressField.value=tab.value;
+    syncCapture();
+    $('browseHint').hidden=tab.mode!=='reader';
+    drawTabs();
+    if(tab.content){
+      reader.replaceChildren(tab.content);tab.content=null;reader.hidden=false;
+      if(tab.code){
+        $('capturedStructure').querySelector('pre').textContent=tab.code;
+        $('capturedStructure').hidden=false;$('clearCapture').hidden=false;tab.code='';
+      }
+      reader.scrollTop=tab.top;
+    }
+    if(tab.url){original.href=tab.url;original.hidden=false;}
+    browseStatus.textContent=tab.status||'';
+    if(reader.hidden&&tab.url&&tab.mode==='reader')readWebsite(new URL(tab.url),false);
+    updateTools();
+    if(reader.hidden)addressField.focus();
+  }
+  function addTab(){
+    if(tabs.length>=8)return;
+    const tab=newTab();tabs.push(tab);chooseTab(tab);
+  }
+  function closeBrowser(){
+    if(ownFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+    ownFullscreen=false;
+    if(browsePanel.open)browsePanel.close();
+    browsePanel.hidden=true;currentTab=null;tabs.length=0;addressField.value='';
+    $('browseTabs').replaceChildren();resetReader();clearCapture();
+  }
+  $('sideBrowsing').addEventListener('click',()=>{
+    if(browsePanel.open)return;
+    browsePanel.hidden=false;browsePanel.showModal();addTab();
+  });
+  $('browseAdd').onclick=addTab;
+  $('browseClose').onclick=closeBrowser;
+  browsePanel.addEventListener('cancel',event=>{event.preventDefault();closeBrowser();});
+  $('browseExpand').hidden=!document.fullscreenEnabled||!browsePanel.requestFullscreen;
+  $('browseExpand').onclick=async()=>{
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else {await document.documentElement.requestFullscreen();ownFullscreen=true;}
+    }catch{browseStatus.textContent='この端末ではブラウザの全画面切り替えが使えません。';}
+  };
+  function travel(step){
+    const next=currentTab.position+step;
+    if(next<0||next>=currentTab.history.length)return;
+    currentTab.position=next;
+    browseMode.value='reader';resetReader();
+    const value=currentTab.history[next];
+    addressField.value=value;
+    if(value)readWebsite(new URL(value),false);
+    else {currentTab.title='新しいタブ';updateTools();}
+  }
+  $('browsePrev').onclick=()=>travel(-1);
+  $('browseNext').onclick=()=>travel(1);
+  $('browseRefresh').onclick=()=>{
+    if(!$('stopCapture').hidden)return;
+    if(browseMode.value==='reader')browsePanel.querySelector('form').requestSubmit();
+  };
+  for(const choice of browsePanel.querySelectorAll('[data-start-mode]')){
+    choice.onclick=()=>{browseMode.value=choice.dataset.startMode;browseMode.dispatchEvent(new Event('change'));addressField.focus();};
+  }
+  reader.addEventListener('click',event=>{
+    if(browseMode.value!=='reader'||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    const link=event.composedPath().find(node=>node.tagName==='A');
+    if(!link||!webAddress(link.href,'about:blank'))return;
+    event.preventDefault();resetReader();readWebsite(new URL(link.href));
+  });
+  const browserChanges=new MutationObserver(updateTools);
+  for(const control of [reader,$('stopCapture')])browserChanges.observe(control,{attributes:true,attributeFilter:['hidden']});
+  function stopCapture(){
+    window.dispatchEvent(new Event('lb-stop-capture'));
+    $('stopCapture').hidden=true;
+  }
+  $('stopCapture').addEventListener('click',()=>{
+    stopCapture();
+    browseStatus.textContent='同期を停止しました。最後の表示内容を残しています。';
+  });
+  function resetReader(keepStream=false){
+    if(keepStream!==true)stopCapture();
     reading?.abort();reading=null;
     reader.replaceChildren();reader.hidden=true;
     original.hidden=true;original.removeAttribute('href');
     browseStatus.textContent='';
     $('browseHint').hidden=browseMode.value!=='reader';
+    $('clearCapture').hidden=true;
+    $('capturedStructure').hidden=true;
+    if(keepStream!==true)$('capturedStructure').open=false;
+    $('capturedStructure').querySelector('pre').textContent='';
+    if(browsePanel.hidden||browseMode.value!=='capture')clearCapture();
+    syncCapture();
+    updateTools();
   }
-  browseMode.addEventListener('change',resetReader);
+  browseMode.addEventListener('change',()=>{
+    if(currentTab){currentTab.history=[''];currentTab.position=0;currentTab.title=browseMode.value==='capture'?'ページ取り込み':'新しいタブ';}
+    resetReader();
+  });
   $('browseAddress').addEventListener('input',resetReader);
   new MutationObserver(()=>{if(browsePanel.hidden)resetReader();}).observe(browsePanel,{attributes:true,attributeFilter:['hidden']});
+  function clearCapture(){
+    $('captureHTML').value='';
+    $('captureFile').value='';
+    $('captureExternal').checked=false;
+  }
+  function syncCapture(){
+    const capture=browseMode.value==='capture';
+    $('browseCapture').hidden=!capture;
+    $('browseSubmit').textContent=capture?'別タブで開く':'アクセス';
+    $('captureSetup').hidden=document.documentElement.dataset.lbCapture==='1';
+    $('captureGuide').textContent=$('captureSetup').hidden
+      ?'取り込み待ちです。別タブで対象ページを開き、拡張機能の「ライブ同期を開始」を押してください。'
+      :'PC版Chromeでは専用拡張機能を使えます。拡張機能がなくても、下の欄からHTMLを取り込めます。';
+  }
+  async function importCapture({html,file,base,partial=false,external=false,stream=false}){
+    const updating=stream&&!$('stopCapture').hidden;
+    const top=reader.scrollTop, codeTop=$('capturedStructure').querySelector('pre').scrollTop;
+    resetReader(stream);
+    $('stopCapture').hidden=!stream;
+    const controller=reading=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),15000);
+    const limit=5000000;
+    try{
+      if(file){
+        if(file.size>limit)throw new RangeError();
+        html=await file.text();
+      }
+      if(reading!==controller)return;
+      if(!html?.trim()){browseStatus.textContent='HTMLを貼り付けるか、ファイルを選択してください。';return;}
+      if(html.length>limit||new Blob([html]).size>limit)throw new RangeError();
+      const template=document.createElement('template');
+      template.innerHTML=html;
+      const doc=template.content;
+      // Imported markup is never mounted. Strip interactive and private fields
+      // before rebuilding any of the inert nodes in the isolated reader.
+      doc.querySelectorAll('input,select,textarea,button,[contenteditable],[role="textbox"],[inert],dialog,script,iframe,object,embed').forEach(n=>n.remove());
+      doc.querySelectorAll('form').forEach(n=>n.replaceWith(...n.childNodes));
+      const address=base||$('browseAddress').value.trim();
+      const page=webAddress(address&&!address.includes(':')?'https://'+address:address,'about:blank')||'about:blank';
+      const incomplete=await renderReader(doc,page,controller,external);
+      if(reading!==controller)return;
+      currentTab.title=base?new URL(base).hostname:'取り込んだHTML';
+      if(base&&!updating)addressField.value=base;
+      updateTools();
+      clearCapture();
+      $('manualCapture').open=false;
+      $('clearCapture').hidden=false;
+      const tree=reader.firstElementChild.shadowRoot.querySelector('body');
+      $('capturedStructure').querySelector('pre').textContent=tree.innerHTML.replace(/></g,'>\n<');
+      $('capturedStructure').hidden=false;
+      browseStatus.textContent=(base?new URL(base).hostname+' の表示内容':'HTML')+'を取り込みました。'+
+        (partial?'大きなページのため一部を省略しました。':'')+(incomplete?'一部の装飾を省略しました。':'');
+      if(stream)browseStatus.textContent='ライブ同期中 ・ '+new URL(base).hostname+' ・ '+new Date().toLocaleTimeString('ja-JP')+(partial?'（一部省略）':'');
+      if(updating){reader.scrollTop=top;$('capturedStructure').querySelector('pre').scrollTop=codeTop;}
+      else reader.scrollTop=0;
+    }catch(e){
+      if(reading===controller&&stream)stopCapture();
+      if(reading===controller)browseStatus.textContent=e instanceof RangeError?'5MB以内のHTMLを選択してください。':'表示できる内容がありません。ページの読み込み後に取り込み直してください。';
+    }finally{clearTimeout(timer);}
+  }
+  $('captureFile').addEventListener('change',()=>{
+    if($('captureFile').files.length)$('captureHTML').value='';
+  });
+  $('captureHTML').addEventListener('input',()=>{$('captureFile').value='';});
+  $('importHTML').addEventListener('click',()=>importCapture({
+    file:$('captureFile').files[0],html:$('captureHTML').value,external:$('captureExternal').checked
+  }));
+  $('clearCapture').addEventListener('click',()=>{clearCapture();resetReader();});
+  window.addEventListener('message',event=>{
+    const msg=event.data;
+    if(event.source!==window||event.origin!==location.origin)return;
+    if(msg?.type==='lb-end'&&!$('stopCapture').hidden){
+      $('stopCapture').hidden=true;
+      browseStatus.textContent='ライブ同期が終了しました。';
+      return;
+    }
+    if(msg?.type!=='lb-import'||
+        browseMode.value!=='capture'||browsePanel.hidden||!authGate.classList.contains('is-hidden')||
+        typeof msg.html!=='string'||typeof msg.base!=='string'||!webAddress(msg.base,'about:blank'))return;
+    void importCapture({html:msg.html,base:msg.base,partial:msg.partial,external:true,stream:msg.stream===true});
+  });
+  new MutationObserver(()=>{if(!authGate.classList.contains('is-hidden')&&browsePanel.open)closeBrowser();})
+    .observe(authGate,{attributes:true,attributeFilter:['class']});
   function webAddress(value,base){
     if(!value)return '';
     try{
@@ -428,14 +699,14 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch{return '';}
   }
   // Rebuild declarations from parsed CSS. Never attach a remote sheet or its imports.
-  function readerDeclarations(input,base){
+  function readerDeclarations(input,base,external){
     const result=document.createElement('span').style;
     for(const prop of Array.from(input)){
       if(!/^(?:--[\w-]+|(?:background|border|font|text|line|list-style|flex|grid|column|row|align|justify|place|margin|padding|gap|box|object|outline|overflow|white-space|word|vertical-align|display|color|opacity|letter-spacing|order|aspect-ratio|float|clear|position|top|right|bottom|left|inset|transform|(?:min-|max-)?(?:width|height))(?:-[a-z-]+)?)$/.test(prop))continue;
       let value=input.getPropertyValue(prop);
       if(/[\\@]|(?:image-set|image|paint|element|attr|expression|src)\s*\(/i.test(value))continue;
       if(/url\s*\(/i.test(value)){
-        const match=prop==='background-image'&&/^url\("([^"]+)"\)$/i.exec(value);
+        const match=external&&prop==='background-image'&&/^url\("([^"]+)"\)$/i.exec(value);
         const url=match&&webAddress(match[1],base);
         if(!url)continue;
         value='url("'+url+'")';
@@ -445,7 +716,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return result.cssText;
   }
-  function readerCSS(text,base){
+  function readerCSS(text,base,external){
     const sheet=new CSSStyleSheet();
     sheet.replaceSync(text);
     let remaining=3500;
@@ -456,7 +727,7 @@ function watchSessionExpiry(deadline, onExpired) {
         if(rule.type===4){
           css+='@media '+rule.conditionText+'{'+rules(rule.cssRules,depth+1)+'}';
         }else if(rule.type===1&&!/host|::|[\\{}@]/i.test(rule.selectorText)){
-          const declarations=readerDeclarations(rule.style,base);
+          const declarations=readerDeclarations(rule.style,base,external);
           if(declarations)css+=rule.selectorText.replace(/:root\b/g,'html')+'{'+declarations+'}';
         }
       }
@@ -464,7 +735,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return rules(sheet.cssRules,0);
   }
-  async function renderReader(doc,page,controller){
+  async function renderReader(doc,page,controller,external=true){
     const base=webAddress(doc.querySelector('base[href]')?.getAttribute('href'),page)||page;
     const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
     const html=document.createElement('html'),body=document.createElement('body');
@@ -480,6 +751,7 @@ function watchSessionExpiry(deadline, onExpired) {
       try{
         let text=node.textContent,url=base;
         if(node.localName==='link'){
+          if(!external)return true;
           const href=webAddress(node.getAttribute('href'),base);
           if(!href)return false;
           const res=await fetch(href,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
@@ -488,7 +760,7 @@ function watchSessionExpiry(deadline, onExpired) {
           text=await readLimited(res,650000);
         }
         if(controller.signal.aborted)return false;
-        style.textContent=readerCSS(text,url);
+        style.textContent=readerCSS(text,url,external);
         return true;
       }catch{return false;}
     });
@@ -507,6 +779,7 @@ function watchSessionExpiry(deadline, onExpired) {
           dest=document.createElement('a');dest.href=href;dest.rel='noopener noreferrer';dest.target='_blank';
         }
       }else if(node.tagName==='IMG'&&images<150){
+        if(!external){if(node.alt)parent.append(document.createTextNode(node.alt));return;}
         const src=webAddress(node.getAttribute('data-src')||node.getAttribute('data-original')||node.getAttribute('src')||node.getAttribute('srcset')?.trim().split(/\s+/)[0],base);
         if(!src)return;
         images++;
@@ -518,7 +791,7 @@ function watchSessionExpiry(deadline, onExpired) {
         for(const key of ['class','id','dir','lang','width','height','colspan','rowspan']){
           if(node.hasAttribute(key))dest.setAttribute(key,node.getAttribute(key));
         }
-        if(node.hasAttribute('style'))dest.style.cssText=readerDeclarations(node.style,base);
+        if(node.hasAttribute('style'))dest.style.cssText=readerDeclarations(node.style,base,external);
         parent.append(dest);
       }
       for(const child of node.childNodes)copy(child,dest,depth+1);
@@ -558,7 +831,17 @@ function watchSessionExpiry(deadline, onExpired) {
     reader.replaceChildren(form);reader.hidden=false;
     browseStatus.textContent='Googleのトップページは外部から本文を読み取れないため、LINK BASEの検索欄を表示しています。';
   }
-  async function readWebsite(target){
+  async function readWebsite(target,remember=true){
+    if(!currentTab)return;
+    if(remember&&currentTab.history[currentTab.position]!==target.href){
+      currentTab.history.splice(currentTab.position+1);
+      currentTab.history.push(target.href);
+      if(currentTab.history.length>40)currentTab.history.shift();
+      currentTab.position=currentTab.history.length-1;
+    }
+    addressField.value=target.href;
+    currentTab.title=target.hostname;
+    updateTools();
     original.href=target.href;original.hidden=false;
     if(['google.com','www.google.com','google.co.jp','www.google.co.jp'].includes(target.hostname)&&
         target.pathname==='/'&&!target.port&&!target.search&&!target.hash)return showGoogleSearch();
@@ -594,7 +877,7 @@ function watchSessionExpiry(deadline, onExpired) {
         reader.replaceChildren(pre);reader.hidden=false;partial=true;
       }
       if(reading!==controller)return;
-      browseStatus.textContent=new URL(page).hostname+' の簡易表示 ・ リンクは新しいタブで開きます'+(partial?'（一部の装飾を省略しました）':'');
+      browseStatus.textContent=new URL(page).hostname+' の簡易表示'+(partial?'（一部の装飾を省略しました）':'');
     }catch(error){
       if(reading!==controller)return;
       if(controller.signal.aborted)message='読み込みがタイムアウトしました。';
