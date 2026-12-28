@@ -126,7 +126,7 @@ html body #browsePanel:not([open]),html body #browsePanel [hidden]{display:none!
 #browsePanel #browseOriginal svg{width:18px;height:18px}
 #browsePanel #browseClose span+span,#browsePanel #browseSubmit svg,#browsePanel #browseHost,#browsePanel :is(#browsePrev,#browseNext) path+path{display:none}
 @layer lb-browser {
-  html body #browsePanel #browseMore{display:none}
+  html body #browsePanel :is(#browseMore,#browseCompact){display:none}
 }
 #browsePanel .lb-window-actions{display:flex;align-items:center;margin-left:auto;gap:4px;padding-bottom:3px}
 #browsePanel .lb-address-row{display:flex;align-items:center;gap:4px;margin:0;padding:8px 12px 8px 8px;border-bottom:1px solid var(--edge);background:var(--paper)!important;max-width:none}
@@ -251,10 +251,12 @@ html body #browsePanel #browseReader .lb-source-runner[inert]{position:absolute;
 html body #browsePanel .lb-file-info select{width:auto;max-width:100%;padding:5px 10px;margin:0;border:1px solid var(--edge)!important;border-radius:8px!important;background:var(--surface)!important;color:var(--text)!important;font:500 13px system-ui}
 
 
-/* Compact browsing keeps the address and navigation within thumb reach. */
+#browsePanel .lb-page-mode{display:contents}
+#browsePanel .lb-page-mode svg{display:none}
+/* Compact phone toolbar. Its floating controls never change the document's scroll range. */
 @media(max-width:700px){
-  html body #browsePanel{top:var(--lb-view-top,0px)!important;bottom:auto!important;height:var(--lb-view-height,100dvh)!important;--dock:calc(104px + env(safe-area-inset-bottom));--ios:#006adc;--bar:rgba(246,246,249,.96);--field:#fff;--separator:rgba(60,60,67,.17);font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
-  html body.night-mode #browsePanel{--ios:#63b1ff;--bar:rgba(32,32,34,.97);--field:#3b3b3e;--separator:rgba(230,230,236,.18)}
+  html body #browsePanel{top:var(--lb-view-top,0px)!important;bottom:auto!important;height:var(--lb-view-height,100dvh)!important;--dock:calc(80px + env(safe-area-inset-bottom));--glass:rgba(249,249,251,.81);--glint:rgba(255,255,255,.98);--ios:#006adc;--bar:rgba(246,246,249,.96);--field:#fff;--separator:rgba(60,60,67,.17);font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+  html body.night-mode #browsePanel{--glass:rgba(44,44,47,.81);--glint:rgba(255,255,255,.2);--ios:#63b1ff;--bar:rgba(32,32,34,.97);--field:#3b3b3e;--separator:rgba(230,230,236,.18)}
   #browsePanel .lb-tabs{min-height:44px;box-sizing:border-box;gap:8px;padding:env(safe-area-inset-top) 9px 0 14px;background:var(--bar)!important;border-bottom:1px solid var(--separator)}
   #browsePanel .lb-browser-brand{font-size:0;padding:0;gap:0}
   #browsePanel .lb-browser-brand img{width:25px;height:25px}
@@ -263,44 +265,79 @@ html body #browsePanel .lb-file-info select{width:auto;max-width:100%;padding:5p
   html body #browsePanel .lb-window-actions #browseOriginal{width:40px;height:42px;color:var(--ios)!important}
   #browsePanel #browseClose span:first-child{display:none}
   #browsePanel #browseClose span+span{display:inline}
-  #browsePanel #sourceGuide,#browsePanel .lb-new-page{margin:0;width:100%;max-width:none;box-sizing:border-box;padding:22px 19px;flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
+  #browsePanel #sourceGuide,#browsePanel .lb-new-page{margin:0;width:100%;max-width:none;box-sizing:border-box;padding:22px 19px var(--dock);flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
   html body #browsePanel #sourceGuide h2{font-size:21px}
+  html body #browsePanel #browseReader{scroll-padding-bottom:var(--dock);padding-bottom:var(--dock)}
+  html body #browsePanel #browseReader:has(.lb-source-runner:not([hidden],[inert])){padding-bottom:0;margin-bottom:var(--dock)}
+  html body #browsePanel:has(.lb-address-row.is-small) #browseReader:has(.lb-source-runner:not([hidden],[inert])){margin-bottom:calc(46px + env(safe-area-inset-bottom))}
   #browsePanel .lb-address-row{
-    order:5;display:grid;grid-template-columns:44px 44px minmax(0,1fr) 44px 44px;
-    grid-template-rows:44px 44px;gap:4px 5px;align-items:center;box-sizing:border-box;
-    padding:8px max(12px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
-    background:var(--bar)!important;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
-    border:0;box-shadow:0 -1px 0 var(--separator);
+    --side:50px;--gap:8px;--back:var(--side);--inset:max(14px,env(safe-area-inset-bottom));
+    position:absolute;inset:auto 0 0;z-index:9;display:grid;align-items:center;justify-content:stretch;
+    grid-template-columns:var(--back) minmax(0,1fr) var(--side);grid-template-rows:var(--side);
+    padding:10px max(16px,env(safe-area-inset-right)) var(--inset) max(16px,env(safe-area-inset-left));
+    gap:var(--gap);margin:0;box-sizing:border-box;background:transparent!important;pointer-events:none;
+    border:0;transition:grid-template-rows .26s cubic-bezier(.2,.7,.25,1);
   }
-  html body #browsePanel .lb-omnibox{grid-area:1/1/2/-1;margin:0;padding:0 46px 0 14px;gap:8px;height:44px;box-sizing:border-box;border-radius:16px!important;background:var(--field)!important;box-shadow:0 2px 9px #0001,0 0 0 .5px var(--separator)}
-  html body #browsePanel .lb-omnibox:focus-within{box-shadow:0 0 0 1.5px var(--ios)}
-  #browsePanel .lb-omnibox svg{opacity:.6}
-  html body #browsePanel #browseAddress{font-size:16px;text-align:center}
+  #browsePanel .lb-address-row:has(#browseNext:not(:disabled)){--back:88px}
+  #browsePanel .lb-address-row>*{pointer-events:auto;transition:opacity .19s,transform .28s cubic-bezier(.2,.7,.22,1),visibility 0s}
+  #browsePanel .lb-address-row.is-small{grid-template-rows:32px}
+  #browsePanel .lb-address-row.is-small>:not(#browseCompact){transform:scale(.85) translateY(6px);opacity:0;visibility:hidden;pointer-events:none;transition-delay:0s,0s,.18s}
+  #browsePanel .lb-address-row.is-small .lb-omnibox{transform:scale(.6,.64)}
+  #browsePanel .lb-address-row:before,html body #browsePanel .lb-omnibox,#browsePanel .lb-address-row:after{
+    background:var(--glass)!important;backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%);
+    border-radius:999px!important;box-shadow:inset 0 1px 1px var(--glint),inset 0 -1px 1px #00000009,0 0 0 .5px var(--separator),0 3px 14px #0002!important;
+  }
+  #browsePanel .lb-address-row:before,#browsePanel .lb-address-row:after{content:"";grid-area:1/1;height:var(--side);transition:opacity .16s,transform .22s;pointer-events:none}
+  #browsePanel .lb-address-row:after{grid-area:1/3}
+  #browsePanel .lb-address-row.is-small:before,#browsePanel .lb-address-row.is-small:after{opacity:0;transform:scale(.72)}
+  html body #browsePanel .lb-omnibox{position:relative;grid-area:1/2;margin:0;padding:0 43px;gap:0;height:var(--side);box-sizing:border-box}
+  html body #browsePanel .lb-omnibox:focus-within{box-shadow:0 0 0 1.5px var(--ios),0 3px 12px #0002!important}
+  #browsePanel .lb-omnibox svg{display:none}
+  html body #browsePanel #browseAddress{font-size:16px;text-align:center;text-overflow:ellipsis}
   html body #browsePanel #browseAddress:focus{text-align:left}
-  #browsePanel #browsePrev{grid-area:2/1}
-  #browsePanel #browseNext{grid-area:2/2}
-  #browsePanel #browseRefresh{grid-area:2/4}
-  #browsePanel #browseMore{grid-area:2/5}
-  #browsePanel #browseSubmit{grid-area:1/5;justify-self:center;z-index:1}
-  #browsePanel #browseSubmit span{display:none}
-  #browsePanel #browseSubmit svg{display:block;width:22px;height:22px;stroke:#fff;stroke-width:2.35}
-  #browsePanel .lb-omnibox{position:relative}
-  #browsePanel .lb-omnibox:not(:focus-within) #browseHost:not(:empty){display:block;position:absolute;inset:0 46px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:44px;text-align:center;font-size:16px;pointer-events:none}
+  #browsePanel .lb-omnibox:not(:focus-within) #browseHost:not(:empty){display:block;position:absolute;inset:0 42px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:var(--side);text-align:center;font:500 16px/var(--side) -apple-system,BlinkMacSystemFont,system-ui,sans-serif;pointer-events:none}
   #browsePanel .lb-omnibox:not(:focus-within):has(#browseHost:not(:empty)) #browseAddress{opacity:0}
-  #browsePanel #browseDismiss{position:absolute;inset:0 0 var(--dock);z-index:7}
-  html body #browsePanel #browseMode{grid-area:2/3;justify-self:center;box-sizing:border-box;width:100%;max-width:160px;text-align:center;text-align-last:center;border:0!important;color:var(--ios)!important;background:transparent!important;padding:0;font:500 14px system-ui}
-  #browsePanel #browseMode option{color:var(--text);background:var(--paper)}
-  #browsePanel :is(#browsePrev,#browseNext) svg{width:24px;height:24px;stroke-width:2}
+  #browsePanel #browsePrev,#browsePanel #browseNext{grid-area:1/1;justify-self:start;z-index:1}
+  #browsePanel #browseNext{justify-self:end}
+  #browsePanel :is(#browsePrev,#browseNext) svg{width:24px;height:24px;stroke-width:2.5}
   #browsePanel :is(#browsePrev,#browseNext) path:first-child{display:none}
   #browsePanel :is(#browsePrev,#browseNext) path+path{display:block}
   #browsePanel #browseNext svg{transform:rotate(180deg)}
-  #browsePanel :is(#browseRefresh,#browseMore) svg{width:23px;height:23px}
+  #browsePanel #browseMore{grid-area:1/3;z-index:1}
+  #browsePanel #browseMore svg{width:25px;height:25px}
+  #browsePanel #browseSubmit,#browsePanel #browseRefresh{grid-area:1/2;justify-self:end;z-index:2}
+  #browsePanel #browseRefresh svg{width:22px;height:22px;stroke-width:2}
+  #browsePanel #browseSubmit span{display:none}
+  #browsePanel #browseSubmit svg{display:block;width:22px;height:22px;stroke:#fff;stroke-width:2.35}
+  #browsePanel .lb-page-mode{grid-area:1/2;display:grid;place-items:center;justify-self:start;position:relative;z-index:2;width:44px;height:44px;margin:0;padding:0}
+  #browsePanel .lb-page-mode svg{display:block;color:var(--text);width:22px;height:22px}
+  #browsePanel .direct-link .lb-page-mode svg{color:var(--ios)}
+  #browsePanel .lb-page-mode:focus-within{outline:2px solid var(--ios);border-radius:50%!important}
+  html body #browsePanel .lb-page-mode #browseMode{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;width:100%;height:100%;font-size:16px}
+  #browsePanel #browseDismiss{position:absolute;inset:0 0 var(--dock);z-index:7}
+  #browsePanel .lb-address-row:not(.is-small) #browseCompact{visibility:hidden;opacity:0;transform:scale(1.25);pointer-events:none}
+  #browsePanel #browseCompact{position:absolute;justify-self:center;bottom:var(--inset);max-width:75%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}
+  #browsePanel .lb-address-row.is-small #browseCompact{transition-delay:.06s,.06s,0s}
+  @media(max-width:375px){
+    #browsePanel .lb-address-row{--side:46px;--gap:6px;padding-inline:10px}
+    #browsePanel .lb-address-row:has(#browseNext:not(:disabled)){--back:80px}
+    #browsePanel .lb-omnibox:not(:focus-within) #browseHost:not(:empty){font-size:14px}
+  }
+  @media(prefers-reduced-motion:reduce){
+    #browsePanel .lb-address-row,#browsePanel .lb-address-row>*,#browsePanel .lb-address-row:before,#browsePanel .lb-address-row:after{transition:none!important}
+  }
   #browsePanel #sourceActions{position:absolute;right:12px;bottom:calc(var(--dock) + 4px);border:1px solid var(--separator);background:var(--field)!important;z-index:8;box-shadow:0 6px 32px #0002;border-radius:18px!important;padding:5px;flex-flow:column nowrap;align-items:stretch;gap:0;width:min(256px,85%);max-height:calc(100% - var(--dock) - 60px);overflow:auto}
   @layer lb-browser {
     html body #browsePanel #browseExpand{display:none}
     html body #browsePanel .lb-window-actions button#browseClose{padding:0 4px;width:48px;height:44px;color:var(--ios)!important;font:600 16px/1.3 system-ui!important}
-    html body #browsePanel .lb-address-row button:not(#browseSubmit){display:flex;width:44px;height:44px;padding:0;color:var(--ios)!important}
-    html body #browsePanel .lb-address-row button#browseSubmit[type=submit]{width:32px;height:32px;padding:0;font-size:0!important;gap:0;border-radius:50%!important;background:#007aff!important;color:white!important}
+    html body #browsePanel .lb-address-row button:not(#browseSubmit){display:flex;width:var(--side);height:var(--side);padding:0;color:var(--text)!important;background:transparent!important}
+    html body #browsePanel .lb-address-row:has(#browseNext:not(:disabled)) :is(button#browseNext,button#browsePrev){width:50%}
+    html body #browsePanel .lb-address-row button#browseNext:disabled,
+    html body #browsePanel .lb-address-row:not(.has-url) button#browseRefresh,
+    html body #browsePanel .lb-address-row.has-url button#browseSubmit[type=submit]{display:none!important}
+    html body #browsePanel .lb-address-row button#browseRefresh:not(#browseSubmit){width:44px}
+    html body #browsePanel .lb-address-row button#browseSubmit[type=submit]{width:32px;height:32px;margin-right:7px;padding:0;font-size:0!important;gap:0;border-radius:50%!important;background:#007aff!important;color:white!important}
+    html body #browsePanel .lb-address-row button#browseCompact:not(#browseSubmit){display:block;width:auto;height:32px;padding:0 16px;font:550 13px/32px system-ui!important;border-radius:99px!important;background:var(--glass)!important;-webkit-backdrop-filter:saturate(170%) blur(18px)!important;backdrop-filter:saturate(170%) blur(18px)!important;box-shadow:inset 0 1px 1px var(--glint),0 0 0 .5px var(--separator),0 3px 14px #0002!important}
     html body #browsePanel #sourceActions:not(.is-open){display:none!important}
     html body #browsePanel #sourceActions button{width:100%;justify-content:start;height:44px;font-size:15px!important;padding:0 14px;border-radius:12px!important;background:transparent!important}
     html body #browsePanel #sourceActions #toggleSource{background:transparent!important;color:var(--ios)!important}

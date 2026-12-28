@@ -44,6 +44,7 @@ const root = path.resolve(__dirname, '../..');
           headline:'多言語',articleBody:'こんにちは World 안녕하세요 مرحبا สวัสดี नमस्ते'})+'</script>'},
       '/next':{mime:'text/html',html:'<div id="app"></div><script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({
         props:{pageProps:{title:'記事',contentHtml:'<p>本文です</p><a href="/next2">次</a>'}}})+'</script>'},
+      '/long':{mime:'text/html',html:'<main style="height:3600px"><h1>Long</h1><section style="overflow:auto;height:220px"><div style="height:1300px">nested</div></section></main>'},
       '/test.js':{mime:'application/javascript',html:'const text = "<script>window.bad=true</script>";'},
       '/x.svg':{mime:'image/svg+xml',html:'<svg onload="alert(1)"></svg>'},
       '/x.json':{mime:'application/json',html:'{"hello":"<b>test</b>"}'},
@@ -137,8 +138,11 @@ const root = path.resolve(__dirname, '../..');
     };
     for(const [width,height] of [[320,640],[390,760],[700,840],[768,1024],[1366,768]]){
       await page.setViewportSize({width,height});
+      // visualViewport.resize can arrive after setViewportSize resolves.
+      await page.waitForFunction(h=>document.getElementById('browsePanel').clientHeight===h,height);
       const bar=await page.locator('.lb-address-row').boundingBox();
       assert.ok(width<=700?Math.abs(bar.y+bar.height-height)<2:bar.y<70);
+      if(width<=700)assert.ok(bar.height<=82);
       assert.equal(await page.isVisible('#browseMore'),width<=700);
       assert.equal(await page.isVisible('#browseSubmit svg'),width<=700);
       assert.equal(await page.isVisible('#browseSubmit span'),width>700);
@@ -150,6 +154,48 @@ const root = path.resolve(__dirname, '../..');
     assert.ok(await page.isHidden('#browsePanel'));
     await page.click('#sideBrowsing');
     assert.equal(await page.inputValue('#browseMode'),'source');
+    await page.setViewportSize({width:390,height:844});
+    await page.fill('#browseAddress','example.org/long');
+    await page.press('#browseAddress','Enter');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    const longFrame=page.frameLocator('.lb-source-runner');
+    const scrollInFrame=y=>longFrame.locator('body').evaluate((body,y)=>body.ownerDocument.defaultView.scrollTo(0,y),y);
+    const collapsed=async small=>{
+      await page.waitForFunction(s=>document.querySelector('.lb-address-row').classList.contains('is-small')===s,small);
+      await page.locator('#browseCompact').waitFor({state:small?'visible':'hidden'});
+      await page.locator('#browseAddress').waitFor({state:small?'hidden':'visible'});
+    };
+    await scrollInFrame(300);
+    await collapsed(true);
+    assert.equal(await page.textContent('#browseCompact'),'example.org');
+    const pill=await page.locator('#browseCompact').boundingBox();
+    assert.ok(pill.height<40&&Math.abs(pill.x+pill.width/2-195)<2);
+    await scrollInFrame(284);
+    await collapsed(false);
+    await scrollInFrame(9999);
+    await collapsed(true);
+    await page.click('#browseCompact');
+    await collapsed(false);
+    await scrollInFrame(0);
+    await longFrame.locator('section').evaluate(el=>el.scrollTop=100);
+    await collapsed(true);
+    await longFrame.locator('section').evaluate(el=>el.scrollTop=0);
+    await collapsed(false);
+    await action('#sourceScript');
+    const scrollReader=y=>page.locator('#browseReader').evaluate((el,y)=>el.scrollTop=y,y);
+    await scrollReader(240);
+    await collapsed(true);
+    await scrollReader(0);
+    await collapsed(false);
+    await scrollReader(200);
+    await collapsed(true);
+    await page.setViewportSize({width:1366,height:768});
+    await collapsed(false);
+    await scrollReader(400);
+    await action('#sourceScript');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    await action('#clearSource');
+    requests.length=0;
     const openDoc=async path=>{
       await page.fill('#browseAddress',path);
       await page.press('#browseAddress','Enter');

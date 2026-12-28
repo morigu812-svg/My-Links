@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-browserui1';
+var CACHE_VERSION = 'link-base-main-compactbar1';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -48,7 +48,7 @@ var STATIC_ASSETS = [
  './ui-admin-history-card.css?v=1',
  './ui-admin-mobile.css?v=1',
  './ui-admin-navigation-final.css?v=scroll1',
- './ui-admin-settings.css?v=browserui1',
+ './ui-admin-settings.css?v=compactbar1',
  './ui-admin-terms.css?v=1',
  './ui-mobile-sidebar.js?v=4',
  './ui-page-guide.js?v=2',
@@ -81,7 +81,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=inline-pencil1',
- './admin-page.js?v=browserui1',
+ './admin-page.js?v=compactbar1',
  './html-source.js?v=2',
  './source-documents.js?v=1',
  './source-css.js?v=1',

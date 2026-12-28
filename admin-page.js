@@ -427,12 +427,16 @@ function watchSessionExpiry(deadline, onExpired) {
         <input id="browseAddress" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" aria-label="Yahoo! JAPANで検索またはURLを入力" spellcheck="false" placeholder="Yahoo!で検索またはURLを入力" required>
         <span id="browseHost" aria-hidden="true"></span>
       </label>
-      <select id="browseMode" aria-label="表示方法">
-        <option value="source">HTML取得</option>
-        <option value="same">同じタブで開く</option>
-      </select>
+      <label class="lb-page-mode" title="表示方法">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h12M3 18h8" stroke-width="2.4"/></svg>
+        <select id="browseMode" aria-label="表示方法">
+          <option value="source">HTML取得</option>
+          <option value="same">同じタブで開く</option>
+        </select>
+      </label>
       <button id="browseSubmit" type="submit"><span>アクセス</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-      <button id="browseMore" type="button" aria-controls="sourceActions" aria-expanded="false" aria-label="ページ操作"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path stroke-width="2.6" d="M7.5 12h.01M12 12h.01M16.5 12h.01"/></svg></button>
+      <button id="browseMore" type="button" aria-controls="sourceActions" aria-expanded="false" aria-label="ページ操作"><svg viewBox="0 0 24 24"><path stroke-width="3.2" d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
+      <button type="button" id="browseCompact" aria-label="アドレスバーを展開"></button>
     </form>
     <span class="lb-browser-info" role="alert" aria-atomic="true"></span>
     <section id="browseLoading" role="status" hidden>
@@ -476,7 +480,47 @@ function watchSessionExpiry(deadline, onExpired) {
   const addressField=$('browseAddress');
   const loadingView=$('browseLoading'),more=$('browseMore'),actions=$('sourceActions');
   const compact=matchMedia('(max-width: 700px)');
+  const dock=browsePanel.querySelector('.lb-address-row'),mini=$('browseCompact');
+  // Also serialized into the opaque preview. A scroll gesture only reports
+  // its direction, never page content, pointer coordinates, or a destination.
+  function watchVerticalScroll(root,change){
+    const offsets=new WeakMap();
+    root.addEventListener('scroll',event=>{
+      const el=event.target===document?document.scrollingElement:event.target;
+      if(!el||el.nodeType!==1||el.clientHeight<90)return;
+      const max=Math.max(0,el.scrollHeight-el.clientHeight);
+      const top=Math.max(0,Math.min(max,el.scrollTop));
+      const state=offsets.get(el)||{top:0,max,distance:0};
+      offsets.set(el,state);
+      // A resize can keep the viewport pinned to the bottom, moving
+      // scrollTop in either direction without a gesture.
+      const anchored=Math.abs(state.top-state.max)<1&&Math.abs(top-max)<1;
+      const delta=anchored?0:top-Math.min(max,state.top);
+      state.top=top;
+      state.max=max;
+      if(!delta)return;
+      if(top<6){state.distance=0;change(false);return;}
+      if(state.distance*delta<0)state.distance=0;
+      state.distance+=delta;
+      if(state.distance>=22||state.distance<=-9){
+        change(state.distance>0);
+        state.distance=0;
+      }
+    },{capture:true,passive:true});
+  }
+  function shrinkDock(small){
+    if(small&&(!compact.matches||!browsePanel.open||!loadingView.hidden||
+      document.activeElement===addressField||actions.classList.contains('is-open')))return;
+    if(dock.classList.contains('is-small')===small)return;
+    dock.classList.toggle('is-small',small);
+    mini.textContent=small?$('browseHost').textContent||$('browseTitle').textContent:'';
+  }
+  mini.onclick=()=>shrinkDock(false);
+  addressField.addEventListener('focus',()=>shrinkDock(false));
+  watchVerticalScroll(reader,shrinkDock);
+  watchVerticalScroll($('sourceGuide'),shrinkDock);
   function menu(open){
+    if(open)shrinkDock(false);
     more.setAttribute('aria-expanded',String(open));
     actions.classList.toggle('is-open',open);
     $('browseDismiss').hidden=!open;
@@ -490,8 +534,10 @@ function watchSessionExpiry(deadline, onExpired) {
       event.preventDefault();menu(false);more.focus();
     }
   });
+  const widePlaceholder=addressField.placeholder;
   function fitBrowser(){
     if(!browsePanel.open)return;
+    addressField.placeholder=compact.matches?'検索・URL':widePlaceholder;
     const viewport=window.visualViewport;
     if(compact.matches&&viewport&&viewport.scale===1){
       browsePanel.style.setProperty('--lb-view-height',viewport.height+'px');
@@ -501,7 +547,7 @@ function watchSessionExpiry(deadline, onExpired) {
       browsePanel.style.removeProperty('--lb-view-top');
     }
   }
-  compact.addEventListener('change',()=>{menu(false);fitBrowser();});
+  compact.addEventListener('change',()=>{shrinkDock(false);menu(false);fitBrowser();});
   window.visualViewport?.addEventListener('resize',fitBrowser);
   window.visualViewport?.addEventListener('scroll',fitBrowser);
   // A new status gets its own full two seconds, even during rapid navigation.
@@ -567,6 +613,8 @@ function watchSessionExpiry(deadline, onExpired) {
     $('browsePrev').disabled=currentTab.position===0;
     $('browseNext').disabled=currentTab.position===currentTab.history.length-1;
     $('browseRefresh').disabled=browseMode.value!=='source'||!addressField.value.trim();
+    dock.classList.toggle('has-url',!!$('browseHost').textContent);
+    dock.classList.toggle('direct-link',browseMode.value==='same');
     const open=!reader.hidden;
     const source=browseMode.value==='source';
     $('sourceGuide').hidden=!source||open||!loadingView.hidden;
@@ -649,6 +697,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const browserChanges=new MutationObserver(updateTools);
   browserChanges.observe(reader,{attributes:true,attributeFilter:['hidden']});
   function resetReader(){
+    shrinkDock(false);
     disposeRunner?.();
     reading?.abort();reading=null;
     reader.replaceChildren();reader.hidden=true;
@@ -721,6 +770,7 @@ function watchSessionExpiry(deadline, onExpired) {
   async function renderReader(doc,page,controller,output){
     const base=webAddress(doc.querySelector('base[href]')?.getAttribute('href'),page)||page;
     const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
+    watchVerticalScroll(shadow,shrinkDock);
     const html=document.createElement('html'),body=document.createElement('body');
     html.append(body);
     const defaults=document.createElement('style');
@@ -1030,12 +1080,15 @@ function watchSessionExpiry(deadline, onExpired) {
   const styledPages=new WeakMap();
   // Serialized into the opaque sandbox before the first remote script. No parent
   // storage, cookies, URL, DOM or credentials are copied into the frame.
-  function sourceEnvironment(searchKey,minimumText){
+  function sourceEnvironment(searchKey,minimumText,watchVerticalScroll){
     // Only this bootstrap owns the sending end. The sandbox cannot use an
     // ordinary window message to request a URL from the authenticated bridge.
     const channel=new MessageChannel();
     const send=channel.port1.postMessage.bind(channel.port1);
     parent.postMessage('lb-source-events','*',[channel.port2]);
+    watchVerticalScroll(document,small=>{
+      if(innerWidth<=700)send({type:'dock',small});
+    });
     addEventListener('click',event=>{
       if(!event.isTrusted||event.defaultPrevented||event.button!==0||
          event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
@@ -1161,6 +1214,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const frame=reader.querySelector('.lb-source-runner');
     if(!frame)return;
     const wrap=frame.parentElement;
+    shrinkDock(false);
     disposeRunner?.();
     frame.remove();
     const preview=wrap.querySelector('.lb-source-page');
@@ -1202,7 +1256,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const minimumText=preview?.classList.contains('lb-doc')?Math.min(600,Math.ceil(preview.textContent.trim().length*.65)):0;
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
       '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+
-      '<script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+minimumText+')<\/script>'+(styledPages.get(wrap)||code.textContent);
+      '<script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+minimumText+','+watchVerticalScroll.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     let deadline,loaded=false,events;
@@ -1234,8 +1288,12 @@ function watchSessionExpiry(deadline, onExpired) {
       if(event.data==='lb-source-events'&&!events&&event.ports.length===1){
         events=event.ports[0];
         events.onmessage=({data})=>{
-          if(!frame.isConnected||frame.hidden||frame.hasAttribute('inert')||
-             document.activeElement!==frame||navigator.userActivation?.isActive===false)return;
+          if(!frame.isConnected||frame.hidden||frame.hasAttribute('inert'))return;
+          if(data?.type==='dock'&&typeof data.small==='boolean'){
+            shrinkDock(data.small);
+            return;
+          }
+          if(document.activeElement!==frame||navigator.userActivation?.isActive===false)return;
           if(searchKey&&data?.type==='query')submitSearch(data.query,engine);
           if(data?.type==='link'&&typeof data.href==='string'&&data.href.length<=2048){
             const href=webAddress(data.href,base.href);
@@ -1298,6 +1356,7 @@ function watchSessionExpiry(deadline, onExpired) {
   // A single tab owns both views. The raw response is always a text node,
   // never a document in the admin origin.
   $('toggleSource').onclick=()=>{
+    shrinkDock(false);
     const page=reader.querySelector('.lb-source-runner')||reader.querySelector('.lb-source-page'),code=reader.querySelector('.lb-source-code');
     if(!page||!code)return;
     const [leaving,entering]=page.hidden?[code,page]:[page,code];
