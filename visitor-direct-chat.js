@@ -210,8 +210,18 @@
         if(!choosing){choosing=true;paintSelection();return;}
         if(sending||picked.size<2)return;
         const groups=[...picked.values()];
-        const labels=groups.map((g,i)=>(i?'・':'代表 ')+(resolveBrowserName(g[0])||'')+' '+g.join(' / '));
-        if(!confirm(labels.join('\n')+'\n\n同じ利用者であることを確認しましたか？ 全ブラウザで過去と今後の個人トークと添付を共有し、管理画面の履歴をまとめます。画面からは解除できません。'))return;
+        const ids=groups.flat();
+        const notice=[
+          '同じ人のブラウザとして結合します。',
+          '違う人同士のブラウザを結合させるのは利用者に迷惑です。',
+          '',
+          '以下の利用者'+ids.length+'名を結合させます。',
+          '利用者ID',
+          ...ids.map((id,i)=>id+(i===0?'（代表）':'')),
+          '',
+          '全ブラウザで過去と今後の個人トークと添付を共有し、管理画面の履歴をまとめます。画面からは解除できません。'
+        ].join('\n');
+        if(!confirm(notice))return;
         const current=generation;
         sending=true;paintSelection();
         try{

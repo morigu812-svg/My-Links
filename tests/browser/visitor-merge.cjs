@@ -31,6 +31,16 @@ const {chromium}=require('playwright');
   await apply.tap();
   for(let i=0;i<5;i++)await rows.nth(i).tap();
   assert.ok(await rows.last().isDisabled());
+  let notice;
+  page.once('dialog',d=>{notice=d.message();return d.dismiss();});
+  await apply.tap();
+  assert.equal(await page.evaluate(()=>window.groups),undefined);
+  assert.deepEqual(notice.split('\n').slice(0,10),[
+    '同じ人のブラウザとして結合します。',
+    '違う人同士のブラウザを結合させるのは利用者に迷惑です。','',
+    '以下の利用者5名を結合させます。','利用者ID',
+    'browser0（代表）','browser1','browser2','browser3','browser4'
+  ]);
   page.once('dialog',d=>d.accept());
   await apply.tap();
   await page.getByText(/5件結合/).waitFor();

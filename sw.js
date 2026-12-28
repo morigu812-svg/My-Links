@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-merge1';
+var CACHE_VERSION = 'link-base-main-merge2';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -92,7 +92,7 @@ var STATIC_ASSETS = [
  './memos-page.js?v=navall3',
  './chat-html.js?v=1',
  './chat-html.css?v=1',
- './visitor-direct-chat.js?v=merge1',
+ './visitor-direct-chat.js?v=merge2',
  './visitor-direct-chat.css?v=review1',
   './visitor-main-panels.js?v=navall1',
   './broadcasts.css?v=6',
