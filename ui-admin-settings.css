@@ -94,6 +94,5 @@ html body #finderWindow #adminSidebarCustomizePage .lb-sidebar-edit-head{border-
 #browseMode option{color:#182534;background:white}
 #browseHint{font-size:14px;opacity:.82}
 #browsePanel a{color:inherit;text-decoration:underline;text-underline-offset:3px}
-#browseReader{max-width:680px;margin-top:22px;border-top:1px solid #8697ab60;padding:16px 0 48px;line-height:1.85;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
-#browseReader pre{white-space:pre-wrap}
-#browseReader :is(h1,h2,h3){margin:1em 0 .5em;line-height:1.4}
+#browseReader{width:100%;min-width:0;box-sizing:border-box;margin-top:20px;border:1px solid #8697ab60;border-radius:12px;contain:layout paint style;isolation:isolate;overflow:auto;max-height:75vh;user-select:text;-webkit-user-select:text}
+#browseReader[hidden]{display:none!important}

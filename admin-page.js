@@ -400,7 +400,7 @@ function watchSessionExpiry(deadline, onExpired) {
         <option value="new">新しいタブで開く</option>
         <option value="reader">右画面で読む（簡易表示）</option>
       </select>
-      <p id="browseHint" hidden>本文とリンクを表示します。外部からの読み取りを許可していないサイトや、ログイン・動画・動的な操作が必要なページは元のサイトで開いてください。</p>
+      <p id="browseHint" hidden>画像とスタイルを含めて表示します。外部からの読み取りを許可していないサイトや、ログイン・動画・動的な操作が必要なページは元のサイトで開いてください。</p>
       <p role="alert"></p>
       <a id="browseOriginal" hidden rel="noreferrer">元のページを同じタブで開く ↗</a>
     </form>
@@ -420,57 +420,144 @@ function watchSessionExpiry(deadline, onExpired) {
   browseMode.addEventListener('change',resetReader);
   $('browseAddress').addEventListener('input',resetReader);
   new MutationObserver(()=>{if(browsePanel.hidden)resetReader();}).observe(browsePanel,{attributes:true,attributeFilter:['hidden']});
+  function webAddress(value,base){
+    if(!value)return '';
+    try{
+      const u=new URL(value,base);
+      return /^https?:$/.test(u.protocol)&&!u.username&&!u.password?u.href:'';
+    }catch{return '';}
+  }
+  // Rebuild declarations from parsed CSS. Never attach a remote sheet or its imports.
+  function readerDeclarations(input,base){
+    const result=document.createElement('span').style;
+    for(const prop of input){
+      if(!/^(?:--[\w-]+|(?:background|border|font|text|line|list-style|flex|grid|column|row|align|justify|place|margin|padding|gap|box|object|outline|overflow|white-space|word|vertical-align|display|color|opacity|letter-spacing|order|aspect-ratio|float|clear|position|top|right|bottom|left|inset|transform|(?:min-|max-)?(?:width|height))(?:-[a-z-]+)?)$/.test(prop))continue;
+      let value=input.getPropertyValue(prop);
+      if(/[\\@]|(?:image-set|image|paint|element|attr|expression|src)\s*\(/i.test(value))continue;
+      if(/url\s*\(/i.test(value)){
+        const match=prop==='background-image'&&/^url\("([^"]+)"\)$/i.exec(value);
+        const url=match&&webAddress(match[1],base);
+        if(!url)continue;
+        value='url("'+url+'")';
+      }
+      if(prop==='position'&&!/^(relative|absolute|static)$/.test(value))continue;
+      result.setProperty(prop,value,input.getPropertyPriority(prop));
+    }
+    return result.cssText;
+  }
+  function readerCSS(text,base){
+    const sheet=new CSSStyleSheet();
+    sheet.replaceSync(text);
+    let remaining=3500;
+    function rules(list,depth){
+      let css='';
+      for(const rule of list){
+        if(--remaining<0||depth>5)break;
+        if(rule.type===4){
+          css+='@media '+rule.conditionText+'{'+rules(rule.cssRules,depth+1)+'}';
+        }else if(rule.type===1&&!/host|::|[\\{}@]/i.test(rule.selectorText)){
+          const declarations=readerDeclarations(rule.style,base);
+          if(declarations)css+=rule.selectorText.replace(/:root\b/g,'html')+'{'+declarations+'}';
+        }
+      }
+      return css;
+    }
+    return rules(sheet.cssRules,0);
+  }
+  async function renderReader(doc,page,controller){
+    const base=webAddress(doc.querySelector('base[href]')?.getAttribute('href'),page)||page;
+    const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
+    const html=document.createElement('html'),body=document.createElement('body');
+    html.append(body);
+    const defaults=document.createElement('style');
+    defaults.textContent='html{display:block;background:white;color:#222;font:16px/1.6 system-ui;overflow-wrap:anywhere}body{display:block;margin:12px}img{max-width:100%;height:auto}pre{white-space:pre-wrap}';
+    shadow.append(defaults,html);
+    const sheets=Array.from(doc.querySelectorAll('style,link[rel~="stylesheet" i]')).slice(0,16);
+    const tasks=sheets.map(async node=>{
+      const style=document.createElement('style');
+      style.media=node.getAttribute('media')||'all';
+      shadow.insertBefore(style,html);
+      try{
+        let text=node.textContent,url=base;
+        if(node.localName==='link'){
+          const href=webAddress(node.getAttribute('href'),base);
+          if(!href)return false;
+          const res=await fetch(href,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+          if(!res.ok||!/^text\/css\b/i.test(res.headers.get('content-type')||''))return false;
+          url=res.url;
+          text=await readLimited(res,650000);
+        }
+        if(controller.signal.aborted)return false;
+        style.textContent=readerCSS(text,url);
+        return true;
+      }catch{return false;}
+    });
+    doc.querySelectorAll('script,style,noscript,iframe,object,embed,svg,form,template,[hidden],title,head,link,base').forEach(n=>n.remove());
+    let count=0,images=0;
+    function copy(node,parent,depth){
+      if(depth>60||++count>25000)throw Error();
+      if(node.nodeType===3){parent.append(document.createTextNode(node.data));return;}
+      if(node.nodeType!==1)return;
+      let dest=parent;
+      if(/^(H[1-6]|P|DIV|SECTION|ARTICLE|MAIN|ASIDE|HEADER|FOOTER|NAV|SPAN|FIGURE|FIGCAPTION|UL|OL|LI|DL|DT|DD|BLOCKQUOTE|PRE|CODE|STRONG|EM|B|I|SMALL|SUB|SUP|BR|HR|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|CAPTION|TIME|MARK)$/.test(node.tagName)){
+        dest=document.createElement(node.localName);
+      }else if(node.tagName==='A'){
+        const href=webAddress(node.getAttribute('href'),base);
+        if(href){
+          dest=document.createElement('a');dest.href=href;dest.rel='noopener noreferrer';dest.target='_blank';
+        }
+      }else if(node.tagName==='IMG'&&images<150){
+        const src=webAddress(node.getAttribute('data-src')||node.getAttribute('data-original')||node.getAttribute('src')||node.getAttribute('srcset')?.trim().split(/\s+/)[0],base);
+        if(!src)return;
+        images++;
+        dest=document.createElement('img');
+        dest.alt=node.getAttribute('alt')||'';dest.loading='lazy';dest.decoding='async';dest.referrerPolicy='no-referrer';
+        dest.src=src;
+      }
+      if(dest!==parent){
+        for(const key of ['class','id','dir','lang','width','height','colspan','rowspan']){
+          if(node.hasAttribute(key))dest.setAttribute(key,node.getAttribute(key));
+        }
+        if(node.hasAttribute('style'))dest.style.cssText=readerDeclarations(node.style,base);
+        parent.append(dest);
+      }
+      for(const child of node.childNodes)copy(child,dest,depth+1);
+    }
+    for(const child of doc.childNodes)copy(child,body,0);
+    if(!body.textContent.trim()&&!images)throw Error();
+    reader.replaceChildren(host);reader.hidden=false;
+    const results=await Promise.all(tasks);
+    return results.some(ok=>!ok);
+  }
+  async function readLimited(response,limit){
+    const stream=response.body.getReader(),decoder=new TextDecoder();
+    let source='',size=0;
+    while(true){
+      const {done,value}=await stream.read();
+      if(done)break;
+      size+=value.byteLength;
+      if(size>limit){void stream.cancel();throw Error();}
+      source+=decoder.decode(value,{stream:true});
+    }
+    return source+decoder.decode();
+  }
   async function readWebsite(target){
     const controller=reading=new AbortController();
     const timer=setTimeout(()=>controller.abort(),12000);
     original.href=target.href;original.hidden=false;
-    browseStatus.textContent='本文を読み込んでいます…';
+    browseStatus.textContent='ページを読み込んでいます…';
     try{
       const response=await fetch(target.href,{credentials:'omit',mode:'cors',referrerPolicy:'no-referrer',signal:controller.signal});
       const type=response.headers.get('content-type')||'';
       if(!response.ok||!/^text\/(html|plain)\b/i.test(type)||!response.body)throw Error();
-      const stream=response.body.getReader(),decoder=new TextDecoder();
-      let source='',size=0;
-      while(true){
-        const {done,value}=await stream.read();
-        if(done)break;
-        size+=value.byteLength;
-        if(size>2000000){controller.abort();throw Error();}
-        source+=decoder.decode(value,{stream:true});
-      }
-      source+=decoder.decode();
+      const source=await readLimited(response,2000000);
       if(reading!==controller)return;
-      // Parse off-document. Only freshly created text and HTTP(S) links enter the admin page.
       const template=document.createElement('template');
       if(/^text\/plain/i.test(type))template.content.append(document.createTextNode(source));
       else template.innerHTML=source;
-      const doc=template.content;
-      doc.querySelectorAll('script,style,noscript,iframe,object,embed,svg,form,nav,footer,template,[hidden],title,head').forEach(n=>n.remove());
-      const root=doc.querySelector('article')||doc.querySelector('main')||doc;
-      const output=document.createDocumentFragment();
-      let count=0;
-      function copy(node,parent,depth){
-        if(depth>60||++count>25000)throw Error();
-        if(node.nodeType===3){parent.append(document.createTextNode(node.data));return;}
-        if(node.nodeType!==1)return;
-        let dest=parent;
-        if(/^(H[1-6]|P|DIV|SECTION|UL|OL|LI|BLOCKQUOTE|PRE|CODE|STRONG|EM|BR|TR)$/.test(node.tagName)){
-          dest=document.createElement(node.tagName==='TR'?'div':node.tagName);
-        }else if(node.tagName==='A'&&node.getAttribute('href')){
-          try{
-            const url=new URL(node.getAttribute('href'),response.url);
-            if(/^https?:$/.test(url.protocol)&&!url.username&&!url.password){
-              dest=document.createElement('a');dest.href=url.href;dest.rel='noopener noreferrer';dest.target='_blank';
-            }
-          }catch{}
-        }
-        if(dest!==parent)parent.append(dest);
-        for(const child of node.childNodes)copy(child,dest,depth+1);
-      }
-      for(const child of root.childNodes)copy(child,output,0);
-      if(!output.textContent.trim())throw Error();
-      reader.replaceChildren(output);reader.hidden=false;
-      browseStatus.textContent=new URL(response.url).hostname+' の簡易表示 ・ 本文のリンクは新しいタブで開きます';
+      const partial=await renderReader(template.content,response.url,controller);
+      if(reading!==controller)return;
+      browseStatus.textContent=new URL(response.url).hostname+' の簡易表示 ・ リンクは新しいタブで開きます'+(partial?'（一部のCSSを読み込めませんでした）':'');
     }catch{
       if(reading===controller)browseStatus.textContent='このページは簡易表示できません。元のページを開いてください。';
     }finally{clearTimeout(timer);}
