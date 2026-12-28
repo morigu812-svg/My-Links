@@ -31,7 +31,9 @@ for(const url of ['http://example.org','https://localhost','https://127.0.0.1','
 assert.equal(requests.length,0);
 queue.push(response(302,{Location:'//www.example.org/dir/a'}),response(301,{location:'next?q=1'}),
   response(200,{'Content-Type':'text/html; charset=UTF-8'},'<script>example()</script>'));
-assert.equal(read('https://Example.org/#ignore').html,'<script>example()</script>');
+const page=read('https://Example.org/#ignore');
+assert.equal(page.base,'https://www.example.org/dir/next');
+assert.equal(page.html,'<script>example()</script>');
 assert.deepEqual(requests,['https://example.org/','https://www.example.org/dir/a','https://www.example.org/dir/next?q=1']);
 queue.push(response(302,{Location:'https://example.internal/'}));
 assert.throws(()=>read(),/HTTPS/);

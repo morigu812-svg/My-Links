@@ -176,5 +176,14 @@ html body #browsePanel #sourceGuide h2{margin:0 0 12px;color:var(--text)!importa
 #sourceGuide .lb-source-note{font-size:13px;opacity:.8}
 #sourceGuide details{border-top:1px solid var(--edge);padding:12px 0}
 #sourceGuide summary{cursor:pointer;font-weight:600}
-#sourceActions{display:flex;gap:8px;flex-wrap:wrap;padding:8px 12px}
+#sourceActions{display:flex;gap:6px;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--edge)}
+@layer lb-browser {
+  html body #browsePanel #sourceActions #toggleSource{background:#175bbb!important;color:#fff!important}
+  @media(max-width:490px){
+    html body #browsePanel #sourceActions{gap:4px;padding:6px}
+    html body #browsePanel #sourceActions button{font-size:12px!important;padding:0 7px}
+  }
+}
+#browseReader .lb-source-page{background:white;min-height:100%}
+#browseReader:has(.lb-source-code:not([hidden])){background:#142031}
 #browseReader .lb-source-code{box-sizing:border-box;min-height:100%;margin:0;padding:16px;background:#142031;color:#deebf9;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 ui-monospace,Consolas,monospace;tab-size:2;user-select:text;-webkit-user-select:text}

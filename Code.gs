@@ -8399,7 +8399,7 @@ function readPublicHtml_(page) {
       try{html=res.getContentText(charset[1]);}catch(e){}
     }
     if(!html.trim())throw Error('HTMLが空です。');
-    return {host:page.host,html};
+    return {host:page.host,base:page.url.split('?')[0],html};
   }
   throw Error('ページの転送が多すぎます。最終ページのURLを指定してください。');
 }

@@ -436,9 +436,9 @@ function watchSessionExpiry(deadline, onExpired) {
       <p id="browseHint" hidden>簡易表示は外部からの読み取りを許可したページに対応します。</p>
     </section>
     <section id="sourceGuide" hidden>
-      <h2>HTMLを取得</h2>
-      <p>公開ページのURLを入力すると、Google Apps Script（GAS）が最初のHTMLを取得します。ログイン情報や認証コードを含むURLは入力しないでください。</p>
-      <p class="lb-source-note">HTTPSの公開ページに対応しています。GASでは5MBまで取得でき、JavaScriptは実行しません。</p>
+      <h2>HTMLを取得して表示</h2>
+      <p>URLを入力して「取得して表示」を押すと、ページがここに開きます。「HTMLを見る」で元のコードも確認できます。ログイン情報や認証コードを含むURLは入力しないでください。</p>
+      <p class="lb-source-note">Google Apps Script（GAS）で公開HTTPSページを5MBまで取得します。画像やCSSはブラウザから読み込みます。元サイトのJavaScriptは実行しません。</p>
       <button id="sourceChoose" type="button">ファイルを選択</button>
       <input id="sourceFile" type="file" hidden aria-label="HTMLまたはWebアーカイブ">
       <p class="lb-source-note">HTML・テキストは16MBまで、SafariのWebアーカイブは100MBまで。ファイルは端末内で読み取ります。</p>
@@ -453,7 +453,8 @@ function watchSessionExpiry(deadline, onExpired) {
       <p class="lb-source-note">HTMLに個人情報が含まれる場合があります。ログイン画面や非公開ページのコードは共有しないでください。</p>
     </section>
     <div id="sourceActions" hidden>
-      <button type="button" id="copySource">コピー</button>
+      <button type="button" id="toggleSource" hidden>HTMLを見る</button>
+      <button type="button" id="copySource">HTMLをコピー</button>
       <button type="button" id="saveSource">テキストで保存</button>
       <button type="button" id="clearSource">消去</button>
     </div>
@@ -501,6 +502,9 @@ function watchSessionExpiry(deadline, onExpired) {
     const source=browseMode.value==='source';
     $('sourceGuide').hidden=!source||open;
     $('sourceActions').hidden=!source||!open;
+    const preview=source&&open&&reader.querySelector('.lb-source-page');
+    $('toggleSource').hidden=!preview;
+    $('toggleSource').textContent=preview&&preview.hidden?'ページを見る':'HTMLを見る';
     browsePanel.dataset.page=open?'open':browseMode.value;
     const label=currentTab.button;
     label.textContent=currentTab.title;
@@ -599,10 +603,18 @@ function watchSessionExpiry(deadline, onExpired) {
     choice.onclick=()=>{browseMode.value=choice.dataset.startMode;browseMode.dispatchEvent(new Event('change'));addressField.focus();};
   }
   reader.addEventListener('click',event=>{
-    if(browseMode.value!=='reader'||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    if(!['reader','source'].includes(browseMode.value)||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
     const link=event.composedPath().find(node=>node.tagName==='A');
     if(!link||!webAddress(link.href,'about:blank'))return;
-    event.preventDefault();resetReader();readWebsite(new URL(link.href));
+    event.preventDefault();
+    const target=new URL(link.href);
+    if(target.hash&&target.href.split('#')[0]===addressField.value.split('#')[0]){
+      let id=target.hash.slice(1);
+      try{id=decodeURIComponent(id);}catch{}
+      link.getRootNode().getElementById(id)?.scrollIntoView({block:'start'});
+      return;
+    }
+    resetReader();readWebsite(target);
   });
   const browserChanges=new MutationObserver(updateTools);
   for(const control of [reader,$('stopCapture')])browserChanges.observe(control,{attributes:true,attributeFilter:['hidden']});
@@ -643,7 +655,7 @@ function watchSessionExpiry(deadline, onExpired) {
   function syncCapture(){
     const capture=browseMode.value==='capture';
     $('browseCapture').hidden=!capture;
-    $('browseSubmit').textContent=capture?'別タブで開く':browseMode.value==='source'?'HTMLを取得':'アクセス';
+    $('browseSubmit').textContent=capture?'別タブで開く':browseMode.value==='source'?'取得して表示':'アクセス';
     $('captureSetup').hidden=document.documentElement.dataset.lbCapture==='1';
     $('captureGuide').textContent=$('captureSetup').hidden
       ?'取り込み待ちです。別タブで対象ページを開き、拡張機能の「ライブ同期を開始」を押してください。'
@@ -762,7 +774,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return rules(sheet.cssRules,0);
   }
-  async function renderReader(doc,page,controller,external=true){
+  async function renderReader(doc,page,controller,external=true,output=reader){
     const base=webAddress(doc.querySelector('base[href]')?.getAttribute('href'),page)||page;
     const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
     const html=document.createElement('html'),body=document.createElement('body');
@@ -791,15 +803,36 @@ function watchSessionExpiry(deadline, onExpired) {
         return true;
       }catch{return false;}
     });
-    doc.querySelectorAll('script,style,noscript,iframe,object,embed,svg,form,template,[hidden],title,head,link,base').forEach(n=>n.remove());
-    let count=0,images=0;
+    if(output!==reader){
+      // Keep page layout without importing editable controls or their values.
+      doc.querySelectorAll('select,textarea,button,[contenteditable],input[type=hidden i]').forEach(n=>n.remove());
+    }
+    if(output===reader)doc.querySelectorAll('form').forEach(n=>n.remove());
+    doc.querySelectorAll('script,style,noscript,iframe,object,embed,svg,template,[hidden],title,head,link,base').forEach(n=>n.remove());
+    let count=0,images=0,limited=false;
+    const maxNodes=output===reader?25000:75000;
     function copy(node,parent,depth){
-      if(depth>60||++count>25000)throw Error();
+      if(depth>60||++count>maxNodes){
+        if(output===reader)throw Error();
+        limited=true;return;
+      }
       if(node.nodeType===3){parent.append(document.createTextNode(node.data));return;}
       if(node.nodeType!==1)return;
       let dest=parent;
       if(/^(H[1-6]|P|DIV|SECTION|ARTICLE|MAIN|ASIDE|HEADER|FOOTER|NAV|SPAN|FIGURE|FIGCAPTION|UL|OL|LI|DL|DT|DD|BLOCKQUOTE|PRE|CODE|STRONG|EM|B|I|SMALL|SUB|SUP|BR|HR|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|CAPTION|TIME|MARK)$/.test(node.tagName)){
         dest=document.createElement(node.localName);
+      }else if(output!==reader&&node.tagName==='FORM'){
+        dest=document.createElement('div');
+      }else if(output!==reader&&node.tagName==='CENTER'){
+        dest=document.createElement('center');
+      }else if(output!==reader&&node.tagName==='INPUT'){
+        if(!['search','text','submit','button'].includes(node.type))return;
+        dest=document.createElement('span');
+        const button=['submit','button'].includes(node.type);
+        dest.textContent=button?node.getAttribute('value')||'':node.getAttribute('placeholder')||'';
+        dest.setAttribute('aria-disabled','true');
+        dest.title='入力や送信は元のページで行ってください。';
+        dest.style.cssText=button?'display:inline-block;padding:2px 8px;background:#eee;color:#222;border-radius:3px':'display:inline-block;width:min(25em,56vw);max-width:100%;min-height:1.4em;border:1px solid #aaa;vertical-align:middle';
       }else if(node.tagName==='A'){
         const href=webAddress(node.getAttribute('href'),base);
         if(href){
@@ -818,14 +851,23 @@ function watchSessionExpiry(deadline, onExpired) {
         for(const key of ['class','id','dir','lang','width','height','colspan','rowspan']){
           if(node.hasAttribute(key))dest.setAttribute(key,node.getAttribute(key));
         }
-        if(node.hasAttribute('style'))dest.style.cssText=readerDeclarations(node.style,base,external);
+        if(node.hasAttribute('style'))dest.style.cssText+=readerDeclarations(node.style,base,external);
+        if(output!==reader&&/^(left|center|right)$/i.test(node.getAttribute('align')))dest.style.textAlign=node.getAttribute('align');
         parent.append(dest);
       }
-      for(const child of node.childNodes)copy(child,dest,depth+1);
+      for(const child of node.childNodes){
+        if(limited&&count>maxNodes)break;
+        copy(child,dest,depth+1);
+      }
     }
     for(const child of doc.childNodes)copy(child,body,0);
     if(!body.textContent.trim()&&!images)throw Error();
-    reader.replaceChildren(host);reader.hidden=false;
+    if(limited){
+      const notice=document.createElement('p');
+      notice.textContent='ページの一部を省略しました。「HTMLを見る」で取得したコード全体を確認できます。';
+      body.append(notice);
+    }
+    output.replaceChildren(host);output.hidden=false;
     const results=await Promise.all(tasks);
     return results.some(ok=>!ok);
   }
@@ -871,6 +913,46 @@ function watchSessionExpiry(deadline, onExpired) {
     browseStatus.textContent=name+' ・ '+code.length.toLocaleString('ja-JP')+'文字';
     updateTools();
   }
+  // A single tab owns both views. The raw response is always a text node,
+  // never a document in the admin origin.
+  $('toggleSource').onclick=()=>{
+    const page=reader.querySelector('.lb-source-page'),code=reader.querySelector('.lb-source-code');
+    if(!page||!code)return;
+    const [leaving,entering]=page.hidden?[code,page]:[page,code];
+    leaving.dataset.scroll=String(reader.scrollTop);
+    leaving.hidden=true;
+    entering.hidden=false;
+    reader.scrollTop=Number(entering.dataset.scroll)||0;
+    updateTools();
+  };
+  async function previewSource(result,target,controller){
+    const name=result.host||target.hostname;
+    showSource(result.html,name);
+    const pre=reader.firstElementChild;
+    const wrap=document.createElement('div'),preview=document.createElement('div');
+    preview.className='lb-source-page';
+    wrap.append(pre,preview);
+    reader.replaceChildren(wrap);
+    const status=browseStatus.textContent+' ・ GASで取得';
+    browseStatus.textContent=status;
+    const timer=setTimeout(()=>controller.abort(),15000);
+    try{
+      const template=document.createElement('template');
+      template.innerHTML=result.html;
+      const address=webAddress(result.base,target.href)||target.href;
+      pre.hidden=true;
+      updateTools();
+      const partial=await renderReader(template.content,address,controller,true,preview);
+      if(reading===controller&&partial&&browseStatus.textContent===status)
+        browseStatus.textContent+='（一部の装飾を省略）';
+    }catch{
+      if(reading!==controller)return;
+      preview.remove();
+      pre.hidden=false;
+      browseStatus.textContent='表示できる本文がないため、取得したHTMLを表示しています。';
+      updateTools();
+    }finally{clearTimeout(timer);}
+  }
   $('sourceChoose').onclick=()=>$('sourceFile').click();
   $('sourceFile').onchange=async event=>{
     const file=event.target.files[0];
@@ -898,6 +980,7 @@ function watchSessionExpiry(deadline, onExpired) {
       if(pre.isConnected)browseStatus.textContent='HTMLをコピーしました。';
     }catch{
       if(!pre.isConnected)return;
+      if(pre.hidden)$('toggleSource').click();
       window.getSelection().selectAllChildren(pre);
       browseStatus.textContent='コードを選択しました。端末のコピー操作を使ってください。';
     }
@@ -916,9 +999,9 @@ function watchSessionExpiry(deadline, onExpired) {
     browseMode.dispatchEvent(new Event('change'));
   };
   async function readWebsite(target,remember=true){
-    const sourceOnly=browseMode.value==='source';
+    const fromGas=browseMode.value==='source';
     if(!currentTab)return;
-    if(sourceOnly){
+    if(fromGas){
       if(target.protocol==='http:')target.protocol='https:';
       target.hash='';
     }
@@ -931,8 +1014,8 @@ function watchSessionExpiry(deadline, onExpired) {
     addressField.value=target.href;
     currentTab.title=target.hostname;
     updateTools();
-    original.href=target.href;original.hidden=false;original.target=sourceOnly?'_blank':'_self';
-    if(sourceOnly){
+    original.href=target.href;original.hidden=false;original.target=fromGas?'_blank':'_self';
+    if(fromGas){
       const controller=reading=new AbortController();
       const token=adminSession.getItem(ADMIN_TOKEN_KEY);
       browseStatus.textContent='GASでHTMLを取得しています…';
@@ -940,8 +1023,7 @@ function watchSessionExpiry(deadline, onExpired) {
         const result=await serverCall('fetchPublicHtml',target.href);
         if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
         if(typeof result?.html!=='string'||!result.html.trim())throw Error('HTMLが空です。');
-        showSource(result.html,result.host||target.hostname);
-        browseStatus.textContent+=' ・ GASで取得';
+        await previewSource(result,target,controller);
       }catch(error){
         if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
         browseStatus.textContent=(error.message||'HTMLを取得できませんでした。').replace(/^(?:Exception|Error):\s*/,'');
