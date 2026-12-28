@@ -24,6 +24,7 @@ const root = path.resolve(__dirname, '../..');
           await captureRequest(args);
           if(args[0].endsWith('/deny'))return this.fail(new Error('取得先が HTTP 403 を返しました。'));
           if(args[0].endsWith('/delayed')){window.resolveLater=this.done;return;}
+          if(args[0].endsWith('/dynamic'))return this.done({base:'https://www.example.org/docs/article',html:'<main></main><script src="app.js"><\\/script>',host:'www.example.org'});
           if(args[0].endsWith('/empty'))return this.done({html:'<div></div>',host:'example.org'});
           this.done({base:'https://www.example.org/docs/article',html:${JSON.stringify(source).replaceAll('<','\\u003c')},host:'example.org'});
         }
@@ -96,6 +97,19 @@ const root = path.resolve(__dirname, '../..');
     await page.click('#toggleSource');
     assert.ok(await page.isVisible('#browseReader h1'));
     assert.equal(requests.length,1);
+    // Executed content lives in an opaque sandbox and never becomes the admin page.
+    const runFrame=page.frameLocator('iframe.lb-source-runner');
+    await page.click('#sourceScript');
+    await runFrame.locator('h1').waitFor();
+    assert.equal(await page.getAttribute('.lb-source-runner','sandbox'),'allow-scripts');
+    assert.equal(await runFrame.locator('h1').evaluate(()=>window.bad),1);
+    assert.equal(await page.evaluate(()=>window.bad),undefined);
+    assert.equal(await page.locator('.lb-source-runner').evaluate(f=>f.contentDocument),null);
+    assert.ok(await page.locator('.lb-source-runner').evaluate(f=>f.clientHeight>300));
+    await page.click('#sourceScript');
+    assert.equal(await page.locator('.lb-source-runner').count(),0);
+    assert.ok(await page.isVisible('#browseReader h1'));
+    assert.equal(requests.length,1);
     const saved=page.waitForEvent('download');
     await page.click('#saveSource');
     const file=await saved;
@@ -115,6 +129,44 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await page.textContent('#browseReader pre'),'<div></div>');
     await page.click('#clearSource');
     assert.equal(await page.locator('#browseReader pre').count(),0);
+    // One-click execution for a page that is completely blank until JS runs.
+    await page.route('https://www.example.org/docs/app.js',r=>r.fulfill({
+      contentType:'text/javascript',body:`
+        const root=document.querySelector('main');
+        root.innerHTML='<input id="term"><button type="button">更新</button><output>準備完了</output>';
+        document.querySelector('button').onclick=()=>{
+          document.querySelector('output').textContent=document.querySelector('input').value;
+        };
+      `}));
+    await page.setViewportSize({width:390,height:760});
+    await page.fill('#browseAddress','example.org/dynamic');
+    await page.check('#runOnFetch');
+    await page.click('#browseSubmit');
+    await runFrame.getByText('準備完了').waitFor();
+    await runFrame.locator('#term').fill('JavaScript 動作確認');
+    await runFrame.getByRole('button',{name:'更新'}).click();
+    assert.equal(await runFrame.locator('output').innerText(),'JavaScript 動作確認');
+    assert.equal(await page.locator('iframe.lb-source-runner').evaluate(f=>f.clientWidth),390);
+    await page.click('#toggleSource');
+    assert.ok(await page.isVisible('.lb-source-code'));
+    await page.click('#toggleSource');
+    assert.equal(await runFrame.locator('output').innerText(),'JavaScript 動作確認');
+    await page.click('#browseAdd');
+    await page.locator('#browseTabs [role=tab]').first().click();
+    assert.equal(await page.locator('.lb-source-runner').count(),0);
+    assert.ok(await page.isVisible('.lb-source-code'));
+    await page.click('#browseTabs .lb-tab:not(.active) button:last-child');
+    await page.click('#clearSource');
+    assert.equal(await page.isChecked('#runOnFetch'),false);
+    await page.setViewportSize({width:1366,height:768});
+    await page.fill('#browseAddress','example.org/dynamic');
+    await page.click('#browseSubmit');
+    await page.waitForSelector('.lb-source-code');
+    assert.equal(await page.locator('.lb-source-runner').count(),0);
+    await page.click('#sourceScript');
+    await runFrame.locator('output').waitFor();
+    await page.click('#clearSource');
+    assert.equal(await page.locator('.lb-source-runner').count(),0);
     await page.fill('#browseAddress','example.org/delayed');
     await page.click('#browseSubmit');
     const bridge=page.frames().find(f=>f.url().startsWith('https://script.google.com/'));
@@ -129,6 +181,7 @@ const root = path.resolve(__dirname, '../..');
     const choose=(name,buffer)=>page.setInputFiles('#sourceFile',{name,mimeType:'application/octet-stream',buffer});
     await choose('test.html',Buffer.from(source));
     assert.equal(await page.textContent('#browseReader pre'),source);
+    assert.ok(await page.isHidden('#sourceScript'));
     await page.click('#clearSource');
     // Binary plist with a separate subresource that must not appear.
     const archive=Buffer.from('YnBsaXN0MDDSAQIDCl8QD1dlYk1haW5SZXNvdXJjZV8QD1dlYlN1YnJlc291cmNlc9MEBQYHCAlfEA9XZWJSZXNvdXJjZURhdGFfEBNXZWJSZXNvdXJjZU1JTUVUeXBlXxAbV2ViUmVzb3VyY2VUZXh0RW5jb2RpbmdOYW1lTxAgPGh0bWw+PGJvZHk+g2WDWINnPC9ib2R5PjwvaHRtbD5ZdGV4dC9odG1sWVNoaWZ0X0pJU6EL0QQMSG5vbi1wYWdlCA0fMThKYH6hq7W3ugAAAAAAAAEBAAAAAAAAAA0AAAAAAAAAAAAAAAAAAADD','base64');

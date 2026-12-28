@@ -187,3 +187,16 @@ html body #browsePanel #sourceGuide h2{margin:0 0 12px;color:var(--text)!importa
 #browseReader .lb-source-page{background:white;min-height:100%}
 #browseReader:has(.lb-source-code:not([hidden])){background:#142031}
 #browseReader .lb-source-code{box-sizing:border-box;min-height:100%;margin:0;padding:16px;background:#142031;color:#deebf9;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 ui-monospace,Consolas,monospace;tab-size:2;user-select:text;-webkit-user-select:text}
+
+html body #browsePanel .lb-run-option{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:var(--surface)!important;color:var(--text)!important;cursor:pointer;font:600 15px/1.4 system-ui}
+html body #browsePanel #runOnFetch{appearance:auto!important;width:20px!important;height:20px!important;margin:0;accent-color:#175bbb}
+@layer lb-browser {
+  html body #browsePanel #sourceActions #sourceScript[aria-pressed=true]{color:#a6251b!important;background:#fce8e6!important}
+}
+#browseReader:has(.lb-source-runner:not([hidden])){overflow:hidden!important}
+#browseReader:has(.lb-source-runner:not([hidden]))>div{height:100%}
+html body #browsePanel #browseReader .lb-source-runner{display:block;position:static;width:100%;height:100%;max-width:none;max-height:none;border:0;margin:0;background:#fff;color-scheme:normal}
+html body #browsePanel #browseReader .lb-source-runner[hidden]{display:none!important}
+@media(max-width:580px){
+  html body #browsePanel #sourceActions{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+}

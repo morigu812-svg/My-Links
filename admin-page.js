@@ -368,7 +368,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
 
 
-  function navigateWeb(raw,error,login=false){
+  function navigateWeb(raw,error,login=false,runScript=false){
     const value=raw.trim();
     let target;
     try{
@@ -382,7 +382,7 @@ function watchSessionExpiry(deadline, onExpired) {
       error.textContent='有効なURLを入力してください（例 https://example.com）。';
       return;
     }
-    if(!login&&['reader','source'].includes(browseMode.value))return readWebsite(target);
+    if(!login&&['reader','source'].includes(browseMode.value))return readWebsite(target,true,runScript);
     if(!login&&['new','capture'].includes(browseMode.value))return window.open(target.href,'_blank','noopener,noreferrer');
     if(login)authField.value='';
     error.textContent='';
@@ -438,7 +438,9 @@ function watchSessionExpiry(deadline, onExpired) {
     <section id="sourceGuide" hidden>
       <h2>HTMLを取得して表示</h2>
       <p>URLを入力して「取得して表示」を押すと、ページがここに開きます。「HTMLを見る」で元のコードも確認できます。ログイン情報や認証コードを含むURLは入力しないでください。</p>
-      <p class="lb-source-note">Google Apps Script（GAS）で公開HTTPSページを5MBまで取得します。画像やCSSはブラウザから読み込みます。元サイトのJavaScriptは実行しません。</p>
+      <label class="lb-run-option"><input id="runOnFetch" type="checkbox" autocomplete="off">取得時にJavaScriptを実行</label>
+      <p class="lb-source-note">今回のページだけで実行します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。ログインやフォーム送信は使えません。</p>
+      <p class="lb-source-note">Google Apps Script（GAS）で公開HTTPSページを5MBまで取得します。画像やCSSはブラウザから読み込みます。</p>
       <button id="sourceChoose" type="button">ファイルを選択</button>
       <input id="sourceFile" type="file" hidden aria-label="HTMLまたはWebアーカイブ">
       <p class="lb-source-note">HTML・テキストは16MBまで、SafariのWebアーカイブは100MBまで。ファイルは端末内で読み取ります。</p>
@@ -453,6 +455,7 @@ function watchSessionExpiry(deadline, onExpired) {
       <p class="lb-source-note">HTMLに個人情報が含まれる場合があります。ログイン画面や非公開ページのコードは共有しないでください。</p>
     </section>
     <div id="sourceActions" hidden>
+      <button type="button" id="sourceScript" aria-pressed="false" hidden>JavaScriptを実行</button>
       <button type="button" id="toggleSource" hidden>HTMLを見る</button>
       <button type="button" id="copySource">HTMLをコピー</button>
       <button type="button" id="saveSource">テキストで保存</button>
@@ -501,8 +504,13 @@ function watchSessionExpiry(deadline, onExpired) {
     const open=!reader.hidden;
     const source=browseMode.value==='source';
     $('sourceGuide').hidden=!source||open;
+    if(open)$('runOnFetch').checked=false;
     $('sourceActions').hidden=!source||!open;
-    const preview=source&&open&&reader.querySelector('.lb-source-page');
+    const running=source&&open&&reader.querySelector('.lb-source-runner');
+    const preview=running||(source&&open&&reader.querySelector('.lb-source-page'));
+    $('sourceScript').hidden=!(source&&open&&reader.firstElementChild?.dataset.sourceBase);
+    $('sourceScript').setAttribute('aria-pressed',String(!!running));
+    $('sourceScript').textContent=running?'実行を停止':'JavaScriptを実行';
     $('toggleSource').hidden=!preview;
     $('toggleSource').textContent=preview&&preview.hidden?'ページを見る':'HTMLを見る';
     browsePanel.dataset.page=open?'open':browseMode.value;
@@ -533,6 +541,8 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   function chooseTab(tab){
     if(currentTab===tab)return;
+    stopSourceScript();
+    $('runOnFetch').checked=false;
     if(currentTab){
       Object.assign(currentTab,{mode:browseMode.value,value:addressField.value,content:reader.firstElementChild,
         status:!$('stopCapture').hidden?'タブを切り替えたため同期を停止しました。':browseStatus.textContent,
@@ -563,6 +573,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const tab=newTab();tabs.push(tab);chooseTab(tab);
   }
   function closeBrowser(){
+    $('runOnFetch').checked=false;
     if(ownFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
     ownFullscreen=false;
     if(browsePanel.open)browsePanel.close();
@@ -642,6 +653,7 @@ function watchSessionExpiry(deadline, onExpired) {
     updateTools();
   }
   browseMode.addEventListener('change',()=>{
+    $('runOnFetch').checked=false;
     if(currentTab){currentTab.history=[''];currentTab.position=0;currentTab.title=browseMode.value==='capture'?'ページ取り込み':browseMode.value==='source'?'HTML取得':'新しいタブ';}
     resetReader();
   });
@@ -913,10 +925,76 @@ function watchSessionExpiry(deadline, onExpired) {
     browseStatus.textContent=name+' ・ '+code.length.toLocaleString('ja-JP')+'文字';
     updateTools();
   }
+  // Only explicit GAS page previews get a runner. Never execute a saved file,
+  // chat attachment, live capture, or raw HTML in the admin document.
+  function stopSourceScript(){
+    const frame=reader.querySelector('.lb-source-runner');
+    if(!frame)return;
+    const wrap=frame.parentElement;
+    frame.remove();
+    const preview=wrap.querySelector('.lb-source-page');
+    const code=wrap.querySelector('.lb-source-code');
+    if(preview)preview.hidden=false;
+    code.hidden=!!preview;
+    reader.scrollTop=Number((preview||code).dataset.scroll)||0;
+    browseStatus.textContent='JavaScriptを停止しました。'+(preview?'':'元のHTMLを表示しています。');
+    updateTools();
+  }
+  function startSourceScript(){
+    const wrap=reader.firstElementChild;
+    if(!wrap?.dataset.sourceBase||reader.querySelector('.lb-source-runner'))return;
+    const base=new URL(wrap.dataset.sourceBase);
+    const code=wrap.querySelector('.lb-source-code');
+    const preview=wrap.querySelector('.lb-source-page');
+    const frame=document.createElement('iframe');
+    if(base.protocol!=='https:'||base.username||base.password||!('sandbox' in frame)||!('srcdoc' in frame)){
+      browseStatus.textContent='このページはJavaScript実行に対応していません。';
+      return;
+    }
+    // Never add allow-same-origin. No messaging channel back to the admin APIs.
+    frame.className='lb-source-runner';
+    frame.title='JavaScriptプレビュー ・ '+base.hostname;
+    frame.setAttribute('sandbox','allow-scripts');
+    frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'; display-capture 'none'; clipboard-read 'none'; clipboard-write 'none'; fullscreen 'none'; payment 'none'");
+    frame.referrerPolicy='no-referrer';
+    frame.setAttribute('credentialless','');
+    const policy=[
+      "default-src 'none'", "script-src 'unsafe-inline' https:", "style-src 'unsafe-inline' https:",
+      "img-src https: data: blob:", "font-src https: data:", "media-src https: blob:",
+      "connect-src "+base.origin, "frame-src 'none'", "worker-src 'none'", "object-src 'none'",
+      "form-action 'none'", "base-uri "+base.origin
+    ].join('; ');
+    const baseTag=document.createElement('base');
+    baseTag.href=base.href;
+    frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
+      '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+code.textContent;
+    const visible=code.hidden?preview:code;
+    if(visible)visible.dataset.scroll=String(reader.scrollTop);
+    code.hidden=true;
+    if(preview)preview.hidden=true;
+    let loaded=false;
+    frame.onload=()=>{
+      if(!frame.isConnected)return;
+      if(loaded){
+        stopSourceScript();
+        browseStatus.textContent='ページが移動したため実行を停止しました。移動先はURLから開いてください。';
+      }
+      loaded=true;
+    };
+    wrap.append(frame);
+    reader.scrollTop=0;
+    browseStatus.textContent=base.hostname+' ・ JavaScript実行中。個人情報を入力しないでください。';
+    updateTools();
+  }
+  $('sourceScript').onclick=()=>{
+    if(reader.querySelector('.lb-source-runner'))stopSourceScript();
+    else startSourceScript();
+  };
+  window.addEventListener('pagehide',stopSourceScript);
   // A single tab owns both views. The raw response is always a text node,
   // never a document in the admin origin.
   $('toggleSource').onclick=()=>{
-    const page=reader.querySelector('.lb-source-page'),code=reader.querySelector('.lb-source-code');
+    const page=reader.querySelector('.lb-source-runner')||reader.querySelector('.lb-source-page'),code=reader.querySelector('.lb-source-code');
     if(!page||!code)return;
     const [leaving,entering]=page.hidden?[code,page]:[page,code];
     leaving.dataset.scroll=String(reader.scrollTop);
@@ -925,12 +1003,14 @@ function watchSessionExpiry(deadline, onExpired) {
     reader.scrollTop=Number(entering.dataset.scroll)||0;
     updateTools();
   };
-  async function previewSource(result,target,controller){
+  async function previewSource(result,target,controller,runScript){
     const name=result.host||target.hostname;
     showSource(result.html,name);
     const pre=reader.firstElementChild;
     const wrap=document.createElement('div'),preview=document.createElement('div');
     preview.className='lb-source-page';
+    const address=webAddress(result.base,target.href)||target.href;
+    wrap.dataset.sourceBase=address;
     wrap.append(pre,preview);
     reader.replaceChildren(wrap);
     const status=browseStatus.textContent+' ・ GASで取得';
@@ -939,18 +1019,20 @@ function watchSessionExpiry(deadline, onExpired) {
     try{
       const template=document.createElement('template');
       template.innerHTML=result.html;
-      const address=webAddress(result.base,target.href)||target.href;
       pre.hidden=true;
       updateTools();
-      const partial=await renderReader(template.content,address,controller,true,preview);
+      const rendered=renderReader(template.content,address,controller,true,preview);
+      if(runScript&&preview.firstElementChild)startSourceScript();
+      const partial=await rendered;
       if(reading===controller&&partial&&browseStatus.textContent===status)
         browseStatus.textContent+='（一部の装飾を省略）';
     }catch{
       if(reading!==controller)return;
       preview.remove();
       pre.hidden=false;
-      browseStatus.textContent='表示できる本文がないため、取得したHTMLを表示しています。';
+      browseStatus.textContent='静的な本文が見つかりません。「JavaScriptを実行」で表示できる場合があります。';
       updateTools();
+      if(runScript)startSourceScript();
     }finally{clearTimeout(timer);}
   }
   $('sourceChoose').onclick=()=>$('sourceFile').click();
@@ -958,6 +1040,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const file=event.target.files[0];
     event.target.value='';
     if(!file||browseMode.value!=='source'||!currentTab)return;
+    $('runOnFetch').checked=false;
     addressField.value='';
     currentTab.history=[''];currentTab.position=0;currentTab.title='HTML取得';
     resetReader();
@@ -998,10 +1081,11 @@ function watchSessionExpiry(deadline, onExpired) {
     addressField.value='';
     browseMode.dispatchEvent(new Event('change'));
   };
-  async function readWebsite(target,remember=true){
+  async function readWebsite(target,remember=true,runScript=false){
     const fromGas=browseMode.value==='source';
     if(!currentTab)return;
     if(fromGas){
+      $('runOnFetch').checked=false;
       if(target.protocol==='http:')target.protocol='https:';
       target.hash='';
     }
@@ -1018,12 +1102,12 @@ function watchSessionExpiry(deadline, onExpired) {
     if(fromGas){
       const controller=reading=new AbortController();
       const token=adminSession.getItem(ADMIN_TOKEN_KEY);
-      browseStatus.textContent='GASでHTMLを取得しています…';
+      browseStatus.textContent=runScript?'HTMLを取得後にJavaScriptを実行します…':'GASでHTMLを取得しています…';
       try{
         const result=await serverCall('fetchPublicHtml',target.href);
         if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
         if(typeof result?.html!=='string'||!result.html.trim())throw Error('HTMLが空です。');
-        await previewSource(result,target,controller);
+        await previewSource(result,target,controller,runScript);
       }catch(error){
         if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
         browseStatus.textContent=(error.message||'HTMLを取得できませんでした。').replace(/^(?:Exception|Error):\s*/,'');
@@ -1075,8 +1159,10 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   browsePanel.querySelector('form').addEventListener('submit',event=>{
     event.preventDefault();
+    const runScript=browseMode.value==='source'&&$('runOnFetch').checked;
+    $('runOnFetch').checked=false;
     resetReader();
-    navigateWeb($('browseAddress').value,browseStatus);
+    navigateWeb($('browseAddress').value,browseStatus,false,runScript);
   });
 
   // Login-screen support is separate from regular direct chats and normal authentication.
