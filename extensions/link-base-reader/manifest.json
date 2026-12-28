@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "LINK BASE ページ取り込み",
-  "description": "選択したタブの表示中の本文、リンク、画像の参照先と書式を、同じウィンドウのLINK BASE管理画面に渡します。",
-  "version": "1.0.0",
+  "description": "開いたページのHTMLを端末内で確認・保存できます。別の操作で本文や書式をLINK BASEに取り込めます。",
+  "version": "1.1.0",
   "permissions": ["activeTab", "scripting"],
   "background": {"service_worker":"relay.js"},
   "action": {

@@ -97,10 +97,10 @@ html body #browsePanel button:disabled{opacity:.38;cursor:default}
 html body #browsePanel .lb-tab button:first-child{display:block;text-overflow:ellipsis;text-align:left;overflow:hidden;flex:1;padding:0;background:none!important}
 html body #browsePanel .lb-tab button:last-child{width:24px;height:24px;font-size:18px!important}
 html body #browsePanel :is(.lb-window-actions button,#browseAdd,.lb-address-row button:not(#browseSubmit)){width:34px;padding:0;font-size:23px!important}
-html body #browsePanel :is(#browseSubmit,#importHTML,#browseReader button.primary){padding:0 18px;height:38px;border-radius:24px!important;background:#175bbb!important;color:#fff!important}
-html body #browsePanel .lb-browser-info button{background:var(--surface)!important;color:var(--blue)!important}
+html body #browsePanel :is(#sourceChoose,#browseSubmit,#importHTML,#browseReader button.primary){padding:0 18px;height:38px;border-radius:24px!important;background:#175bbb!important;color:#fff!important}
+html body #browsePanel #sourceActions button,html body #browsePanel .lb-browser-info button{background:var(--surface)!important;color:var(--blue)!important}
 html body #browsePanel #stopCapture{background:#fce8e6!important;color:#ab2419!important}
-html body #browsePanel .lb-new-page button{flex-direction:column;gap:9px;height:auto;padding:12px 6px;width:min(108px,27vw);border-radius:14px!important;font-size:12px!important}
+html body #browsePanel .lb-new-page button{flex-direction:column;gap:9px;height:auto;padding:12px 6px;width:min(108px,21vw);border-radius:14px!important;font-size:12px!important}
 }
 
 /* The browser owns the viewport while its native dialog is open. */
@@ -139,7 +139,7 @@ html body #browsePanel #browseMode{width:min(196px,22vw);min-width:0;height:38px
 #browsePanel .lb-browser-info [role=alert]{flex:1;min-width:150px;overflow-wrap:anywhere}
 #browsePanel a{color:var(--blue)!important;text-underline-offset:3px}
 #browsePanel .lb-new-page{text-align:center;margin:auto;padding:40px 12px 14vh}
-#browsePanel:is([data-page="open"],[data-page="capture"]) .lb-new-page,#browsePanel[data-page="open"] #browseCapture{display:none}
+#browsePanel:is([data-page="open"],[data-page="capture"],[data-page="source"]) .lb-new-page,#browsePanel[data-page="open"] #browseCapture{display:none}
 html body #browsePanel .lb-new-page h2{font:750 clamp(38px,7vw,72px)/1.08 system-ui;color:var(--text)!important;letter-spacing:-.055em;margin:0 0 20px}
 #browsePanel .lb-new-page h2 span{color:var(--blue)!important}
 #browsePanel .lb-new-page p{margin:12px auto 25px;color:var(--text)!important;opacity:.8}
@@ -169,3 +169,12 @@ html body #browsePanel #browseReader{flex:1 0 100px;width:100%;max-width:none;mi
   #browsePanel .lb-browser-info{padding:6px 10px;font-size:12px}
   #browsePanel .lb-new-page{padding:28px 6px 60px}
 }
+
+#browsePanel #sourceGuide{width:min(620px,90%);margin:5vh auto 24px;line-height:1.7}
+html body #browsePanel #sourceGuide h2{margin:0 0 12px;color:var(--text)!important;font:700 26px/1.4 system-ui}
+#sourceGuide p{margin:8px 0 18px;overflow-wrap:anywhere}
+#sourceGuide .lb-source-note{font-size:13px;opacity:.8}
+#sourceGuide details{border-top:1px solid var(--edge);padding:12px 0}
+#sourceGuide summary{cursor:pointer;font-weight:600}
+#sourceActions{display:flex;gap:8px;flex-wrap:wrap;padding:8px 12px}
+#browseReader .lb-source-code{box-sizing:border-box;min-height:100%;margin:0;padding:16px;background:#142031;color:#deebf9;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 ui-monospace,Consolas,monospace;tab-size:2;user-select:text;-webkit-user-select:text}

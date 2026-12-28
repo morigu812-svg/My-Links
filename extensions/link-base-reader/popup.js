@@ -127,12 +127,12 @@ async function init(){
   const url=new URL(source.url);
   if(url.origin==='https://link-base2.onrender.com'&&url.pathname==='/admin.html')throw Error('先に取り込みたいページを開いてください。');
   document.getElementById('site').textContent=url.hostname;
-  button.disabled=liveButton.disabled=false;
+  inspectButton.disabled=button.disabled=liveButton.disabled=false;
 }
 button.addEventListener('click',()=>start(false));
 liveButton.addEventListener('click',()=>start(true));
 async function start(live){
-  button.disabled=liveButton.disabled=true;statusLine.textContent='管理画面を確認しています…';
+  inspectButton.disabled=button.disabled=liveButton.disabled=true;statusLine.textContent='管理画面を確認しています…';
   try{
     const tabs=await chrome.tabs.query({currentWindow:true});
     const receivers=(await Promise.all(tabs.filter(t=>t.id!==source.id).map(async tab=>{
@@ -156,7 +156,51 @@ async function start(live){
     window.close();
   }catch(e){
     statusLine.textContent=e.message||'このページは取得できません。';
-    button.disabled=liveButton.disabled=false;
+    inspectButton.disabled=button.disabled=liveButton.disabled=false;
   }
 }
+// A separate, local-only inspector. Never pass this text to the live relay.
+const inspectButton=document.getElementById('getSource');
+const sourceText=document.getElementById('sourceText');
+function inspectDocument(expectedOrigin){
+  if(location.origin!==expectedOrigin||!document.documentElement)return null;
+  const type=document.doctype?new XMLSerializer().serializeToString(document.doctype)+'\n':'';
+  const text=type+document.documentElement.outerHTML;
+  if(text.length>16777216||new Blob([text]).size>16777216)return {large:true};
+  return {text};
+}
+inspectButton.onclick=async()=>{
+  inspectButton.disabled=button.disabled=liveButton.disabled=true;
+  statusLine.textContent='HTMLを取得しています…';
+  try{
+    const [{result}]=await chrome.scripting.executeScript({
+      target:{tabId:source.id},func:inspectDocument,args:[new URL(source.url).origin]
+    });
+    if(result?.large){statusLine.textContent='HTMLが16MBを超えています。';return;}
+    if(!result?.text)throw Error();
+    document.getElementById('options').hidden=true;
+    document.getElementById('sourceView').hidden=false;
+    sourceText.value=result.text;
+    statusLine.textContent=result.text.length.toLocaleString('ja-JP')+'文字 ・ JavaScript実行後のHTML';
+  }catch{
+    statusLine.textContent='このタブのHTMLを取得できません。通常のWebページを開き、拡張機能の許可を確認してください。';
+  }finally{inspectButton.disabled=button.disabled=liveButton.disabled=false;}
+};
+document.getElementById('closeHTML').onclick=()=>{
+  sourceText.value='';
+  statusLine.textContent='';
+  document.getElementById('sourceView').hidden=true;
+  document.getElementById('options').hidden=false;
+};
+document.getElementById('copyHTML').onclick=async()=>{
+  try{await navigator.clipboard.writeText(sourceText.value);statusLine.textContent='コピーしました。';}
+  catch{sourceText.select();statusLine.textContent='選択したHTMLを手動でコピーしてください。';}
+};
+document.getElementById('saveHTML').onclick=()=>{
+  const link=document.createElement('a');
+  link.download='source.html.txt';
+  link.href=URL.createObjectURL(new Blob([sourceText.value],{type:'text/plain;charset=utf-8'}));
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
 init().catch(e=>{statusLine.textContent=e.message;});

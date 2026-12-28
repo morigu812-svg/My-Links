@@ -57,7 +57,7 @@ const ext=path.join(root,'extensions/link-base-reader');
     const popup=await context.newPage();
     await popup.setContent(fs.readFileSync(path.join(ext,'popup.html'),'utf8').replace('<script src="popup.js"></script>',''));
     await popup.exposeFunction('transfer',message);
-    await popup.exposeFunction('extract',async code=>tab.evaluate('('+code+')()'));
+    await popup.exposeFunction('extract',(code,args)=>tab.evaluate('('+code+')(...'+JSON.stringify(args)+')'));
     await popup.evaluate(()=>{
       window.chrome??={};
       window.chrome.tabs={
@@ -65,13 +65,24 @@ const ext=path.join(root,'extensions/link-base-reader');
         sendMessage:async(id,msg)=>id===2?window.transfer(msg):null,
         update:async()=>{}
       };
-      window.chrome.scripting={executeScript:async({func})=>{
-        const result=await window.extract(func.toString());
+      window.chrome.scripting={executeScript:async({func,args})=>{
+        const result=await window.extract(func.toString(),args);
         window.result=result;
         return [{result}];
       }};
     });
     await popup.addScriptTag({path:path.join(ext,'popup.js')});
+    await popup.click('#getSource',{timeout:3000});
+    await popup.waitForSelector('#sourceText',{timeout:3000});
+    const dom=await popup.inputValue('#sourceText');
+    assert.match(dom,/JS追加本文/);
+    assert.match(dom,/<script>/);
+    const saving=popup.waitForEvent('download',{timeout:4000});
+    await popup.click('#saveHTML');
+    assert.equal(fs.readFileSync(await (await saving).path(),'utf8'),dom);
+    assert.ok(await page.isHidden('#browseReader'));
+    await popup.click('#closeHTML');
+    assert.equal(await popup.inputValue('#sourceText'),'');
     await popup.click('#capture',{timeout:3000});
     await page.waitForSelector('#browseReader h1');
     const reader=page.locator('#browseReader');

@@ -382,7 +382,7 @@ function watchSessionExpiry(deadline, onExpired) {
       error.textContent='有効なURLを入力してください（例 https://example.com）。';
       return;
     }
-    if(!login&&browseMode.value==='reader')return readWebsite(target);
+    if(!login&&['reader','source'].includes(browseMode.value))return readWebsite(target);
     if(!login&&['new','capture'].includes(browseMode.value))return window.open(target.href,'_blank','noopener,noreferrer');
     if(login)authField.value='';
     error.textContent='';
@@ -412,6 +412,7 @@ function watchSessionExpiry(deadline, onExpired) {
         <option value="same">同じタブで開く</option>
         <option value="new">新しいタブで開く</option>
         <option value="reader">簡易表示</option>
+        <option value="source">HTML取得</option>
         <option value="capture">開いたページを取り込む</option>
       </select>
       <button id="browseSubmit" type="submit">アクセス</button>
@@ -429,16 +430,38 @@ function watchSessionExpiry(deadline, onExpired) {
       <div>
         <button type="button" data-start-mode="new"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18m-9 3v5m-2.5-2.5h5"/></svg>新しいタブ</button>
         <button type="button" data-start-mode="reader"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg>簡易表示</button>
+        <button type="button" data-start-mode="source"><svg viewBox="0 0 24 24"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 3l-4 18"/></svg>HTML取得</button>
         <button type="button" data-start-mode="capture"><svg viewBox="0 0 24 24"><path d="M5 9a7.5 7.5 0 0 1 13-2l2 3m0-5v5h-5M19 15a7.5 7.5 0 0 1-13 2l-2-3m0 5v-5h5"/></svg>ライブ同期</button>
       </div>
       <p id="browseHint" hidden>簡易表示は外部からの読み取りを許可したページに対応します。</p>
     </section>
+    <section id="sourceGuide" hidden>
+      <h2>HTMLを取得</h2>
+      <p>上の欄にURLを入力すると、サイトが返すHTMLを取得します。直接取得できないページは、ブラウザで保存したファイルを選んでください。</p>
+      <button id="sourceChoose" type="button">ファイルを選択</button>
+      <input id="sourceFile" type="file" hidden aria-label="HTMLまたはWebアーカイブ">
+      <p class="lb-source-note">HTML・テキストは16MBまで、SafariのWebアーカイブは100MBまで。ファイルは端末内で読み取ります。</p>
+      <details>
+        <summary>iPadのSafariで保存する</summary>
+        <p>対象ページで「共有」→「オプション」→「Webアーカイブ」→「完了」→「“ファイル”に保存」を選びます。この画面に戻り、保存したファイルを選んでください。</p>
+      </details>
+      <details>
+        <summary>PC版Chromeで開いたタブのHTMLを取得する</summary>
+        <p><a href="./assets/link-base-reader.zip?v=110" download>専用拡張機能 v1.1</a> を展開して chrome://extensions で読み込みます。対象タブで拡張機能を開き「このタブのHTMLを取得」を押すと、JavaScript実行後のコードを確認できます。保存したテキストはここで開けます。</p>
+      </details>
+      <p class="lb-source-note">HTMLに個人情報が含まれる場合があります。ログイン画面や非公開ページのコードは共有しないでください。</p>
+    </section>
+    <div id="sourceActions" hidden>
+      <button type="button" id="copySource">コピー</button>
+      <button type="button" id="saveSource">テキストで保存</button>
+      <button type="button" id="clearSource">消去</button>
+    </div>
     <section id="browseCapture" hidden>
       <p id="captureGuide"></p>
       <details id="captureSetup">
         <summary>PC版Chromeの初回設定</summary>
         <ol>
-          <li><a href="./assets/link-base-reader.zip" download>拡張機能をダウンロード</a>して展開します。</li>
+          <li><a href="./assets/link-base-reader.zip?v=110" download>拡張機能をダウンロード</a>して展開します。</li>
           <li>chrome://extensions を開き、デベロッパーモードをオンにします。</li>
           <li>「パッケージ化されていない拡張機能を読み込む」で manifest.json のあるフォルダを選び、この画面を再読み込みします。</li>
         </ol>
@@ -470,10 +493,13 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!currentTab)return;
     $('browsePrev').disabled=currentTab.position===0;
     $('browseNext').disabled=currentTab.position===currentTab.history.length-1;
-    $('browseRefresh').disabled=!((browseMode.value==='reader'&&addressField.value.trim())||!$('stopCapture').hidden);
+    $('browseRefresh').disabled=!((['reader','source'].includes(browseMode.value)&&addressField.value.trim())||!$('stopCapture').hidden);
     $('focusOrigin').hidden=$('stopCapture').hidden;
     $('browseAdd').disabled=tabs.length>=8;
     const open=!reader.hidden;
+    const source=browseMode.value==='source';
+    $('sourceGuide').hidden=!source||open;
+    $('sourceActions').hidden=!source||!open;
     browsePanel.dataset.page=open?'open':browseMode.value;
     const label=currentTab.button;
     label.textContent=currentTab.title;
@@ -521,9 +547,9 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       reader.scrollTop=tab.top;
     }
-    if(tab.url){original.href=tab.url;original.hidden=false;}
+    if(tab.url){original.href=tab.url;original.target=tab.mode==='source'?'_blank':'_self';original.hidden=false;}
     browseStatus.textContent=tab.status||'';
-    if(reader.hidden&&tab.url&&tab.mode==='reader')readWebsite(new URL(tab.url),false);
+    if(reader.hidden&&tab.url&&['reader','source'].includes(tab.mode))readWebsite(new URL(tab.url),false);
     updateTools();
     if(reader.hidden)addressField.focus();
   }
@@ -556,7 +582,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const next=currentTab.position+step;
     if(next<0||next>=currentTab.history.length)return;
     currentTab.position=next;
-    browseMode.value='reader';resetReader();
+    resetReader();
     const value=currentTab.history[next];
     addressField.value=value;
     if(value)readWebsite(new URL(value),false);
@@ -566,7 +592,7 @@ function watchSessionExpiry(deadline, onExpired) {
   $('browseNext').onclick=()=>travel(1);
   $('browseRefresh').onclick=()=>{
     if(!$('stopCapture').hidden)return;
-    if(browseMode.value==='reader')browsePanel.querySelector('form').requestSubmit();
+    if(['reader','source'].includes(browseMode.value))browsePanel.querySelector('form').requestSubmit();
   };
   for(const choice of browsePanel.querySelectorAll('[data-start-mode]')){
     choice.onclick=()=>{browseMode.value=choice.dataset.startMode;browseMode.dispatchEvent(new Event('change'));addressField.focus();};
@@ -603,7 +629,7 @@ function watchSessionExpiry(deadline, onExpired) {
     updateTools();
   }
   browseMode.addEventListener('change',()=>{
-    if(currentTab){currentTab.history=[''];currentTab.position=0;currentTab.title=browseMode.value==='capture'?'ページ取り込み':'新しいタブ';}
+    if(currentTab){currentTab.history=[''];currentTab.position=0;currentTab.title=browseMode.value==='capture'?'ページ取り込み':browseMode.value==='source'?'HTML取得':'新しいタブ';}
     resetReader();
   });
   $('browseAddress').addEventListener('input',resetReader);
@@ -616,7 +642,7 @@ function watchSessionExpiry(deadline, onExpired) {
   function syncCapture(){
     const capture=browseMode.value==='capture';
     $('browseCapture').hidden=!capture;
-    $('browseSubmit').textContent=capture?'別タブで開く':'アクセス';
+    $('browseSubmit').textContent=capture?'別タブで開く':browseMode.value==='source'?'HTMLを取得':'アクセス';
     $('captureSetup').hidden=document.documentElement.dataset.lbCapture==='1';
     $('captureGuide').textContent=$('captureSetup').hidden
       ?'取り込み待ちです。別タブで対象ページを開き、拡張機能の「ライブ同期を開始」を押してください。'
@@ -831,7 +857,65 @@ function watchSessionExpiry(deadline, onExpired) {
     reader.replaceChildren(form);reader.hidden=false;
     browseStatus.textContent='Googleのトップページは外部から本文を読み取れないため、LINK BASEの検索欄を表示しています。';
   }
+  function showSource(code,name){
+    if(!code.trim())throw Error('HTMLが空です。');
+    const pre=document.createElement('pre');
+    pre.className='lb-source-code';
+    pre.tabIndex=0;
+    pre.textContent=code;
+    reader.replaceChildren(pre);
+    reader.hidden=false;
+    reader.scrollTop=0;
+    currentTab.title=name;
+    browseStatus.textContent=name+' ・ '+code.length.toLocaleString('ja-JP')+'文字';
+    updateTools();
+  }
+  $('sourceChoose').onclick=()=>$('sourceFile').click();
+  $('sourceFile').onchange=async event=>{
+    const file=event.target.files[0];
+    event.target.value='';
+    if(!file||browseMode.value!=='source'||!currentTab)return;
+    addressField.value='';
+    currentTab.history=[''];currentTab.position=0;currentTab.title='HTML取得';
+    resetReader();
+    const controller=reading=new AbortController();
+    browseStatus.textContent='ファイルを読み込んでいます…';
+    try{
+      const {readSourceFile}=await import('./html-source.js?v=1');
+      if(controller.signal.aborted)return;
+      const code=await readSourceFile(file);
+      if(!controller.signal.aborted)showSource(code,file.name);
+    }catch(error){
+      if(!controller.signal.aborted)browseStatus.textContent=error.message||'ファイルを読み取れませんでした。';
+    }
+  };
+  $('copySource').onclick=async()=>{
+    const pre=reader.querySelector('.lb-source-code');
+    if(!pre)return;
+    try{
+      await navigator.clipboard.writeText(pre.textContent);
+      if(pre.isConnected)browseStatus.textContent='HTMLをコピーしました。';
+    }catch{
+      if(!pre.isConnected)return;
+      window.getSelection().selectAllChildren(pre);
+      browseStatus.textContent='コードを選択しました。端末のコピー操作を使ってください。';
+    }
+  };
+  $('saveSource').onclick=()=>{
+    const pre=reader.querySelector('.lb-source-code');
+    if(!pre)return;
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([pre.textContent],{type:'text/plain;charset=utf-8'}));
+    link.download='source.html.txt';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  };
+  $('clearSource').onclick=()=>{
+    addressField.value='';
+    browseMode.dispatchEvent(new Event('change'));
+  };
   async function readWebsite(target,remember=true){
+    const sourceOnly=browseMode.value==='source';
     if(!currentTab)return;
     if(remember&&currentTab.history[currentTab.position]!==target.href){
       currentTab.history.splice(currentTab.position+1);
@@ -842,8 +926,8 @@ function watchSessionExpiry(deadline, onExpired) {
     addressField.value=target.href;
     currentTab.title=target.hostname;
     updateTools();
-    original.href=target.href;original.hidden=false;
-    if(['google.com','www.google.com','google.co.jp','www.google.co.jp'].includes(target.hostname)&&
+    original.href=target.href;original.hidden=false;original.target=sourceOnly?'_blank':'_self';
+    if(!sourceOnly&&['google.com','www.google.com','google.co.jp','www.google.co.jp'].includes(target.hostname)&&
         target.pathname==='/'&&!target.port&&!target.search&&!target.hash)return showGoogleSearch();
     const controller=reading=new AbortController();
     const timer=setTimeout(()=>controller.abort(),15000);
@@ -857,8 +941,15 @@ function watchSessionExpiry(deadline, onExpired) {
       if(!response.ok){message='アクセス先がHTTP '+response.status+' を返しました。';throw Error();}
       const type=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
       message='本文を読み取れませんでした。';
-      const source=await readLimited(response,5000000);
+      if(sourceOnly&&type&&!['text/html','application/xhtml+xml','text/plain'].includes(type)){
+        message='HTML形式のページではありません。';throw Error();
+      }
+      const source=await readLimited(response,sourceOnly?16*1024*1024:5000000);
       if(reading!==controller)return;
+      if(sourceOnly){
+        if(!source.trim()){message='HTMLが空です。';throw Error();}
+        return showSource(source,new URL(response.url||address.href).hostname);
+      }
       const template=document.createElement('template');
       if(['text/html','application/xhtml+xml'].includes(type)||(!type&&/^\s*</.test(source))){
         template.innerHTML=source;
@@ -881,9 +972,9 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch(error){
       if(reading!==controller)return;
       if(controller.signal.aborted)message='読み込みがタイムアウトしました。';
-      else if(error instanceof RangeError)message='本文が5MBを超えています。';
+      else if(error instanceof RangeError)message=sourceOnly?'HTMLが16MBを超えています。':'本文が5MBを超えています。';
       else if(!navigator.onLine)message='ネットワークに接続されていません。';
-      browseStatus.textContent=message+' 元のページを開いてください。';
+      browseStatus.textContent=message+(sourceOnly?' 保存したファイルからも取得できます。':' 元のページを開いてください。');
     }finally{clearTimeout(timer);}
   }
   browsePanel.querySelector('form').addEventListener('submit',event=>{
