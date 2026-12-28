@@ -14,7 +14,14 @@ const root = path.resolve(__dirname, '../..');
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
     const source='<!DOCTYPE html><html><head><title>例</title><link rel="shortcut icon" href="icons/logo.png"><style>h1{color:rgb(12,34,56)}#browseSubmit{display:none}</style></head><body><script>window.bad=1</script><h1>本文</h1><form><input type=password><a href="next">次へ</a></form><img src="logo.svg" onload="window.bad=1"><iframe src="https://sample.test/never"></iframe></body></html>';
     const styled='<html class="site"><head><link rel="stylesheet" href="style/main.css"><style>h1{color:#123456}</style><link rel="stylesheet" media="print" href="style/main.css"></head><body class="article"><h1>Styles</h1><iframe src="https://sample.test/never"></iframe></body></html>';
+    const intro='<nav>Menu</nav><main><div aria-hidden="true" style="opacity:0"><h1>Menu item</h1></div><div class="intro" style="opacity:0"><h1>Welcome</h1><p>First paragraph</p></div>'+
+      '<aside style="opacity:0">Help</aside></main>';
     const startup={
+      frozen:intro,
+      hydrated:intro+'<script>setTimeout(()=>document.querySelector(".intro").style.opacity="0.8",80)</script>',
+      header:'<header>Menu</header><main><h1>Server text</h1></main><script>document.querySelector("main").replaceChildren()</script>',
+      layers:Array.from({length:14},(_,i)=>'<link rel="stylesheet" href="/styles/'+i+'.css">').join('')+
+        '<link rel="stylesheet" href="/large.css"><main><section class="fade"><h1>Many styles</h1></section></main>',
       storage:`<h1>元の本文</h1><script>
         document.body.replaceChildren();
         const previous=localStorage.getItem('theme');
@@ -55,6 +62,9 @@ const root = path.resolve(__dirname, '../..');
         withSuccessHandler(fn){this.done=fn;return this;},
         withFailureHandler(fn){this.fail=fn;return this;},
         async fetchPublicCss(urls,token){
+          if(token==='fixture-admin'&&urls.length<=12&&urls.every(u=>u.startsWith('https://example.org/styles/'))){
+            return this.done(urls.map(base=>({base,css:base.endsWith('/13.css')?'.fade{opacity:0}h1{color:#123456}':'h1{color:red}'})));
+          }
           if(token!=='fixture-admin'||urls.length!==1||urls[0]!=='https://www.example.org/docs/style/main.css')return this.fail(Error('CSS request'));
           this.done([{base:'https://cdn.example.org/v1/main.css',css:'@import "common.css" screen; h1{color:red;background:url(../cover.png)} #browseSubmit{display:none}'}]);
         },
@@ -431,6 +441,39 @@ const root = path.resolve(__dirname, '../..');
       await page.click('#browseSubmit');
       await page.waitForSelector('iframe.lb-source-runner',{state:'attached'});
     };
+    // Missing client hydration must not leave the leading text invisible.
+    const paintedText=el=>el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
+    await launchSample('frozen');
+    assert.ok(await page.locator('#browseReader .intro h1').evaluate(paintedText));
+    assert.ok(!await page.locator('#browseReader [aria-hidden] h1').evaluate(paintedText));
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.ok(await runFrame.locator('.intro h1').evaluate(paintedText));
+    assert.ok(!await runFrame.locator('aside').evaluate(paintedText));
+    assert.ok(!await runFrame.locator('[aria-hidden]').evaluate(paintedText));
+    assert.equal(await page.textContent('.lb-source-code'),intro);
+    await action('#clearSource');
+    await launchSample('hydrated');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.equal(await runFrame.locator('.intro').evaluate(el=>getComputedStyle(el).opacity),'0.8');
+    await action('#clearSource');
+    await launchSample('header');
+    await runFrame.locator('main:empty').waitFor({state:'attached'});
+    await runFrame.locator('main').evaluate(el=>new Promise(done=>setTimeout(done,250)));
+    assert.equal(await page.locator('.lb-source-runner').evaluate(f=>f.inert),true);
+    assert.ok(await page.isVisible('#browseReader h1'));
+    await action('#clearSource');
+    // Simulate a CDN available only via GAS, plus a large CORS-enabled CSS bundle.
+    await page.route('https://example.org/styles/**',r=>r.abort());
+    await page.route('https://example.org/large.css',r=>r.fulfill({contentType:'text/css',
+      headers:{'access-control-allow-origin':'*'},body:'/*'+'x'.repeat(820000)+'*/h1{font-size:37px}'}));
+    await launchSample('layers');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.ok(await runFrame.locator('h1').evaluate(paintedText));
+    assert.equal(await runFrame.locator('link[rel=stylesheet]').count(),0);
+    assert.deepEqual(await runFrame.locator('h1').evaluate(computed),['rgb(18, 52, 86)','none','37px']);
+    await action('#sourceScript');
+    assert.ok(await page.locator('#browseReader h1').evaluate(paintedText));
+    await action('#clearSource');
     await page.evaluate(()=>localStorage.setItem('theme','admin'));
     for(let i=0;i<2;i++){
       await launchSample('storage');

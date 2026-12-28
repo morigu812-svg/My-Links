@@ -1,6 +1,8 @@
 // Prepare one set of styles for both the filtered reader and the sandbox.
 // Only operate on an inert document. Never attach unfiltered CSS to the admin page.
-const maxSheets=12, maxSize=2*1024*1024;
+// Component-based pages often put their page-specific styles last.
+// Keep the total bounded independently from the GAS per-request limit.
+const maxSheets=32, maxSize=4*1024*1024, batchLimit=12;
 function address(value,base){
   if(!value)return '';
   try{
@@ -42,7 +44,7 @@ async function download(url,read,signal){
     const response=await fetch(url,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
     if(!response.ok||!/^text\/css(?:\s*;|$)/i.test(response.headers.get('content-type')||''))return null;
     const base=address(response.url,url);
-    return base?{base,css:await read(response,650000)}:null;
+    return base?{base,css:await read(response,1024*1024)}:null;
   }catch{return null;}
   finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
 }
@@ -79,11 +81,12 @@ export async function combineStyles(doc,page,signal,read,fetchBatch){
     const data=await Promise.all(batch.map(url=>download(url,read,signal)));
     queue.clear();
     const missing=batch.filter((_,i)=>!data[i]);
-    if(missing.length&&!signal.aborted){
+    for(let i=0;i<missing.length&&!signal.aborted;i+=batchLimit){
+      const group=missing.slice(i,i+batchLimit);
       try{
-        const fallback=await fetchBatch(missing);
-        missing.forEach((url,i)=>{data[batch.indexOf(url)]=fallback?.[i];});
-      }catch{/* Render the available styles if the GAS request fails. */}
+        const fallback=await fetchBatch(group);
+        group.forEach((url,j)=>{data[batch.indexOf(url)]=fallback?.[j];});
+      }catch{/* Keep independent batches usable. */}
     }
     if(signal.aborted)return;
     batch.forEach((url,i)=>{

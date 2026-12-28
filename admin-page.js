@@ -767,6 +767,34 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return rules(sheet.cssRules,0);
   }
+  // Some server-rendered pages leave their intro fully transparent until
+  // hydration starts. Check only the primary text, never unhide arbitrary nodes.
+  // This helper also runs inside the isolated preview.
+  function transparentIntro(body,repair){
+    const main=body.querySelector('main,[role="main"]')||body.querySelector('article')||body;
+    const skip='nav,aside,footer,form,dialog,details:not([open]),[role="dialog"],[role="menu"],[role="tabpanel"],[popover],[hidden],[inert],[aria-hidden="true"]';
+    function firstText(selector){
+      const candidates=main.querySelectorAll(selector);
+      for(let i=0;i<Math.min(12,candidates.length);i++){
+        const el=candidates[i];
+        if(el.closest(skip)||!el.textContent.trim())continue;
+        const box=el.getBoundingClientRect();
+        if(box.width>=8&&box.height>=6&&getComputedStyle(el).visibility==='visible')return el;
+      }
+    }
+    const lead=firstText('h1')||firstText('h2,p');
+    if(!lead)return false;
+    const faded=[];
+    for(let node=lead;node;node=node.parentElement){
+      if(getComputedStyle(node).opacity!=='0')continue;
+      if(!repair)return true;
+      // Leave live transitions and normal entrance animations in control.
+      if(node.getAnimations?.().some(a=>a.playState==='running'))return true;
+      faded.push(node);
+    }
+    for(const node of faded)node.style.setProperty('opacity','1','important');
+    return false;
+  }
   async function renderReader(doc,page,controller,output){
     const base=webAddress(doc.querySelector('base[href]')?.getAttribute('href'),page)||page;
     const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
@@ -791,7 +819,7 @@ function watchSessionExpiry(deadline, onExpired) {
     });
     // Keep page layout without importing editable controls or their values.
     doc.querySelectorAll('select,textarea,button,[contenteditable],input[type=hidden i]').forEach(n=>n.remove());
-    doc.querySelectorAll('script,style,noscript,iframe,object,embed,svg,template,[hidden],title,head,link,base').forEach(n=>n.remove());
+    doc.querySelectorAll('script,style,noscript,iframe,object,embed,svg,template,[hidden],dialog:not([open]),[popover],title,head,link,base').forEach(n=>n.remove());
     let count=0,images=0,limited=false;
     const maxNodes=75000;
     function copy(node,parent,depth){
@@ -829,7 +857,7 @@ function watchSessionExpiry(deadline, onExpired) {
         dest.src=src;
       }
       if(dest!==parent){
-        for(const key of ['class','id','dir','lang','width','height','colspan','rowspan']){
+        for(const key of ['class','id','dir','lang','width','height','colspan','rowspan','role','aria-hidden','inert']){
           if(node.hasAttribute(key))dest.setAttribute(key,node.getAttribute(key));
         }
         if(node.tagName==='DETAILS')dest.open=node.open;
@@ -856,6 +884,7 @@ function watchSessionExpiry(deadline, onExpired) {
       body.append(notice);
     }
     output.replaceChildren(host);output.hidden=false;
+    transparentIntro(body,true);
     return tasks.some(ok=>!ok);
   }
   async function readLimited(response,limit){
@@ -1080,7 +1109,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const styledPages=new WeakMap();
   // Serialized into the opaque sandbox before the first remote script. No parent
   // storage, cookies, URL, DOM or credentials are copied into the frame.
-  function sourceEnvironment(searchKey,minimumText,watchVerticalScroll){
+  function sourceEnvironment(searchKey,minimumText,watchVerticalScroll,transparentIntro){
     // Only this bootstrap owns the sending end. The sandbox cannot use an
     // ordinary window message to request a URL from the authenticated bridge.
     const channel=new MessageChannel();
@@ -1158,15 +1187,27 @@ function watchSessionExpiry(deadline, onExpired) {
 
     // load fires even for an empty document. Check actual layout instead, also
     // after delayed hydration or a script replacing the initial page.
+    let introSince=0;
     function painted(){
       const body=document.body;
-      if(!body)return false;
+      if(!body||document.readyState==='loading')return false;
+      // Keep the static copy on screen while the live page initializes.
+      // Recheck even if a missing module leaves the DOM completely still.
+      if(!reported&&transparentIntro(body,!!introSince&&performance.now()-introSince>=1200)){
+        if(!introSince){
+          introSince=performance.now();
+          setTimeout(schedule,1250);
+        }
+        return false;
+      }
       // A menu or loading indicator must not replace an article already available.
       if(minimumText){
         const main=body.querySelector('article,main,[role=main]')||body;
         if(main.innerText.trim().length<minimumText)return false;
       }
-      const walk=document.createTreeWalker(body,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
+      const main=body.querySelector('main,[role="main"]');
+      const content=main&&!main.closest('[hidden],[aria-hidden="true"],[inert]')?main:body;
+      const walk=document.createTreeWalker(content,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
       const range=document.createRange();
       for(let node=walk.nextNode();node;node=walk.nextNode()){
         const text=node.nodeType===3;
@@ -1256,7 +1297,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const minimumText=preview?.classList.contains('lb-doc')?Math.min(600,Math.ceil(preview.textContent.trim().length*.65)):0;
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
       '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+
-      '<script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+minimumText+','+watchVerticalScroll.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
+      '<script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     let deadline,loaded=false,events;
@@ -1406,7 +1447,7 @@ function watchSessionExpiry(deadline, onExpired) {
       controller.signal.addEventListener('abort',cancel,{once:true});
       browseStatus.textContent=name+' ・ CSSを取得しています…';
       try{
-        const {combineStyles}=await import('./source-css.js?v=1');
+        const {combineStyles}=await import('./source-css.js?v=2');
         if(controller.signal.aborted)return;
         const doc=new DOMParser().parseFromString(result.html,'text/html');
         let timer;
