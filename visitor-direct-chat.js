@@ -185,7 +185,7 @@
       const count=[...picked.values()].flat().length;
       const apply=mergeBar.querySelector('[data-merge]');
       apply.disabled=sending||(choosing&&picked.size<2);
-      apply.textContent=sending?'結合中…':choosing?'結合（'+count+'/5）':'結合';
+      apply.textContent=sending?'更新中…':choosing?'結合（'+count+'/5）':'結合';
       mergeBar.querySelector('[data-cancel]').hidden=!choosing;
       mergeBar.querySelector('[data-cancel]').disabled=sending;
       mergeBar.querySelector('span').textContent=choosing?'同じ利用者を選択 • 最初のトークが代表になります':'';
@@ -219,21 +219,41 @@
           '利用者ID',
           ...ids.map((id,i)=>id+(i===0?'（代表）':'')),
           '',
-          '全ブラウザで過去と今後の個人トークと添付を共有し、管理画面の履歴をまとめます。画面からは解除できません。'
+          '全ブラウザで過去と今後の個人トークと添付を共有し、管理画面の履歴をまとめます。解除しても閲覧済みの内容や保存済みの添付は回収できません。'
         ].join('\n');
         if(!confirm(notice))return;
-        const current=generation;
-        sending=true;paintSelection();
-        try{
-          const result=await request({operation:'merge',groups});
-          if(!result?.ok)throw Error('結合を確認できません。');
-          if(current===generation){renderedRooms='';sendError='';rooms.replaceChildren();}
-        }catch(e){if(current===generation)sendError=e.message||'結合に失敗しました。';}
-        finally{
-          sending=false;resetMerge();
-          if(current===generation&&panel.open){status.textContent=sendError||'結合しました。';void refresh();}
-        }
+        await changeGroup({operation:'merge',groups},'結合');
       };
+    }
+    async function changeGroup(params,label){
+      if(sending)return;
+      const current=generation;
+      sending=true;paintSelection();
+      rooms.inert=true;
+      try{
+        const result=await request(params);
+        if(!result?.ok)throw Error(label+'を確認できません。');
+        if(current===generation){renderedRooms='';sendError='';rooms.replaceChildren();}
+      }catch(e){if(current===generation)sendError=e.message||label+'に失敗しました。';}
+      finally{
+        rooms.inert=false;sending=false;resetMerge();
+        if(current===generation&&panel.open){status.textContent=sendError||label+'しました。';void refresh();}
+      }
+    }
+    function splitButton(members){
+      const split=document.createElement('button');
+      split.type='button';split.className='btn dm-split';split.textContent='結合を解除';
+      split.onclick=()=>{
+        if(sending||choosing)return;
+        const notice=[
+          '以下の'+members.length+'件すべての結合を解除しますか？',
+          '利用者ID',...members.map((id,i)=>id+(i===0?'（代表）':'')),'',
+          '個人トークと利用者履歴を保存先のIDごとに分けます。代表IDに保存された投稿は代表側に残ります。',
+          '閲覧済みの内容や保存済みの添付は回収できません。'
+        ].join('\n');
+        if(confirm(notice))void changeGroup({operation:'split',members},'結合を解除');
+      };
+      return split;
     }
     let sendError = '';
     let replyTo = null;
@@ -582,9 +602,9 @@
       try {
         if (!panel.open || current !== generation) return;
         if (browser === null) {
-          if(choosing)return;
+          if(choosing||sending)return;
           const response = await request({operation:'list'});
-          if(choosing)return;
+          if(choosing||sending)return;
           if (!panel.open || current !== generation) return;
           if(mergeBar)mergeBar.hidden=!response.canMerge;
           layout.onRooms?.(response);
@@ -619,11 +639,14 @@
               if(!picked.delete(room.browserId))picked.set(room.browserId,group);
               paintSelection();
             });
-            if(!profileHost)return button;
-            const shortcut=layout.createProfileShortcut(room.browserId,()=>panel.open&&browser===null&&generation===current&&rooms.contains(button),message=>{status.textContent=message;});
-            if(!shortcut)return button;
+            const split=mergeBar&&response.canMerge&&group.length>1?splitButton(group):null;
+            const shortcut=profileHost&&layout.createProfileShortcut(room.browserId,()=>panel.open&&browser===null&&generation===current&&rooms.contains(button),message=>{status.textContent=message;});
+            if(!shortcut&&!split)return button;
             const row=document.createElement('div');row.className='visitor-dm-room-row';
-            button.classList.add('visitor-dm-room-open');row.append(button,shortcut);return row;
+            button.classList.add('visitor-dm-room-open');row.append(button);
+            if(shortcut)row.append(shortcut);
+            if(split)row.append(split);
+            return row;
           }));
           if(layout.review&&!response.rooms.length)rooms.textContent='利用者がいません。';
           else if (!response.rooms.length) rooms.textContent = 'クリック履歴の「個人トーク」から相手を選べます。';

@@ -12,6 +12,11 @@ const {chromium}=require('playwright');
   await page.evaluate(()=>{
     let rooms=Array.from({length:6},(_,i)=>({browserId:'browser'+i,lastMessage:'テスト'+i}));
     window.chat=createVisitorDirectChat(async p=>{
+      if(p.operation==='split'){
+        window.splitIds=p.members;
+        rooms=[...p.members.map(browserId=>({browserId,lastMessage:'復元'})),rooms[1]];
+        return {ok:true};
+      }
       if(p.operation==='merge'){
         window.groups=p.groups;
         rooms=[{...rooms[0],members:p.groups.flat()},rooms[5]];
@@ -46,6 +51,18 @@ const {chromium}=require('playwright');
   await page.getByText(/5件結合/).waitFor();
   assert.equal(await rows.count(),2);
   assert.equal(await page.evaluate(()=>window.groups.length),5);
-  console.log('PASS 5-way merge touch UI');
+  const split=page.getByRole('button',{name:'結合を解除'});
+  assert.equal(await split.count(),1);
+  page.once('dialog',d=>{notice=d.message();return d.dismiss();});
+  await split.tap();
+  assert.match(notice,/5件すべて/);
+  assert.ok(notice.includes('browser4')&&!notice.includes('browser5'));
+  assert.equal(await page.evaluate(()=>window.splitIds),undefined);
+  page.once('dialog',d=>d.accept());
+  await split.tap();
+  await rows.nth(5).waitFor();
+  assert.equal(await split.count(),0);
+  assert.equal(await page.evaluate(()=>window.splitIds.length),5);
+  console.log('PASS 5-way merge and split touch UI');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

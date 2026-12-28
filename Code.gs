@@ -4465,13 +4465,17 @@ function chatCredentials_(viewerToken,staffBrowserId) {
  * クライアントが要求した管理者権限・ブラウザIDをJWTには使用しない。
  */
 function visitorGroup_(id, snapshot) {
+  return visitorGroupState_(id,snapshot).ids;
+}
+function visitorGroupState_(id,snapshot){
   const key='LB_DM_GROUP_'+id;
   const raw=snapshot ? snapshot[key] : PropertiesService.getScriptProperties().getProperty(key);
-  if(!raw)return [id];
-  const group=JSON.parse(raw);
+  if(!raw)return {ids:[id],revision:''};
+  const entry=JSON.parse(raw);
+  const group=Array.isArray(entry)?entry:entry.ids;
   if(!Array.isArray(group)||!group.includes(id)||group.length>5||
       group.some(v=>typeof v!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(v)))throw Error('結合情報を確認してください。');
-  return group;
+  return {ids:group,revision:entry.revision||''};
 }
 
 function mergeVisitorRooms_(groups,token){
@@ -4496,11 +4500,39 @@ function mergeVisitorRooms_(groups,token){
     if(pending.length>50)throw Error('返信必須の合計を50件以下にしてください。');
     const changes={LB_DM_REVISION:Utilities.getUuid()};
     for(const id of ids){
-      changes['LB_DM_GROUP_'+id]=JSON.stringify(ids);
+      changes['LB_DM_GROUP_'+id]=JSON.stringify({ids,revision:changes.LB_DM_REVISION});
       changes['LINK_CORE_REQUIRED_REPLY_'+id]=JSON.stringify(id===ids[0]?pending:[]);
     }
     props.setProperties(changes);
     return {ok:true,browserId:ids[0]};
+  }finally{lock.releaseLock();}
+}
+
+function splitVisitorRooms_(ids,token){
+  requireAdmin_(token,'splitVisitorRooms',['direct','directory']);
+  if(!Array.isArray(ids)||ids.length<2||ids.length>5||new Set(ids).size!==ids.length||
+      ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(id)))throw Error('解除対象が不正です。');
+  const lock=LockService.getScriptLock();
+  lock.waitLock(10000);
+  try{
+    requireAdmin_(token,null,['direct','directory']);
+    const props=PropertiesService.getScriptProperties(),snapshot=props.getProperties();
+    for(const id of ids){
+      if(JSON.stringify(visitorGroup_(id,snapshot))!==JSON.stringify(ids))
+        throw Error('結合状況が変わりました。一覧を更新して選び直してください。');
+    }
+    // Pending requests belong to the original admin message, even for legacy merges.
+    const pending=visitorRequiredReplies_(ids[0]);
+    const targets=pending.length?supabaseChatRequest_('get',
+      'link_core_chat?kind=eq.direct&recipient=in.('+ids.map(id=>'vb_'+id).join(',')+
+      ')&id=in.('+pending.join(',')+')&select=id,recipient'):[];
+    const changes={LB_DM_REVISION:Utilities.getUuid()};
+    for(const id of ids){
+      changes['LB_DM_GROUP_'+id]=JSON.stringify({ids:[id],revision:changes.LB_DM_REVISION});
+      changes['LINK_CORE_REQUIRED_REPLY_'+id]=JSON.stringify(targets.filter(row=>row.recipient==='vb_'+id).map(row=>row.id));
+    }
+    props.setProperties(changes);
+    return {ok:true};
   }finally{lock.releaseLock();}
 }
 
@@ -4513,6 +4545,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     throw new Error('個人トークのリクエストが不正です。');
   }
   const operation = parameters.operation;
+  if(operation==='split')return splitVisitorRooms_(parameters.members,viewerToken);
   if(operation==='merge')return mergeVisitorRooms_(parameters.groups,viewerToken);
   if (!['list', 'read', 'send', 'requireReply', 'markRead', 'delete', 'presence', 'uploadStart', 'uploadChunk', 'attachment'].includes(operation)) {
     throw new Error('個人トークの操作を確認してください。');
@@ -4554,12 +4587,14 @@ function visitorDirectChatProxy(parameters, viewerToken) {
   const origin = isAdmin ? browser : ownBrowser;
   const routeState = isAdmin ? null : reviewRoom_(origin);
   if (routeState?.active) return reviewConversation_(origin,parameters,false,viewerToken);
-  if (!isAdmin && routeState && operation === 'send' && parameters.route !== routeState.route)
+  const state=origin?visitorGroupState_(origin):{ids:[''],revision:''};
+  const members=state.ids,peer=members[0];
+  const route=(routeState?.route||'')+(state.revision?'#'+state.revision:'');
+  if(operation==='send'&&(parameters.route||'')!==route)
     throw Error('送信先が変わりました。会話を開き直してください。');
-  const members=origin?visitorGroup_(origin):[''],peer=members[0];
   const base = 'link_core_chat?kind=eq.direct&recipient=' + (members.length===1?'eq.vb_'+peer:'in.('+members.map(id=>'vb_'+id).join(',')+')');
   function checkGroup(){
-    if(JSON.stringify(visitorGroup_(origin))!==JSON.stringify(members))throw Error('結合状況が変わりました。会話を開き直してください。');
+    if(JSON.stringify(visitorGroupState_(origin))!==JSON.stringify(state))throw Error('結合状況が変わりました。会話を開き直してください。');
   }
   const author = isAdmin ? '管理者' : '利用者';
   if (operation === 'presence') {
@@ -4595,6 +4630,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
       bytes = response.getContent();
       if (bytes.length !== end - offset + 1) throw new Error('添付のサイズが一致しません。');
     }
+    checkGroup();
     return {base64:Utilities.base64Encode(bytes), nextOffset:offset + bytes.length,
       size, name:item.file_name, mime:item.file_mime};
   }
@@ -4676,6 +4712,13 @@ function visitorDirectChatProxy(parameters, viewerToken) {
         id:row.id, browserId:String(row.recipient).slice(3), createdAt:row.created_at
       }))
     };
+    // Preserve access to old groups outside the recent-message window.
+    for(const key of Object.keys(snapshot)){
+      if(!key.startsWith('LB_DM_GROUP_'))continue;
+      const id=key.slice('LB_DM_GROUP_'.length),members=visitorGroup_(id,snapshot);
+      if(id!==members[0]||seen.has('vb_'+id))continue;
+      result.rooms.push({members,browserId:id,browserName:names.get(id)||'',lastMessage:'過去のトーク',createdAt:''});
+    }
     writeChunkedJsonCache_(cacheKey, result, 10);
     return {...result,canMerge};
   }
@@ -4703,7 +4746,8 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     const extraIds = Array.from(new Set(visibleIds)).filter(id => !displayed.has(id));
     const receipts = extraIds.length ? supabaseChatRequest_('get', base + '&id=in.(' + extraIds.join(',') + ')&select=id,readers') : [];
 
-    return {route:routeState?.route||'',receipts:receipts.map(row => ({id:row.id,
+    if(members.length>1)checkGroup();
+    return {route,receipts:receipts.map(row => ({id:row.id,
       readByPeer:Array.isArray(row.readers) && row.readers.includes(isAdmin ? 'dm_visitor' : 'dm_admin'),
       readByMe:Array.isArray(row.readers) && row.readers.includes(isAdmin ? 'dm_admin' : 'dm_visitor')})),
       replyRequired:pending.length > 0,requiredReplyIds:pending,browserName:isAdmin ? getClickBrowserNames_().get(peer) || '' : undefined,
@@ -4738,7 +4782,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
       if (!targets.length) throw new Error('返信先が見つかりません。');
     }
     const [existing] = supabaseChatRequest_('get', 'link_core_chat?id=eq.' + messageId + '&select=recipient,author,reply_to,body&limit=1');
-    if (existing && (existing.recipient !== 'vb_' + peer || existing.author !== author || existing.body !== message ||
+    if (existing && (existing.recipient !== 'vb_' + origin || existing.author !== author || existing.body !== message ||
         (existing.reply_to || null) !== (replyTo || null))) throw new Error('送信IDが重複しています。');
     let attachment = {};
     if (parameters.upload_id) {
@@ -4752,7 +4796,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
       attachment = {file_id:state.fileId,file_name:state.filename,file_mime:state.mime,file_size:state.size};
     }
     if (!existing) supabaseChatRequest_('post', 'link_core_chat', Object.assign({kind:'direct',id:messageId,
-      created_at:new Date().toISOString(),author,recipient:'vb_' + peer,body:message,reply_to:replyTo || null},attachment));
+      created_at:new Date().toISOString(),author,recipient:'vb_' + origin,body:message,reply_to:replyTo || null},attachment));
     if (!isAdmin && replyTo) {
       PropertiesService.getScriptProperties().setProperty('LINK_CORE_REQUIRED_REPLY_' + peer, JSON.stringify(pending.filter(id => id !== replyTo)));
     }

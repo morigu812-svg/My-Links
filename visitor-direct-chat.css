@@ -293,3 +293,5 @@ html body .visitor-dm .dm-choosing [aria-pressed=true]{box-shadow:inset 0 0 0 2p
 .visitor-dm .dm-choosing button:disabled{opacity:.48}
 @keyframes dm-wiggle{from{transform:translateX(-1px) rotate(-.32deg)}to{transform:translateX(1px) rotate(.32deg)}}
 @media(prefers-reduced-motion:reduce){html body .visitor-dm-main .dm-choosing [data-room-id]{animation:none}}
+html body .visitor-dm-main .visitor-dm-room-row>button.dm-split{grid-column:1/-1;justify-self:end;width:auto!important;padding:8px 14px;min-height:40px;font-size:14px;font-weight:600}
+html body .visitor-dm-main .dm-choosing .visitor-dm-room-row>button.dm-split{display:none!important}
