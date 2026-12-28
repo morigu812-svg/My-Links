@@ -382,18 +382,103 @@ function watchSessionExpiry(deadline, onExpired) {
       error.textContent='有効なURLを入力してください（例 https://example.com）。';
       return;
     }
+    if(!login&&browseMode.value==='reader')return readWebsite(target);
+    if(!login&&browseMode.value==='new')return window.open(target.href,'_blank','noopener,noreferrer');
     if(login)authField.value='';
     error.textContent='';
     location.assign(target.href);
   }
   const browsePanel=document.createElement('section');
   browsePanel.id='browsePanel';
-  browsePanel.innerHTML='<h2>ブラウジング</h2><form autocomplete="off"><label for="browseAddress">ウェブサイトのURL</label><div><input id="browseAddress" type="text" inputmode="url" enterkeyhint="go" autocapitalize="none" spellcheck="false" placeholder="https://example.com" required><button type="submit" class="primary">アクセス</button></div><p role="alert"></p></form>';
+  browsePanel.innerHTML=`<h2>ブラウジング</h2>
+    <form autocomplete="off">
+      <label for="browseAddress">ウェブサイトのURL</label>
+      <div><input id="browseAddress" type="text" inputmode="url" enterkeyhint="go" autocapitalize="none" spellcheck="false" placeholder="https://example.com" required><button type="submit" class="primary">アクセス</button></div>
+      <label for="browseMode">表示方法</label>
+      <select id="browseMode">
+        <option value="same">同じタブで開く</option>
+        <option value="new">新しいタブで開く</option>
+        <option value="reader">右画面で読む（簡易表示）</option>
+      </select>
+      <p id="browseHint" hidden>本文とリンクを表示します。外部からの読み取りを許可していないサイトや、ログイン・動画・動的な操作が必要なページは元のサイトで開いてください。</p>
+      <p role="alert"></p>
+      <a id="browseOriginal" hidden rel="noreferrer">元のページを同じタブで開く ↗</a>
+    </form>
+    <article id="browseReader" hidden></article>`;
   mountAdminSettingsPanel(browsePanel,'ブラウジング','sideBrowsing');
   $('sideBrowsing').addEventListener('click',()=>browsePanel.showModal());
+  const browseMode=$('browseMode'),reader=$('browseReader'),original=$('browseOriginal');
+  const browseStatus=browsePanel.querySelector('[role=alert]');
+  let reading;
+  function resetReader(){
+    reading?.abort();reading=null;
+    reader.replaceChildren();reader.hidden=true;
+    original.hidden=true;original.removeAttribute('href');
+    browseStatus.textContent='';
+    $('browseHint').hidden=browseMode.value!=='reader';
+  }
+  browseMode.addEventListener('change',resetReader);
+  $('browseAddress').addEventListener('input',resetReader);
+  new MutationObserver(()=>{if(browsePanel.hidden)resetReader();}).observe(browsePanel,{attributes:true,attributeFilter:['hidden']});
+  async function readWebsite(target){
+    const controller=reading=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    original.href=target.href;original.hidden=false;
+    browseStatus.textContent='本文を読み込んでいます…';
+    try{
+      const response=await fetch(target.href,{credentials:'omit',mode:'cors',referrerPolicy:'no-referrer',signal:controller.signal});
+      const type=response.headers.get('content-type')||'';
+      if(!response.ok||!/^text\/(html|plain)\b/i.test(type)||!response.body)throw Error();
+      const stream=response.body.getReader(),decoder=new TextDecoder();
+      let source='',size=0;
+      while(true){
+        const {done,value}=await stream.read();
+        if(done)break;
+        size+=value.byteLength;
+        if(size>2000000){controller.abort();throw Error();}
+        source+=decoder.decode(value,{stream:true});
+      }
+      source+=decoder.decode();
+      if(reading!==controller)return;
+      // Parse off-document. Only freshly created text and HTTP(S) links enter the admin page.
+      const template=document.createElement('template');
+      if(/^text\/plain/i.test(type))template.content.append(document.createTextNode(source));
+      else template.innerHTML=source;
+      const doc=template.content;
+      doc.querySelectorAll('script,style,noscript,iframe,object,embed,svg,form,nav,footer,template,[hidden],title,head').forEach(n=>n.remove());
+      const root=doc.querySelector('article')||doc.querySelector('main')||doc;
+      const output=document.createDocumentFragment();
+      let count=0;
+      function copy(node,parent,depth){
+        if(depth>60||++count>25000)throw Error();
+        if(node.nodeType===3){parent.append(document.createTextNode(node.data));return;}
+        if(node.nodeType!==1)return;
+        let dest=parent;
+        if(/^(H[1-6]|P|DIV|SECTION|UL|OL|LI|BLOCKQUOTE|PRE|CODE|STRONG|EM|BR|TR)$/.test(node.tagName)){
+          dest=document.createElement(node.tagName==='TR'?'div':node.tagName);
+        }else if(node.tagName==='A'&&node.getAttribute('href')){
+          try{
+            const url=new URL(node.getAttribute('href'),response.url);
+            if(/^https?:$/.test(url.protocol)&&!url.username&&!url.password){
+              dest=document.createElement('a');dest.href=url.href;dest.rel='noopener noreferrer';dest.target='_blank';
+            }
+          }catch{}
+        }
+        if(dest!==parent)parent.append(dest);
+        for(const child of node.childNodes)copy(child,dest,depth+1);
+      }
+      for(const child of root.childNodes)copy(child,output,0);
+      if(!output.textContent.trim())throw Error();
+      reader.replaceChildren(output);reader.hidden=false;
+      browseStatus.textContent=new URL(response.url).hostname+' の簡易表示 ・ 本文のリンクは新しいタブで開きます';
+    }catch{
+      if(reading===controller)browseStatus.textContent='このページは簡易表示できません。元のページを開いてください。';
+    }finally{clearTimeout(timer);}
+  }
   browsePanel.querySelector('form').addEventListener('submit',event=>{
     event.preventDefault();
-    navigateWeb($('browseAddress').value,browsePanel.querySelector('[role=alert]'));
+    resetReader();
+    navigateWeb($('browseAddress').value,browseStatus);
   });
 
   // Login-screen support is separate from regular direct chats and normal authentication.

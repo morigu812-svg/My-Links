@@ -89,3 +89,11 @@ html body #finderWindow #adminSidebarCustomizePage .lb-sidebar-edit-head{border-
 #browsePanel #browseAddress{box-sizing:border-box;flex:1 1 235px;min-width:0;width:100%;padding:12px 14px;font-size:16px;border-radius:12px;color:inherit;background:rgba(128,140,155,.08);border:1px solid rgba(128,140,155,.45)}
 #browsePanel button.btn{min-height:46px;white-space:nowrap}
 #browsePanel [role=alert]{font-size:14px;overflow-wrap:anywhere}
+#browsePanel label[for=browseMode]{margin-top:20px}
+#browseMode{width:100%;max-width:340px;padding:12px;border:1px solid #8697ab80;border-radius:10px;background:transparent;color:inherit;font:inherit}
+#browseMode option{color:#182534;background:white}
+#browseHint{font-size:14px;opacity:.82}
+#browsePanel a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+#browseReader{max-width:680px;margin-top:22px;border-top:1px solid #8697ab60;padding:16px 0 48px;line-height:1.85;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#browseReader pre{white-space:pre-wrap}
+#browseReader :is(h1,h2,h3){margin:1em 0 .5em;line-height:1.4}
