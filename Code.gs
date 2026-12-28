@@ -739,7 +739,7 @@ function getVisitorDirectory(options, adminToken) {
   if (typeof options === 'string' && adminToken === undefined) { adminToken = options; options = null; }
   if(options?.downtimeList===true){
     requireAdmin_(adminToken,null,'downtime');
-    return {logs:visitorDirectoryData_({}).logs.map(({browserId,browserName,nickname,school})=>({browserId,browserName,nickname,school}))};
+    return {logs:visitorDirectoryData_({separateDevices:true}).logs.map(({browserId,browserName,nickname,school})=>({browserId,browserName,nickname,school}))};
   }
   requireAdmin_(adminToken,null,'directory');
   return deskProfile_(visitorDirectoryData_(options),adminToken);
@@ -752,11 +752,12 @@ function visitorDirectoryData_(options) {
   const lookup=byMessage?publicChatProfileBrowserByMessage_(messageId):options?.profileLookupBrowserId;
   if(byMessage&&!lookup)return {profileMessageId:messageId,profileBrowserId:'',logs:[]};
   if(lookup!==undefined&&(typeof lookup!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(lookup)))throw Error('ブラウザIDが不正です。');
-  const selected=result=>lookup===undefined?result:{logs:result.logs.filter(item=>item.browserId===lookup),...(byMessage?{profileMessageId:messageId,profileBrowserId:lookup}:{})};
+  const grouped=!options?.separateDevices;
+  const selected=result=>lookup===undefined?result:{logs:result.logs.filter(item=>item.browserId===lookup||item.members?.includes(lookup)),...(byMessage?{profileMessageId:messageId,profileBrowserId:lookup}:{})};
   const now = new Date();
   const dayNumber = date => Math.floor((new Date(date).getTime() + 9 * 3600000) / 86400000);
   const today = dayNumber(now);
-  const cacheKey = 'LINK_CORE_VISITOR_DIRECTORY_V1_' + today;
+  const cacheKey = 'LINK_CORE_VISITOR_DIRECTORY_V1_' + today + (grouped?'_group_'+(PropertiesService.getScriptProperties().getProperty('LB_DM_REVISION')||'0'):'');
   if (!options?.refresh) {
     const cached = readChunkedJsonCache_(cacheKey);
     if (cached) return selected(cached);
@@ -770,12 +771,16 @@ function visitorDirectoryData_(options) {
   const visitors = new Map();
   const daysByBrowser = new Map();
 
+  const groupById=new Map();
   function visitorFor(value) {
-    const browserId = String(value || '').trim();
-    if (!/^[A-Za-z0-9_-]{8,100}$/.test(browserId)) return null;
+    const id=String(value||'').trim();
+    if(!/^[A-Za-z0-9_-]{8,100}$/.test(id))return null;
+    if(!groupById.has(id))groupById.set(id,grouped?visitorGroup_(id,settings):[id]);
+    const members=groupById.get(id),browserId=members[0];
     if (!visitors.has(browserId)) {
-      const profile = profiles.get(browserId);
+      const profile=profiles.get(browserId);
       visitors.set(browserId, {
+        ...(members.length>1?{members,memberNames:members.map(id=>names.get(id)||profiles.get(id)?.nickname||'')}:{}),
         browserId, browserName:names.get(browserId) || '', nickname:profile?.nickname || '', school:profile?.school || '',
         filter:profile?.filter || '', profileUpdatedAt:profile?.updatedAt || '', deviceInfo:profile?.deviceInfo || null,
         schoolCorrectionRequired:!!profile?.schoolCorrectionRequired, filterCorrectionRequired:!!profile?.filterCorrectionRequired,
@@ -846,7 +851,7 @@ function visitorDirectoryData_(options) {
 
   visitorOnlineSnapshot_('', '', false, true, true).logs.forEach(item => {
     const visitor = visitorFor(item.browserId);
-    if (visitor) visitor.lastSeen = item.lastSeen;
+    if (visitor && item.lastSeen>visitor.lastSeen) visitor.lastSeen = item.lastSeen;
   });
   daysByBrowser.forEach((days, id) => {
     const visitor = visitors.get(id);
@@ -873,7 +878,7 @@ function visitorProfileDetails_(browser, options) {
   const iso=value=>{if(value==null||value==='')return '';const d=new Date(value);return Number.isFinite(d.getTime())?d.toISOString():'';};
   const day=value=>{const stamp=iso(value);return stamp?new Date(Date.parse(stamp)+32400000).toISOString().slice(0,10):'';};
   const today=day(now), cutoff=day(now-29*86400000);
-  // Only return rows for the exact selected browser. Legacy anonymous rows stay anonymous.
+  const members=visitorGroup_(browser);
   // Scan in bounded chunks, then send at most 50 rows of each history per response.
   const pageSize=50;
   function matching(name,width,idCol,visit) {
@@ -882,7 +887,7 @@ function visitorProfileDetails_(browser, options) {
     const columns=Math.min(width,sheet.getLastColumn());
     for(let start=2;start<=last;start+=5000){
       const data=sheet.getRange(start,1,Math.min(5000,last-start+1),columns).getValues();
-      for(const row of data)if(String(row[idCol-1]||'')===browser)visit(row);
+      for(const row of data)if(members.includes(String(row[idCol-1]||'')))visit(row);
     }
   }
   const kind=options.profileHistory||'',offset=Number.isSafeInteger(options.offset)?options.offset:0;
@@ -950,7 +955,12 @@ function visitorProfileDetails_(browser, options) {
     out.downtime={enabled:config.enabled,start:config.start,end:config.end,active:state.active,invalid:!!state.invalid};
     const warning=visitorWarning_(browser);
     out.warning=warning?{message:warning.message,issuedAt:warning.issuedAt}:null;
-    const profile=visitorChatProfilesByBrowser_(ss).get(browser);
+    const profiles=visitorChatProfilesByBrowser_(ss);
+    if(members.length>1)out.members=members.map(id=>{
+      const p=profiles.get(id)||{};
+      return {id,nickname:p.nickname,school:p.school,filter:p.filter,device:p.deviceInfo?.device,browser:p.deviceInfo?.browser};
+    });
+    const profile=profiles.get(browser)||members.map(id=>profiles.get(id)).find(Boolean);
     out.registration=profile?{nickname:profile.nickname,school:profile.school,filter:profile.filter,deviceInfo:profile.deviceInfo,updatedAt:profile.updatedAt}:null;
   }
   return out;
@@ -2802,6 +2812,7 @@ function getClickLogs(options, adminToken) {
     }
     const upper = Math.min(last, beforeRow - 1);
     if (upper < 2) return empty;
+    const members=browser?visitorGroup_(browser,properties):[];
     const first = browser ? 2 : Math.max(2, upper - pageSize + 1);
     const rows = sheet.getRange(first, 1, upper - first + 1, Math.min(CLICK_LOG_HEADERS.length, sheet.getMaxColumns())).getValues();
     let selected = rows;
@@ -2812,7 +2823,7 @@ function getClickLogs(options, adminToken) {
       let oldestSelected = -1;
       for (let i = rows.length - 1; i >= 0; i--) {
         const row = rows[i];
-        if (!row[0] || String(row[5]) !== browser) continue;
+        if (!row[0] || !members.includes(String(row[5]))) continue;
         if (selected.length === pageSize) {
           nextCursor = {beforeRow:first + oldestSelected, anchor:String(rows[oldestSelected][0])};
           break;
@@ -2834,7 +2845,7 @@ function getClickLogs(options, adminToken) {
         banned:/^[A-Za-z0-9_-]{8,100}$/.test(browserId) && properties['LINK_CORE_BAN_' + browserId] === '1'
       };
     });
-    return {logs:logs, nextCursor:nextCursor, pageSize};
+    return {logs:logs, nextCursor:nextCursor, pageSize,...(members.length>1?{members}:{})};
   } finally { lock.releaseLock(); }
 }
 
@@ -4453,6 +4464,46 @@ function chatCredentials_(viewerToken,staffBrowserId) {
  * 送信元はGASセッショントークンから検証した短命のJWTで識別する。
  * クライアントが要求した管理者権限・ブラウザIDをJWTには使用しない。
  */
+function visitorGroup_(id, snapshot) {
+  const key='LB_DM_GROUP_'+id;
+  const raw=snapshot ? snapshot[key] : PropertiesService.getScriptProperties().getProperty(key);
+  if(!raw)return [id];
+  const group=JSON.parse(raw);
+  if(!Array.isArray(group)||!group.includes(id)||group.length>5||
+      group.some(v=>typeof v!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(v)))throw Error('結合情報を確認してください。');
+  return group;
+}
+
+function mergeVisitorRooms_(groups,token){
+  requireAdmin_(token,'mergeVisitorRooms',['direct','directory']);
+  if(!Array.isArray(groups)||groups.length<2||groups.length>5||
+    groups.some(g=>!Array.isArray(g)||!g.length||g.length>5||
+      g.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(id))))throw Error('結合対象が不正です。');
+  const ids=groups.flat();
+  if(ids.length>5||new Set(ids).size!==ids.length)throw Error('異なるブラウザを2〜5件選んでください。');
+  const found=supabaseChatRequest_('get','link_core_visitor_chat_identity?browser_id=in.('+ids.join(',')+')&select=browser_id');
+  if(!ids.every(id=>found.some(row=>row.browser_id===id)))throw Error('未登録のブラウザが含まれています。');
+  const lock=LockService.getScriptLock();
+  lock.waitLock(10000);
+  try{
+    requireAdmin_(token,null,['direct','directory']);
+    const props=PropertiesService.getScriptProperties(), snapshot=props.getProperties();
+    for(const group of groups)for(const id of group){
+      if(JSON.stringify(visitorGroup_(id,snapshot))!==JSON.stringify(group))
+        throw Error('結合状況が変わりました。一覧を更新して選び直してください。');
+    }
+    const pending=[...new Set(groups.flatMap(g=>visitorRequiredReplies_(g[0])))];
+    if(pending.length>50)throw Error('返信必須の合計を50件以下にしてください。');
+    const changes={LB_DM_REVISION:Utilities.getUuid()};
+    for(const id of ids){
+      changes['LB_DM_GROUP_'+id]=JSON.stringify(ids);
+      changes['LINK_CORE_REQUIRED_REPLY_'+id]=JSON.stringify(id===ids[0]?pending:[]);
+    }
+    props.setProperties(changes);
+    return {ok:true,browserId:ids[0]};
+  }finally{lock.releaseLock();}
+}
+
 function visitorDirectChatProxy(parameters, viewerToken) {
   requireLinkViewer_(viewerToken,'direct');
   if (supabaseChatMode_() !== 'supabase') {
@@ -4462,6 +4513,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     throw new Error('個人トークのリクエストが不正です。');
   }
   const operation = parameters.operation;
+  if(operation==='merge')return mergeVisitorRooms_(parameters.groups,viewerToken);
   if (!['list', 'read', 'send', 'requireReply', 'markRead', 'delete', 'presence', 'uploadStart', 'uploadChunk', 'attachment'].includes(operation)) {
     throw new Error('個人トークの操作を確認してください。');
   }
@@ -4499,12 +4551,16 @@ function visitorDirectChatProxy(parameters, viewerToken) {
   if (!isAdmin && !visitorDmSessionCurrent_(ownBrowser, viewerToken)) {
     throw new Error('個人トークの識別情報が更新されました。再ログインしてください。');
   }
-  const peer = isAdmin ? browser : ownBrowser;
-  const routeState = isAdmin ? null : reviewRoom_(peer);
-  if (routeState?.active) return reviewConversation_(peer,parameters,false,viewerToken);
+  const origin = isAdmin ? browser : ownBrowser;
+  const routeState = isAdmin ? null : reviewRoom_(origin);
+  if (routeState?.active) return reviewConversation_(origin,parameters,false,viewerToken);
   if (!isAdmin && routeState && operation === 'send' && parameters.route !== routeState.route)
     throw Error('送信先が変わりました。会話を開き直してください。');
-  const base = 'link_core_chat?kind=eq.direct&recipient=eq.' + encodeURIComponent('vb_' + peer);
+  const members=origin?visitorGroup_(origin):[''],peer=members[0];
+  const base = 'link_core_chat?kind=eq.direct&recipient=' + (members.length===1?'eq.vb_'+peer:'in.('+members.map(id=>'vb_'+id).join(',')+')');
+  function checkGroup(){
+    if(JSON.stringify(visitorGroup_(origin))!==JSON.stringify(members))throw Error('結合状況が変わりました。会話を開き直してください。');
+  }
   const author = isAdmin ? '管理者' : '利用者';
   if (operation === 'presence') {
     const cache = CacheService.getScriptCache();
@@ -4514,7 +4570,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     return {online:other > Date.now() - 90000};
   }
   if (operation === 'uploadStart' || operation === 'uploadChunk') {
-    return visitorDmUpload_(parameters, peer, author, viewerToken);
+    return visitorDmUpload_(parameters, origin, author, viewerToken);
   }
   if (operation === 'attachment') {
     const id = parameters.message_id;
@@ -4548,6 +4604,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error('投稿IDが不正です。');
     const lock = LockService.getScriptLock(); lock.waitLock(10000);
     try {
+      checkGroup();
       const [item] = supabaseChatRequest_('get', base + '&id=eq.' + id + '&select=author,file_id&limit=1');
       if (!item) return {ok:true};
       if (item.author !== '管理者') throw new Error('管理者の投稿のみ取り消せます。');
@@ -4589,6 +4646,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
+      checkGroup();
       const target = supabaseChatRequest_('get', base + '&id=eq.' + encodeURIComponent(parameters.message_id) + '&select=id,author&limit=1');
       if (!target.length || target[0].author !== '管理者') throw new Error('管理者のメッセージを選んでください。');
       const pending = visitorRequiredReplies_(peer).filter(id => id !== parameters.message_id);
@@ -4599,21 +4657,27 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     } finally { lock.releaseLock(); }
   }
   if (operation === 'list') {
-    const cacheKey = 'LC_DM_ADMIN_ROOMS_V1';
+    const snapshot=PropertiesService.getScriptProperties().getProperties();
+    const cacheKey = 'LC_DM_ADMIN_ROOMS_V2_'+(snapshot.LB_DM_REVISION||'0');
     const cached = readChunkedJsonCache_(cacheKey);
-    if (cached) return cached;
+    const canMerge=deskFeatures_(viewerToken).includes('directory');
+    if (cached) return {...cached,canMerge};
     const rows = supabaseChatRequest_('get', 'link_core_chat?kind=eq.direct&recipient=like.vb_*&select=id,author,recipient,body,created_at,seq&order=seq.desc&limit=500');
+    for(const row of rows){
+      row.members=visitorGroup_(String(row.recipient).slice(3),snapshot);
+      row.recipient='vb_'+row.members[0];
+    }
     const seen = new Set();
     const names = getClickBrowserNames_();
     const result = {
       rooms:rows.filter(row => {if (seen.has(row.recipient)) return false; seen.add(row.recipient); return true;})
-        .map(row => ({browserId:String(row.recipient).slice(3),browserName:names.get(String(row.recipient).slice(3)) || '',lastMessage:String(row.body).slice(0,90),createdAt:row.created_at})),
+        .map(row => ({members:row.members,browserId:String(row.recipient).slice(3),browserName:names.get(String(row.recipient).slice(3)) || '',lastMessage:String(row.body).slice(0,90),createdAt:row.created_at})),
       incoming:rows.filter(row => row.author !== '管理者').map(row => ({
         id:row.id, browserId:String(row.recipient).slice(3), createdAt:row.created_at
       }))
     };
     writeChunkedJsonCache_(cacheKey, result, 10);
-    return result;
+    return {...result,canMerge};
   }
   if (operation === 'read') {
     const pending = visitorRequiredReplies_(peer);
@@ -4662,10 +4726,11 @@ function visitorDirectChatProxy(parameters, viewerToken) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
+    checkGroup();
     const pending = visitorRequiredReplies_(peer);
     if (!isAdmin) {
-      const now = reviewRoom_(peer);
-      if (now?.active || now?.route !== routeState?.route || !visitorDmSessionCurrent_(peer,viewerToken))
+      const now = reviewRoom_(origin);
+      if (now?.active || now?.route !== routeState?.route || !visitorDmSessionCurrent_(origin,viewerToken))
         throw Error('送信先が変わりました。会話を開き直してください。');
     }
     if (replyTo) {
@@ -4677,7 +4742,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
         (existing.reply_to || null) !== (replyTo || null))) throw new Error('送信IDが重複しています。');
     let attachment = {};
     if (parameters.upload_id) {
-      const state = visitorDmUploadState_(parameters.upload_id, peer, author, viewerToken);
+      const state = visitorDmUploadState_(parameters.upload_id, origin, author, viewerToken);
       if (!state.fileId || state.offset !== state.size) throw new Error('添付の転送が完了していません。');
       const file = DriveApp.getFileById(state.fileId);
       if (file.isTrashed() || !staffAttachmentFileIsInFolder_(file) || file.getSize() !== state.size) throw new Error('添付の保存を確認できません。');
@@ -4766,7 +4831,7 @@ function visitorRequiredReplies_(browser) {
 }
 function visitorReplyGate_(token) {
   const browser = CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + token);
-  return visitorRequiredReplies_(browser).length > 0;
+  return !!browser && visitorRequiredReplies_(visitorGroup_(browser)[0]).length > 0;
 }
 
 /** Visitor presence: 30-second heartbeat, 90-second expiry, one count per browser. */
@@ -8125,7 +8190,7 @@ function reviewAdmin(p, token) {
       return {peer:k.slice(REVIEW_ROOM_.length),active:r.active,unread:r.unread,updated:r.updated};
     });
     if (p.operation === 'notice') return {unread:rooms.reduce((n,r)=>n+r.unread,0)};
-    const people = visitorDirectoryData_({}).logs.map(v=>({peer:v.browserId,name:v.browserName||v.nickname||'',school:v.school}));
+    const people = visitorDirectoryData_({separateDevices:true}).logs.map(v=>({peer:v.browserId,name:v.browserName||v.nickname||'',school:v.school}));
     return {rooms,people};
   }
   const peer = p.peer;

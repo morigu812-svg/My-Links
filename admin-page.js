@@ -2120,7 +2120,7 @@ function openForm(link) {
     visitorDirectoryToken = token;
     visitorDirectoryEntries = logs.map(log => {
       if (log.browserId && typeof log.browserName === 'string') visitorBrowserNames.set(log.browserId,log.browserName);
-      return {log,search:[log.browserName,log.nickname,log.browserId,log.school,log.filter,log.deviceInfo?.device,log.deviceInfo?.browser].join(' ').toLowerCase()};
+      return {log,search:[log.browserName,log.nickname,log.browserId,log.members,log.memberNames,log.school,log.filter,log.deviceInfo?.device,log.deviceInfo?.browser].join(' ').toLowerCase()};
     });
     filterVisitorDirectory(false);
   }
@@ -2168,7 +2168,7 @@ function openForm(link) {
         if(byMessage&&result?.profileMessageId!==publicMessageId){status('利用者チャットのプロフィール表示にはGASの更新が必要です。');return;}
         const target=byMessage?result.profileBrowserId:id;
         if(byMessage&&!/^[A-Za-z0-9_-]{8,100}$/.test(String(target||''))){status('この投稿は送信者の識別情報が記録されていません。');return;}
-        const profile=Array.isArray(result?.logs)?result.logs.find(item=>item.browserId===target):null;
+        const profile=Array.isArray(result?.logs)?result.logs.find(item=>item.browserId===target||item.members?.includes(target)):null;
         if(!profile){status('この利用者のプロフィール記録はありません。');return;}
         openVisitorProfile(profile,null,valid);
       }catch(error){
@@ -2361,6 +2361,9 @@ function openForm(link) {
     function renderExtra(data,legacy=false){
       if(!current())return;
       extra.replaceChildren();
+      if(data.members?.length)detailSection('結合したブラウザ（履歴は合算）',data.members.map((m,i)=>[
+        (i===0?'代表 • ':'')+m.id,[m.nickname,m.school,m.filter,m.device,m.browser].filter(Boolean).join(' / ')||'未登録'
+      ]));
       if(data.registration){
         const r=data.registration;
         for(const [key,value] of [['利用者のニックネーム',r.nickname],['学校名',r.school],['フィルター',r.filter],['端末の種類',r.deviceInfo?.device],['ブラウザ',r.deviceInfo?.browser],['登録情報の更新',r.updatedAt]]){
@@ -2532,7 +2535,7 @@ function openForm(link) {
     const identity = historyBrowserCell(log, '未記録', 'otherHistoryStatus', 'otherHistoryView', () => {if (isVisitorDirectoryCurrent()) return refreshOtherHistory(true);});
     const browserId = identity.querySelector('div');
     browserId.classList.add('directory-browser-id');
-    browserId.textContent = 'ID: ' + log.browserId;
+    browserId.textContent = 'ID: ' + log.browserId + (log.members?'（'+log.members.length+'件結合）':'');
     row.append(identity);
     const registration = document.createElement('div');
     registration.className = 'directory-registration';

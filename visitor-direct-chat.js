@@ -44,7 +44,7 @@
     }
     function render(result) {
       if (result?.pageSize !== 50 || !Array.isArray(result.logs) || result.logs.some(item =>
-        !item || item.browserId !== browser || typeof item.id !== 'string' ||
+        !item || (item.browserId !== browser && !(result.members?.includes(browser)&&result.members.includes(item.browserId))) || typeof item.id !== 'string' ||
         typeof item.title !== 'string' || typeof item.url !== 'string' ||
         typeof item.clickedAt !== 'string' || !Number.isFinite(Date.parse(item.clickedAt)))) {
         throw new Error('クリック履歴の形式を確認できません。');
@@ -177,6 +177,54 @@
     let rendered = '';
     let renderedRooms = '';
     let sending = false;
+    const mergeBar=isAdmin&&!layout.review?document.createElement('div'):null;
+    const picked=new Map();
+    let choosing=false;
+    function paintSelection(){
+      if(!mergeBar)return;
+      const count=[...picked.values()].flat().length;
+      const apply=mergeBar.querySelector('[data-merge]');
+      apply.disabled=sending||(choosing&&picked.size<2);
+      apply.textContent=sending?'結合中…':choosing?'結合（'+count+'/5）':'結合';
+      mergeBar.querySelector('[data-cancel]').hidden=!choosing;
+      mergeBar.querySelector('[data-cancel]').disabled=sending;
+      mergeBar.querySelector('span').textContent=choosing?'同じ利用者を選択 • 最初のトークが代表になります':'';
+      rooms.classList.toggle('dm-choosing',choosing);
+      for(const button of rooms.querySelectorAll('[data-room-id]')){
+        const id=button.dataset.roomId,selected=picked.has(id);
+        if(choosing)button.setAttribute('aria-pressed',String(selected));
+        else button.removeAttribute('aria-pressed');
+        button.disabled=choosing&&(sending||(!selected&&count+Number(button.dataset.size)>5));
+        button.querySelector('small').textContent=(choosing?(selected?'✓ '+([...picked.keys()][0]===id?'代表 • ':'選択中 • '):'○ '):'')+button.dataset.ids;
+      }
+    }
+    function resetMerge(){
+      choosing=false;picked.clear();paintSelection();
+    }
+    if(mergeBar){
+      mergeBar.className='dm-merge-bar';mergeBar.hidden=true;
+      mergeBar.innerHTML='<span aria-live="polite"></span><button type="button" class="btn" data-cancel hidden>キャンセル</button><button type="button" class="btn primary" data-merge>結合</button>';
+      rooms.before(mergeBar);
+      mergeBar.querySelector('[data-cancel]').onclick=()=>{resetMerge();void refresh();};
+      mergeBar.querySelector('[data-merge]').onclick=async()=>{
+        if(!choosing){choosing=true;paintSelection();return;}
+        if(sending||picked.size<2)return;
+        const groups=[...picked.values()];
+        const labels=groups.map((g,i)=>(i?'・':'代表 ')+(resolveBrowserName(g[0])||'')+' '+g.join(' / '));
+        if(!confirm(labels.join('\n')+'\n\n同じ利用者であることを確認しましたか？ 全ブラウザで過去と今後の個人トークと添付を共有し、管理画面の履歴をまとめます。画面からは解除できません。'))return;
+        const current=generation;
+        sending=true;paintSelection();
+        try{
+          const result=await request({operation:'merge',groups});
+          if(!result?.ok)throw Error('結合を確認できません。');
+          if(current===generation){renderedRooms='';sendError='';rooms.replaceChildren();}
+        }catch(e){if(current===generation)sendError=e.message||'結合に失敗しました。';}
+        finally{
+          sending=false;resetMerge();
+          if(current===generation&&panel.open){status.textContent=sendError||'結合しました。';void refresh();}
+        }
+      };
+    }
     let sendError = '';
     let replyTo = null;
     let manualReply = null;
@@ -524,8 +572,11 @@
       try {
         if (!panel.open || current !== generation) return;
         if (browser === null) {
+          if(choosing)return;
           const response = await request({operation:'list'});
+          if(choosing)return;
           if (!panel.open || current !== generation) return;
+          if(mergeBar)mergeBar.hidden=!response.canMerge;
           layout.onRooms?.(response);
           const roomKey = JSON.stringify(response.rooms);
           if (renderedRooms === roomKey) {
@@ -545,7 +596,19 @@
             const description = document.createElement('span');
             description.textContent = room.lastMessage;
             button.append(name, description);
-            button.addEventListener('click', () => open(room.browserId, resolveBrowserName(room.browserId)));
+            const group=room.members||[room.browserId];
+            if(mergeBar&&response.canMerge){
+              const ids=document.createElement('small');
+              ids.textContent=button.dataset.ids=(group.length>1?group.length+'件結合 • ':'')+group.join(' / ');
+              button.dataset.roomId=room.browserId;
+              button.dataset.size=group.length;
+              button.append(ids);
+            }
+            button.addEventListener('click', () => {
+              if(!choosing)return open(room.browserId,resolveBrowserName(room.browserId));
+              if(!picked.delete(room.browserId))picked.set(room.browserId,group);
+              paintSelection();
+            });
             if(!profileHost)return button;
             const shortcut=layout.createProfileShortcut(room.browserId,()=>panel.open&&browser===null&&generation===current&&rooms.contains(button),message=>{status.textContent=message;});
             if(!shortcut)return button;
@@ -619,6 +682,7 @@
       replyTo = null; manualReply = null; sendId = null; clearAttachment(); replyStatus.textContent = ''; replyStatus.hidden = true;
       input.placeholder = 'メッセージを入力…'; send.textContent = '送信';
       const isList = browser === null;
+      if(mergeBar){resetMerge();mergeBar.hidden=true;}
       if(profileHost){
         profileHost.replaceChildren();profileHost.hidden=true;
         if(!isList){const targetId=browser,current=generation;

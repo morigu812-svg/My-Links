@@ -14,7 +14,7 @@ const data={
  RightSidebarUsage:[['digest','2026-12-14','VISITOR',123000,id],['digest2','2026-12-14','VISITOR',999999,''],['digest3','2026-12-14','ADMIN',999999,id]]
 };
 const ss={getSheetByName:name=>{const a=data[name];return a?{getLastRow:()=>a.length+1,getLastColumn:()=>a[0].length,getRange:(start,col,n,width)=>({getValues:()=>a.slice(start-2,start-2+n).map(r=>r.slice(col-1,col-1+width))})}:null;}};
-const context={visitorAccessSpreadsheet_:()=>ss,CLICK_LOG_SHEET_NAME:'ClickLogs',VISITOR_TERMS_VERSION_:'1.0',visitorDowntimeConfig_:()=>({enabled:true,start:'22:00',end:'07:00'}),downtimeWindow_:()=>({active:false}),visitorWarning_:()=>({message:'warning',issuedAt:stamp.toISOString(),id:'private-id'}),visitorChatProfilesByBrowser_:()=>new Map([[id,{nickname:'name'}]])};
+const context={visitorGroup_:id=>[id],visitorAccessSpreadsheet_:()=>ss,CLICK_LOG_SHEET_NAME:'ClickLogs',VISITOR_TERMS_VERSION_:'1.0',visitorDowntimeConfig_:()=>({enabled:true,start:'22:00',end:'07:00'}),downtimeWindow_:()=>({active:false}),visitorWarning_:()=>({message:'warning',issuedAt:stamp.toISOString(),id:'private-id'}),visitorChatProfilesByBrowser_:()=>new Map([[id,{nickname:'name'}]])};
 const run=new Function('c','with(c){'+src.slice(start,end)+';return visitorProfileDetails_;}')(context);
 const r=run(id,{});
 assert.equal(r.histories.logins.total,1);assert.equal(r.histories.clicks.total,2);assert.equal(r.clickActivity.totalSeconds,120);assert.equal(r.clickActivity.measured,1);assert.equal(r.sidebar.totalMs,123000);assert.equal(r.terms.accepted,true);assert.equal(r.uncheckedReports,1);assert.equal(r.filterActivity.allowed,1);assert.equal(r.warning.id,undefined);assert.ok(!JSON.stringify(r).includes(other));assert.ok(!JSON.stringify(r).includes('digest'));

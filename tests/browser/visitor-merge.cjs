@@ -1,0 +1,41 @@
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||undefined,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:768,height:1024},hasTouch:true});
+  page.setDefaultTimeout(3000);
+  page.on('pageerror',e=>console.error(e));
+  await page.setContent('<main></main>');
+  await page.addStyleTag({path:'visitor-direct-chat.css'});
+  await page.addScriptTag({path:'visitor-direct-chat.js'});
+  await page.evaluate(()=>{
+    let rooms=Array.from({length:6},(_,i)=>({browserId:'browser'+i,lastMessage:'テスト'+i}));
+    window.chat=createVisitorDirectChat(async p=>{
+      if(p.operation==='merge'){
+        window.groups=p.groups;
+        rooms=[{...rooms[0],members:p.groups.flat()},rooms[5]];
+        return {ok:true};
+      }
+      return {rooms,canMerge:true};
+    },true,{main:true,container:document.querySelector('main'),onOpen:p=>p.classList.add('open'),
+      createProfileShortcut:()=>Object.assign(document.createElement('button'),{className:'visitor-profile-shortcut'})});
+    chat.open();
+  });
+  const apply=page.locator('[data-merge]'),rows=page.locator('[data-room-id]');
+  await apply.tap();
+  await rows.first().tap();
+  assert.ok(await apply.isDisabled());
+  assert.equal(await rows.first().evaluate(b=>getComputedStyle(b).animationName),'dm-wiggle');
+  await page.locator('[data-cancel]').tap();
+  await apply.tap();
+  for(let i=0;i<5;i++)await rows.nth(i).tap();
+  assert.ok(await rows.last().isDisabled());
+  page.once('dialog',d=>d.accept());
+  await apply.tap();
+  await page.getByText(/5件結合/).waitFor();
+  assert.equal(await rows.count(),2);
+  assert.equal(await page.evaluate(()=>window.groups.length),5);
+  console.log('PASS 5-way merge touch UI');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});
