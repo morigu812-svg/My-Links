@@ -213,3 +213,11 @@ html body #browsePanel #browseReader .lb-source-runner[inert]{position:absolute;
   html body #browsePanel #readerGoogleQuery::placeholder{color:var(--text)!important;opacity:.65!important}
   html body #browsePanel #browseReader .lb-google-search>button{color:var(--blue)!important;margin-top:4px}
 }
+#browseReader .lb-google-results{background:var(--paper)!important;color:var(--text)!important}
+#browseReader .lb-google-results ol{list-style:none;margin:0 auto;padding:0 16px 40px;max-width:720px;box-sizing:border-box}
+#browseReader .lb-google-results li{border-top:1px solid var(--edge);padding:16px 0;overflow-wrap:anywhere}
+#browseReader .lb-google-results li small{font:13px/1.4 system-ui;opacity:.8}
+#browseReader .lb-google-results li h3{margin:4px 0;font:500 19px/1.45 system-ui}
+#browseReader .lb-google-results li a{text-decoration:none}
+#browseReader .lb-google-results li a:hover{text-decoration:underline}
+#browseReader .lb-google-results li p{margin:4px 0 0;font:14px/1.6 system-ui}

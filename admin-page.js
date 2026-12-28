@@ -546,7 +546,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(currentTab){
       Object.assign(currentTab,{mode:browseMode.value,value:addressField.value,content:reader.firstElementChild,
         status:!$('stopCapture').hidden?'タブを切り替えたため同期を停止しました。':browseStatus.textContent,
-        url:original.hidden?'':original.href,top:reader.scrollTop,code:$('capturedStructure').querySelector('pre').textContent});
+        url:original.hidden?(reading&&reader.hidden?currentTab.history[currentTab.position]:''):original.href,top:reader.scrollTop,code:$('capturedStructure').querySelector('pre').textContent});
     }
     clearCapture();resetReader();
     currentTab=tab;
@@ -562,7 +562,7 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       reader.scrollTop=tab.top;
     }
-    if(tab.url){original.href=tab.url;original.target=tab.mode==='source'?'_blank':'_self';original.hidden=false;}
+    if(tab.url&&!isGoogleSearch(new URL(tab.url))){original.href=tab.url;original.target=tab.mode==='source'?'_blank':'_self';original.hidden=false;}
     browseStatus.textContent=tab.status||'';
     if(reader.hidden&&tab.url&&['reader','source'].includes(tab.mode))readWebsite(new URL(tab.url),false);
     updateTools();
@@ -614,7 +614,8 @@ function watchSessionExpiry(deadline, onExpired) {
     choice.onclick=()=>{browseMode.value=choice.dataset.startMode;browseMode.dispatchEvent(new Event('change'));addressField.focus();};
   }
   reader.addEventListener('click',event=>{
-    if(!['reader','source'].includes(browseMode.value)||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    if(!['reader','source'].includes(browseMode.value))return;
+    if(!event.target.closest?.('.lb-google-results')&&(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey))return;
     const link=event.composedPath().find(node=>node.tagName==='A');
     if(!link||!webAddress(link.href,'about:blank'))return;
     event.preventDefault();
@@ -625,7 +626,9 @@ function watchSessionExpiry(deadline, onExpired) {
       link.getRootNode().getElementById(id)?.scrollIntoView({block:'start'});
       return;
     }
-    resetReader();readWebsite(target);
+    const fromResults=!!link.closest('.lb-google-results');
+    if(fromResults&&currentTab.googlePage)currentTab.googlePage.top=reader.scrollTop;
+    resetReader();readWebsite(target,true,false,fromResults);
   });
   const browserChanges=new MutationObserver(updateTools);
   for(const control of [reader,$('stopCapture')])browserChanges.observe(control,{attributes:true,attributeFilter:['hidden']});
@@ -655,7 +658,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   browseMode.addEventListener('change',()=>{
     $('runOnFetch').checked=false;
-    if(currentTab){currentTab.history=[''];currentTab.position=0;currentTab.title=browseMode.value==='capture'?'ページ取り込み':browseMode.value==='source'?'HTML取得':'新しいタブ';}
+    if(currentTab){currentTab.googlePage=null;currentTab.history=[''];currentTab.position=0;currentTab.title=browseMode.value==='capture'?'ページ取り込み':browseMode.value==='source'?'HTML取得':'新しいタブ';}
     resetReader();
   });
   $('browseAddress').addEventListener('input',resetReader);
@@ -916,10 +919,12 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return source+decoder.decode();
   }
+  function isGoogleHost(url){
+    return !url.port&&
+      ['google.com','www.google.com','google.co.jp','www.google.co.jp'].includes(url.hostname);
+  }
   function isGoogleSearch(url){
-    return url.protocol==='https:'&&!url.port&&
-      ['google.com','www.google.com','google.co.jp','www.google.co.jp'].includes(url.hostname)&&
-      ['/','/webhp','/search'].includes(url.pathname);
+    return url.protocol==='https:'&&isGoogleHost(url)&&['/','/webhp','/search'].includes(url.pathname);
   }
   function googleNotice(result){
     const url=new URL(result.base||'https://www.google.com/');
@@ -937,41 +942,108 @@ function watchSessionExpiry(deadline, onExpired) {
     return '';
   }
   function searchGoogle(query){
-    if(typeof query!=='string'||!query.trim()||query.length>2048||browseMode.value!=='source')return;
+    if(typeof query!=='string'||!query.trim()||query.length>2048||!['source','reader'].includes(browseMode.value))return;
     const url=new URL('https://www.google.com/search');
     url.searchParams.set('q',query.trim());
     resetReader();
     readWebsite(url);
   }
-  function googleForm(target,inside){
+  function googleForm(target){
     const form=document.createElement('form');
     form.className='lb-google-search';
     form.autocomplete='off';
-    form.action='https://www.google.com/search';
-    form.method='get';form.target='_blank';form.rel='noopener noreferrer';
     form.setAttribute('role','search');
     form.innerHTML='<label for="readerGoogleQuery">Googleで検索</label><div><input id="readerGoogleQuery" name="q" type="search" enterkeyhint="search" maxlength="2048" placeholder="検索キーワード" required><button type="submit" class="btn primary">検索</button></div>';
     const field=form.elements.namedItem('q');
     field.value=target.searchParams.get('q')||'';
-    if(inside){
-      const direct=document.createElement('button');
-      direct.type='submit';
-      direct.textContent='Googleで直接検索 ↗';
-      form.append(direct);
-      form.onsubmit=event=>{
-        if(event.submitter===direct)return;
-        event.preventDefault();
-        searchGoogle(field.value);
-      };
-    }else{
-      form.querySelector('button').textContent='Googleで検索 ↗';
-    }
+    form.onsubmit=event=>{
+      event.preventDefault();
+      searchGoogle(field.value);
+    };
     return form;
   }
   function showGoogleSearch(target,message){
-    reader.replaceChildren(googleForm(target,false));
+    const saved=currentTab.googlePage;
+    if(saved?.url===target.href){
+      displayGoogleResults(target,saved.items,saved.raw);
+      browseStatus.textContent=message+' このタブで前回取得した結果を表示しています。';
+      return;
+    }
+    reader.replaceChildren(googleForm(target));
     reader.hidden=false;
-    browseStatus.textContent=message+' 検索結果はGoogleの新しいタブで開きます。';
+    original.hidden=true;
+    browseStatus.textContent=message;
+    updateTools();
+  }
+  function googleResultUrl(raw,base){
+    const href=webAddress(raw,base);
+    if(!href)return '';
+    const url=new URL(href);
+    if(isGoogleSearch(url))return '';
+    if(isGoogleHost(url)&&url.pathname==='/url'){
+      const dest=url.searchParams.get('q')||url.searchParams.get('url');
+      return dest&&/^https?:\/\//i.test(dest)?webAddress(dest,base):'';
+    }
+    return url.href;
+  }
+  // Read only titles, descriptions and HTTP(S) destinations from an inert
+  // response. Remote forms, scripts, styles and link targets stay out of this UI.
+  function googleResults(result,target){
+    const template=document.createElement('template');
+    template.innerHTML=result.html;
+    const doc=template.content;
+    const seen=new Set(),items=[];
+    const clean=node=>node?.textContent.replace(/\s+/g,' ').trim()||'';
+    for(const heading of doc.querySelectorAll('h3,[role="heading"][aria-level="3"],.BNeawe.vvjwJb')){
+      if(heading.closest('[hidden],[aria-hidden="true"],[data-text-ad],#tads,#bottomads'))continue;
+      const link=heading.closest('a[href]')||heading.querySelector('a[href]');
+      if(!link)continue;
+      const href=googleResultUrl(link.getAttribute('href'),target.href);
+      const title=clean(heading);
+      if(!href||!title||seen.has(href))continue;
+      const block=heading.closest('div.g,[data-snhf],.MjjYud,.tF2Cxc,.Gx5Zad,.ezO2md')||link.parentElement;
+      const snippet=clean(block?.querySelector('[data-sncf],.VwiC3b,.IsZvec,.BNeawe.s3v9rd,.st'));
+      items.push({title:title.slice(0,350),href,snippet:snippet.slice(0,650)});
+      seen.add(href);
+      if(items.length===50)break;
+    }
+    return items;
+  }
+  function displayGoogleResults(target,items,raw){
+    const main=document.createElement('section');
+    main.className='lb-google-results lb-source-page';
+    main.append(googleForm(target));
+    const list=document.createElement('ol');
+    for(const item of items){
+      const row=document.createElement('li');
+      const site=document.createElement('small'),heading=document.createElement('h3');
+      const link=document.createElement('a');
+      link.href=item.href;
+      link.textContent=item.title;
+      site.textContent=new URL(item.href).hostname;
+      heading.append(link);
+      row.append(site,heading);
+      if(item.snippet){
+        const description=document.createElement('p');
+        description.textContent=item.snippet;
+        row.append(description);
+      }
+      list.append(row);
+    }
+    main.append(list);
+    const wrap=document.createElement('div');
+    if(raw&&browseMode.value==='source'){
+      const pre=document.createElement('pre');
+      pre.className='lb-source-code';pre.hidden=true;pre.tabIndex=0;pre.textContent=raw;
+      wrap.append(pre);
+    }
+    wrap.append(main);
+    reader.replaceChildren(wrap);
+    reader.hidden=false;
+    reader.scrollTop=0;
+    original.hidden=true;
+    currentTab.title=target.searchParams.get('q')+' – Google';
+    browseStatus.textContent='Google 検索結果 ・ '+items.length+'件';
     updateTools();
   }
   function showSource(code,name){
@@ -1261,7 +1333,7 @@ function watchSessionExpiry(deadline, onExpired) {
         }
       }
       const rendered=renderReader(prepared,address,controller,true,preview);
-      if(google&&preview.firstElementChild)preview.prepend(googleForm(target,true));
+      if(google&&preview.firstElementChild)preview.prepend(googleForm(target));
       if(runScript&&preview.firstElementChild)startSourceScript();
       const partial=await rendered;
       if(reading===controller&&(partial||styles?.partial)&&browseStatus.textContent===status)
@@ -1269,9 +1341,9 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch{
       if(reading!==controller)return;
       if(google){
-        preview.replaceChildren(googleForm(target,true));
+        preview.replaceChildren(googleForm(target));
         pre.hidden=true;
-        browseStatus.textContent='検索結果を表示できないときは「Googleで直接検索」を押してください。';
+        browseStatus.textContent='キーワードを入力すると、ここに検索結果を表示します。';
         updateTools();
         if(runScript)startSourceScript();
         return;
@@ -1290,7 +1362,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!file||browseMode.value!=='source'||!currentTab)return;
     $('runOnFetch').checked=false;
     addressField.value='';
-    currentTab.history=[''];currentTab.position=0;currentTab.title='HTML取得';
+    currentTab.googlePage=null;currentTab.history=[''];currentTab.position=0;currentTab.title='HTML取得';
     resetReader();
     const controller=reading=new AbortController();
     browseStatus.textContent='ファイルを読み込んでいます…';
@@ -1329,9 +1401,13 @@ function watchSessionExpiry(deadline, onExpired) {
     addressField.value='';
     browseMode.dispatchEvent(new Event('change'));
   };
-  async function readWebsite(target,remember=true,runScript=false){
-    const fromGas=browseMode.value==='source';
+  async function readWebsite(target,remember=true,runScript=false,fromResults=false){
+    if(target.protocol==='http:'&&!target.port&&isGoogleHost(target))target.protocol='https:';
+    const google=isGoogleSearch(target);
+    const results=google&&target.pathname==='/search'&&!!target.searchParams.get('q')?.trim();
     if(!currentTab)return;
+    const resultLink=!remember&&currentTab.googlePage?.items.some(item=>item.href===target.href);
+    const fromGas=browseMode.value==='source'||results||fromResults||resultLink;
     if(fromGas){
       $('runOnFetch').checked=false;
       if(target.protocol==='http:')target.protocol='https:';
@@ -1346,19 +1422,43 @@ function watchSessionExpiry(deadline, onExpired) {
     addressField.value=target.href;
     currentTab.title=target.hostname;
     updateTools();
-    original.href=target.href;original.hidden=false;original.target=fromGas?'_blank':'_self';
+    if(google){
+      original.hidden=true;
+      // Retain the pending address when switching tabs, never expose a Google popup.
+      original.removeAttribute('href');
+      if(!remember&&results&&currentTab.googlePage?.url===target.href){
+        const saved=currentTab.googlePage;
+        displayGoogleResults(target,saved.items,saved.raw);
+        reader.scrollTop=saved.top;
+        return;
+      }
+      if(!fromGas)return showGoogleSearch(target,'キーワードを入力すると、ここに検索結果を表示します。');
+    }else{
+      original.href=target.href;original.hidden=false;original.target=fromGas?'_blank':'_self';
+    }
     if(fromGas){
       const controller=reading=new AbortController();
       const token=adminSession.getItem(ADMIN_TOKEN_KEY);
-      browseStatus.textContent=runScript?'HTMLを取得後にJavaScriptを実行します…':'GASでHTMLを取得しています…';
+      browseStatus.textContent=results?'Googleで検索しています…':runScript?'HTMLを取得後にJavaScriptを実行します…':'GASでHTMLを取得しています…';
       try{
         const result=await serverCall('fetchPublicHtml',target.href);
         if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
         if(typeof result?.html!=='string'||!result.html.trim())throw Error('HTMLが空です。');
-        const notice=isGoogleSearch(target)&&googleNotice(result);
+        if(results&&!isGoogleSearch(new URL(result.base||target.href))){
+          return showGoogleSearch(target,'Google側で確認が必要です。');
+        }
+        const notice=google&&googleNotice(result);
         if(notice){
           showGoogleSearch(target,notice);
           return;
+        }
+        if(results){
+          const items=googleResults(result,target);
+          if(items.length){
+            currentTab.googlePage={url:target.href,items,raw:browseMode.value==='source'?result.html:'',top:0};
+            return displayGoogleResults(target,items,result.html);
+          }
+          return showGoogleSearch(target,'この応答には表示できる検索結果がありません。');
         }
         await previewSource(result,target,controller,runScript);
       }catch(error){
@@ -1369,7 +1469,6 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       return;
     }
-    if(isGoogleSearch(target))return showGoogleSearch(target,'簡易表示です。');
     const controller=reading=new AbortController();
     const timer=setTimeout(()=>controller.abort(),15000);
     browseStatus.textContent='ページを読み込んでいます…';
