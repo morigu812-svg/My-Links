@@ -94,6 +94,16 @@ export function youtubeItems(html){
   return Array.from(items.values());
 }
 
+export function youtubeWebItems(results){
+  const items=new Map();
+  for(const {href,title} of results){
+    const url=new URL(href),id=url.searchParams.get('v');
+    if(url.pathname!=='/watch'||!videoId(id)||!youtubeRoute(url)?.frame||items.has(id))continue;
+    items.set(id,{href:site+'/watch?v='+id,id,title:title.replace(/ - YouTube$/i,''),author:'YouTube'});
+  }
+  return Array.from(items.values());
+}
+
 function element(tag,text){
   const el=document.createElement(tag);
   if(text)el.textContent=text;
@@ -140,8 +150,8 @@ export function youtubeView(url,route,form,runScript){
     nav.append(external(site+path,name+' ↗'));
   }
   view.append(nav,status);
-  function render(items){
-    status.textContent=items.length?'':url.pathname==='/'?'動画を検索するか、上のアドレス欄に動画のURLを入力してください。':
+  function render(items,fromWeb=false){
+    status.textContent=fromWeb?'Yahoo! JAPANで見つかったYouTube動画':items.length?'':url.pathname==='/'?'動画を検索するか、上のアドレス欄に動画のURLを入力してください。':
       '公開動画の一覧を取得できませんでした。「YouTubeで開く」で元のページを確認できます。';
     if(!items.length)return;
     const grid=element('div');

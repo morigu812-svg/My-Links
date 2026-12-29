@@ -109,7 +109,7 @@ const root = path.resolve(__dirname, '../..');
           await captureRequest(args);
           const target=new URL(args[0]);
           if(target.hostname==='www.youtube.com'){
-            const contents=target.pathname==='/results'?[{videoRenderer:{videoId:'M7lc1UVf-VE',title:{simpleText:'Moon <em>test</em>'}}}]:[];
+            const contents=target.pathname==='/results'&&target.searchParams.get('search_query')!=='NASA'?[{videoRenderer:{videoId:'M7lc1UVf-VE',title:{simpleText:'Moon <em>test</em>'}}}]:[];
             return this.done({base:target.origin+target.pathname,host:target.hostname,html:'var ytInitialData = '+JSON.stringify({contents})+';'});
           }
           if(target.hostname==='www.yahoo.co.jp'){
@@ -118,6 +118,10 @@ const root = path.resolve(__dirname, '../..');
           const formatDoc=${JSON.stringify(docs).replaceAll('<','\\u003c')}[target.pathname];
           if(formatDoc)return this.done({base:target.href,host:target.hostname,...formatDoc});
           if(target.hostname==='search.yahoo.co.jp'){
+            if(target.searchParams.get('p')==='NASA site:youtube.com/watch'){
+              const html='<div id="web"><ol><li><a href="https://www.youtube.com/watch?v=M7lc1UVf-VE&amp;si=ignore">NASA - YouTube</a></li><li><a href="https://example.org/watch?v=M7lc1UVf-VE">Other</a></li></ol></div>';
+              return this.done({base:target.origin+target.pathname,host:target.hostname,html});
+            }
             if(target.searchParams.get('p')==='failed')return this.fail(Error('HTTP 429'));
             const html='<div id="web"><h2>ウェブ</h2><ol><li><a href="https://example.org/read" ping="/track"><b>Yahoo記事</b></a><div>記事の説明</div></li><li><a href="javascript:alert(1)">不可</a></li></ol></div><a rel="next" href="/search?p=OpenAI&amp;b=11">次へ</a>';
             return this.done({base:'https://search.yahoo.co.jp/search',host:target.hostname,html});
@@ -242,6 +246,13 @@ const root = path.resolve(__dirname, '../..');
     await page.click('#browsePrev');
     await page.waitForSelector('.lb-yt-grid a');
     assert.equal(requests.length,ytCount);
+    await page.click('#browsePrev');
+    await page.waitForSelector('.lb-youtube');
+    await page.fill('#readerWebQuery','NASA');
+    await page.press('#readerWebQuery','Enter');
+    await page.getByText('Yahoo! JAPANで見つかったYouTube動画').waitFor();
+    assert.equal(await page.locator('.lb-yt-grid a').count(),1);
+    assert.equal(await page.getAttribute('.lb-yt-grid a','href'),'https://www.youtube.com/watch?v=M7lc1UVf-VE');
     await page.click('#browsePrev');
     await page.waitForSelector('.lb-youtube');
     await page.click('#browsePrev');

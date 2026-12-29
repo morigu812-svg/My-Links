@@ -1184,7 +1184,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(typeof query!=='string'||!query.trim()||query.length>2048||browseMode.value!=='source')return;
     let url;
     try{url=searchAddress(query,engine);}catch(error){browseStatus.textContent=error.message;return;}
-    readWebsite(url);
+    readWebsite(url,true,engine===youtubeSearch);
   }
   function searchForm(target,site){
     const form=document.createElement('form');
@@ -1913,7 +1913,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
   async function showYouTube(url,controller,runScript,historyMove){
-    const {youtubeRoute,youtubeView,youtubeItems}=await import('./browser-youtube.js?v=1');
+    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems}=await import('./browser-youtube.js?v=2');
     const route=youtubeRoute(url);
     if(!route)return false;
     const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -1921,6 +1921,9 @@ function watchSessionExpiry(deadline, onExpired) {
     if(stale())return true;
     const form=searchForm(url,youtubeSearch);
     form.querySelector('label').textContent='YouTubeで検索';
+    const note=document.createElement('small');
+    note.textContent='動画が見つからないときは、同じキーワードでYahoo! JAPANも検索します。';
+    form.append(note);
     const {view,render,suspend}=youtubeView(url,route,form,runScript);
     suspendPlayer=suspend;
     const wrap=document.createElement('div');
@@ -1936,23 +1939,36 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!route.catalog)return true;
     const cached=currentTab.searchPage;
     if(historyMove&&cached?.catalog===route.catalog){
-      render(cached.items);
+      render(cached.items,cached.fromWeb);
     }else{
+      let items=[],fromWeb=false;
       try{
         const response=await pageRequest(new URL(route.catalog),false,controller.signal);
         if(stale())return true;
         const base=new URL(response.base||route.catalog);
-        const items=youtubeRoute(base)&&typeof response.html==='string'?youtubeItems(response.html):[];
-        render(items);
-        if(items.length)currentTab.searchPage={catalog:route.catalog,items};
-      }catch{
-        if(!stale())render([]);
+        if(youtubeRoute(base)&&typeof response.html==='string')items=youtubeItems(response.html);
+      }catch{/* Keep the search form and official link available. */}
+      // Only a query submitted in the labelled search form can use the web
+      // fallback. Never forward a pasted URL or its query parameters to Yahoo.
+      if(!stale()&&!items.length&&activeVisit?.youtubeQuery&&query&&url.pathname==='/results'){
+        try{
+          const search=searchAddress(query+' site:youtube.com/watch');
+          const result=await pageRequest(search,false,controller.signal);
+          if(stale())return true;
+          if(searchEngine(new URL(result.base||search.href))===yahoo){
+            items=youtubeWebItems(yahooResults(result,search));
+            fromWeb=items.length>0;
+          }
+        }catch{/* The user can still open the original results directly. */}
       }
+      if(stale())return true;
+      render(items,fromWeb);
+      if(items.length)currentTab.searchPage={catalog:route.catalog,items,fromWeb};
     }
     if(!stale()&&activeVisit?.scroll!=null)reader.scrollTop=activeVisit.scroll;
     return true;
   }
-  async function readWebsite(target,remember=true){
+  async function readWebsite(target,remember=true,youtubeQuery=false){
     const runScript=browseMode.value==='source'&&runOnFetch.checked;
     if(!currentTab)return;
     if(target.protocol==='http:')target.protocol='https:';
@@ -1967,6 +1983,7 @@ function watchSessionExpiry(deadline, onExpired) {
     activeVisit.documentKey={};
     activeVisit.route=0;
     const visit=activeVisit;
+    if(youtubeQuery)visit.youtubeQuery=true;
     addressField.blur();
     addressField.value=displayUrl;
     addressField.scrollLeft=0;
