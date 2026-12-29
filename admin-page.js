@@ -674,7 +674,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const scope=reader.querySelector('.lb-source-code:not([hidden]),.lb-source-page:not([hidden])');
     const root=scope?.querySelector(':scope>div')?.shadowRoot||scope;
     if(!pageTools&&clear)return;
-    pageTools??=await import('./browser-page.js?v=2');
+    pageTools??=await import('./browser-page.js?v=3');
     if(id===findId)matches({id,...pageTools.findText(root,query,index,reader)});
   }
   function closeFind(){
@@ -1562,7 +1562,7 @@ function watchSessionExpiry(deadline, onExpired) {
       '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
-    let deadline,loaded=false,events;
+    let deadline,events;
     // With no static body, keep a loader in place until the frame paints.
     const pending=preview?null:loadingView.cloneNode(true);
     if(pending){
@@ -1581,7 +1581,7 @@ function watchSessionExpiry(deadline, onExpired) {
       browseStatus.textContent=base.hostname+' ・ JavaScriptの描画を待っています…';
       clearTimeout(deadline);
       deadline=setTimeout(()=>{
-        if(!frame.isConnected)return;
+        if(!frame.isConnected||reader.querySelector('.lb-source-runner')!==frame)return;
         stopSourceScript();
         browseStatus.textContent='JavaScriptで本文を表示できなかったため、'+(preview?'元の表示':'取得したHTML')+'に戻しました。';
       },12000);
@@ -1656,13 +1656,11 @@ function watchSessionExpiry(deadline, onExpired) {
       disposeRunner=null;
     };
     window.addEventListener('message',onRunnerMessage);
+    // A second load can be emitted by the browser while rendering srcdoc.
+    // Readiness comes from the bootstrap messages, never from a load count.
     frame.onload=()=>{
       if(!frame.isConnected)return;
-      if(loaded){
-        stopSourceScript();
-        browseStatus.textContent='ページが移動したため実行を停止しました。移動先はURLから開いてください。';
-      }
-      loaded=true;
+      if(frame.hasAttribute('inert')&&!deadline)waitForPaint();
     };
     wrap.append(frame);
     waitForPaint();
@@ -1715,7 +1713,7 @@ function watchSessionExpiry(deadline, onExpired) {
   // third-party resources until this response identifies its dependencies.
   function loadPreviewModules(){
     return {
-      page:import('./browser-page.js?v=2').catch(()=>null),
+      page:import('./browser-page.js?v=3').catch(()=>null),
       css:import('./source-css.js?v=4').catch(()=>null),
       documents:import('./source-documents.js?v=3').catch(()=>null)
     };
@@ -1912,7 +1910,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch(error){
       // Do not retry authorization failures, quota responses or HTTP denials.
       if(signal.aborted||!/GASからサイトに接続できませんでした|取得先が HTTP 50[0234] |HTMLが空です/.test(error.message))throw error;
-      const {readPublicPage}=await import('./browser-page.js?v=2');
+      const {readPublicPage}=await import('./browser-page.js?v=3');
       const result=await readPublicPage(url,signal).catch(()=>null);
       if(result)return result;
       throw error;

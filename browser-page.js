@@ -340,6 +340,20 @@ export function installPage(port,send,initial,searchKey,findText){
     }else send({type:'link',href:dest.href,top:click.top});
   });
 
+  // location.assign/replace and scripted navigation do not dispatch a link
+  // click. Keep user-initiated document navigation in the HTML reader.
+  if (window.navigation?.addEventListener) {
+    window.navigation.addEventListener('navigate', event => {
+      if (!event.cancelable || event.hashChange || event.downloadRequest != null ||
+          event.formData || event.destination?.sameDocument || !event.userInitiated) return;
+      let target;
+      try { target = new NativeURL(event.destination.url, current); } catch { return; }
+      if (target.protocol !== 'https:' || target.username || target.password) return;
+      event.preventDefault();
+      send({type:'link',href:target.href,top:scrollY});
+    });
+  }
+
   // Keep client-side route state inside this frame. In particular, a site's
   // replaceState during startup cannot change the parent URL or request a page.
   const states=new Map();
