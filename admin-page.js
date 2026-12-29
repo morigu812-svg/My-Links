@@ -392,7 +392,7 @@ function watchSessionExpiry(deadline, onExpired) {
         target=new URL(address);
         if(target.username||target.password)throw Error();
       }else{
-        target=searchAddress(value);
+        target=searchAddress(value,!login&&reader.querySelector('.lb-youtube')?youtubeSearch:yahoo);
         if(browseMode.value!=='source'){
           browseMode.value='source';
           browseMode.dispatchEvent(new Event('change'));
@@ -562,10 +562,10 @@ function watchSessionExpiry(deadline, onExpired) {
       event.preventDefault();menu(false);more.focus();
     }
   });
-  const widePlaceholder=addressField.placeholder;
+  const widePlaceholder=addressField.placeholder,webLabel=addressField.getAttribute('aria-label');
   function fitBrowser(){
     if(!browsePanel.open)return;
-    addressField.placeholder=compact.matches?'検索・URL':widePlaceholder;
+    addressField.placeholder=reader.querySelector('.lb-youtube')?'YouTubeで検索またはURLを入力':compact.matches?'検索・URL':widePlaceholder;
     const viewport=window.visualViewport;
     if(compact.matches&&viewport&&viewport.scale===1){
       browsePanel.style.setProperty('--lb-view-height',viewport.height+'px');
@@ -775,6 +775,9 @@ function watchSessionExpiry(deadline, onExpired) {
     dock.classList.toggle('has-url',!!$('browseHost').textContent);
     dock.classList.toggle('direct-link',browseMode.value==='same');
     const open=!reader.hidden;
+    const youtube=!!reader.querySelector('.lb-youtube');
+    addressField.setAttribute('aria-label',youtube?'YouTubeで検索またはURLを入力':webLabel);
+    addressField.placeholder=youtube?'YouTubeで検索またはURLを入力':compact.matches?'検索・URL':widePlaceholder;
     const source=browseMode.value==='source';
     $('sourceGuide').hidden=!source||open||!loadingView.hidden;
     actions.hidden=!source||!open||!reader.querySelector('.lb-source-code');
@@ -1184,7 +1187,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(typeof query!=='string'||!query.trim()||query.length>2048||browseMode.value!=='source')return;
     let url;
     try{url=searchAddress(query,engine);}catch(error){browseStatus.textContent=error.message;return;}
-    readWebsite(url,true,engine===youtubeSearch);
+    readWebsite(url);
   }
   function searchForm(target,site){
     const form=document.createElement('form');
@@ -1878,6 +1881,25 @@ function watchSessionExpiry(deadline, onExpired) {
       throw error;
     }
   }
+  // Direct MP4s stay in the browser. Never send signed media links to GAS.
+  function showMp4(target,controller){
+    const wrap=document.createElement('div'),video=document.createElement('video'),message=document.createElement('p');
+    wrap.className='lb-mp4-page';
+    video.controls=true;video.playsInline=true;video.preload='metadata';
+    video.setAttribute('aria-label','MP4 動画');
+    message.setAttribute('role','status');
+    message.textContent='MP4';
+    video.onerror=()=>{message.textContent='MP4を読み込めませんでした。リンクの有効期限と動画の公開設定を確認してください。';};
+    suspendPlayer=()=>video.pause();
+    controller.signal.addEventListener('abort',()=>{
+      video.onerror=null;video.pause();video.removeAttribute('src');video.load();
+    },{once:true});
+    wrap.append(video,message);
+    reader.replaceChildren(wrap);reader.hidden=false;
+    currentTab.title=target.pathname.split('/').pop()||'MP4';
+    video.src=target.href;
+    updateTools();
+  }
   function showImagePage(target,controller){
     const view=document.createElement('div'),image=new Image();
     view.className='lb-image-page';
@@ -1913,7 +1935,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
   async function showYouTube(url,controller,runScript,historyMove){
-    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems}=await import('./browser-youtube.js?v=2');
+    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems}=await import('./browser-youtube.js?v=3');
     const route=youtubeRoute(url);
     if(!route)return false;
     const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -1921,10 +1943,20 @@ function watchSessionExpiry(deadline, onExpired) {
     if(stale())return true;
     const form=searchForm(url,youtubeSearch);
     form.querySelector('label').textContent='YouTubeで検索';
-    const note=document.createElement('small');
-    note.textContent='動画が見つからないときは、同じキーワードでYahoo! JAPANも検索します。';
-    form.append(note);
-    const {view,render,suspend}=youtubeView(url,route,form,runScript);
+    const cached=currentTab.searchPage;
+    // Only an explicit click on the secondary search button can use Yahoo.
+    async function webSearch(query){
+      if(stale()||url.pathname!=='/results')return [];
+      try{
+        const search=searchAddress(query+' site:youtube.com/watch');
+        const response=await pageRequest(search,false,controller.signal);
+        if(stale()||searchEngine(new URL(response.base||search.href))!==yahoo)return [];
+        const items=youtubeWebItems(yahooResults(response,search));
+        if(items.length)currentTab.searchPage={catalog:route.catalog,items,fromWeb:true};
+        return items;
+      }catch{return [];}
+    }
+    const {view,render,suspend}=youtubeView(url,route,form,runScript,controller.signal,cached?.catalog?cached.items:[],webSearch);
     suspendPlayer=suspend;
     const wrap=document.createElement('div');
     wrap.append(view);
@@ -1937,38 +1969,24 @@ function watchSessionExpiry(deadline, onExpired) {
     browseStatus.textContent='';
     setLoading(false);
     if(!route.catalog)return true;
-    const cached=currentTab.searchPage;
     if(historyMove&&cached?.catalog===route.catalog){
       render(cached.items,cached.fromWeb);
     }else{
-      let items=[],fromWeb=false;
+      let items=[];
       try{
         const response=await pageRequest(new URL(route.catalog),false,controller.signal);
         if(stale())return true;
         const base=new URL(response.base||route.catalog);
         if(youtubeRoute(base)&&typeof response.html==='string')items=youtubeItems(response.html);
       }catch{/* Keep the search form and official link available. */}
-      // Only a query submitted in the labelled search form can use the web
-      // fallback. Never forward a pasted URL or its query parameters to Yahoo.
-      if(!stale()&&!items.length&&activeVisit?.youtubeQuery&&query&&url.pathname==='/results'){
-        try{
-          const search=searchAddress(query+' site:youtube.com/watch');
-          const result=await pageRequest(search,false,controller.signal);
-          if(stale())return true;
-          if(searchEngine(new URL(result.base||search.href))===yahoo){
-            items=youtubeWebItems(yahooResults(result,search));
-            fromWeb=items.length>0;
-          }
-        }catch{/* The user can still open the original results directly. */}
-      }
       if(stale())return true;
-      render(items,fromWeb);
-      if(items.length)currentTab.searchPage={catalog:route.catalog,items,fromWeb};
+      render(items);
+      if(items.length)currentTab.searchPage={catalog:route.catalog,items};
     }
     if(!stale()&&activeVisit?.scroll!=null)reader.scrollTop=activeVisit.scroll;
     return true;
   }
-  async function readWebsite(target,remember=true,youtubeQuery=false){
+  async function readWebsite(target,remember=true){
     const runScript=browseMode.value==='source'&&runOnFetch.checked;
     if(!currentTab)return;
     if(target.protocol==='http:')target.protocol='https:';
@@ -1983,7 +2001,6 @@ function watchSessionExpiry(deadline, onExpired) {
     activeVisit.documentKey={};
     activeVisit.route=0;
     const visit=activeVisit;
-    if(youtubeQuery)visit.youtubeQuery=true;
     addressField.blur();
     addressField.value=displayUrl;
     addressField.scrollLeft=0;
@@ -2005,6 +2022,9 @@ function watchSessionExpiry(deadline, onExpired) {
       original.href=displayUrl;original.hidden=false;original.target='_self';
     }
     const controller=reading=new AbortController();
+    if(!engine&&!youtubeHost(target)&&/\.mp4$/i.test(target.pathname)&&target.protocol==='https:'&&!target.username&&!target.password){
+      return showMp4(new URL(displayUrl),controller);
+    }
     setLoading(true,target.hostname);
     const token=adminSession.getItem(ADMIN_TOKEN_KEY);
     browseStatus.textContent=results?engine.name+'で検索しています…':runScript?'HTMLを取得後にJavaScriptを実行します…':'GASでHTMLを取得しています…';
