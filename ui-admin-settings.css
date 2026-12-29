@@ -513,3 +513,8 @@ html body #browsePanel #browseReader .lb-yt-watch h2{color:var(--yt-fg)!importan
 @layer lb-browser{
  html body #browsePanel #browseReader .lb-media-source button{background:var(--yt-chip)!important;color:var(--yt-fg)!important}
 }
+
+/* The browser is an opaque viewport even when dialog glass styling is active. */
+html body #browsePanel#browsePanel[open]{background:var(--paper,#fff)!important;opacity:1!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:0!important;border-radius:0!important;box-sizing:border-box!important;overflow:hidden!important;isolation:isolate}
+html body #browsePanel#browsePanel::backdrop{background:#08111f!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html body #browsePanel#browsePanel #browseReader{background:var(--paper,#fff)!important;min-height:0;flex:1 1 0}

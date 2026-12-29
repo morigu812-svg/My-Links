@@ -236,7 +236,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil((async function () {
     var keys=await caches.keys(),current=await caches.open(STATIC_CACHE);
     // The existing admin module imports this version. Refresh only the video player.
-    if(current.delete)await current.delete(new URL('./browser-youtube.js?v=6',self.location.href).href);
+    if(current.delete){await current.delete(new URL('./browser-youtube.js?v=6',self.location.href).href);await current.delete(new URL('./ui-admin-settings.css?v=youtube6',self.location.href).href);}
     var thumbsPath=new URL('./assets/site-thumbnails/',self.registration.scope).pathname;
     for(var key of keys){
       if(key.indexOf('link-core-static-')!==0||key===STATIC_CACHE)continue;
