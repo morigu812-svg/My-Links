@@ -35,7 +35,7 @@ export {Bu as requestStream};
 function mg(e){return Array.isArray(e)?e:[]}function hg(e){return String(e||`ja`).replace(`_`,`-`).toLowerCase()}function gg(e,t){let n=hg(e),r=hg(t);return n===r||n.split(`-`)[0]===r.split(`-`)[0]}
 function Og(e,t,n=``){let r=e?.value?.language||{},i=e?.key||r.code||``,a=Number(r.preference)||0;return n&&gg(i,n)&&(a+=2e3),r.isDefault&&(a+=1e3),r.isOriginal&&(a+=900),gg(i,t)&&(a+=700),gg(i,`ja`)&&(a+=500),i===`und`&&(a+=100),r.isDrc&&(a-=20),a}function kg(e,t=`ja`,n=``){let r=Object.entries(e||{}).map(([e,t])=>({key:e,value:t}));return r.sort((e,r)=>Og(r,t,n)-Og(e,t,n)),r[0]||null}function Ag(e,t,n,r){if(r)return`application/vnd.apple.mpegurl`;let i=String(e?.ext||e?.videoExt||e?.audioExt||``).toLowerCase(),a;a=t?i===`webm`?`video/webm`:`video/mp4`:i===`webm`?`audio/webm`:i===`mp3`?`audio/mpeg`:i===`aac`?`audio/aac`:`audio/mp4`;let o=[];return t&&e?.vcodec&&e.vcodec!==`none`&&o.push(e.vcodec),n&&e?.acodec&&e.acodec!==`none`&&o.push(e.acodec),o.length?`${a}; codecs="${o.join(`, `)}"`:a}function jg(e){if(!e||typeof e!=`object`)return null;let t=e.streamUrl||e.url||``;if(!t||e.hasDrm)return null;let n=!!e.isM3u8||String(e.protocol||``).startsWith(`m3u8`)||/mpegurl/i.test(e.mimeType||``)||/\.m3u8(?:[?#]|$)/i.test(t),r=e.mediaType!==`audio_only`&&(e.hasVideo??!!(e.mediaType===`muxed`||e.mediaType===`video_only`||e.vcodec&&e.vcodec!==`none`||e.width||e.height)),i=e.mediaType!==`video_only`&&(e.hasAudio??!!(e.acodec&&e.acodec!==`none`||e.mediaType===`audio_only`||e.mediaType===`muxed`||n));return{...e,url:t,itag:e.formatId||e.itag||``,hasVideo:r,hasAudio:i,isM3u8:n,resolution:e.resolution||(e.height?`0x${e.height}`:`audio only`),mimeType:e.mimeType||Ag(e,r,i,n)}}function Mg(e){let t=new Set;return e.filter(e=>!e?.url||t.has(e.url)?!1:(t.add(e.url),!0))}function Ng(e,t=`ja`){let n=kg(e?.streams?.audioByLanguage,t),r=n?.key||``,i=mg(kg(e?.m3u8?.byLanguage,t,r)?.value?.streams),a=i.length?i:mg(e?.m3u8?.list);return Mg([...mg(e?.streams?.muxed),...mg(e?.streams?.videoOnly),...mg(n?.value?.streams),...a].map(jg).filter(Boolean))}
 function Ig(e){return{muxed:Mg(mg(e?.streams?.muxed).map(jg).filter(Boolean)),audio:Mg(Object.values(e?.streams?.audioByLanguage||{}).flatMap(e=>mg(e?.streams)).map(jg).filter(Boolean)),video:Mg(mg(e?.streams?.videoOnly).map(jg).filter(Boolean)),hls:Mg(mg(e?.m3u8?.list).map(jg).filter(Boolean))}}
-function Ty(e){return(Array.isArray(e)?e:e?.sources?.length?e.sources:[e]).map(e=>typeof e==`string`?{url:e}:e).filter(e=>e?.url)}function Ey(e,t){e.querySelectorAll(`:scope > source`).forEach(e=>e.remove()),e.removeAttribute(`src`);for(let n of Ty(t)){let t=document.createElement(`source`);t.src=n.url,n.mimeType&&(t.type=n.mimeType),e.appendChild(t)}e.load()}
+function Ty(e){return(Array.isArray(e)?e:e?.sources?.length?e.sources:[e]).map(e=>typeof e==`string`?{url:e}:e).filter(e=>e?.url)}
 function createMp4AudioMasterPlayback({
   video, audio, videoSources, audioSources, initialTime = 0, playbackRate = 1,
   onDrift = () => {}, onPlayError = () => {}, onPlaybackIntent = () => {},
@@ -150,16 +150,12 @@ function createMp4AudioMasterPlayback({
     applyAudioTarget();
     audioClock = audio.currentTime;
     audioAdvancedAt = now();
-    if (audioTarget !== null || userSeeking || audio.seeking) {
-      audioHeldForSeek = true;
-      holdVideo();
-      resumeAudioAfterSeek();
-    } else {
-      audioHeldForSeek = false;
-      // Both calls happen in the user gesture task on Safari.
-      start(audio);
-      if (wantsPlay) start(video);
-    }
+    // Prime both tracks during the gesture even if the new quality has not
+    // loaded metadata yet. A later seeked event cannot grant playback permission.
+    audioHeldForSeek = userSeeking;
+    start(audio);
+    if (wantsPlay) start(video);
+    if (userSeeking && wantsPlay) holdVideo();
     schedule();
   }
   function bufferedAt(media, position) {
@@ -280,8 +276,10 @@ function createMp4AudioMasterPlayback({
   audio.volume = video.volume; audio.muted = video.muted;
   setRate(audio, baseRate); setRate(video, baseRate);
   if (initialTime > 0) audioTarget = initialTime;
-  Ey(video, videoSources);
-  Ey(audio, Ty(audioSources).slice(0, 1));
+  // One source per attempt. Direct src lets Safari report a failed media load
+  // on the element itself, including when metadata loading is deferred.
+  video.src = Ty(videoSources)[0].url;
+  audio.src = Ty(audioSources)[0].url;
   return { play, pause, dispose, get wantsPlay() { return wantsPlay; },
     setPlaybackRate(rate) { if (Number.isFinite(rate) && rate > 0) { baseRate = rate; setRate(audio, rate); resetVideoRate(); } } };
 }
@@ -299,7 +297,7 @@ function usableMedia(item) {
 }
 
 function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
-  const {muxed, video} = Ig(data);
+  const {muxed, video, hls} = Ig(data);
   const height = item => {
     if (Number(item.height) > 0) return Number(item.height);
     for (const value of [item.resolution, item.formatNote]) {
@@ -324,9 +322,25 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
   const candidates = [];
   function append(n) {
     for (const item of joined.filter(item => height(item) === n)) candidates.push({...item,height:n});
+    const canPlayHls = n === 720 && typeof document !== "undefined" &&
+      document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
     for (const track of videos.filter(item => height(item) === n).slice(0,3)) {
       for (const audio of audios.slice(0,2)) {
         if (track.url !== audio.url) candidates.push({...track,audioUrl:audio.url,height:n});
+      }
+    }
+    // Some iPhones only allow one active media element. Keep a single native
+    // 720p stream as a last resort when both MP4 tracks cannot play together.
+    if (canPlayHls) {
+      const seen = new Set();
+      for (const item of [...muxed,...hls]) {
+        if (!item.isM3u8 || height(item) !== n || seen.has(item.url)) continue;
+        let u;
+        try { u=new URL(item.url); } catch { continue; }
+        if (u.origin !== "https://manifest.googlevideo.com" || u.username || u.password ||
+            !u.pathname.startsWith("/api/manifest/hls_")) continue;
+        seen.add(item.url);
+        candidates.push({...item, nativeHls:true, height:n});
       }
     }
   }

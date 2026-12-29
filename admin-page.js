@@ -424,6 +424,7 @@ function watchSessionExpiry(deadline, onExpired) {
         <span id="browseTitle">HTML取得</span>
       </div>
       <div class="lb-window-actions">
+        <button id="browseHome" type="button" aria-label="ホームに戻る" title="ホームに戻る"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 10 9-8 9 8v10a1 1 0 0 1-1 1h-5v-8H9v8H4a1 1 0 0 1-1-1Z"/></svg></button>
         <a id="browseOriginal" hidden rel="noreferrer" title="元のページを開く" aria-label="元のページを開く"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4 9 15M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a>
         <button id="browseExpand" type="button" title="全画面を切り替え" aria-label="全画面を切り替え"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
         <button type="button" id="browseClose" title="タブを残して閉じる" aria-label="タブを残してブラウジングを閉じる"><span>×</span><span>完了</span></button>
@@ -468,19 +469,34 @@ function watchSessionExpiry(deadline, onExpired) {
         <div><button type="button" id="browseRetry">再試行</button>
         <button type="button" id="browseDirect">元のサイトを開く</button></div>
       </section>
-      <h2>HTML・コードを取得して表示</h2>
-      <p>URLを入力するとページが開き、キーワードを入力するとYahoo! JAPANで検索します。「HTMLを見る」で元のコードも確認できます。ログイン情報や認証コードを含むURLは入力しないでください。</p>
+      <div class="lb-home-main">
+        <div class="lb-home-name"><img src="./favicon.png" width="44" height="44" alt="">LINK BASE</div>
+        <form id="browseHomeSearch" role="search" autocomplete="off">
+          <input id="browseHomeQuery" type="search" enterkeyhint="search" placeholder="Webを検索、またはURLを入力" aria-label="Webを検索、またはURLを入力" maxlength="2048" required>
+          <button type="submit" aria-label="検索または移動"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg></button>
+        </form>
+        <nav class="lb-home-links" aria-label="クイックリンク">
+          <button type="button" data-site="https://www.youtube.com/"><b class="lb-tube"><i></i></b>YouTube</button>
+          <button type="button" data-site="https://www.yahoo.co.jp/"><b class="lb-yahoo">Y!</b>Yahoo!</button>
+          <button type="button" data-site="https://ja.wikipedia.org/"><b class="lb-wiki">W</b>Wikipedia</button>
+          <button type="button" data-site="https://github.com/"><b class="lb-git"><svg viewBox="0 0 24 24"><path d="M6 6v12M18 6v3a6 6 0 0 1-6 6H6"/><circle cx="6" cy="4" r="2"/><circle cx="18" cy="4" r="2"/><circle cx="6" cy="20" r="2"/></svg></b>GitHub</button>
+        </nav>
+      </div>
       <label class="lb-run-option"><input id="runOnFetch" type="checkbox" checked autocomplete="off">取得時にJavaScriptを実行</label>
-      <p class="lb-source-note">このブラウザで設定を保持します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。サイト内検索には一部対応しています。ログイン、決済、個人情報の入力は元のサイトで行ってください。</p>
-      <p class="lb-source-note">公開HTTPSページ、Markdown、JSON、ソースコードなどを5MBまで取得できます。コードファイルは実行せずに表示します。外部CSSはブラウザとGASで順次取得し、元の順番でページに適用します。画像はブラウザから読み込みます。</p>
       <button id="sourceChoose" type="button">ファイルを選択</button>
       <input id="sourceFile" type="file" hidden aria-label="HTML・コード・Webアーカイブ">
+      <details class="lb-home-help">
+        <summary>検索・ファイルの使い方と注意点</summary>
+      <p>URLを入力するとページが開き、キーワードを入力するとYahoo! JAPANで検索します。「HTMLを見る」で元のコードも確認できます。ログイン情報や認証コードを含むURLは入力しないでください。</p>
+      <p class="lb-source-note">このブラウザで設定を保持します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。サイト内検索には一部対応しています。ログイン、決済、個人情報の入力は元のサイトで行ってください。</p>
+      <p class="lb-source-note">公開HTTPSページ、Markdown、JSON、ソースコードなどを5MBまで取得できます。コードファイルは実行せずに表示します。外部CSSはブラウザとGASで順次取得し、元の順番でページに適用します。画像はブラウザから読み込みます。</p>
       <p class="lb-source-note">HTML・テキスト・コードは16MBまで、SafariのWebアーカイブは100MBまで。ファイルは端末内で読み取ります。</p>
       <details>
         <summary>iPadのSafariで保存する</summary>
         <p>対象ページで「共有」→「オプション」→「Webアーカイブ」→「完了」→「“ファイル”に保存」を選びます。この画面に戻り、保存したファイルを選んでください。</p>
       </details>
       <p class="lb-source-note">HTMLに個人情報が含まれる場合があります。ログイン画面や非公開ページのコードは共有しないでください。</p>
+      </details>
     </section>
     <div id="browseDismiss" hidden></div>
     <div id="sourceActions" hidden>
@@ -780,6 +796,7 @@ function watchSessionExpiry(deadline, onExpired) {
     addressField.placeholder=youtube?'YouTubeで検索またはURLを入力':compact.matches?'検索・URL':widePlaceholder;
     const source=browseMode.value==='source';
     $('sourceGuide').hidden=!source||open||!loadingView.hidden;
+    $('browseHome').hidden=!source||(!open&&loadingView.hidden&&$('browseFailure').hidden);
     actions.hidden=!source||!open||!reader.querySelector('.lb-source-code');
     more.disabled=actions.hidden;
     if(actions.hidden){menu(false);closeFind();}
@@ -815,6 +832,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!currentTab)return;
     hideBrowser();
     currentTab=null;
+    $('browseHomeQuery').value='';
     addressField.value='';
     $('browseTitle').textContent='';
     $('browseTitle').removeAttribute('title');
@@ -843,7 +861,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(currentTab&&currentTab.owner!==owner)discardBrowserTab();
     if(!owner)return;
     if(!currentTab){
-      currentTab={owner,history:[{url:''}],position:0,title:'HTML取得',recent:new Map()};
+      currentTab={owner,history:[{url:''}],position:0,title:'ホーム',recent:new Map()};
       browseMode.value='source';
     }
     browsePanel.hidden=false;browsePanel.showModal();fitBrowser();updateTools();
@@ -862,6 +880,24 @@ function watchSessionExpiry(deadline, onExpired) {
     if(compact.matches||!reader.hidden)$('browseClose').focus({preventScroll:true});
     else addressField.focus();
   });
+  $('browseHomeSearch').onsubmit=event=>{
+    event.preventDefault();
+    const field=$('browseHomeQuery');
+    field.blur();
+    navigateWeb(field.value,browseStatus);
+  };
+  for(const link of $('sourceGuide').querySelectorAll('[data-site]')){
+    link.onclick=()=>navigateWeb(link.dataset.site,browseStatus);
+  }
+  $('browseHome').onclick=()=>{
+    rememberScroll();
+    if(currentEntry()?.url)addVisit('');
+    addressField.value='';
+    currentTab.title='ホーム';
+    resetReader();
+    $('sourceGuide').scrollTop=0;
+    if(!compact.matches)$('browseHomeQuery').focus({preventScroll:true});
+  };
   $('browseClose').onclick=closeBrowser;
   browsePanel.addEventListener('cancel',event=>{event.preventDefault();closeBrowser();});
   $('browseExpand').hidden=!document.fullscreenEnabled||!browsePanel.requestFullscreen;
@@ -887,11 +923,12 @@ function watchSessionExpiry(deadline, onExpired) {
     const value=entry.url;
     addressField.value=value;
     if(value)readWebsite(new URL(value),false);
-    else {resetReader();currentTab.title='HTML取得';updateTools();}
+    else {resetReader();currentTab.title='ホーム';updateTools();}
   }
   function showFailure(reason,stopped=false){
     const failure=$('browseFailure');
     failure.hidden=false;
+    $('browseHome').hidden=false;
     failure.querySelector('h2').textContent=stopped?'読み込みを中止しました':'ページを開けませんでした';
     $('browseReason').textContent=reason;
     $('browseDirect').hidden=original.hidden;
@@ -955,7 +992,7 @@ function watchSessionExpiry(deadline, onExpired) {
   browseMode.addEventListener('change',()=>{
     if(currentTab){
       currentTab.recent.clear();currentTab.styles=null;currentTab.searchPage=null;currentTab.history=[{url:''}];currentTab.position=0;
-      currentTab.title=browseMode.value==='source'?'HTML取得':'同じタブで開く';
+      currentTab.title=browseMode.value==='source'?'ホーム':'同じタブで開く';
     }
     resetReader();
   });

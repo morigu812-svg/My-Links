@@ -387,9 +387,9 @@ function watchPage(body,route,runScript,signal,items,url,files){
     mode.value='official';note.textContent=reason;mount();
   }
   // Keep signed URLs in memory only for this open player. Never cache them in history.
-  let catalog,obtained=0;
+  let playbackClient,catalog,obtained=0;
   const failedQualities=new Set();
-  async function stream(position){
+  async function stream(position,resume=false,muted=false){
     if(signal.aborted)return;
     disconnect();
     session=new AbortController();
@@ -405,7 +405,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
     const deadline=setTimeout(fallback,120000);
     active.addEventListener('abort',()=>clearTimeout(deadline),{once:true});
     try{
-      const client=await import('./browser-mp4-client.js?v=2');
+      const client=playbackClient??(playbackClient=await import('./browser-mp4-client.js?v=3'));
       if(active.aborted)return;
       if(!catalog||failedQualities.has(quality)||Date.now()-obtained>120000){
         const data=await mp4Streams(client,id,active,message=>{loading.textContent=message});
@@ -427,8 +427,11 @@ function watchPage(body,route,runScript,signal,items,url,files){
         const attempt=new AbortController();
         const cancel=()=>attempt.abort();
         active.addEventListener('abort',cancel,{once:true});
-        const failed=()=>{
+        const failed=(reason)=>{
           if(attempt.signal.aborted)return;
+          const native=choices.findIndex((item,i)=>i>=index&&item.nativeHls);
+          if(reason==='interrupted'&&native<0)return;
+          if(native>=0&&choice.audioUrl)index=native;
           active.removeEventListener('abort',cancel);
           cancel();
           controls.bind(null);
@@ -436,9 +439,9 @@ function watchPage(body,route,runScript,signal,items,url,files){
           next();
         };
         try{
-          note.textContent='MP4 ・ '+(Number(choice.height)||parseInt(quality)||720)+'p';
+          note.textContent=(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+(Number(choice.height)||parseInt(quality)||720)+'p';
           playMedia({active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
-            pair:client.createMp4AudioMasterPlayback,failed,position});
+            pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted});
         }catch{failed()}
       }
       next();
@@ -448,8 +451,8 @@ function watchPage(body,route,runScript,signal,items,url,files){
   }
   function selectMode(){
     if(mode.value==='official'){official();return}
-    const seconds=holder.querySelector('video')?.currentTime;
-    stream(seconds);
+    const current=holder.querySelector('video');
+    stream(current?.currentTime,!!current&&!current.paused&&!current.ended,!!current?.muted);
   }
   mode.onchange=selectMode;
   source.className='lb-media-source';
@@ -491,13 +494,14 @@ function watchPage(body,route,runScript,signal,items,url,files){
       else suspend();
     }});
   }
-  function playMedia({active,url,local=false,failed,position,audioUrl,pair}){
+  function playMedia({active,url,local=false,failed,position,audioUrl,pair,resume,muted}){
     const video=element('video'),audio=audioUrl?element('audio'):null;
     const params=new URL(route.frame).searchParams;
     const start=position??(Number(params.get('start'))||0),end=Number(params.get('end'))||0;
     video.playsInline=true;video.controls=true;video.preload='metadata';
+    video.muted=!!muted;
     video.setAttribute('aria-label','LINK BASE MP4');
-    let binding,timeout;
+    let binding,timeout,interruptions=0;
     const watch=()=>{clearTimeout(timeout);timeout=setTimeout(failed,30000)};
     const ready=()=>{
       if(!video.readyState||audio&&!audio.readyState)return;
@@ -507,6 +511,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
     controls.bind((name,at)=>{
       if(active.aborted)return;
       if(name==='playVideo'){
+        if(!local)watch();
         if(binding)binding.play();
         else video.play().catch(e=>{if(e.name==='NotSupportedError')failed()});
       }
@@ -525,8 +530,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
       for(const el of media){el.pause();el.removeAttribute('src');el.replaceChildren();el.load()}
     },{once:true});
     for(const el of media){
-      // Separate tracks put the URL on a <source> whose error does not bubble.
-      el.addEventListener('error',failed,{signal:active,capture:true});
+      el.addEventListener('error',failed,{signal:active});
       el.addEventListener('loadedmetadata',()=>{
         if(!audio&&start&&start<video.duration)video.currentTime=start;
         ready();
@@ -534,21 +538,40 @@ function watchPage(body,route,runScript,signal,items,url,files){
       if(!local){
         el.addEventListener('waiting',watch,{signal:active});
         for(const event of ['playing','pause','ended','canplay']){
-          el.addEventListener(event,()=>{if(media.every(x=>x.paused||x.readyState>=3))clearTimeout(timeout)},{signal:active});
+          el.addEventListener(event,()=>{if(media.every(x=>x.readyState>=1&&(x.paused||x.readyState>=3)))clearTimeout(timeout)},{signal:active});
         }
       }
     }
+    if(audio)audio.addEventListener('playing',()=>{
+      interruptions=0;
+      if(note.textContent==='下の再生ボタンを押してください。')note.textContent='MP4 ・ '+(video.videoHeight||parseInt(mode.value)||720)+'p';
+    },{signal:active});
     for(const name of ['play','pause','timeupdate','volumechange','ended','durationchange']){
       video.addEventListener(name,sync,{signal:active});
     }
     holder.replaceChildren(video);
     if(!local)watch();
     if(audio){
-      audio.preload='metadata';
+      // Make Play available even when Safari defers metadata until a tap.
+      audio.hidden=true;audio.preload='auto';audio.setAttribute('playsinline','');
+      holder.append(audio);
+      controls.panel.hidden=false;
       binding=pair({video,audio,videoSources:[url],audioSources:[audioUrl],initialTime:start,
-        onPlaybackIntent:sync,onPlayError:e=>{if(e.name!=='NotAllowedError'&&e.name!=='AbortError')failed()}});
+        onPlaybackIntent:sync,onPlayError:e=>{
+          if(e.name==='NotAllowedError'||e.name==='AbortError'){
+            clearTimeout(timeout);
+            if(++interruptions>1)failed('interrupted');
+            if(active.aborted)return;
+            note.textContent='下の再生ボタンを押してください。';
+            controls.panel.hidden=false;
+          }else failed();
+        }});
       video.addEventListener('ratechange',()=>{if(!binding?.wantsPlay)binding?.setPlaybackRate(video.playbackRate)},{signal:active});
     }else video.src=url;
+    if(resume) {
+      if(binding)binding.play();
+      else video.play().catch(e=>{if(e.name==='NotSupportedError')failed()});
+    }
   }
 
   const hasFile=()=>source.parentElement===main&&files.has(id);
