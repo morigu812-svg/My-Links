@@ -2415,7 +2415,7 @@ function watchSessionExpiry(deadline, onExpired) {
 
   $('logoutAllBrowsers').addEventListener('click', async event => {
     const button = event.currentTarget;
-    if (button.disabled || !confirm('管理者・利用者を含む全ブラウザをログアウトしますか？')) return;
+    if (button.disabled || !confirm('管理者・利用者を含む全ブラウザをログアウトしますか？\n承認済みの管理者チャット専用アプリはログインを維持します。')) return;
     button.disabled = true;
     try {
       const result = await serverCall('logoutAllBrowsers');

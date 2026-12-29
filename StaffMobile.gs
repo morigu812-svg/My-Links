@@ -13,8 +13,9 @@ function staffMobileChat(p) {
     const password = props.getProperty('LINK_CORE_ADMIN_PASSWORD');
     if (!password || !member || !member.features.includes('staff')) return denied();
     const generation = sessionGeneration_();
+    const chatGeneration = props.getProperty('LB_MOBILE_CHAT_GENERATION_V1') || generation;
     const value = JSON.stringify(['mobile-chat-v1',p.identityId,p.browserId,memberId,
-      member.revision,generation,p.proof]);
+      member.revision,chatGeneration,p.proof]);
     const digest = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(value,password));
     return {digest,generation};
   };
@@ -49,6 +50,13 @@ function staffMobileChat(p) {
     }
     if (p.op === 'send') return sendStaffChatMessage(p.message,internal,p.identityId,p.room);
     return getStaffChatMessages(internal,p.identityId,{room:p.room,limit:50,beforeRow:p.beforeRow});
+  } catch (error) {
+    // A browser logout may invalidate only the in-flight handle. Do not discard the device grant.
+    if (error.message === '管理者ログインが必要です。ログインし直してください。' &&
+        state.generation !== sessionGeneration_()) {
+      throw Error('ブラウザの一括ログアウトと重なりました。もう一度お試しください。');
+    }
+    throw error;
   } finally {
     CacheService.getScriptCache().removeAll(['LINK_CORE_ADMIN_'+internal,DESK_BINDING_+internal]);
   }

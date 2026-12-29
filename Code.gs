@@ -1025,7 +1025,12 @@ function logoutAllBrowsers(adminToken) {
   lock.waitLock(10000);
   try {
     requireAdmin_(adminToken, 'logoutAllBrowsers','logout');
-    PropertiesService.getScriptProperties().setProperty(SESSION_GENERATION_PROPERTY, Utilities.getUuid());
+    // Keep existing mobile chat grants on their original generation, even while the app is closed.
+    const props = PropertiesService.getScriptProperties();
+    if (!props.getProperty('LB_MOBILE_CHAT_GENERATION_V1')) {
+      props.setProperty('LB_MOBILE_CHAT_GENERATION_V1', sessionGeneration_());
+    }
+    props.setProperty(SESSION_GENERATION_PROPERTY, Utilities.getUuid());
     return { ok: true };
   } finally {
     lock.releaseLock();
