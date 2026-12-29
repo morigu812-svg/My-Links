@@ -68,13 +68,16 @@ export function youtubeItems(html){
   const data=initialData(html),items=new Map();
   function collect(node,depth){
     if(!node||typeof node!=='object'||depth>60||items.size>=100)return;
-    const video=node.videoRenderer||node.gridVideoRenderer||node.compactVideoRenderer||node.reelItemRenderer;
+    if(node.adSlotRenderer||node.promotedVideoRenderer)return;
+    const video=node.videoRenderer||node.gridVideoRenderer||node.compactVideoRenderer||node.videoWithContextRenderer||node.playlistVideoRenderer||node.reelItemRenderer;
     const model=node.shortsLockupViewModel||node.lockupViewModel;
     const meta=model?.metadata?.lockupMetadataViewModel;
-    const id=video?.videoId||model?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId||model?.contentId;
+    const id=video?.videoId||video?.navigationEndpoint?.watchEndpoint?.videoId||
+      model?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId||
+      model?.rendererContext?.commandContext?.onTap?.innertubeCommand?.watchEndpoint?.videoId||model?.contentId;
     const title=label(video?.title)||label(video?.headline)||label(meta?.title)||label(model?.overlayMetadata?.primaryText);
     if(videoId(id)&&title){
-      const author=label(video?.ownerText)||label(video?.shortBylineText)||label(meta?.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts?.[0]?.text);
+      const author=label(video?.ownerText)||label(video?.shortBylineText)||label(video?.longBylineText)||label(meta?.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts?.[0]?.text);
       const href=site+'/watch?v='+id;
       const duration=label(video?.lengthText);
       const metaText=[label(video?.shortViewCountText)||label(video?.viewCountText),label(video?.publishedTimeText)].filter(Boolean).join(' • ');
@@ -92,11 +95,12 @@ export function youtubeItems(html){
     }else for(const value of Object.values(node))collect(value,depth+1);
   }
   collect(data?.contents||data?.response?.contents,0);
+  if(!items.size)collect(data?.onResponseReceivedCommands||data?.onResponseReceivedActions,0);
   // Older HTML and server-rendered lists may have links instead of renderers.
-  if(!items.size&&typeof document!=='undefined'&&html.includes('/watch?')){
+  if(!Array.from(items.values()).some(x=>x.id)&&typeof document!=='undefined'&&/(?:\/watch\?|\/shorts\/|\/live\/)/.test(html)){
     const template=document.createElement('template');
     template.innerHTML=html;
-    for(const a of template.content.querySelectorAll('a[href*="/watch?"]')){
+    for(const a of template.content.querySelectorAll('a[href*="/watch?"],a[href*="/shorts/"],a[href*="/live/"]')){
       if(items.size>=100)break;
       let url;
       try{url=new URL(a.getAttribute('href'),site);}catch{continue;}
@@ -113,8 +117,9 @@ export function youtubeItems(html){
 export function youtubeWebItems(results){
   const items=new Map();
   for(const {href,title} of results){
-    const url=new URL(href),id=url.searchParams.get('v');
-    if(url.pathname!=='/watch'||!videoId(id)||!youtubeRoute(url)?.frame||items.has(id))continue;
+    let id;
+    try{id=youtubeRoute(new URL(href))?.id;}catch{continue;}
+    if(!id||items.has(id)||!title?.trim())continue;
     items.set(id,{href:site+'/watch?v='+id,id,title:title.replace(/ - YouTube$/i,''),author:'YouTube'});
   }
   return Array.from(items.values());
@@ -193,7 +198,7 @@ function watchPage(body,route,runScript,signal,items,url){
   return suspend;
 }
 
-export function youtubeView(url,route,form,runScript,signal,items=[],onWebSearch){
+export function youtubeView(url,route,form,runScript,signal,items=[]){
   const view=element('section'),bar=element('div'),home=element('a','YouTube'),toggle=element('button');
   view.className='lb-youtube lb-source-page';bar.className='lb-yt-bar';
   home.href=site+'/';home.className='lb-yt-logo';
@@ -233,36 +238,34 @@ export function youtubeView(url,route,form,runScript,signal,items=[],onWebSearch
   const status=element('p',route.catalog?'動画を読み込んでいます…':'このページは右上のボタンからYouTubeで開けます。');
   status.setAttribute('role','status');
   body.append(chips,status);
-  function render(items,fromWeb=false){
+  function searchingWeb(){
+    status.textContent='Yahoo! JAPANでYouTubeの動画を探しています…';
+  }
+  function render(items,fromWeb=false,issue=''){
     if(!items.length){
       const isHome=url.pathname==='/';
       status.className='lb-yt-empty';
-      status.replaceChildren(element('strong',isHome?'検索してみましょう':'動画の一覧を取得できませんでした'),
-        element('span',isHome?'検索欄にキーワードを入力すると、ここに動画が表示されます。':'YouTubeの公式ページで続きを確認できます。'),
+      const heading=isHome?'検索してみましょう':issue||'動画が見つかりませんでした';
+      const hint=isHome?'検索欄にキーワードを入力してください。':issue?'時間をおいて再度お試しください。':
+        query?'別のキーワードでも検索できます。':'YouTubeの公式ページで確認できます。';
+      status.replaceChildren(element('strong',heading),element('span',hint),
         external(url.href,query?'YouTubeの検索結果を開く ↗':'YouTubeで開く ↗'));
+      if(query){
+        const retry=element('button','再検索');
+        retry.type='button';retry.onclick=()=>form.requestSubmit();
+        status.append(retry);
+      }
+      return;
     }
-    if(!items.length&&query&&onWebSearch){
-      const retry=element('button','Yahoo! JAPANで動画を探す');
-      retry.type='button';
-      retry.onclick=async()=>{
-        retry.disabled=true;retry.textContent='検索中…';
-        const results=await onWebSearch(query);
-        if(signal.aborted)return;
-        if(results.length)render(results,true);
-        else{retry.textContent='動画が見つかりませんでした';}
-      };
-      status.append(retry);
-    }
+    status.hidden=!fromWeb;
     if(fromWeb){
-      status.className='';status.textContent='Yahoo! JAPANで見つかったYouTube動画';
+      status.textContent='Yahoo! JAPANで見つかったYouTube動画';
       status.style.margin='8px 0';
     }
-    status.hidden=!!items.length&&!fromWeb;
-    if(!items.length)return;
     const grid=element('div');grid.className='lb-yt-grid';
     if(query)grid.classList.add('results');
     for(const item of items)grid.append(card(item));
     body.append(grid);
   }
-  return {view,render};
+  return {view,render,searchingWeb};
 }

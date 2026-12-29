@@ -109,7 +109,11 @@ const root = path.resolve(__dirname, '../..');
           await captureRequest(args);
           const target=new URL(args[0]);
           if(target.hostname==='www.youtube.com'){
-            const contents=target.pathname==='/results'&&target.searchParams.get('search_query')!=='NASA'?[{videoRenderer:{videoId:'M7lc1UVf-VE',title:{simpleText:'Moon <em>test</em>'}}}]:[];
+            const q=target.searchParams.get('search_query');
+            if(q==='busy')return this.fail(Error('HTML取得が集中しています。1分後に再度お試しください。'));
+            if(q==='error')return this.fail(Error('取得先が HTTP 403 を返しました。'));
+            if(q==='no matches')return this.done({base:target.origin+target.pathname,html:'<main></main>'});
+            const contents=target.pathname==='/results'&&q!=='NASA'?[{videoRenderer:{videoId:'M7lc1UVf-VE',title:{simpleText:'Moon <em>test</em>'}}}]:[];
             return this.done({base:target.origin+target.pathname,host:target.hostname,html:'var ytInitialData = '+JSON.stringify({contents})+';'});
           }
           if(target.hostname==='www.yahoo.co.jp'){
@@ -118,7 +122,7 @@ const root = path.resolve(__dirname, '../..');
           const formatDoc=${JSON.stringify(docs).replaceAll('<','\\u003c')}[target.pathname];
           if(formatDoc)return this.done({base:target.href,host:target.hostname,...formatDoc});
           if(target.hostname==='search.yahoo.co.jp'){
-            if(target.searchParams.get('p')==='NASA site:youtube.com/watch'){
+            if(['NASA site:youtube.com/watch','error site:youtube.com/watch'].includes(target.searchParams.get('p'))){
               const html='<div id="web"><ol><li><a href="https://www.youtube.com/watch?v=M7lc1UVf-VE&amp;si=ignore">NASA - YouTube</a></li><li><a href="https://example.org/watch?v=M7lc1UVf-VE">Other</a></li></ol></div>';
               return this.done({base:target.origin+target.pathname,host:target.hostname,html});
             }
@@ -251,17 +255,30 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await page.getAttribute('#browseAddress','aria-label'),'YouTubeで検索またはURLを入力');
     await page.fill('#browseAddress','NASA');
     await page.press('#browseAddress','Enter');
-    await page.getByText('YouTubeの検索結果を開く ↗').waitFor();
-    assert.equal(requests.at(-1)[0],'https://www.youtube.com/results?search_query=NASA');
-    assert.equal(requests.filter(x=>x[0].includes('search.yahoo.co.jp')).length,0);
-    assert.equal(await page.getAttribute('.lb-yt-empty a','href'),'https://www.youtube.com/results?search_query=NASA');
-    await page.getByRole('button',{name:'Yahoo! JAPANで動画を探す'}).click();
     await page.getByText('Yahoo! JAPANで見つかったYouTube動画').waitFor();
     assert.equal(await page.locator('.lb-yt-grid a').count(),1);
     assert.equal(await page.getAttribute('.lb-yt-grid a','href'),'https://www.youtube.com/watch?v=M7lc1UVf-VE');
-    await page.click('#browsePrev');
-    await page.waitForSelector('.lb-youtube');
-    await page.click('#browsePrev');
+    assert.deepEqual(requests.slice(-2).map(args=>args[0]),[
+      'https://www.youtube.com/results?search_query=NASA',
+      'https://search.yahoo.co.jp/search?p=NASA+site%3Ayoutube.com%2Fwatch'
+    ]);
+    const searchAgain=async query=>{
+      await page.fill('#readerWebQuery',query);
+      await page.press('#readerWebQuery','Enter');
+    };
+    await searchAgain('no matches');
+    await page.getByText('動画が見つかりませんでした').waitFor();
+    assert.equal(await page.getAttribute('.lb-yt-empty a','href'),'https://www.youtube.com/results?search_query=no+matches');
+    await searchAgain('busy');
+    await page.getByText('検索が混み合っています').waitFor();
+    assert.equal(requests.at(-1)[0],'https://www.youtube.com/results?search_query=busy');
+    await searchAgain('error');
+    await page.getByText('Yahoo! JAPANで見つかったYouTube動画').waitFor();
+    assert.equal(await page.locator('.lb-yt-grid a').count(),1);
+    for(let i=0;i<5;i++){
+      await page.click('#browsePrev');
+      if(i!==4)await page.locator('.lb-youtube [role="status"]').waitFor({state:'attached'});
+    }
     await page.waitForSelector('#runOnFetch');
     await page.uncheck('#runOnFetch');
     await page.fill('#browseAddress','youtu.be/M7lc1UVf-VE?t=1m5s');

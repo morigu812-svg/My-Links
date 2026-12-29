@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {youtubeRoute,youtubeItems} from '../browser-youtube.js';
+import {youtubeRoute,youtubeItems,youtubeWebItems} from '../browser-youtube.js';
 
 const route=address=>youtubeRoute(new URL(address));
 const id='M7lc1UVf-VE',base='https://www.youtube.com';
@@ -34,4 +34,14 @@ for(const prefix of ['var ytInitialData = ','window["ytInitialData"]=']){
   assert.deepEqual(items.map(x=>x.title),[title,'Short','Live','Playlist','Channel']);
 }
 for(const s of ['','<script>alert(1)</script>','ytInitialData = {broken}', 'ytInitialData={"contents":'])assert.deepEqual(youtubeItems(s),[]);
+const mobile={videoWithContextRenderer:{navigationEndpoint:{watchEndpoint:{videoId:id}},title:{simpleText:'実験'},longBylineText:{simpleText:'科学'}}};
+assert.equal(youtubeItems('ytInitialData='+JSON.stringify({onResponseReceivedCommands:[mobile]}))[0].author,'科学');
+assert.equal(youtubeItems('ytInitialData='+JSON.stringify({contents:[{adSlotRenderer:video}]})).length,0);
+assert.deepEqual(youtubeWebItems([
+  {href:'https://notyoutube.com/watch?v='+id,title:'wrong'},
+  {href:'https://youtu.be/'+id+'?si=discard',title:'NASA - YouTube'},
+  {href:base+'/watch?v='+id,title:'duplicate'},
+  {href:'invalid',title:'malformed'},
+  {href:base+'/shorts/abcdefghijk',title:'Short'}
+]).map(x=>x.href),[base+'/watch?v='+id,base+'/watch?v=abcdefghijk']);
 console.log('PASS YouTube URL routing, isolation, timestamps, public catalog and malformed responses');

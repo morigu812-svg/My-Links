@@ -1935,7 +1935,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
   async function showYouTube(url,controller,runScript,historyMove){
-    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems}=await import('./browser-youtube.js?v=3');
+    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems}=await import('./browser-youtube.js?v=4');
     const route=youtubeRoute(url);
     if(!route)return false;
     const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -1944,19 +1944,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const form=searchForm(url,youtubeSearch);
     form.querySelector('label').textContent='YouTubeで検索';
     const cached=currentTab.searchPage;
-    // Only an explicit click on the secondary search button can use Yahoo.
-    async function webSearch(query){
-      if(stale()||url.pathname!=='/results')return [];
-      try{
-        const search=searchAddress(query+' site:youtube.com/watch');
-        const response=await pageRequest(search,false,controller.signal);
-        if(stale()||searchEngine(new URL(response.base||search.href))!==yahoo)return [];
-        const items=youtubeWebItems(yahooResults(response,search));
-        if(items.length)currentTab.searchPage={catalog:route.catalog,items,fromWeb:true};
-        return items;
-      }catch{return [];}
-    }
-    const {view,render,suspend}=youtubeView(url,route,form,runScript,controller.signal,cached?.catalog?cached.items:[],webSearch);
+    const {view,render,searchingWeb,suspend}=youtubeView(url,route,form,runScript,controller.signal,cached?.catalog?cached.items:[]);
     suspendPlayer=suspend;
     const wrap=document.createElement('div');
     wrap.append(view);
@@ -1972,16 +1960,43 @@ function watchSessionExpiry(deadline, onExpired) {
     if(historyMove&&cached?.catalog===route.catalog){
       render(cached.items,cached.fromWeb);
     }else{
-      let items=[];
+      let items=[],fromWeb=false,issue='',canSearch=true;
+      function report(error){
+        const message=String(error?.message||'');
+        if(/管理者ログイン|ログインし直|パスワード認証/.test(message)){
+          issue='管理者として再ログインしてください';canSearch=false;
+        }else if(/取得が集中|取得処理が集中|ロックのタイムアウト|GASブリッジの準備|GASから.*秒以内/.test(message)){
+          issue='検索が混み合っています';canSearch=false;
+        }else issue='検索先に接続できませんでした';
+      }
       try{
         const response=await pageRequest(new URL(route.catalog),false,controller.signal);
         if(stale())return true;
         const base=new URL(response.base||route.catalog);
-        if(youtubeRoute(base)&&typeof response.html==='string')items=youtubeItems(response.html);
-      }catch{/* Keep the search form and official link available. */}
+        // GAS removes the query from base. Only accept results from the requested page.
+        if(youtubeRoute(base)&&base.pathname===new URL(route.catalog).pathname&&typeof response.html==='string'){
+          items=youtubeItems(response.html);
+        }
+      }catch(error){report(error);}
       if(stale())return true;
-      render(items);
-      if(items.length)currentTab.searchPage={catalog:route.catalog,items};
+      // A successful HTTP response can contain only the YouTube app shell.
+      // Preserve real video results, and never forward account URLs, filters or tokens.
+      if(query&&url.pathname==='/results'&&canSearch&&!items.some(item=>item.id)){
+        searchingWeb();
+        try{
+          const search=searchAddress(query+' site:youtube.com/watch');
+          const response=await pageRequest(search,false,controller.signal);
+          if(stale())return true;
+          if(searchEngine(new URL(response.base||search.href))===yahoo&&typeof response.html==='string'){
+            const videos=youtubeWebItems(yahooResults(response,search));
+            if(videos.length){items=videos;fromWeb=true;}
+            issue='';
+          }else issue='検索先で確認が必要です';
+        }catch(error){report(error);}
+      }
+      if(stale())return true;
+      render(items,fromWeb,issue);
+      if(items.length)currentTab.searchPage={catalog:route.catalog,items,fromWeb};
     }
     if(!stale()&&activeVisit?.scroll!=null)reader.scrollTop=activeVisit.scroll;
     return true;
