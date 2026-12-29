@@ -57,6 +57,7 @@
   const ADMIN_TOKEN_KEY = 'linkCoreAdminToken';
 
   // ストレージが制限されている場合も、開いているページ内で認証を使えるようにする。
+  let discardBrowserTab=()=>{};
   const adminPageSession = new Map();
   const adminSession = {
     getItem(key) {
@@ -64,10 +65,12 @@
       try { return sessionStorage.getItem(key); } catch (_) { return null; }
     },
     setItem(key, value) {
+      if(key===ADMIN_TOKEN_KEY&&value!==this.getItem(key))discardBrowserTab();
       adminPageSession.set(key, value);
       try { sessionStorage.setItem(key, value); } catch (_) {}
     },
     removeItem(key) {
+      if(key===ADMIN_TOKEN_KEY)discardBrowserTab();
       adminPageSession.set(key, null);
       try { sessionStorage.removeItem(key); } catch (_) {}
     }
@@ -303,6 +306,7 @@ function watchSessionExpiry(deadline, onExpired) {
   $('adminLogout').addEventListener('click', async event => {
     event.currentTarget.disabled = true;
     window.LinkBaseRightSidebarUsage?.setOpen(false);
+    discardBrowserTab();
     document.body.classList.add('auth-locked');
     chatOverlay.classList.remove('open');
     $('staffChatOverlay').classList.remove('open');
@@ -422,7 +426,7 @@ function watchSessionExpiry(deadline, onExpired) {
       <div class="lb-window-actions">
         <a id="browseOriginal" hidden rel="noreferrer" title="元のページを開く" aria-label="元のページを開く"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4 9 15M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a>
         <button id="browseExpand" type="button" title="全画面を切り替え" aria-label="全画面を切り替え"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
-        <button type="button" id="browseClose" title="ブラウジングを閉じる" aria-label="ブラウジングを閉じる"><span>×</span><span>完了</span></button>
+        <button type="button" id="browseClose" title="タブを残して閉じる" aria-label="タブを残してブラウジングを閉じる"><span>×</span><span>完了</span></button>
       </div>
     </header>
     <form autocomplete="off" class="lb-address-row">
@@ -485,7 +489,7 @@ function watchSessionExpiry(deadline, onExpired) {
       <button type="button" id="browseFind" aria-controls="browseFindForm" aria-expanded="false">ページ内検索</button>
       <button type="button" id="copySource">HTMLをコピー</button>
       <button type="button" id="saveSource">テキストで保存</button>
-      <button type="button" id="clearSource">消去</button>
+      <button type="button" id="clearSource" title="このタブの内容と履歴を消去">消去</button>
     </div>
     <form id="browseFindForm" role="search" autocomplete="off" hidden>
       <select id="browseFindMode" aria-label="検索範囲"><option value="page">ページ内</option><option value="site">サイト内</option></select>
@@ -796,18 +800,58 @@ function watchSessionExpiry(deadline, onExpired) {
     label.textContent=currentTab.title;
     label.title=currentTab.title;
   }
-  function closeBrowser(){
+  // A tab belongs to this authenticated page only. Keep its sandbox and
+  // navigation stack in memory so reopening does not repeat a request.
+  function hideBrowser(){
     if(ownFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
     ownFullscreen=false;
     if(browsePanel.open)browsePanel.close();
-    browsePanel.hidden=true;currentTab=null;addressField.value='';resetReader();
+    browsePanel.hidden=true;
+  }
+  discardBrowserTab=()=>{
+    if(!currentTab)return;
+    hideBrowser();
+    currentTab=null;
+    addressField.value='';
+    $('browseTitle').textContent='';
+    $('browseTitle').removeAttribute('title');
+    $('browseReason').textContent='';
+    resetReader();
+  };
+  function closeBrowser(){
+    if(!currentTab||!browsePanel.open)return;
+    menu(false);shrinkDock(false);
+    rememberScroll();
+    currentTab.top=reader.scrollTop;
+    if(!loadingView.hidden){
+      // Never start third-party code for a page closed before it arrived.
+      currentTab.pending=currentEntry()?.url;
+      resetReader();
+    }else if(reader.querySelector('.lb-source-runner[inert]')){
+      currentTab.restart=true;
+      stopSourceScript();
+    }else sendToPage?.({type:'tabHidden',hidden:true});
+    hideBrowser();
   }
   $('sideBrowsing').addEventListener('click',()=>{
     if(browsePanel.open)return;
-    currentTab={history:[{url:''}],position:0,title:'HTML取得',recent:new Map()};
-    browseMode.value='source';
+    const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
+    if(currentTab&&currentTab.owner!==owner)discardBrowserTab();
+    if(!owner)return;
+    if(!currentTab){
+      currentTab={owner,history:[{url:''}],position:0,title:'HTML取得',recent:new Map()};
+      browseMode.value='source';
+    }
     browsePanel.hidden=false;browsePanel.showModal();fitBrowser();updateTools();
-    if(compact.matches)$('browseClose').focus({preventScroll:true});
+    const {pending,restart,top}=currentTab;
+    currentTab.pending=null;currentTab.restart=false;
+    if(pending)readWebsite(new URL(pending),false);
+    else{
+      if(top!=null)reader.scrollTop=top;
+      if(restart)startSourceScript();
+      else sendToPage?.({type:'tabHidden',hidden:false});
+    }
+    if(compact.matches||!reader.hidden)$('browseClose').focus({preventScroll:true});
     else addressField.focus();
   });
   $('browseClose').onclick=closeBrowser;
@@ -920,8 +964,7 @@ function watchSessionExpiry(deadline, onExpired) {
     addressField.blur();
     updateTools();
   });
-  new MutationObserver(()=>{if(browsePanel.hidden)resetReader();}).observe(browsePanel,{attributes:true,attributeFilter:['hidden']});
-  new MutationObserver(()=>{if(!authGate.classList.contains('is-hidden')&&browsePanel.open)closeBrowser();})
+  new MutationObserver(()=>{if(!authGate.classList.contains('is-hidden'))discardBrowserTab();})
     .observe(authGate,{attributes:true,attributeFilter:['class']});
   function webAddress(value,base){
     if(!value)return '';
@@ -1307,6 +1350,17 @@ function watchSessionExpiry(deadline, onExpired) {
       if(innerWidth<=700)send({type:'dock',small});
     });
     installPage(channel.port1,send,address,searchKey,findText);
+    // A hidden dialog does not send visibilitychange to its iframe.
+    let tabHidden=false;
+    channel.port1.addEventListener('message',({data})=>{
+      if(data?.type!=='tabHidden')return;
+      tabHidden=data.hidden;
+      if(tabHidden)document.querySelectorAll('audio,video').forEach(media=>media.pause());
+      else schedule();
+    });
+    document.addEventListener('play',event=>{
+      if(tabHidden&&event.target instanceof HTMLMediaElement)event.target.pause();
+    },true);
 
     for(const name of ['localStorage','sessionStorage']){
       try{if(window[name])continue;}catch{}
@@ -1386,14 +1440,14 @@ function watchSessionExpiry(deadline, onExpired) {
     let reported=false,scheduled=false;
     function check(){
       scheduled=false;
-      if(!innerWidth||!innerHeight)return;
+      if(tabHidden||!innerWidth||!innerHeight)return;
       const visible=painted();
       if(visible===reported)return;
       reported=visible;
       parent.postMessage(visible?'lb-source-visible':'lb-source-empty','*');
     }
     function schedule(){
-      if(scheduled)return;
+      if(tabHidden||scheduled)return;
       scheduled=true;
       // An inert frame behind a scrolled static preview may be outside the
       // viewport, where the browser suspends requestAnimationFrame.
@@ -1489,12 +1543,12 @@ function watchSessionExpiry(deadline, onExpired) {
       updateTools();
     }
     function onRunnerMessage(event){
-      if(!frame.isConnected||event.source!==frame.contentWindow||event.origin!=='null'||frame.hidden)return;
+      if(!browsePanel.open||!frame.isConnected||event.source!==frame.contentWindow||event.origin!=='null'||frame.hidden)return;
       if(event.data==='lb-source-events'&&!events&&event.ports.length===1){
         events=event.ports[0];
         sendToPage=message=>events.postMessage(message);
         events.onmessage=({data})=>{
-          if(!frame.isConnected||frame.hidden||frame.hasAttribute('inert'))return;
+          if(!browsePanel.open||!frame.isConnected||frame.hidden||frame.hasAttribute('inert'))return;
           if(data?.type==='matches')return matches(data);
           if(data?.type==='dock'&&typeof data.small==='boolean'){
             shrinkDock(data.small);
@@ -1580,7 +1634,10 @@ function watchSessionExpiry(deadline, onExpired) {
     stopSourceScript();
   });
   window.addEventListener('pageshow',event=>{
-    if(resumeAfterHide&&event.persisted&&browsePanel.open&&runOnFetch.checked)startSourceScript();
+    if(resumeAfterHide&&event.persisted&&currentTab&&runOnFetch.checked){
+      if(browsePanel.open)startSourceScript();
+      else currentTab.restart=true;
+    }
     resumeAfterHide=false;
   });
   // A single tab owns both views. The raw response is always a text node,
