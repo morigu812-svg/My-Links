@@ -227,7 +227,22 @@ const root = path.resolve(__dirname, '../..');
     const ytRequests=[];
     await page.route('https://www.youtube.com/embed/**',route=>{
       ytRequests.push([route.request().url(),route.request().headers().referer]);
-      return route.fulfill({contentType:'text/html',body:'<p>Embedded player</p>'});
+      return route.fulfill({contentType:'text/html',body:`<p>Embedded player</p><script>
+        function report(event,info){
+          parent.postMessage(JSON.stringify({event,info}),'https://admin-scroll.test');
+        }
+        addEventListener('message',e=>{
+          const msg=JSON.parse(e.data);
+          if(msg.event==='listening'){
+            report('initialDelivery',{playerState:5,duration:72,currentTime:0,muted:false});
+            report('onReady');
+          }
+          if(msg.func==='playVideo')report('onStateChange',1);
+          if(msg.func==='pauseVideo')report('onStateChange',2);
+          if(msg.func==='seekTo')report('infoDelivery',{currentTime:msg.args[0]});
+          if(msg.func==='mute')report('infoDelivery',{muted:true});
+        });
+      <\/script>`});
     });
     await page.fill('#browseAddress','youtube.com');
     await page.press('#browseAddress','Enter');
@@ -241,11 +256,31 @@ const root = path.resolve(__dirname, '../..');
     const ytCount=requests.length;
     await page.click('.lb-yt-grid a');
     await page.frameLocator('.lb-yt-player iframe').getByText('Embedded player').waitFor();
-    assert.deepEqual(ytRequests,[['https://www.youtube.com/embed/M7lc1UVf-VE?playsinline=1','https://admin-scroll.test/']]);
+    assert.deepEqual(ytRequests,[['https://www.youtube.com/embed/M7lc1UVf-VE?playsinline=1&enablejsapi=1&origin=https%3A%2F%2Fadmin-scroll.test','https://admin-scroll.test/']]);
     assert.equal(await page.getAttribute('.lb-yt-bar a:last-child','href'),'https://www.youtube.com/watch?v=M7lc1UVf-VE');
     assert.equal(await page.getAttribute('.lb-yt-bar a:last-child','rel'),'noopener noreferrer');
+    const bar=page.locator('.lb-video-controls');
+    const button=name=>bar.getByRole('button',{name,exact:true});
+    await button('再生').click();
+    await button('一時停止').click();
+    await button('10秒進む').click();
+    await bar.getByText('0:10 / 1:12').waitFor();
+    await button('ミュート').click();
+    await button('ミュート解除').waitFor();
+    await page.evaluate(()=>window.postMessage(JSON.stringify({event:'onStateChange',info:1}),'*'));
+    await button('再生').waitFor();
+    const picker=page.locator('.lb-media-source input');
+    await picker.setInputFiles({name:'wrong.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
+    await page.getByText('MP4ファイルを選択してください。').waitFor();
+    assert.equal(await page.locator('.lb-yt-player iframe').count(),1);
+    // Verify local media routing without depending on H.264 in open-source Chromium.
+    await picker.setInputFiles({name:'unreadable.mp4',mimeType:'video/mp4',buffer:Buffer.from('not a video')});
+    await page.getByText('このMP4を再生できないため、YouTubeに戻しました。').waitFor();
+    await page.frameLocator('.lb-yt-player iframe').getByText('Embedded player').waitFor();
+    assert.equal(requests.length,ytCount);
     await reopen();
     await page.waitForSelector('.lb-yt-player button');
+    assert.ok(await bar.isHidden());
     assert.equal(await page.locator('.lb-yt-player iframe').count(),0);
     await page.click('#browsePrev');
     await page.waitForSelector('.lb-yt-grid a');
@@ -286,7 +321,7 @@ const root = path.resolve(__dirname, '../..');
     await page.fill('#browseAddress','youtu.be/M7lc1UVf-VE?t=1m5s');
     await page.press('#browseAddress','Enter');
     await page.waitForSelector('.lb-yt-player button');
-    assert.equal(ytRequests.length,1);
+    assert.equal(ytRequests.length,2);
     await page.click('.lb-yt-player button');
     await page.frameLocator('.lb-yt-player iframe').getByText('Embedded player').waitFor();
     for(const [width,height] of [[320,640],[768,1024],[1366,768]]){
@@ -294,7 +329,7 @@ const root = path.resolve(__dirname, '../..');
       const box=await page.locator('.lb-yt-player iframe').boundingBox();
       assert.ok(box.width>=200&&box.height>=200&&box.x>=0&&box.x+box.width<=width);
     }
-    assert.equal(ytRequests[1][0],'https://www.youtube.com/embed/M7lc1UVf-VE?playsinline=1&start=65');
+    assert.equal(ytRequests[2][0],'https://www.youtube.com/embed/M7lc1UVf-VE?playsinline=1&start=65&enablejsapi=1&origin=https%3A%2F%2Fadmin-scroll.test');
     await page.click('#browsePrev');
     await page.check('#runOnFetch');
     const beforeMp4=requests.length;

@@ -1935,7 +1935,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
   async function showYouTube(url,controller,runScript,historyMove){
-    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems}=await import('./browser-youtube.js?v=5');
+    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems}=await import('./browser-youtube.js?v=6');
     const route=youtubeRoute(url);
     if(!route)return false;
     const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -1944,7 +1944,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const form=searchForm(url,youtubeSearch);
     form.querySelector('label').textContent='YouTubeで検索';
     const cached=currentTab.searchPage;
-    const {view,render,searchingWeb,suspend}=youtubeView(url,route,form,runScript,controller.signal,cached?.catalog?cached.items:[]);
+    const {view,render,searchingWeb,suspend}=youtubeView(url,route,form,runScript,controller.signal,cached?.catalog?cached.items:[],currentTab.mediaFiles??=new Map());
     suspendPlayer=suspend;
     const wrap=document.createElement('div');
     wrap.append(view);
