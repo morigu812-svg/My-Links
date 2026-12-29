@@ -15,10 +15,13 @@
 <link rel="icon" href="/assets/staff/icon.svg">
 <link rel="manifest" href="/assets/staff/chat.webmanifest">
 <link rel="stylesheet" href="/assets/staff/style.css">
-<script defer src="/assets/staff/chat.js"></script>
+<script defer src="/assets/staff/chat.js?v=remember1"></script>
 </head>
 <body>
 <main>
+<section id="resuming" hidden>
+<div class="intro" role="status"><img src="/assets/staff/icon-180.png" width="76" height="76" alt=""><p class="brand">LINK BASE</p><p>自動ログイン中…</p></div>
+</section>
 <section id="welcome">
 <div class="intro">
 <img src="/assets/staff/icon-180.png" width="76" height="76" alt="">
@@ -30,6 +33,7 @@
 <details><summary>ブラウザIDの確認方法</summary>普段使う管理者画面で「設定」→「サブブラウザを設定」を開き、「このブラウザの連携コード」をコピーしてください。</details>
 <label for="password">管理者パスワード</label>
 <input id="password" type="password" required autocomplete="current-password" placeholder="パスワード" enterkeyhint="go">
+<p style="margin:12px 0 0;color:var(--soft);font-size:13px">承認後は、この端末でログアウトするまで自動でログインします。</p>
 <p id="error" role="alert"></p>
 <button class="primary" id="open" type="submit">チャットを開く</button>
 </form>

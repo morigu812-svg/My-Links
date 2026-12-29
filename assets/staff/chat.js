@@ -81,7 +81,7 @@ function bridge(access) {
 const call=bridge(false);
 let checkAccess, session=null, room=null, expiry, polling, generation=0;
 function screen(id) {
-  for(const key of ['welcome','permission','chat']) $(key).hidden=key!==id;
+  for(const key of ['welcome','permission','chat','resuming']) $(key).hidden=key!==id;
 }
 function clearChat(){
   clearTimeout(polling);
@@ -92,31 +92,74 @@ function clearChat(){
   $('draft').value='';
   updateInput();
 }
-function logout(message=''){
+// Only an opaque chat credential is persistent. Passwords and admin tokens never enter storage.
+const changeKey='lb.chat.change.v1';
+const authStore = async (mode,work)=>{
+  const db=await new Promise((resolve,reject)=>{
+    const open=indexedDB.open('lb-staff-chat',1);
+    open.onupgradeneeded=()=>open.result.createObjectStore('access');
+    open.onerror=open.onblocked=()=>reject(Error('自動ログイン用の保存領域を開けません。'));
+    open.onsuccess=()=>resolve(open.result);
+  });
+  try{
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction('access',mode);
+      const req=work(tx.objectStore('access'));
+      tx.oncomplete=()=>resolve(req.result);
+      tx.onabort=()=>reject(Error('端末への保存に失敗しました。'));
+    });
+  }finally{db.close();}
+};
+const readSaved=()=>authStore('readonly',store=>store.get('device'));
+const writeSaved=entry=>authStore('readwrite',store=>store.put(entry,'device'));
+const forgetSaved=proof=>authStore('readwrite',store=>{
+  const read=store.get('device');
+  read.onsuccess=()=>{if(read.result?.proof===proof)store.delete('device');};
+  return read;
+});
+function mobile(s,op,params={}) {
+  return call('staffMobileChat',{...params,...s.context,op,proof:s.proof});
+}
+function clearSession(message=''){
   generation++;
-  const old=session;
   session=null;
   clearTimeout(expiry);
   clearChat();
   $('password').value='';
   $('number').textContent=$('notice').textContent='';
   $('open').disabled=false;
+  $('open').textContent='チャットを開く';
   $('check').disabled=false;
   $('error').textContent=message;
   screen('welcome');
-  if(old) void call('logoutCurrentSession',old.token).catch(()=>{});
+}
+function logout(message=''){
+  const old=session;
+  clearSession(message);
+  if(old?.proof){
+    try{save(changeKey,random(12));}catch{}
+    void forgetSaved(old.proof).catch(()=>{});
+    void mobile(old,'logout').catch(()=>{});
+  }
+  if(old?.token) void call('logoutCurrentSession',old.token).catch(()=>{});
 }
 function active(s) {
   if(!s||s!==session) return false;
   if(Date.now()>=s.deadline){logout('有効期限が切れました。再ログインしてください。');return false;}
   return true;
 }
+const authFailure=e=>/再ログイン|ログインが必要|期限が切れ|許可されていません|権限がありません/.test(e.message);
 function fail(s,e) {
   if(!active(s)) return;
-  if(/ログイン|期限|許可されていません|権限がありません/.test(e.message)) logout(e.message);
+  if(authFailure(e)) logout(e.message);
   else $(room?'status':'notice').textContent=e.message;
 }
-function permit(s,rights) {
+function beginChat(s) {
+  if(!active(s))return;
+  screen('chat');
+  select('', '管理者全体');
+}
+async function permit(s,rights) {
   if(!active(s)) return;
   if(rights?.version!==1 || rights.needsLogin || !rights.number || rights.number!==s.number) {
     logout('端末を確認できませんでした。再ログインしてください。');
@@ -128,8 +171,66 @@ function permit(s,rights) {
     screen('permission');
     return;
   }
-  screen('chat');
-  select('', '管理者全体');
+  const ticket=random(32);
+  const credential={...s,proof:ticket};
+  const result=await mobile(credential,'enroll',{token:s.token});
+  if(!result?.ok)throw Error('自動ログインを設定できませんでした。');
+  if(!active(s)){void mobile(credential,'logout').catch(()=>{});return;}
+  s.proof=ticket;
+  try{
+    const change=random(12);
+    save(changeKey,change);
+    await writeSaved({id:s.id,proof:ticket,change});
+    if(!active(s))return;
+    s.change=change;
+  }catch{
+    if(active(s))s.temporary=true;
+  }
+  if(!active(s))return;
+  clearTimeout(expiry);
+  s.deadline=Infinity;
+  const token=s.token;
+  s.token='';
+  void call('logoutCurrentSession',token).catch(()=>{});
+  beginChat(s);
+}
+async function restore(){
+  if(session||$('open').disabled||document.hidden)return;
+  const stamp=++generation;
+  $('open').disabled=true;
+  $('open').textContent='確認中…';
+  try{
+    const item=await readSaved();
+    if(stamp!==generation||!item || !format.test(item.id) || !/^[0-9a-f]{64}$/.test(item.proof) ||
+       !item.change || localStorage.getItem(changeKey)!==item.change) return;
+    const s={...item,context:device(item.id),deadline:Infinity,drafts:new Map(),members:[]};
+    $('identity').value=item.id;
+    $('error').textContent='';
+    screen('resuming');
+    try{
+      const result=await mobile(s,'status');
+      if(stamp!==generation)return;
+      if(!result?.ok)throw Error('再ログインが必要です。');
+      if(localStorage.getItem(changeKey)!==item.change){clearSession();return;}
+      session=s;
+      beginChat(s);
+    }catch(e){
+      if(stamp!==generation)return;
+      if(authFailure(e)){
+        void forgetSaved(item.proof).catch(()=>{});
+        clearSession(e.message);
+      }else{
+        clearSession('接続できません。通信環境を確認して再読み込みしてください。');
+      }
+    }
+  }catch{
+    if(stamp===generation)clearSession('端末の保存領域を確認できません。');
+  }finally{
+    if(stamp===generation||!session){
+      $('open').disabled=false;
+      $('open').textContent='チャットを開く';
+    }
+  }
 }
 $('login').onsubmit=async e=>{
   e.preventDefault();
@@ -151,11 +252,11 @@ $('login').onsubmit=async e=>{
     if(!result?.ok||!result.token||result.role==='audit') throw Error('管理者としてログインできませんでした。');
     if(ticket!==generation){ void call('logoutCurrentSession',result.token).catch(()=>{});return; }
     const duration=Math.min(1800,Number(result.expiresIn)||1800)*1000;
-    session={id,token:result.token,number:result.staffAccess?.number,deadline:started+duration,drafts:new Map(),members:[]};
+    session={id,context,token:result.token,number:result.staffAccess?.number,deadline:started+duration,drafts:new Map(),members:[]};
     try{ save(savedKey,id); }catch{}
     $('identity').value=id;
     expiry=setTimeout(()=>logout('有効期限が切れました。再ログインしてください。'),Math.max(0,session.deadline-Date.now()));
-    permit(session,result.staffAccess);
+    await permit(session,result.staffAccess);
   } catch(error) {
     if(ticket===generation) logout(error.message);
   } finally { $('open').disabled=false; $('open').textContent='チャットを開く'; }
@@ -169,7 +270,7 @@ $('check').onclick=async()=>{
     checkAccess ||= bridge(true);
     const result=await checkAccess('staffOwnerDesk',{operation:'status'},s.token);
     if(!active(s)) return;
-    permit(s,result);
+    await permit(s,result);
     if(session===s&&!room) $('notice').textContent='まだ承認されていません。';
   }catch(e){fail(s,e);}
   finally{if(session===s) $('check').disabled=false;}
@@ -228,7 +329,7 @@ async function refresh(older=false){
   try{
     const options={room:r.id,limit:50};
     if(older)options.beforeRow=r.cursor;
-    const data=await call('getStaffChatMessages',s.token,s.id,options);
+    const data=await mobile(s,'read',options);
     if(!active(s)||r!==room)return;
     if(data.room!==r.id||!Array.isArray(data.messages))throw Error('トークを確認できませんでした。');
     if(!older){
@@ -245,11 +346,11 @@ async function refresh(older=false){
     }
     if(older||!r.extended)r.cursor=data.nextCursor;
     $('older').hidden=!Number.isSafeInteger(r.cursor);
-    $('status').textContent=r.warning||'';
+    $('status').textContent=r.warning||(s.temporary?'端末に保存できないため、今回は自動ログインが無効です。':'');
     paint(r,older);
     const ids=data.messages.filter(m=>m.unread&&!m.own).map(m=>m.id);
     if(ids.length&&!document.hidden&&!$('picker').open){
-      void call('markStaffChatRead',ids,s.id,s.token).catch(e=>{if(room===r)fail(s,e);});
+      void mobile(s,'seen',{ids}).catch(e=>{if(room===r)fail(s,e);});
     }
   }catch(e){if(room===r)fail(s,e);}
   finally{
@@ -310,7 +411,7 @@ $('compose').onsubmit=async e=>{
   s.sending=true;
   updateInput();
   try{
-    const response=await call('sendStaffChatMessage',draft.trim(),s.token,s.id,r.id);
+    const response=await mobile(s,'send',{message:draft.trim(),room:r.id});
     if(!active(s)||room!==r)return;
     if(!response?.ok) throw Error('送信を確認できませんでした。');
     if(input.value===draft)input.value='';
@@ -336,10 +437,23 @@ function fit(){
 visualViewport?.addEventListener('resize',fit);
 visualViewport?.addEventListener('scroll',fit);
 fit();
-window.addEventListener('pagehide',()=>logout());
+window.addEventListener('pagehide',()=>clearSession());
+window.addEventListener('pageshow',e=>{if(e.persisted)void restore();});
+window.addEventListener('storage',e=>{
+  if(e.key===changeKey||e.key===null){
+    if(session?.proof||!$('resuming').hidden)clearSession();
+  }
+});
 document.addEventListener('visibilitychange',()=>{
   clearTimeout(polling);
-  if(!document.hidden&&active(session)&&room)void refresh();
+  if(document.hidden)return;
+  if(session?.change&&localStorage.getItem(changeKey)!==session.change){clearSession();return;}
+  if(active(session)&&room)void refresh();
+  else if(!session&&!$('password').value)void restore();
 });
-window.addEventListener('online',()=>refresh());
+window.addEventListener('online',()=>{
+  if(room)void refresh();
+  else if(!session&&!$('password').value)void restore();
+});
+void restore();
 })();
