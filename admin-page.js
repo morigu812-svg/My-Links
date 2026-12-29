@@ -1935,7 +1935,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
   async function showYouTube(url,controller,runScript,historyMove){
-    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems}=await import('./browser-youtube.js?v=4');
+    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems}=await import('./browser-youtube.js?v=5');
     const route=youtubeRoute(url);
     if(!route)return false;
     const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -1958,9 +1958,9 @@ function watchSessionExpiry(deadline, onExpired) {
     setLoading(false);
     if(!route.catalog)return true;
     if(historyMove&&cached?.catalog===route.catalog){
-      render(cached.items,cached.fromWeb);
+      render(cached.items,cached.fromWeb,'',cached.source);
     }else{
-      let items=[],fromWeb=false,issue='',canSearch=true;
+      let items=[],fromWeb=false,issue='',canSearch=true,source='';
       function report(error){
         const message=String(error?.message||'');
         if(/管理者ログイン|ログインし直|パスワード認証/.test(message)){
@@ -1970,14 +1970,31 @@ function watchSessionExpiry(deadline, onExpired) {
         }else issue='検索先に接続できませんでした';
       }
       try{
-        const response=await pageRequest(new URL(route.catalog),false,controller.signal);
+        const catalog=new URL(route.catalog);
+        if(query&&catalog.pathname==='/results'){
+          catalog.searchParams.set('hl','ja');
+          catalog.searchParams.set('gl','JP');
+          catalog.searchParams.set('app','desktop');
+        }
+        const response=await pageRequest(catalog,false,controller.signal);
         if(stale())return true;
         const base=new URL(response.base||route.catalog);
-        // GAS removes the query from base. Only accept results from the requested page.
-        if(youtubeRoute(base)&&base.pathname===new URL(route.catalog).pathname&&typeof response.html==='string'){
-          items=youtubeItems(response.html);
-        }
-      }catch(error){report(error);}
+        // Only describe the response shape. Do not expose remote HTML, cookies or redirect URLs.
+        if(!youtubeRoute(base)||base.pathname!==catalog.pathname){
+          source='YouTube の検索ページから別のページに転送されました。';
+        }else if(typeof response.html==='string'){
+          const html=response.html;
+          items=youtubeItems(html);
+          const found=items.filter(item=>item.id).length;
+          const kind=found?'動画 '+found+' 件':/captcha|unusual traffic|ロボットではない/.test(html)&&!html.includes('ytInitialData')?'確認ページ':
+            !html.includes('ytInitialData')?'初期データなし':/videoRenderer|videoWithContextRenderer|lockupViewModel/.test(html)?'未対応の動画データ':'動画データなし';
+          source='YouTube 検索 ・ '+kind+'（'+html.length.toLocaleString('ja-JP')+' 文字）';
+        }else source='YouTube 検索 ・ HTML なし';
+      }catch(error){
+        report(error);
+        const status=String(error?.message||'').match(/HTTP (\d{3})\b/);
+        source='YouTube 検索 ・ '+(status?status[0]:/5MB/.test(error?.message)?'ページが5MBを超えました':issue);
+      }
       if(stale())return true;
       // A successful HTTP response can contain only the YouTube app shell.
       // Preserve real video results, and never forward account URLs, filters or tokens.
@@ -1995,8 +2012,8 @@ function watchSessionExpiry(deadline, onExpired) {
         }catch(error){report(error);}
       }
       if(stale())return true;
-      render(items,fromWeb,issue);
-      if(items.length)currentTab.searchPage={catalog:route.catalog,items,fromWeb};
+      render(items,fromWeb,issue,source);
+      if(items.length)currentTab.searchPage={catalog:route.catalog,items,fromWeb,source};
     }
     if(!stale()&&activeVisit?.scroll!=null)reader.scrollTop=activeVisit.scroll;
     return true;

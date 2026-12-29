@@ -235,7 +235,7 @@ const root = path.resolve(__dirname, '../..');
     await page.fill('#readerWebQuery','月 & NASA');
     await page.press('#readerWebQuery','Enter');
     await page.waitForSelector('.lb-yt-grid a');
-    assert.equal(requests.at(-1)[0],'https://www.youtube.com/results?search_query=%E6%9C%88+%26+NASA');
+    assert.equal(requests.at(-1)[0],'https://www.youtube.com/results?search_query=%E6%9C%88+%26+NASA&hl=ja&gl=JP&app=desktop');
     assert.equal(await page.locator('.lb-yt-grid strong').textContent(),'Moon <em>test</em>');
     assert.equal(await page.locator('.lb-yt-grid em,.lb-source-runner').count(),0);
     const ytCount=requests.length;
@@ -259,7 +259,7 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await page.locator('.lb-yt-grid a').count(),1);
     assert.equal(await page.getAttribute('.lb-yt-grid a','href'),'https://www.youtube.com/watch?v=M7lc1UVf-VE');
     assert.deepEqual(requests.slice(-2).map(args=>args[0]),[
-      'https://www.youtube.com/results?search_query=NASA',
+      'https://www.youtube.com/results?search_query=NASA&hl=ja&gl=JP&app=desktop',
       'https://search.yahoo.co.jp/search?p=NASA+site%3Ayoutube.com%2Fwatch'
     ]);
     const searchAgain=async query=>{
@@ -270,11 +270,13 @@ const root = path.resolve(__dirname, '../..');
     await page.getByText('動画が見つかりませんでした').waitFor();
     assert.equal(await page.getAttribute('.lb-yt-empty a','href'),'https://www.youtube.com/results?search_query=no+matches');
     await searchAgain('busy');
-    await page.getByText('検索が混み合っています').waitFor();
-    assert.equal(requests.at(-1)[0],'https://www.youtube.com/results?search_query=busy');
+    await page.getByText('検索が混み合っています',{exact:true}).waitFor();
+    assert.equal(requests.at(-1)[0],'https://www.youtube.com/results?search_query=busy&hl=ja&gl=JP&app=desktop');
     await searchAgain('error');
     await page.getByText('Yahoo! JAPANで見つかったYouTube動画').waitFor();
     assert.equal(await page.locator('.lb-yt-grid a').count(),1);
+    await page.locator('.lb-youtube summary').click();
+    await page.getByText('YouTube 検索 ・ HTTP 403').waitFor();
     for(let i=0;i<5;i++){
       await page.click('#browsePrev');
       if(i!==4)await page.locator('.lb-youtube [role="status"]').waitFor({state:'attached'});

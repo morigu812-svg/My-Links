@@ -241,7 +241,15 @@ export function youtubeView(url,route,form,runScript,signal,items=[]){
   function searchingWeb(){
     status.textContent='Yahoo! JAPANでYouTubeの動画を探しています…';
   }
-  function render(items,fromWeb=false,issue=''){
+  function render(items,fromWeb=false,issue='',source=''){
+    if(query&&source){
+      const details=element('details');
+      details.style.cssText='font-size:13px;margin:6px 0;color:var(--yt-muted)';
+      const summary=element('summary','検索元 ・ '+(fromWeb?'Yahoo! JAPAN':'YouTube')+' ・ '+items.filter(x=>x.id).length+' 件');
+      summary.style.cursor='pointer';
+      details.append(summary,element('div',source));
+      body.insertBefore(details,status);
+    }
     if(!items.length){
       const isHome=url.pathname==='/';
       status.className='lb-yt-empty';
