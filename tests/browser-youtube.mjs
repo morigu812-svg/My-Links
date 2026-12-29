@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {youtubeRoute,youtubeItems} from '../browser-youtube.js';
+
+const route=address=>youtubeRoute(new URL(address));
+const id='M7lc1UVf-VE',base='https://www.youtube.com';
+for(const url of ['https://youtube.com/watch?v='+id, 'https://m.youtube.com/shorts/'+id,
+  'https://youtu.be/'+id,'https://www.youtube-nocookie.com/embed/'+id,
+  'https://music.youtube.com/watch?v='+id,base+'/live/'+id]){
+  assert.equal(route(url).frame,base+'/embed/'+id+'?playsinline=1');
+}
+assert.equal(route('https://youtu.be/'+id+'?si=unused&t=1h2m3s').frame,base+'/embed/'+id+'?playsinline=1&start=3723');
+assert.equal(route(base+'/watch?v='+id+'&list=PL_a-2&end=50#t=40').frame,base+'/embed/'+id+'?playsinline=1&list=PL_a-2&start=40&end=50');
+for(const path of ['/playlist','/embed/videoseries']){
+  assert.equal(route(base+path+'?list=PL_a-2').frame,base+'/embed/videoseries?playsinline=1&list=PL_a-2');
+}
+for(const url of ['https://youtube.com.example.org','https://notyoutube.com','https://a@youtube.com/',
+  'https://youtube.com:8443','http://youtube.com/','https://untrusted.youtube.com/'])assert.equal(route(url),null);
+for(const path of ['/watch?v=bad','/signin?next=abc','/feed/history','/embed/foo%2Fbar','/playlist?list=abc%26bad'])assert.deepEqual(route(base+path),{});
+assert.equal(route(base+'/?si=ignored').catalog,base+'/');
+assert.equal(route(base+'/results?search_query=a%26b&token=ignore#ignored').catalog,base+'/results?search_query=a%26b');
+assert.equal(route(base+'/@NASA/videos?private=1').catalog,base+'/@NASA/videos');
+const title='Test } " { <img src=x onerror=alert(1)>';
+const video={videoRenderer:{videoId:id,title:{runs:[{text:title}]},ownerText:{simpleText:'NASA'}}};
+const data={contents:{section:[video,video,{videoRenderer:{videoId:'javascript:bad',title:{simpleText:'bad'}}},
+  {shortsLockupViewModel:{onTap:{innertubeCommand:{reelWatchEndpoint:{videoId:'abcdefghijk'}}},overlayMetadata:{primaryText:{content:'Short'}}}},
+  {lockupViewModel:{contentId:'_1234567890',metadata:{lockupMetadataViewModel:{title:{content:'Live'}}}}},
+  {playlistRenderer:{playlistId:'PL1234',title:{simpleText:'Playlist'}}},
+  {channelRenderer:{channelId:'UCabcdefghijklmnopqrstuv',title:{simpleText:'Channel'}}}
+]}};
+for(const prefix of ['var ytInitialData = ','window["ytInitialData"]=']){
+  const items=youtubeItems('<script>'+prefix+JSON.stringify(data)+';throw Error()</script>');
+  assert.equal(items.length,5);
+  assert.deepEqual(items[0],{href:base+'/watch?v='+id,title,id,author:'NASA'});
+  assert.deepEqual(items.map(x=>x.title),[title,'Short','Live','Playlist','Channel']);
+}
+for(const s of ['','<script>alert(1)</script>','ytInitialData = {broken}', 'ytInitialData={"contents":'])assert.deepEqual(youtubeItems(s),[]);
+console.log('PASS YouTube URL routing, isolation, timestamps, public catalog and malformed responses');

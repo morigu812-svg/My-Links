@@ -108,6 +108,10 @@ const root = path.resolve(__dirname, '../..');
           if(args[0].endsWith('/styled'))return this.done({base:'https://www.example.org/docs/article',html:${JSON.stringify(styled)},host:'www.example.org'});
           await captureRequest(args);
           const target=new URL(args[0]);
+          if(target.hostname==='www.youtube.com'){
+            const contents=target.pathname==='/results'?[{videoRenderer:{videoId:'M7lc1UVf-VE',title:{simpleText:'Moon <em>test</em>'}}}]:[];
+            return this.done({base:target.origin+target.pathname,host:target.hostname,html:'var ytInitialData = '+JSON.stringify({contents})+';'});
+          }
           if(target.hostname==='www.yahoo.co.jp'){
             return this.done({base:target.href,host:target.hostname,html:'<form><input name="p"><button type="submit">検索</button></form><h1>Yahoo! JAPAN</h1>'});
           }
@@ -211,6 +215,54 @@ const root = path.resolve(__dirname, '../..');
     assert.ok(await page.isHidden('#browsePanel'));
     await page.click('#sideBrowsing');
     assert.equal(await page.inputValue('#browseMode'),'source');
+    // YouTube never executes a fetched page or sends a watch URL to GAS.
+    const ytRequests=[];
+    await page.route('https://www.youtube.com/embed/**',route=>{
+      ytRequests.push([route.request().url(),route.request().headers().referer]);
+      return route.fulfill({contentType:'text/html',body:'<p>Embedded player</p>'});
+    });
+    await page.fill('#browseAddress','youtube.com');
+    await page.press('#browseAddress','Enter');
+    await page.waitForSelector('.lb-youtube #readerWebQuery');
+    await page.fill('#readerWebQuery','月 & NASA');
+    await page.press('#readerWebQuery','Enter');
+    await page.waitForSelector('.lb-yt-grid a');
+    assert.equal(requests.at(-1)[0],'https://www.youtube.com/results?search_query=%E6%9C%88+%26+NASA');
+    assert.equal(await page.locator('.lb-yt-grid strong').textContent(),'Moon <em>test</em>');
+    assert.equal(await page.locator('.lb-yt-grid em,.lb-source-runner').count(),0);
+    const ytCount=requests.length;
+    await page.click('.lb-yt-grid a');
+    await page.frameLocator('.lb-yt-player iframe').getByText('Embedded player').waitFor();
+    assert.deepEqual(ytRequests,[['https://www.youtube.com/embed/M7lc1UVf-VE?playsinline=1','https://admin-scroll.test/']]);
+    assert.equal(await page.getAttribute('.lb-yt-bar a:last-child','href'),'https://www.youtube.com/watch?v=M7lc1UVf-VE');
+    assert.equal(await page.getAttribute('.lb-yt-bar a:last-child','rel'),'noopener noreferrer');
+    await reopen();
+    await page.waitForSelector('.lb-yt-player button');
+    assert.equal(await page.locator('.lb-yt-player iframe').count(),0);
+    await page.click('#browsePrev');
+    await page.waitForSelector('.lb-yt-grid a');
+    assert.equal(requests.length,ytCount);
+    await page.click('#browsePrev');
+    await page.waitForSelector('.lb-youtube');
+    await page.click('#browsePrev');
+    await page.waitForSelector('#runOnFetch');
+    await page.uncheck('#runOnFetch');
+    await page.fill('#browseAddress','youtu.be/M7lc1UVf-VE?t=1m5s');
+    await page.press('#browseAddress','Enter');
+    await page.waitForSelector('.lb-yt-player button');
+    assert.equal(ytRequests.length,1);
+    await page.click('.lb-yt-player button');
+    await page.frameLocator('.lb-yt-player iframe').getByText('Embedded player').waitFor();
+    for(const [width,height] of [[320,640],[768,1024],[1366,768]]){
+      await page.setViewportSize({width,height});
+      const box=await page.locator('.lb-yt-player iframe').boundingBox();
+      assert.ok(box.width>=200&&box.height>=200&&box.x>=0&&box.x+box.width<=width);
+    }
+    assert.equal(ytRequests[1][0],'https://www.youtube.com/embed/M7lc1UVf-VE?playsinline=1&start=65');
+    await page.click('#browsePrev');
+    await page.check('#runOnFetch');
+    requests.length=0;
+    console.log('PASS YouTube catalog, player handoff, referrer, suspend and navigation');
     await page.setViewportSize({width:390,height:844});
     await page.fill('#browseAddress','example.org/long');
     await page.press('#browseAddress','Enter');
@@ -228,6 +280,9 @@ const root = path.resolve(__dirname, '../..');
     const pill=await page.locator('#browseCompact').boundingBox();
     assert.ok(pill.height<40&&Math.abs(pill.x+pill.width/2-195)<2);
     await reopen();
+    await longFrame.locator('body').evaluate(async()=>{
+      for(let n=0;n<60&&scrollY!==300;n++)await new Promise(r=>requestAnimationFrame(r));
+    });
     assert.equal(await longFrame.locator('body').evaluate(()=>scrollY),300);
     await scrollInFrame(284);
     await collapsed(false);

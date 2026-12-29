@@ -640,7 +640,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   runOnFetch.addEventListener('change',()=>setScriptPreference(runOnFetch.checked));
   let reading,currentTab=null,ownFullscreen=false;
-  let activeVisit,sendToPage,pageTools,siteSearch;
+  let activeVisit,sendToPage,pageTools,siteSearch,suspendPlayer;
   const findForm=$('browseFindForm'),findTerm=$('browseFindText'),findMode=$('browseFindMode');
   let findTimer,findIndex=0,findId=0;
   function matches({id,index,total}){
@@ -823,6 +823,7 @@ function watchSessionExpiry(deadline, onExpired) {
     menu(false);shrinkDock(false);
     rememberScroll();
     currentTab.top=reader.scrollTop;
+    suspendPlayer?.();
     if(!loadingView.hidden){
       // Never start third-party code for a page closed before it arrived.
       currentTab.pending=currentEntry()?.url;
@@ -849,7 +850,11 @@ function watchSessionExpiry(deadline, onExpired) {
     else{
       if(top!=null)reader.scrollTop=top;
       if(restart)startSourceScript();
-      else sendToPage?.({type:'tabHidden',hidden:false});
+      else if(sendToPage){
+        sendToPage({type:'tabHidden',hidden:false});
+        // Closing the dialog can reset the frame's scroll position in Chromium.
+        if(activeVisit?.scroll!=null)restoreVisit(activeVisit);
+      }
     }
     if(compact.matches||!reader.hidden)$('browseClose').focus({preventScroll:true});
     else addressField.focus();
@@ -929,7 +934,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const browserChanges=new MutationObserver(updateTools);
   browserChanges.observe(reader,{attributes:true,attributeFilter:['hidden']});
   function resetReader(){
-    closeFind();siteSearch=null;
+    closeFind();siteSearch=null;suspendPlayer=null;
     rememberScroll();
     activeVisit=null;
     shrinkDock(false);
@@ -1630,6 +1635,7 @@ function watchSessionExpiry(deadline, onExpired) {
   };
   let resumeAfterHide=false;
   window.addEventListener('pagehide',event=>{
+    suspendPlayer?.();
     resumeAfterHide=event.persisted&&!!reader.querySelector('.lb-source-runner');
     stopSourceScript();
   });
@@ -1904,6 +1910,48 @@ function watchSessionExpiry(deadline, onExpired) {
     image.src=target.href;
     view.append(image);reader.replaceChildren(view);reader.hidden=false;
   }
+  const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
+  const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
+  async function showYouTube(url,controller,runScript,historyMove){
+    const {youtubeRoute,youtubeView,youtubeItems}=await import('./browser-youtube.js?v=1');
+    const route=youtubeRoute(url);
+    if(!route)return false;
+    const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
+    const stale=()=>controller.signal.aborted||!owner||currentTab?.owner!==owner||adminSession.getItem(ADMIN_TOKEN_KEY)!==owner;
+    if(stale())return true;
+    const form=searchForm(url,youtubeSearch);
+    form.querySelector('label').textContent='YouTubeで検索';
+    const {view,render,suspend}=youtubeView(url,route,form,runScript);
+    suspendPlayer=suspend;
+    const wrap=document.createElement('div');
+    wrap.append(view);
+    reader.replaceChildren(wrap);
+    reader.hidden=false;
+    reader.scrollTop=0;
+    const query=url.searchParams.get('search_query')?.trim();
+    currentTab.title=query?query+' – YouTube':'YouTube';
+    original.href=url.href;original.hidden=false;
+    browseStatus.textContent='';
+    setLoading(false);
+    if(!route.catalog)return true;
+    const cached=currentTab.searchPage;
+    if(historyMove&&cached?.catalog===route.catalog){
+      render(cached.items);
+    }else{
+      try{
+        const response=await pageRequest(new URL(route.catalog),false,controller.signal);
+        if(stale())return true;
+        const base=new URL(response.base||route.catalog);
+        const items=youtubeRoute(base)&&typeof response.html==='string'?youtubeItems(response.html):[];
+        render(items);
+        if(items.length)currentTab.searchPage={catalog:route.catalog,items};
+      }catch{
+        if(!stale())render([]);
+      }
+    }
+    if(!stale()&&activeVisit?.scroll!=null)reader.scrollTop=activeVisit.scroll;
+    return true;
+  }
   async function readWebsite(target,remember=true){
     const runScript=browseMode.value==='source'&&runOnFetch.checked;
     if(!currentTab)return;
@@ -1944,10 +1992,15 @@ function watchSessionExpiry(deadline, onExpired) {
     const token=adminSession.getItem(ADMIN_TOKEN_KEY);
     browseStatus.textContent=results?engine.name+'で検索しています…':runScript?'HTMLを取得後にJavaScriptを実行します…':'GASでHTMLを取得しています…';
     try{
+      if(youtubeHost(target)&&await showYouTube(new URL(displayUrl),controller,runScript,!remember))return;
       const modules=results?null:loadPreviewModules();
       const result=await pageRequest(target,!remember,controller.signal);
       if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
       if(typeof result?.html!=='string'||!result.html.trim())throw Error('HTMLが空です。');
+      if(!results&&result.base){
+        const finalUrl=new URL(result.base,target.href);
+        if(youtubeHost(finalUrl)&&await showYouTube(finalUrl,controller,runScript,false))return;
+      }
       if(results)tabIcon(new URL(webAddress(result.base,target.href)||target.href),
         !result.mime||/^(?:text\/html|application\/xhtml\+xml)$/.test(result.mime)?result.html:'');
       if(results&&engine!==searchEngine(new URL(result.base||target.href))){

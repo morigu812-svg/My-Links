@@ -391,3 +391,23 @@ html body #browsePanel #browseFindMode{width:102px}
   html body #browsePanel #browseFindForm #browseFindMode{width:94px;padding-inline:5px}
   html body #browsePanel #browseFindForm #browseFindText{font-size:16px;margin-left:4px;max-width:none}
 }
+
+/* YouTube inside the browsing dialog */
+#browseReader .lb-youtube{box-sizing:border-box;max-width:1160px;margin:auto;padding:16px clamp(12px,3vw,32px) 32px;background:var(--paper)!important;color:var(--text)!important}
+#browseReader .lb-youtube .lb-yt-bar,#browseReader .lb-youtube nav{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#browseReader .lb-youtube .lb-yt-bar{justify-content:space-between}
+#browseReader .lb-youtube a{color:var(--text)!important;text-decoration:none;overflow-wrap:anywhere}
+#browseReader .lb-youtube .lb-yt-bar a:first-child{font:700 20px/1.4 system-ui;letter-spacing:-.6px}
+#browseReader .lb-youtube .lb-yt-bar a:last-child,#browseReader .lb-youtube nav a{padding:10px 13px;border-radius:18px;background:var(--surface)!important;font:600 13px/1.4 system-ui}
+#browseReader .lb-youtube .lb-yt-bar a:last-child{color:var(--blue)!important}
+#browseReader .lb-youtube form.lb-web-search{padding:16px 0}
+#browseReader .lb-youtube nav{justify-content:center}
+#browseReader .lb-youtube p{font:14px/1.65 system-ui;text-align:center;margin:16px auto;max-width:600px}
+#browseReader .lb-youtube .lb-yt-player{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;width:100%;max-width:1000px;aspect-ratio:16/9;min-height:200px;margin:auto;border-radius:14px;overflow:hidden;background:#101114}
+#browseReader .lb-youtube .lb-yt-player iframe{display:block;width:100%;height:100%;min-height:200px;margin:0;border:0;position:static}
+#browseReader .lb-youtube .lb-yt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(236px,100%),1fr));gap:24px 16px;margin-top:20px}
+#browseReader .lb-yt-grid a{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:480px}
+#browseReader .lb-yt-grid img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:var(--surface)}
+#browseReader .lb-yt-grid strong{font:600 15px/1.45 system-ui}
+#browseReader .lb-yt-grid a:hover strong{text-decoration:underline}
+#browseReader .lb-yt-grid small{font:13px/1.4 system-ui;opacity:.8}
