@@ -235,7 +235,7 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil((async function () {
     var keys=await caches.keys(),current=await caches.open(STATIC_CACHE);
-    // The existing admin shell imports these versioned browser assets.
+    // Refresh browser assets after removing the official embedded player.
     if(current.delete)for(const asset of ['./browser-youtube.js?v=6','./ui-admin-settings.css?v=youtube6','./admin-page.js?v=youtube6']){
       await current.delete(new URL(asset,self.location.href).href);
     }

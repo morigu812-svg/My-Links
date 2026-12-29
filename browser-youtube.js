@@ -235,37 +235,6 @@ function playerControls(){
   return {panel,update,bind};
 }
 
-function connectYouTube(frame,controls,signal){
-  const post=data=>frame.contentWindow?.postMessage(JSON.stringify({...data,id:1,channel:'widget'}),site);
-  const command=(func,...args)=>post({event:'command',func,args});
-  controls.bind(command);
-  let timer,attempts=0,ready=false;
-  function listen(){
-    clearTimeout(timer);
-    if(ready||signal.aborted)return;
-    post({event:'listening'});
-    if(++attempts<32)timer=setTimeout(listen,500);
-  }
-  signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
-  window.addEventListener('message',event=>{
-    if(event.source!==frame.contentWindow||event.origin!==site||typeof event.data!=='string')return;
-    let msg;
-    try{msg=JSON.parse(event.data)}catch{return}
-    if(msg?.event==='onReady'){
-      if(ready)return;
-      ready=true;clearTimeout(timer);
-      command('addEventListener','onStateChange');
-      controls.panel.hidden=false;
-    }else if(msg?.event==='onStateChange'){
-      controls.update({playerState:msg.info});
-    }else if((msg?.event==='initialDelivery'||msg?.event==='infoDelivery')&&msg.info){
-      controls.update(msg.info);
-    }
-  },{signal});
-  frame.addEventListener('load',listen,{signal});
-  timer=setTimeout(listen,500);
-}
-
 // The stream endpoint may return an empty 429 or an HTML 503. Preserve HTTP
 // status even when there's no JSON. Share the service's cooldown across players.
 let nextMp4Request=0;
@@ -337,7 +306,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
   const main=element('div'),side=element('div'),holder=element('div'),status=element('span');
   body.classList.add('lb-yt-watch');side.className='lb-yt-grid';
   const item=items.find(x=>x.id===route.id);
-  const load=element('button','公式プレーヤーを読み込む');
+  const load=element('button','MP4を読み込む');
   load.type='button';load.className='primary';
   holder.className='lb-yt-player';
   const actions=element('div');actions.className='lb-yt-options';
@@ -355,36 +324,21 @@ function watchPage(body,route,runScript,signal,items,url,files){
   body.append(main);
   for(const other of items)if(other.id&&other.id!==route.id)side.append(card(other));
   if(side.childElementCount)body.append(side);else body.classList.add('solo');
-  function mount(){
-    if(signal.aborted)return;
-    disconnect();
-    session=new AbortController();
-    const player=element('iframe');
-    player.title='YouTube 動画プレーヤー';
-    player.referrerPolicy='strict-origin-when-cross-origin';
-    player.allow='autoplay; fullscreen; encrypted-media; picture-in-picture; web-share';
-    player.allowFullscreen=true;
-    const src=new URL(route.frame);
-    if(location.protocol==='https:'){
-      src.searchParams.set('enablejsapi','1');
-      src.searchParams.set('origin',location.origin);
-      connectYouTube(player,controls,session.signal);
-    }
-    player.src=src.href;
-    holder.replaceChildren(player);
-  }
   // Files selected by the viewer stay with this browser tab, never in storage or GAS.
   const id=route.id;
   const source=element('div'),choose=element('input'),attach=element('button','端末のMP4を選ぶ');
-  const remove=element('button','YouTubeに戻す'),note=element('span');
+  const remove=element('button','動画のMP4に戻す'),note=element('span');
   const mode=element('select');
   mode.setAttribute('aria-label','再生方式と画質');
-  for(const [value,text] of [['360p','MP4 360p'],['720p','MP4 720p'],['auto','MP4 自動'],['official','YouTube 公式']]){
+  for(const [value,text] of [['360p','MP4 360p'],['720p','MP4 720p'],['auto','MP4 自動']]){
     mode.add(new Option(text,value));
   }
   mode.style.cssText='width:auto;max-width:100%;height:36px;padding:0 10px;border:0;border-radius:18px;background:var(--yt-chip);color:var(--yt-fg);font:600 13px system-ui';
-  function official(reason=''){
-    mode.value='official';note.textContent=reason;mount();
+  function playbackError(reason){
+    disconnect();
+    note.textContent=reason;
+    load.textContent='MP4の取得を再試行';
+    holder.append(load);
   }
   // Keep signed URLs in memory only for this open player. Never cache them in history.
   let playbackClient,catalog,obtained=0;
@@ -397,7 +351,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
     const quality=mode.value;
     const fallback=(reason='MP4の取得がタイムアウトしました。')=>{
       if(active.aborted)return;
-      official(reason+'公式プレーヤーに切り替えました。');
+      playbackError(reason);
     };
     note.textContent='';
     const loading=element('span','MP4を読み込んでいます…');
@@ -450,7 +404,6 @@ function watchPage(body,route,runScript,signal,items,url,files){
     }
   }
   function selectMode(){
-    if(mode.value==='official'){official();return}
     const current=holder.querySelector('video');
     stream(current?.currentTime,!!current&&!current.paused&&!current.ended,!!current?.muted);
   }
@@ -464,7 +417,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
   remove.onclick=()=>{
     files.delete(id);
     remove.hidden=true;
-    mode.hidden=false;official();
+    mode.hidden=false;selectMode();
   };
   choose.onchange=()=>{
     const file=choose.files?.[0];
@@ -476,10 +429,10 @@ function watchPage(body,route,runScript,signal,items,url,files){
     files.set(id,file);
     startFile(file);
   };
-  if(id&&!new URL(route.frame).searchParams.has('list')){
+  if(id){
     source.append(mode,choose,attach,remove,note);
     main.append(source);
-  }else mode.value='official';
+  }else note.textContent='再生する動画を選択してください。';
   function startFile(file){
     disconnect();
     session=new AbortController();
@@ -490,7 +443,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
     playMedia({active,url,local:true,failed:()=>{
       if(active.aborted)return;
       files.delete(id);remove.hidden=true;mode.hidden=false;
-      if(runScript)official('このMP4を再生できないため、YouTubeに戻しました。');
+      if(runScript)playbackError('このMP4を再生できませんでした。');
       else suspend();
     }});
   }
@@ -577,11 +530,11 @@ function watchPage(body,route,runScript,signal,items,url,files){
   const hasFile=()=>source.parentElement===main&&files.has(id);
   const suspend=()=>{
     disconnect();catalog=null;
-    load.textContent=hasFile()?'端末のMP4を読み込む':mode.value==='official'?'公式プレーヤーを読み込む':'MP4を読み込む';
+    load.textContent=hasFile()?'端末のMP4を読み込む':'MP4を読み込む';
     holder.append(load);
   };
   load.onclick=()=>hasFile()?startFile(files.get(id)):selectMode();
-  if(hasFile())startFile(files.get(id));else if(runScript)selectMode();else suspend();
+  if(hasFile())startFile(files.get(id));else if(runScript&&id)selectMode();else suspend();
   return suspend;
 }
 
