@@ -1,3 +1,4 @@
+import {images} from './browser-page.js?v=2';
 import {names,aliases} from './assets/formats/languages.js?v=1';
 // Document previews share a single inert rendering path, including code carried
 // inside a page's JSON. No remote nodes, event handlers or styles are adopted.
@@ -43,11 +44,7 @@ function richText(html,base){
         const url=address(node.getAttribute('href'),base);
         if(url)dest=link('',url);
       }else if(tag==='img'&&!base.startsWith('file:')){
-        const src=address(node.getAttribute('src'),base);
-        if(src){
-          dest=element('img');dest.alt=node.getAttribute('alt')||'';
-          dest.loading='lazy';dest.referrerPolicy='no-referrer';dest.src=src;
-        }
+        dest=images.copy(node,base);
       }
       if(dest)parent.append(dest);
       append(node,dest||parent,depth+1);

@@ -650,7 +650,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const scope=reader.querySelector('.lb-source-code:not([hidden]),.lb-source-page:not([hidden])');
     const root=scope?.querySelector(':scope>div')?.shadowRoot||scope;
     if(!pageTools&&clear)return;
-    pageTools??=await import('./browser-page.js?v=1');
+    pageTools??=await import('./browser-page.js?v=2');
     if(id===findId)matches({id,...pageTools.findText(root,query,index,reader)});
   }
   function closeFind(){
@@ -1048,13 +1048,12 @@ function watchSessionExpiry(deadline, onExpired) {
         if(href){
           dest=document.createElement('a');dest.href=href;dest.rel='noopener noreferrer';
         }
-      }else if(node.tagName==='IMG'&&images<150){
-        const src=webAddress(node.getAttribute('data-src')||node.getAttribute('data-original')||node.getAttribute('src')||node.getAttribute('srcset')?.trim().split(/\s+/)[0],base);
-        if(!src)return;
+      }else if(node.tagName==='IMG'){
+        const photo=pageTools.images.copy(node,base);
+        if(!photo)return;
         images++;
-        dest=document.createElement('img');
-        dest.alt=node.getAttribute('alt')||'';dest.loading='lazy';dest.decoding='async';dest.referrerPolicy='no-referrer';
-        dest.src=src;
+        dest=photo.localName==='picture'?photo.querySelector('img'):photo;
+        parent.append(photo);
       }
       if(dest!==parent){
         for(const key of ['class','id','dir','lang','width','height','colspan','rowspan','role','aria-hidden','inert']){
@@ -1063,7 +1062,7 @@ function watchSessionExpiry(deadline, onExpired) {
         if(node.tagName==='DETAILS')dest.open=node.open;
         if(node.hasAttribute('style'))dest.style.cssText+=readerDeclarations(node.style,base);
         if(/^(left|center|right)$/i.test(node.getAttribute('align')))dest.style.textAlign=node.getAttribute('align');
-        parent.append(dest);
+        if(node.tagName!=='IMG')parent.append(dest);
       }
       for(const child of node.childNodes){
         if(limited&&count>maxNodes)break;
@@ -1287,7 +1286,8 @@ function watchSessionExpiry(deadline, onExpired) {
   const styledPages=new WeakMap();
   // Serialized into the opaque sandbox before the first remote script. No parent
   // storage, cookies, URL, DOM or credentials are copied into the frame.
-  function sourceEnvironment(searchKey,minimumText,watchVerticalScroll,transparentIntro,installPage,findText,address){
+  function sourceEnvironment(searchKey,minimumText,watchVerticalScroll,transparentIntro,installPage,findText,address,imageTools){
+    imageTools().watch();
     // Only this bootstrap owns the sending end. The sandbox cannot use an
     // ordinary window message to request a URL from the authenticated bridge.
     const channel=new MessageChannel();
@@ -1450,7 +1450,7 @@ function watchSessionExpiry(deadline, onExpired) {
       length>=1000?Math.min(480,Math.ceil(length*.16)):0;
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
       '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+
-      '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+')<\/script>'+(styledPages.get(wrap)||code.textContent);
+      '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     let deadline,loaded=false,events;
@@ -1610,13 +1610,13 @@ function watchSessionExpiry(deadline, onExpired) {
     // Only HTML documents are eligible for the opaque script sandbox.
     const file=result.mime&&!['text/html','application/xhtml+xml'].includes(result.mime);
     if(!file){
-      pageTools=await import('./browser-page.js?v=1');
+      pageTools=await import('./browser-page.js?v=2');
       if(controller.signal.aborted||reading!==controller)return;
     }
     if(file||/embeddedData|application\/(?:ld\+)?json|__NEXT_DATA__/i.test(result.html)){
       let parsedView;
       try{
-        const {documentView}=await import('./source-documents.js?v=1');
+        const {documentView}=await import('./source-documents.js?v=2');
         if(controller.signal.aborted)return;
         parsedView=documentView(result,new URL(address),controller.signal);
       }catch{/* Unknown page formats keep their original rendering path. */}
@@ -1728,7 +1728,7 @@ function watchSessionExpiry(deadline, onExpired) {
       const code=await readSourceFile(file);
       if(controller.signal.aborted)return;
       if(/\.(?:html?|xhtml|webarchive|txt)$/i.test(file.name))return showSource(code,file.name);
-      const {documentView}=await import('./source-documents.js?v=1');
+      const {documentView}=await import('./source-documents.js?v=2');
       if(controller.signal.aborted)return;
       const url=new URL('file:///'+encodeURIComponent(file.name));
       showDocument(code,documentView({html:code,mime:'text/plain'},url,controller.signal),file.name);
@@ -1784,7 +1784,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch(error){
       // Do not retry authorization failures, quota responses or HTTP denials.
       if(signal.aborted||!/GASからサイトに接続できませんでした|取得先が HTTP 50[0234] |HTMLが空です/.test(error.message))throw error;
-      const {readPublicPage}=await import('./browser-page.js?v=1');
+      const {readPublicPage}=await import('./browser-page.js?v=2');
       const result=await readPublicPage(url,signal).catch(()=>null);
       if(result)return result;
       throw error;

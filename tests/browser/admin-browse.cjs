@@ -63,6 +63,16 @@ const root = path.resolve(__dirname, '../..');
         <p style="height:1850px">Intro needle</p>
         <h2 id="part">Section NEEDLE</h2><a href="../features2">More</a><div style="height:1200px"></div></main>`},
       '/shell':{mime:'text/html',html:'<title>Catalog</title><nav><a href="/features">Docs</a><a href="javascript:bad()">bad</a></nav><form method="get" action="/search"><input type="search" name="q"><input type="hidden" name="secret"></form><main><div></div></main>'},
+      '/photos':{mime:'text/html',html:`<base href="/album/"><h1>Gallery</h1>
+        <picture><source media="(max-width: 700px)" data-srcset="phone.png 1x, retina.png 2x"><img id="size" src="wide.png"></picture>
+        <picture><source srcset="missing.png"><img id="backup" src="normal.png"></picture>
+        <img id="slow" src="retry.png">
+        <img id="lazy" class="lazyload" data-lazy="flower.png"><style>.lazyload{opacity:0}</style>
+        <img id="set" srcset="broken.png, full.png 2x">
+        <img id="bad" data-src="javascript:bad()" srcset="file:///secret 1x">
+        <script>setTimeout(()=>{const el=document.createElement("img");el.id="dynamic";document.body.append(el);el.dataset.src="later.png";const once=new Image();once.id="once";once.src="flaky.png";document.body.append(once)},50)</script>
+        ${'<img src="wide.png" width="2" height="2">'.repeat(152)}
+        <img id="last" src="last.png">`},
       '/features2':{mime:'text/html',html:'<h1>Second</h1>'},
       '/navigation':{mime:'text/html',html:'<header><button aria-label="Open menu" aria-expanded="false">Menu</button>'+
         '<nav style="display:none"><a href="/features2"><span>Docs</span><span>Learn more</span></a>'+
@@ -245,6 +255,57 @@ const root = path.resolve(__dirname, '../..');
         if(down?scrollY<1200:scrollY>50)throw Error('Unexpected scroll position '+scrollY);
       },lower);
     };
+    // Images use the original page base, including when the site's lazy loader is missing.
+    const photoRequests=new Map();
+    let flaky=true;
+    await page.route('https://example.org/album/**',r=>{
+      const name=new URL(r.request().url()).pathname.split('/').pop();
+      photoRequests.set(name,(photoRequests.get(name)||0)+1);
+      if(name==='flaky.png'&&photoRequests.get(name)===1)return r.abort();
+      if(name==='retry.png'&&flaky){flaky=false;return r.abort();}
+      if(['missing.png','broken.png'].includes(name))return r.fulfill({status:404,body:''});
+      return r.fulfill({contentType:'image/png',body:fs.readFileSync(path.join(root,'favicon.png'))});
+    });
+    const checkPhoto=async (scope,id,file)=>{
+      const image=scope.locator('img#'+id);
+      await image.scrollIntoViewIfNeeded();
+      await image.evaluate(async(el,name)=>{
+        for(let i=0;i<100;i++){
+          if(el.naturalWidth&&el.currentSrc.endsWith('/album/'+name)&&getComputedStyle(el).opacity!=='0'){
+            await el.decode();return;
+          }
+          await new Promise(resolve=>setTimeout(resolve,30));
+        }
+        throw Error(el.id+' failed: '+el.currentSrc+' '+el.naturalWidth+' '+el.className);
+      },file);
+    };
+    await page.setViewportSize({width:390,height:760});
+    await openLive('photos');
+    await checkPhoto(live,'size','phone.png');
+    await checkPhoto(live,'lazy','flower.png');
+    await checkPhoto(live,'dynamic','later.png');
+    await live.locator('#dynamic').evaluate(img=>img.dataset.src='changed.png');
+    await checkPhoto(live,'dynamic','changed.png');
+    await checkPhoto(live,'backup','normal.png');
+    await checkPhoto(live,'set','full.png');
+    await checkPhoto(live,'once','flaky.png');
+    assert.equal(photoRequests.get('flaky.png'),2);
+    await page.setViewportSize({width:1366,height:768});
+    await action('#sourceScript');
+    const preview=page.locator('#browseReader .lb-source-page');
+    await checkPhoto(preview,'size','wide.png');
+    await checkPhoto(preview,'backup','normal.png');
+    await checkPhoto(preview,'lazy','flower.png');
+    await checkPhoto(preview,'set','full.png');
+    await checkPhoto(preview,'last','last.png');
+    await checkPhoto(preview,'slow','retry.png');
+    assert.equal(await preview.locator('img[src^="javascript:"],img[srcset*="file:"]').count(),0);
+    await page.setViewportSize({width:390,height:760});
+    await checkPhoto(preview,'size','phone.png');
+    await action('#clearSource');
+    await page.check('#runOnFetch');
+    await page.setViewportSize({width:1366,height:768});
+    requests.length=0;
     await openLive('features');
     assert.equal(await page.innerText('#browseTitle'),'Docs & Help');
     assert.equal(await live.locator('body').evaluate(()=>window.initial),'https://example.org/other');

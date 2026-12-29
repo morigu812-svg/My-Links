@@ -1,3 +1,160 @@
+// Shared by the sanitized reader and the isolated live frame. The latter
+// receives this function as source, with no references to the admin page.
+export function imageTools(){
+  const srcKeys=['data-src','data-original','data-lazy-src','data-original-src','data-lazy','data-actualsrc','data-defer-src'];
+  const setKeys=['data-srcset','data-lazy-srcset','data-original-srcset','data-src-set'];
+  const first=(node,keys)=>keys.map(key=>node.getAttribute(key)?.trim()).find(Boolean);
+  const placeholder=raw=>!raw||/^(?:data:image\/|about:blank|#)|(?:placeholder|spacer|blank|transparent|loading|pixel)\.(?:gif|png|svg|webp|jpg)/i.test(raw);
+  function url(value,base){
+    if(!value||value.startsWith('#'))return '';
+    try{
+      const u=new URL(value,base);
+      if(u.username||u.password)return '';
+      if(u.protocol==='http:')u.protocol='https:';
+      if(u.protocol==='https:')return u.href;
+      if(/^data:image\/(?:png|gif|jpe?g|avif|webp);base64,[a-z0-9+/=]+$/i.test(value))return value;
+    }catch{}
+    return '';
+  }
+  function lazyURL(node,base){
+    const value=first(node,srcKeys);
+    return /^(?:true|false|auto|lazy|[01])$/i.test(value)?'':url(value,base);
+  }
+  // Commas in CDN paths and data URLs belong to the URL token.
+  function candidates(raw,base){
+    const result=[];
+    const tokens=/[^,\s]\S*/g;
+    let match;
+    while((match=tokens.exec(raw||''))){
+      const token=match[0];
+      let size='';
+      if(!token.endsWith(',')){
+        const start=tokens.lastIndex,comma=raw.indexOf(',',start);
+        tokens.lastIndex=comma<0?raw.length:comma+1;
+        size=raw.slice(start,comma<0?raw.length:comma).trim();
+      }
+      const href=url(token.replace(/,+$/,''),base);
+      if(href&&(!size||/^(?:\d+w|\d*\.?\d+x)$/.test(size)))result.push([href,size]);
+    }
+    return result;
+  }
+  const promoted=new WeakMap();
+  function prepare(node,base){
+    const lazySet=first(node,setKeys);
+    if(lazySet&&placeholder(node.getAttribute('srcset'))){
+      const set=candidates(lazySet,base).map(([src,size])=>size?src+' '+size:src).join(', ');
+      if(set)node.setAttribute('srcset',set);
+    }
+    if(!node.hasAttribute('sizes')&&node.dataset.sizes&&node.dataset.sizes!=='auto')node.sizes=node.dataset.sizes;
+    if(node.localName!=='img')return;
+    const raw=node.getAttribute('src')?.trim();
+    const src=lazyURL(node,base);
+    if(src&&src!==raw&&(placeholder(raw)||promoted.get(node)===raw)){
+      if(!node.hasAttribute('loading'))node.loading='lazy';
+      promoted.set(node,src);node.src=src;
+    }else if(/^http:\/\//i.test(raw)&&url(raw,base))node.src=url(raw,base);
+  }
+  function sources(img){
+    return img.parentElement?.localName==='picture'?Array.from(img.parentElement.querySelectorAll('source')):[];
+  }
+  const failures=new WeakMap();
+  function failed(img){
+    if(!img.isConnected||img.naturalWidth)return;
+    const failedURL=img.currentSrc||img.src;
+    if(!failedURL||!failedURL.startsWith('https:'))return;
+    const state=failures.get(img)||{seen:new Set(),retry:false};
+    failures.set(img,state);
+    if(state.timer||state.seen.size>=4)return;
+    state.seen.add(failedURL);
+    const base=img.baseURI;
+    const choices=[...(state.remaining||[]),url(img.getAttribute('src'),base),lazyURL(img,base)];
+    for(const node of [img,...sources(img)]){
+      if(node.media&&!matchMedia(node.media).matches)continue;
+      for(const [href] of candidates(node.srcset||first(node,setKeys),base))choices.push(href);
+    }
+    const available=Array.from(new Set(choices)).filter(href=>href&&!placeholder(href)&&!state.seen.has(href));
+    const fallback=available.shift();
+    state.remaining=available;
+    if(!fallback&&state.retry)return;
+    if(!fallback)state.retry=true;
+    // A site may supply its own replacement while the timer is pending.
+    const oldSrc=img.src,oldSet=img.srcset;
+    state.timer=setTimeout(()=>{
+      state.timer=null;
+      if(!img.isConnected||img.naturalWidth||img.src!==oldSrc||img.srcset!==oldSet||
+        (img.currentSrc&&img.currentSrc!==failedURL))return;
+      if(fallback){
+        for(const source of sources(img)){
+          if(!source.media||matchMedia(source.media).matches)source.removeAttribute('srcset');
+        }
+        img.removeAttribute('srcset');
+      }
+      img.src=fallback||failedURL;
+    },fallback?0:450);
+  }
+  function loaded(img,lazySet){
+    clearTimeout(failures.get(img)?.timer);
+    failures.delete(img);
+    if(img.classList.contains('lazyload')&&img.naturalWidth&&(lazySet||first(img,srcKeys)||first(img,setKeys)))
+      img.classList.replace('lazyload','lazyloaded');
+  }
+  function watch(){
+    document.addEventListener('error',event=>{if(event.target?.localName==='img')failed(event.target);},true);
+    document.addEventListener('load',event=>{if(event.target?.localName==='img')loaded(event.target);},true);
+    const selector='img,picture source';
+    new MutationObserver(records=>{
+      const nodes=new Set();
+      for(const record of records){
+        if(record.type==='attributes'){
+          if(record.target.matches(selector))nodes.add(record.target);
+          continue;
+        }
+        for(const node of record.addedNodes){
+          if(node.nodeType!==1)continue;
+          if(node.matches(selector))nodes.add(node);
+          if(node.childElementCount)for(const child of node.querySelectorAll(selector))nodes.add(child);
+        }
+      }
+      for(const node of nodes)if(node.isConnected)prepare(node,document.baseURI);
+    }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:[...srcKeys,...setKeys]});
+  }
+  // Copy only image attributes, never remote markup or event handlers.
+  function copy(node,base){
+    const img=document.createElement('img');
+    img.alt=node.alt||'';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
+    const lazy=lazyURL(node,base);
+    const raw=node.getAttribute('src');
+    const src=(placeholder(raw)&&lazy)||url(raw,base)||lazy;
+    let root=img;
+    function responsive(original,dest){
+      const set=original.getAttribute('srcset');
+      const values=candidates((placeholder(set)&&first(original,setKeys))||set,base);
+      if(!values.length)return false;
+      const sizes=original.getAttribute('sizes')||original.dataset.sizes;
+      if(sizes&&sizes!=='auto')dest.sizes=sizes;
+      dest.srcset=values.map(([src,size])=>size?src+' '+size:src).join(', ');
+      return true;
+    }
+    for(const source of sources(node)){
+      const dest=document.createElement('source');
+      if(!responsive(source,dest))continue;
+      dest.media=source.media;dest.type=source.type;
+      if(root===img)root=document.createElement('picture');
+      root.append(dest);
+    }
+    if(root!==img)root.append(img);
+    if(lazy)img.dataset.src=lazy;
+    const lazySet=!!first(node,setKeys);
+    img.onerror=()=>failed(img);
+    img.onload=()=>loaded(img,lazySet);
+    if(!responsive(node,img)&&!src&&root===img)return;
+    if(src)img.src=src;
+    return root;
+  }
+  return {prepare,copy,watch};
+}
+export const images=imageTools();
+
 // Document preparation is shared by the static reader and the isolated preview.
 // Only edit the detached document. The original HTML is kept separately.
 export function preparePage(doc,address){
@@ -8,23 +165,7 @@ export function preparePage(doc,address){
     const parsed=new URL(raw||page.href,page);
     if(parsed.protocol==='https:'&&!parsed.username&&!parsed.password)base=parsed;
   }catch{}
-  for(const node of doc.querySelectorAll('img, picture source')){
-    // Libraries often leave only a transparent pixel until their observer runs.
-    const srcset=node.dataset.srcset||node.dataset.lazySrcset;
-    if(srcset&&!node.getAttribute('srcset'))node.setAttribute('srcset',srcset);
-    if(node.localName!=='img')continue;
-    const src=node.dataset.src||node.dataset.original||node.dataset.lazySrc||node.dataset.originalSrc;
-    if(!src)continue;
-    try{
-      const url=new URL(src,base);
-      if(url.protocol!=='https:'||url.username||url.password)continue;
-      const current=node.getAttribute('src')||'';
-      if(!current||/^(?:data:|about:blank)|(?:placeholder|spacer|blank|transparent)\./i.test(current)){
-        node.setAttribute('src',url.href);
-        if(!node.hasAttribute('loading'))node.loading='lazy';
-      }
-    }catch{}
-  }
+  for(const node of doc.querySelectorAll('img, picture source'))images.prepare(node,base);
   return {base:base.href,title:doc.title?.replace(/\s+/g,' ').trim().slice(0,200)};
 }
 
