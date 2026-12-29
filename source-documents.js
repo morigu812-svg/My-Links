@@ -209,7 +209,7 @@ function articleData(doc){
   }
   return best;
 }
-export function documentView({html,mime},url,signal){
+export function documentView({html,mime},url,signal,prepared){
   const view=element('section',null,'lb-doc lb-source-page');
   view.dir='auto';
   if(mime&&!['text/html','application/xhtml+xml'].includes(mime)){
@@ -219,7 +219,7 @@ export function documentView({html,mime},url,signal){
     return {view,title};
   }
   if(!/embeddedData|application\/(?:ld\+)?json|__NEXT_DATA__/i.test(html))return;
-  const doc=fragment(html);
+  const doc=prepared||fragment(html);
   if(url.hostname==='github.com'){
     const title=repository(doc,url,view,signal);
     if(title)return {view,title};
@@ -227,10 +227,15 @@ export function documentView({html,mime},url,signal){
   }
   const article=articleData(doc);
   if(!article)return;
-  const main=doc.querySelector('article,main,[role=main]')||doc;
-  main.querySelectorAll('script,style,noscript,template,[hidden]').forEach(n=>n.remove());
-  // Preserve normal websites when the server already rendered the article.
-  if(main.textContent.trim().length>=article.body.length*.8)return;
+  // Reuse the parsed HTML without removing the original scripts or styles.
+  const main=doc.querySelector('article,main,[role=main]')||doc.body||doc;
+  const walker=document.createTreeWalker(main,NodeFilter.SHOW_TEXT);
+  let length=0;
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+    if(node.parentElement?.closest('script,style,noscript,template,[hidden]'))continue;
+    length+=node.data.trim().length;
+    if(length>=article.body.length*.8)return;
+  }
   if(article.title)view.append(element('h1',article.title));
   if(article.markdown)codeView(view,article.body,'Markdown','markdown',url.href,signal);
   else if(/<(?:p|div|article|h[1-6]|ul|br)\b/i.test(article.body))view.append(richText(article.body,url.href));

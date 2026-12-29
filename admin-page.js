@@ -601,11 +601,15 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!url)return;
     const choices=new Set();
     if(html){
-      const head=document.createElement('template');
-      head.innerHTML=html.slice(0,100000).split(/<\/head\s*>/i,1)[0];
-      const base=webAddress(head.content.querySelector('base[href]')?.getAttribute('href'),url.href)||url.href;
+      let head=html;
+      if(typeof html==='string'){
+        const template=document.createElement('template');
+        template.innerHTML=html.slice(0,100000).split(/<\/head\s*>/i,1)[0];
+        head=template.content;
+      }
+      const base=webAddress(head.querySelector('base[href]')?.getAttribute('href'),url.href)||url.href;
       for(const rel of ['icon','apple-touch-icon','apple-touch-icon-precomposed']){
-        const node=head.content.querySelector('link[rel~="'+rel+'" i][href]');
+        const node=head.querySelector('link[rel~="'+rel+'" i][href]');
         const href=webAddress(node?.getAttribute('href'),base);
         if(href.startsWith('https://')&&href.length<=2048)choices.add(href);
       }
@@ -858,7 +862,10 @@ function watchSessionExpiry(deadline, onExpired) {
   $('browsePrev').onclick=()=>travel(-1);
   $('browseNext').onclick=()=>travel(1);
   $('browseRefresh').onclick=()=>{
-    if(browseMode.value==='source')browsePanel.querySelector('form').requestSubmit();
+    if(browseMode.value==='source'){
+      currentTab.styles=null;
+      browsePanel.querySelector('form').requestSubmit();
+    }
   };
   reader.addEventListener('click',event=>{
     if(browseMode.value!=='source')return;
@@ -895,7 +902,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   browseMode.addEventListener('change',()=>{
     if(currentTab){
-      currentTab.recent.clear();currentTab.searchPage=null;currentTab.history=[{url:''}];currentTab.position=0;
+      currentTab.recent.clear();currentTab.styles=null;currentTab.searchPage=null;currentTab.history=[{url:''}];currentTab.position=0;
       currentTab.title=browseMode.value==='source'?'HTML取得':'同じタブで開く';
     }
     resetReader();
@@ -991,7 +998,9 @@ function watchSessionExpiry(deadline, onExpired) {
     for(const node of faded)node.style.setProperty('opacity','1','important');
     return false;
   }
-  async function renderReader(doc,page,controller,output){
+  // Build a detached, filtered copy while CSS is in flight. The original
+  // document remains intact for the sandbox and the combined styles.
+  function prepareReader(doc,page){
     const base=webAddress(doc.querySelector('base[href]')?.getAttribute('href'),page)||page;
     const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
     watchVerticalScroll(shadow,shrinkDock);
@@ -1000,25 +1009,6 @@ function watchSessionExpiry(deadline, onExpired) {
     const defaults=document.createElement('style');
     defaults.textContent='::highlight(lb-match){color:#1b1c1e;background:#ffcf44}html{display:block;background:white;color:#222;font:16px/1.6 system-ui;overflow-wrap:anywhere}body{display:block;margin:12px}img{max-width:100%;height:auto}pre{white-space:pre-wrap}';
     shadow.append(defaults,html);
-    let partial=false,lastYield=performance.now();
-    for(const node of doc.querySelectorAll('style,link[rel~="stylesheet" i]')){
-      if(node.localName==='link'){partial=true;continue;} // CSS collection already tried this URL.
-      if(performance.now()-lastYield>16){
-        // Return control between expensive sheets so a new navigation can cancel.
-        await new Promise(resolve=>setTimeout(resolve,0));
-        if(controller.signal.aborted)return;
-        lastYield=performance.now();
-      }
-      try{
-        const style=document.createElement('style');
-        style.media=node.getAttribute('media')||'all';
-        style.textContent=readerCSS(node.textContent,base);
-        shadow.insertBefore(style,html);
-      }catch{partial=true;}
-    }
-    // Keep page layout without importing editable controls or their values.
-    doc.querySelectorAll('select,textarea,button,[contenteditable],input[type=hidden i]').forEach(n=>n.remove());
-    doc.querySelectorAll('script,style,noscript,iframe,object,embed,svg,template,[hidden],dialog:not([open]),[popover],title,head,link,base').forEach(n=>n.remove());
     let count=0,images=0,limited=false;
     const maxNodes=75000;
     function copy(node,parent,depth){
@@ -1026,7 +1016,7 @@ function watchSessionExpiry(deadline, onExpired) {
         limited=true;return;
       }
       if(node.nodeType===3){parent.append(document.createTextNode(node.data));return;}
-      if(node.nodeType!==1)return;
+      if(node.nodeType!==1||node.matches('select,textarea,button,[contenteditable],input[type=hidden i],script,style,noscript,iframe,object,embed,svg,template,[hidden],dialog:not([open]),[popover],title,head,link,base'))return;
       let dest=parent;
       if(/^(H[1-6]|P|DIV|SECTION|ARTICLE|MAIN|ASIDE|HEADER|FOOTER|NAV|SPAN|FIGURE|FIGCAPTION|UL|OL|LI|DL|DT|DD|BLOCKQUOTE|PRE|CODE|STRONG|EM|B|I|SMALL|SUB|SUP|BR|HR|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|CAPTION|TIME|MARK|RUBY|RT|RP|BDI|BDO|WBR|S|U|DEL|INS|ABBR|CITE|KBD|SAMP|VAR|DFN|DETAILS|SUMMARY|ADDRESS|Q|HGROUP)$/.test(node.tagName)){
         dest=document.createElement(node.localName);
@@ -1081,6 +1071,26 @@ function watchSessionExpiry(deadline, onExpired) {
       const notice=document.createElement('p');
       notice.textContent='ページの一部を省略しました。「HTMLを見る」で取得したコード全体を確認できます。';
       body.append(notice);
+    }
+    return {host,shadow,html,body,base};
+  }
+  async function renderReader(doc,page,controller,output,draft){
+    const {host,shadow,html,body,base}=draft||prepareReader(doc,page);
+    let partial=false,lastYield=performance.now();
+    for(const node of doc.querySelectorAll('style,link[rel~="stylesheet" i]')){
+      if(node.localName==='link'){partial=true;continue;} // CSS collection already tried this URL.
+      if(performance.now()-lastYield>16){
+        // Return control between expensive sheets so a new navigation can cancel.
+        await new Promise(resolve=>setTimeout(resolve,0));
+        if(controller.signal.aborted)return;
+        lastYield=performance.now();
+      }
+      try{
+        const style=document.createElement('style');
+        style.media=node.getAttribute('media')||'all';
+        style.textContent=readerCSS(node.textContent,base);
+        shadow.insertBefore(style,html);
+      }catch{partial=true;}
     }
     output.replaceChildren(host);output.hidden=false;
     transparentIntro(body,true);
@@ -1598,7 +1608,16 @@ function watchSessionExpiry(deadline, onExpired) {
     reader.replaceChildren(wrap);
     updateTools();
   }
-  async function previewSource(result,target,controller,runScript){
+  // Start LINK BASE's own modules alongside the GAS request. Never fetch
+  // third-party resources until this response identifies its dependencies.
+  function loadPreviewModules(){
+    return {
+      page:import('./browser-page.js?v=2').catch(()=>null),
+      css:import('./source-css.js?v=4').catch(()=>null),
+      documents:import('./source-documents.js?v=3').catch(()=>null)
+    };
+  }
+  async function previewSource(result,target,controller,runScript,modules){
     const name=result.host||target.hostname;
     const effective=new URL(webAddress(result.base,target.href)||target.href);
     if(effective.origin===target.origin&&effective.pathname===target.pathname&&!effective.search)effective.search=target.search;
@@ -1609,16 +1628,19 @@ function watchSessionExpiry(deadline, onExpired) {
     // Classify the response before parsing tags or requesting external styles.
     // Only HTML documents are eligible for the opaque script sandbox.
     const file=result.mime&&!['text/html','application/xhtml+xml'].includes(result.mime);
+    const prepared=file?null:new DOMParser().parseFromString(result.html,'text/html');
+    tabIcon(effective,prepared?.head);
     if(!file){
-      pageTools=await import('./browser-page.js?v=2');
+      pageTools=await modules.page;
+      if(!pageTools)throw Error('ページ表示機能を読み込めませんでした。再読み込みしてください。');
       if(controller.signal.aborted||reading!==controller)return;
     }
     if(file||/embeddedData|application\/(?:ld\+)?json|__NEXT_DATA__/i.test(result.html)){
       let parsedView;
       try{
-        const {documentView}=await import('./source-documents.js?v=2');
+        const {documentView}=await modules.documents;
         if(controller.signal.aborted)return;
-        parsedView=documentView(result,new URL(address),controller.signal);
+        parsedView=documentView(result,effective,controller.signal,prepared);
       }catch{/* Unknown page formats keep their original rendering path. */}
       if(controller.signal.aborted||reading!==controller)return;
       if(parsedView||file){
@@ -1627,24 +1649,27 @@ function watchSessionExpiry(deadline, onExpired) {
         return;
       }
     }
-    const prepared=new DOMParser().parseFromString(result.html,'text/html');
+    let styleJob;
+    if(prepared.querySelector('link[rel~="stylesheet" i]')||/@import\b/i.test(result.html)){
+      const tools=await modules.css;
+      if(controller.signal.aborted||reading!==controller)return;
+      browseStatus.textContent=name+' ・ CSSを取得しています…';
+      if(tools){
+        currentTab.styles??=tools.styleCache();
+        styleJob=tools.combineStyles(prepared,address,controller.signal,
+          urls=>serverCall('fetchPublicCss',urls),currentTab.styles).catch(()=>({count:0,partial:true}));
+      }else styleJob={count:0,partial:true};
+    }
     const metadata=pageTools.preparePage(prepared,address);
     const nav=pageTools.siteNavigation(prepared,address,metadata.base);
     const site=!search&&pageTools.searchDescriptor(prepared,address,metadata.base);
     siteSearch=search?engine:site;
-    let styles;
-    if(/<link\b|@import\b/i.test(result.html)){
-      browseStatus.textContent=name+' ・ CSSを取得しています…';
-      try{
-        const {combineStyles}=await import('./source-css.js?v=3');
-        if(controller.signal.aborted)return;
-        // Downloads and GAS calls have their own timeouts. Never throw away
-        // completed batches simply because the whole page took over 15s.
-        styles=await combineStyles(prepared,address,controller.signal,urls=>serverCall('fetchPublicCss',urls));
-      }catch{/* Preserve the HTML even if CSS collection fails. */}
-      if(controller.signal.aborted||reading!==controller)return;
-      if(!styles)styles={count:0,partial:true};
+    let draft;
+    if(styleJob&&!nav&&!search){
+      try{draft=prepareReader(prepared,address);}catch{/* JS-only pages use the fallback below. */}
     }
+    const styles=await styleJob;
+    if(controller.signal.aborted||reading!==controller)return;
     showSource(result.html,name);
     const pre=reader.firstElementChild;
     const wrap=document.createElement('div'),preview=document.createElement('div');
@@ -1687,7 +1712,7 @@ function watchSessionExpiry(deadline, onExpired) {
         panel.append(list);
         preview.append(panel);
       }else{
-        partial=await renderReader(prepared,address,controller,preview);
+        partial=await renderReader(prepared,address,controller,preview,draft);
         if(controller.signal.aborted||reading!==controller)return;
         if((search||site)&&preview.firstElementChild)preview.prepend(searchForm(target,site));
       }
@@ -1717,7 +1742,7 @@ function watchSessionExpiry(deadline, onExpired) {
     event.target.value='';
     if(!file||browseMode.value!=='source'||!currentTab)return;
     addressField.value='';
-    currentTab.recent.clear();currentTab.searchPage=null;currentTab.history=[{url:''}];currentTab.position=0;currentTab.title='HTML取得';
+    currentTab.recent.clear();currentTab.styles=null;currentTab.searchPage=null;currentTab.history=[{url:''}];currentTab.position=0;currentTab.title='HTML取得';
     resetReader();
     const controller=reading=new AbortController();
     setLoading(true,file.name);
@@ -1728,7 +1753,7 @@ function watchSessionExpiry(deadline, onExpired) {
       const code=await readSourceFile(file);
       if(controller.signal.aborted)return;
       if(/\.(?:html?|xhtml|webarchive|txt)$/i.test(file.name))return showSource(code,file.name);
-      const {documentView}=await import('./source-documents.js?v=2');
+      const {documentView}=await import('./source-documents.js?v=3');
       if(controller.signal.aborted)return;
       const url=new URL('file:///'+encodeURIComponent(file.name));
       showDocument(code,documentView({html:code,mime:'text/plain'},url,controller.signal),file.name);
@@ -1862,10 +1887,11 @@ function watchSessionExpiry(deadline, onExpired) {
     const token=adminSession.getItem(ADMIN_TOKEN_KEY);
     browseStatus.textContent=results?engine.name+'で検索しています…':runScript?'HTMLを取得後にJavaScriptを実行します…':'GASでHTMLを取得しています…';
     try{
+      const modules=results?null:loadPreviewModules();
       const result=await pageRequest(target,!remember,controller.signal);
       if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
       if(typeof result?.html!=='string'||!result.html.trim())throw Error('HTMLが空です。');
-      tabIcon(new URL(webAddress(result.base,target.href)||target.href),
+      if(results)tabIcon(new URL(webAddress(result.base,target.href)||target.href),
         !result.mime||/^(?:text\/html|application\/xhtml\+xml)$/.test(result.mime)?result.html:'');
       if(results&&engine!==searchEngine(new URL(result.base||target.href))){
         return showSearchForm(target,engine.name+'側で確認が必要です。');
@@ -1884,7 +1910,7 @@ function watchSessionExpiry(deadline, onExpired) {
         return showSearchForm(target,'この応答には表示できる検索結果がありません。');
       }
       rememberResponse(target,result);
-      await previewSource(result,target,controller,runScript);
+      await previewSource(result,target,controller,runScript,modules);
       if(visit===activeVisit&&!controller.signal.aborted&&(visit.scroll!=null||visit.url.includes('#')))restoreVisit(visit);
     }catch(error){
       if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;

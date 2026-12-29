@@ -650,6 +650,16 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await runFrame.locator('link[rel=stylesheet]').count(),0);
     assert.deepEqual(await runFrame.locator('h1').evaluate(computed),expected);
     assert.equal(cssRequests,1);
+    // A second page can reuse the shared stylesheet. Reload must ask again.
+    await page.fill('#browseAddress','example.org/other/styled');
+    await page.click('#browseSubmit');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.deepEqual(await runFrame.locator('h1').evaluate(computed),expected);
+    assert.equal(cssRequests,1);
+    await page.click('#browseRefresh');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.deepEqual(await runFrame.locator('h1').evaluate(computed),expected);
+    assert.equal(cssRequests,2);
     await action('#clearSource');
     const launchSample=async name=>{
       await page.fill('#browseAddress','example.org/'+name);
