@@ -87,7 +87,7 @@ var STATIC_ASSETS = [
  './source-css.js?v=4',
  './browser-page.js?v=3',
  './browser-youtube.js?v=6',
- './browser-mp4-client.js?v=3',
+ './browser-mp4-client.js?v=4',
  './login-support.js?v=1',
  './login-support.css?v=3',
  './chat-device-notifications.js?v=7',
@@ -235,7 +235,7 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil((async function () {
     var keys=await caches.keys(),current=await caches.open(STATIC_CACHE);
-    // Refresh browser assets after removing the official embedded player.
+    // Refresh the player and its MP4 track selector together.
     if(current.delete)for(const asset of ['./browser-youtube.js?v=6','./ui-admin-settings.css?v=youtube6','./admin-page.js?v=youtube6']){
       await current.delete(new URL(asset,self.location.href).href);
     }

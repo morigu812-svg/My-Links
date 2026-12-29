@@ -244,33 +244,26 @@ const root = path.resolve(__dirname, '../..');
           muxed('https://googlevideo.com.invalid/test',360),
           muxed('https://media.googlevideo.com/expired?expire=1',360),
           muxed('https://media.googlevideo.com/test',360),
-          muxed('https://media.googlevideo.com/hd',720)
-        ],videoOnly:[{height:360,mediaType:'video_only',ext:'mp4',streamUrl:'https://media.googlevideo.com/split'}],
-        audioByLanguage:{ja:{streams:[{mediaType:'audio_only',ext:'m4a',streamUrl:'https://media.googlevideo.com/audio'}]}}}}});
+          ...(streamCalls.length>=4?[{height:720,mediaType:'muxed',ext:'mp4',isM3u8:true,
+            streamUrl:'https://manifest.googlevideo.com/api/manifest/hls_playlist/test'}]:[])
+        ],videoOnly:[
+          {height:360,mediaType:'video_only',ext:'mp4',streamUrl:'https://media.googlevideo.com/split'},
+          ...(streamCalls.length>=4?['hd1','hd2'].map(name=>({qualityLabel:'720p60',mediaType:'video_only',
+            ext:'mp4',streamUrl:'https://media.googlevideo.com/'+name})):[])
+        ],audioByLanguage:{
+          ja:{streams:[{mediaType:'audio_only',ext:'m4a',streamUrl:'https://media.googlevideo.com/stale?expire=1'}]},
+          en:{streams:[{mediaType:'audio_only',ext:'m4a',streamUrl:'https://media.googlevideo.com/audio'}]}
+        }}}});
     });
-    await page.route('https://media.googlevideo.com/**',async route=>{
+    await page.route('https://*.googlevideo.com/**',async route=>{
       mediaCalls.push(route.request().url());
       return route.fulfill({status:404,body:''});
     });
     await page.route('https://www.youtube.com/embed/**',route=>{
-      ytRequests.push([route.request().url(),route.request().headers().referer]);
-      return route.fulfill({contentType:'text/html',body:`<p>Embedded player</p><script>
-        function report(event,info){
-          parent.postMessage(JSON.stringify({event,info}),'https://admin-scroll.test');
-        }
-        addEventListener('message',e=>{
-          const msg=JSON.parse(e.data);
-          if(msg.event==='listening'){
-            report('initialDelivery',{playerState:5,duration:72,currentTime:0,muted:false});
-            report('onReady');
-          }
-          if(msg.func==='playVideo')report('onStateChange',1);
-          if(msg.func==='pauseVideo')report('onStateChange',2);
-          if(msg.func==='seekTo')report('infoDelivery',{currentTime:msg.args[0]});
-          if(msg.func==='mute')report('infoDelivery',{muted:true});
-        });
-      <\/script>`});
+      ytRequests.push(route.request().url());
+      return route.abort();
     });
+    const retry=page.getByRole('button',{name:'MP4の取得を再試行'});
     await page.click('.lb-home-links [data-site="https://www.youtube.com/"]');
     await page.waitForSelector('.lb-youtube #readerWebQuery');
     await page.click('#browseHome');
@@ -291,34 +284,24 @@ const root = path.resolve(__dirname, '../..');
     const ytCount=requests.length;
     assert.equal(streamCalls.length,0);
     await page.click('.lb-yt-grid a');
-    await page.frameLocator('.lb-yt-player iframe').getByText('Embedded player').waitFor();
+    await retry.waitFor();
     assert.ok(Date.now()-retryStarted>=950);
     assert.deepEqual(streamCalls,Array(2).fill(['https://siatube.com/api/stream/M7lc1UVf-VE',undefined,undefined]));
     assert.equal(mediaCalls[0],'https://media.googlevideo.com/test');
     assert.ok(mediaCalls.includes('https://media.googlevideo.com/split'));
     assert.ok(mediaCalls.every(url=>/^https:\/\/media\.googlevideo\.com\/(test|split|audio)$/.test(url)));
-    assert.equal(await mode.inputValue(),'official');
-    assert.deepEqual(ytRequests,[['https://www.youtube.com/embed/M7lc1UVf-VE?playsinline=1&enablejsapi=1&origin=https%3A%2F%2Fadmin-scroll.test','https://admin-scroll.test/']]);
-    assert.equal(await page.getAttribute('.lb-yt-bar a:last-child','href'),'https://www.youtube.com/watch?v=M7lc1UVf-VE');
-    assert.equal(await page.getAttribute('.lb-yt-bar a:last-child','rel'),'noopener noreferrer');
+    assert.equal(await mode.inputValue(),'360p');
+    assert.equal(await mode.locator('option[value=official]').count(),0);
+    assert.equal(ytRequests.length,0);
     const bar=page.locator('.lb-video-controls');
-    const button=name=>bar.getByRole('button',{name,exact:true});
-    await button('再生').click();
-    await button('一時停止').click();
-    await button('10秒進む').click();
-    await bar.getByText('0:10 / 1:12').waitFor();
-    await button('ミュート').click();
-    await button('ミュート解除').waitFor();
-    await page.evaluate(()=>window.postMessage(JSON.stringify({event:'onStateChange',info:1}),'*'));
-    await button('再生').waitFor();
     const picker=page.locator('.lb-media-source input');
     await picker.setInputFiles({name:'wrong.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
     await page.getByText('MP4ファイルを選択してください。').waitFor();
-    assert.equal(await page.locator('.lb-yt-player iframe').count(),1);
+    assert.equal(await page.locator('.lb-yt-player iframe').count(),0);
     // Verify local media routing without depending on H.264 in open-source Chromium.
     await picker.setInputFiles({name:'unreadable.mp4',mimeType:'video/mp4',buffer:Buffer.from('not a video')});
-    await page.getByText('このMP4を再生できないため、YouTubeに戻しました。').waitFor();
-    await page.frameLocator('.lb-yt-player iframe').getByText('Embedded player').waitFor();
+    await page.getByText('このMP4を再生できませんでした。').waitFor();
+    await retry.waitFor();
     assert.equal(requests.length,ytCount);
     await reopen();
     await page.waitForSelector('.lb-yt-player button');
@@ -363,25 +346,37 @@ const root = path.resolve(__dirname, '../..');
     await page.fill('#browseAddress','youtu.be/M7lc1UVf-VE?t=1m5s');
     await page.press('#browseAddress','Enter');
     await page.waitForSelector('.lb-yt-player button');
-    assert.equal(ytRequests.length,2);
+    assert.equal(ytRequests.length,0);
     assert.equal(streamCalls.length,2);
     await page.click('.lb-yt-player button');
-    await page.frameLocator('.lb-yt-player iframe').getByText('Embedded player').waitFor();
+    await retry.waitFor();
     for(const [width,height] of [[320,640],[768,1024],[1366,768]]){
       await page.setViewportSize({width,height});
-      const box=await page.locator('.lb-yt-player iframe').boundingBox();
+      const box=await page.locator('.lb-yt-player').boundingBox();
       assert.ok(box.width>=200&&box.height>=200&&box.x>=0&&box.x+box.width<=width);
     }
     assert.equal(streamCalls.length,3);
     assert.equal(streamCalls[2][0],'https://siatube.com/api/stream/M7lc1UVf-VE');
-    assert.equal(ytRequests[2][0],'https://www.youtube.com/embed/M7lc1UVf-VE?playsinline=1&start=65&enablejsapi=1&origin=https%3A%2F%2Fadmin-scroll.test');
+    // Simulate native HLS support. A failed first pair must not skip the next MP4.
+    await page.evaluate(()=>{
+      const native=window.originalCanPlay=HTMLMediaElement.prototype.canPlayType;
+      HTMLMediaElement.prototype.canPlayType=function(type){
+        return type==='application/vnd.apple.mpegurl'?'maybe':native.call(this,type);
+      };
+    });
     await mode.selectOption('720p');
-    await page.waitForFunction(()=>document.querySelector('.lb-media-source select').value==='official');
-    assert.ok(mediaCalls.includes('https://media.googlevideo.com/hd'));
-    assert.equal(streamCalls.length,3);
-    await mode.selectOption('360p');
-    await page.waitForFunction(()=>document.querySelector('.lb-media-source select').value==='official');
-    assert.equal(streamCalls.length,4,'Retry must refresh failed URLs');
+    await retry.waitFor();
+    assert.equal(streamCalls.length,4,'Refresh a 360p-only catalog once for HD');
+    const first=mediaCalls.indexOf('https://media.googlevideo.com/hd1');
+    const second=mediaCalls.indexOf('https://media.googlevideo.com/hd2');
+    assert.ok(first>=0&&second>first);
+    assert.ok(!mediaCalls.some(url=>url.includes('stale')));
+    assert.ok(mediaCalls.findIndex(url=>url.includes('manifest.googlevideo.com'))>second);
+    assert.equal(ytRequests.length,0);
+    await retry.click();
+    await retry.waitFor();
+    assert.equal(streamCalls.length,5,'Retry must refresh failed URLs');
+    await page.evaluate(()=>{HTMLMediaElement.prototype.canPlayType=window.originalCanPlay;delete window.originalCanPlay});
     await page.click('#browsePrev');
     await page.check('#runOnFetch');
     const beforeMp4=requests.length;
@@ -395,7 +390,7 @@ const root = path.resolve(__dirname, '../..');
     await page.click('#browsePrev');
     await page.waitForSelector('#runOnFetch');
     requests.length=0;
-    console.log('PASS YouTube catalog, player handoff, referrer, suspend and navigation');
+    console.log('PASS YouTube catalog, 720p MP4 pairs, retry, suspend and navigation');
     await page.setViewportSize({width:390,height:844});
     await page.fill('#browseAddress','example.org/long');
     await page.press('#browseAddress','Enter');

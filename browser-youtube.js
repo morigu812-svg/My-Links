@@ -359,14 +359,26 @@ function watchPage(body,route,runScript,signal,items,url,files){
     const deadline=setTimeout(fallback,120000);
     active.addEventListener('abort',()=>clearTimeout(deadline),{once:true});
     try{
-      const client=playbackClient??(playbackClient=await import('./browser-mp4-client.js?v=3'));
+      const client=playbackClient??(playbackClient=await import('./browser-mp4-client.js?v=4'));
       if(active.aborted)return;
-      if(!catalog||failedQualities.has(quality)||Date.now()-obtained>120000){
-        const data=await mp4Streams(client,id,active,message=>{loading.textContent=message});
-        if(active.aborted)return;
-        catalog=data;obtained=Date.now();failedQualities.clear();
+      const select=data=>client.selectMp4PlaybackCandidates(data,quality,'ja');
+      const cached=catalog&&!failedQualities.has(quality)&&Date.now()-obtained<=120000;
+      let choices=cached?select(catalog):[];
+      // A list obtained for 360p can lack the HD tracks. On an HD request,
+      // fetch a fresh list once before accepting a lower quality or native HLS.
+      if(!cached||(quality!=='360p'&&!choices.some(item=>item.height===720&&!item.nativeHls))){
+        const previous=choices;
+        try{
+          const data=await mp4Streams(client,id,active,message=>{loading.textContent=message});
+          if(active.aborted)return;
+          catalog=data;obtained=Date.now();failedQualities.clear();
+          choices=select(data);
+          if(!choices.length)choices=previous;
+        }catch(error){
+          if(active.aborted)return;
+          if(!previous.length)throw error;
+        }
       }
-      const choices=client.selectMp4PlaybackCandidates(catalog,quality,'ja');
       clearTimeout(deadline);
       let index=0;
       function next(){
@@ -374,7 +386,8 @@ function watchPage(body,route,runScript,signal,items,url,files){
         if(index>=choices.length){
           // Re-selecting a failed mode must not replay the same stale URLs.
           failedQualities.add(quality);
-          fallback(index?'MP4の動画データを読み込めませんでした。':'選択した画質のMP4がありません。');
+          fallback(index?'MP4の動画データを読み込めませんでした。':
+            quality==='720p'?'720pの映像と音声がそろいません。画質を「自動」にすると360pも試せます。':'選択した画質のMP4がありません。');
           return;
         }
         const choice=choices[index++];
@@ -384,8 +397,12 @@ function watchPage(body,route,runScript,signal,items,url,files){
         const failed=(reason)=>{
           if(attempt.signal.aborted)return;
           const native=choices.findIndex((item,i)=>i>=index&&item.nativeHls);
-          if(reason==='interrupted'&&native<0)return;
-          if(native>=0&&choice.audioUrl)index=native;
+          // Exhaust the MP4 pairs in order. Only a repeated device-level
+          // interruption can make all two-element combinations unusable.
+          if(reason==='interrupted'){
+            if(native<0)return;
+            index=native;
+          }
           active.removeEventListener('abort',cancel);
           cancel();
           controls.bind(null);
@@ -393,7 +410,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
           next();
         };
         try{
-          note.textContent=(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+(Number(choice.height)||parseInt(quality)||720)+'p';
+          note.textContent=(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
           playMedia({active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
             pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted});
         }catch{failed()}

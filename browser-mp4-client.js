@@ -297,11 +297,11 @@ function usableMedia(item) {
 }
 
 function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
-  const {muxed, video, hls} = Ig(data);
+  const {muxed, video, audio, hls} = Ig(data);
   const height = item => {
     if (Number(item.height) > 0) return Number(item.height);
-    for (const value of [item.resolution, item.formatNote]) {
-      const match = String(value || "").trim().match(/^(?:\d+\s*x\s*)?(\d+)(?:p)?$/i);
+    for (const value of [item.resolution, item.formatNote, item.qualityLabel, item.height]) {
+      const match = String(value || "").trim().match(/^(?:\d+\s*[x×]\s*)?(\d+)(?:p(?:\d{2,3})?)?(?:\s+HDR)?$/i);
       if (match) return Number(match[1]);
     }
     return 0;
@@ -313,11 +313,15 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
     /^audio\/(?:mp4|aac)(?:;|$)/i.test(item.mimeType || "") ? 2 : /^audio\/mpeg(?:;|$)/i.test(item.mimeType || "") ? 1 : 0;
   const videos = video.filter(item => mp4(item) && !item.hasAudio)
     .sort((a,b) => videoScore(b)-videoScore(a));
-  const audios = Ng(data, locale).filter(item =>
+  const playableAudio = items => items.filter(item =>
     usableMedia(item) && item.hasAudio && !item.hasVideo &&
     /^audio\/(?:mp4|aac|mpeg|webm)(?:;|$)/i.test(item.mimeType || "")
   ).sort((a,b) => audioScore(b)-audioScore(a) ||
     (Number(b.abr) || Number(b.bitrate) || 0)-(Number(a.abr) || Number(a.bitrate) || 0));
+  // Prefer the selected language. A language group containing only expired
+  // URLs or manifests must not hide an otherwise usable original audio track.
+  const preferred = playableAudio(Ng(data, locale));
+  const audios = preferred.length ? preferred : playableAudio(audio);
   const joined = muxed.filter(item => mp4(item) && item.hasAudio);
   const candidates = [];
   function append(n) {
