@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#101216" media="(prefers-color-scheme:dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LB Chat">
+<title>管理者チャット · LINK BASE</title>
+<link rel="apple-touch-icon" href="/assets/staff/icon-180.png">
+<link rel="icon" href="/assets/staff/icon.svg">
+<link rel="manifest" href="/assets/staff/chat.webmanifest">
+<link rel="stylesheet" href="/assets/staff/style.css">
+<script defer src="/assets/staff/chat.js"></script>
+</head>
+<body>
+<main>
+<section id="welcome">
+<div class="intro">
+<img src="/assets/staff/icon-180.png" width="76" height="76" alt="">
+<p class="brand">LINK BASE</p>
+<h1>管理者チャット</h1>
+<form id="login">
+<label for="identity">ブラウザID</label>
+<input id="identity" type="text" placeholder="staff-…" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="50" required>
+<details><summary>ブラウザIDの確認方法</summary>普段使う管理者画面で「設定」→「サブブラウザを設定」を開き、「このブラウザの連携コード」をコピーしてください。</details>
+<label for="password">管理者パスワード</label>
+<input id="password" type="password" required autocomplete="current-password" placeholder="パスワード" enterkeyhint="go">
+<p id="error" role="alert"></p>
+<button class="primary" id="open" type="submit">チャットを開く</button>
+</form>
+<aside id="install"><svg viewBox="0 0 24 24"><path d="M12 15V2m-4 4 4-4 4 4M7 9H4v13h16V9h-3"/></svg><span>Safariの共有メニューで「ホーム画面に追加」を選ぶと、アプリとして開けます。</span></aside>
+</div>
+</section>
+<section id="permission" hidden>
+<div class="intro">
+<img src="/assets/staff/icon-180.png" width="60" height="60" alt="">
+<h1>端末の承認が必要です</h1>
+<p>最高管理者画面の「管理者とのチャット・権限設定」で、下の端末IDを選び、「管理者の全体・個別チャット」を許可してください。</p>
+<p class="key">端末ID <strong id="number"></strong></p>
+<p id="notice" role="status"></p>
+<button class="primary" id="check">承認を確認</button>
+<button id="cancel">ログアウト</button>
+</div>
+</section>
+<section id="chat" hidden>
+<header>
+<button id="rooms" aria-label="トークを選ぶ"><img src="/assets/staff/icon-180.png" width="36" height="36" alt=""><span><strong id="title"></strong><small id="sub"></small></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+<button id="refresh" aria-label="更新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-1 5M20 4v7h-7"/></svg></button>
+<button id="exit" aria-label="ログアウト"><svg viewBox="0 0 24 24"><path d="M11 4H4v16h7m-1-8h12m-5-5 5 5-5 5"/></svg></button>
+</header>
+<div id="scroll"><button id="older" hidden>以前のメッセージを見る</button><div id="log" role="log" aria-label="メッセージ"></div></div>
+<p id="status" role="status"></p>
+<form id="compose"><textarea id="draft" rows="1" maxlength="1000" placeholder="メッセージ" aria-label="メッセージ" required></textarea><button type="submit" aria-label="送信" id="send" disabled><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
+</section>
+</main>
+<dialog id="picker"><div class="bar"><h2>トーク</h2><button id="done">閉じる</button></div><div id="list"></div></dialog>
+<noscript>JavaScriptを有効にしてください。</noscript>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "id": "/assets/staff/",
+  "name": "LINK BASE 管理者チャット",
+  "short_name": "LB Chat",
+  "lang": "ja",
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "background_color": "#f4f6fb",
+  "theme_color": "#f4f6fb",
+  "icons": [
+    {"src":"icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
