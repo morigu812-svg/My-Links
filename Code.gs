@@ -377,9 +377,78 @@ function checkAuthRateLimit_(state) {
   }
 }
 
+// Only the reservation is serialized across LINK BASE. Never run Sheets,
+// Drive, Supabase, or a sleep while holding the script-wide mutex.
+// Scope names are constants, never tokens or request IDs. Script properties
+// survive cache eviction. A crashed web execution cannot outlive its 7 min
+// reservation (Apps Script execution limit: 6 min).
+const heldResources_ = new Map();
+function resourceLock_(scope) {
+  const key = 'LB_WRITE_V1_' + scope;
+  let held = false;
+  function tryLock(ms) {
+    if (held) return true;
+    // Nested calls in this execution must not unlock their caller.
+    const current = heldResources_.get(key);
+    if (current) {
+      current.depth++;
+      held = true;
+      return true;
+    }
+    const props = PropertiesService.getScriptProperties();
+    const id = Utilities.getUuid();
+    const deadline = Date.now() + ms;
+    let delay = 80;
+    do {
+      const gate = LockService.getScriptLock();
+      if (gate.tryLock(Math.max(1,Math.min(500,deadline-Date.now())))) {
+        try {
+          const value = props.getProperty(key);
+          if (!value || Number(value.split(':')[0]) <= Date.now()) {
+            const owner = (Date.now()+420000) + ':' + id;
+            props.setProperty(key,owner);
+            heldResources_.set(key,{owner,depth:1,props,started:Date.now()});
+            held = true;
+            return true;
+          }
+        } finally { gate.releaseLock(); }
+      }
+      const remaining = deadline-Date.now();
+      if (remaining <= delay) return false;
+      Utilities.sleep(Math.min(remaining,delay+Math.floor(Math.random()*60)));
+      delay = Math.min(900,delay*2);
+    } while (Date.now()<deadline);
+    return false;
+  }
+  function releaseLock() {
+    if (!held) return;
+    held = false;
+    const state = heldResources_.get(key);
+    if (--state.depth) return;
+    heldResources_.delete(key);
+    try {
+      if (scope!=='staffTransfer' && scope!=='sessions' && scope!=='games') SpreadsheetApp.flush();
+    } finally {
+      const elapsed=Date.now()-state.started;
+      if (elapsed>5000) console.warn('LINK BASE slow write: '+scope+' '+elapsed+'ms');
+      // No other execution can claim this key before expiry. Do not wait
+      // for an unrelated writer to release the global gate during cleanup.
+      try {
+        if (state.props.getProperty(key) === state.owner) state.props.deleteProperty(key);
+      } catch (_) { console.warn('LINK BASE reservation cleanup failed: '+scope); }
+    }
+  }
+  return {tryLock,releaseLock,acquire(ms) {
+    if (!tryLock(ms)) {
+      console.warn('LINK BASE busy: '+scope);
+      throw Error('同じデータを更新中です。少し待ってもう一度お試しください。');
+    }
+  }};
+}
+
 function recordAuthFailure_(state, failureScope) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(3000);
+  if (!lock.tryLock(3000)) throw Error('認証処理が集中しています。少し待ってお試しください。');
   let failureCount = 0;
   try {
     let data = {};
@@ -563,10 +632,10 @@ function nightSessionKey_(token) {
 // if storage is full or unavailable. Never delete another application's properties.
 function persistNightSession_(token, role, value, bindings, expiresAt) {
   const key=nightSessionKey_(token), data=JSON.stringify({role,value,bindings,expiresAt});
-  const lock=LockService.getScriptLock();
+  const lock=resourceLock_('sessions');
   let locked=false;
   try {
-    lock.waitLock(3000);locked=true;
+    lock.acquire(3000);locked=true;
     const props=PropertiesService.getScriptProperties(), all=props.getProperties();
     let total=0, night=0;
     for (const [k,v] of Object.entries(all)) {
@@ -639,7 +708,7 @@ function visitorSessionGeneration_() {
 
 function logoutAllVisitors(adminToken) {
   requireAdmin_(adminToken, 'logoutAllVisitors','logout');
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  const lock = resourceLock_('chat'); lock.acquire(10000);
   try { requireAdmin_(adminToken,null,'logout'); PropertiesService.getScriptProperties().setProperty('LINK_CORE_VISITOR_GENERATION', Utilities.getUuid()); return {ok:true}; }
   finally { lock.releaseLock(); }
 }
@@ -1021,8 +1090,8 @@ function checkViewerSession(token, browserId, browserSecret) {
 }
 
 function logoutAllBrowsers(adminToken) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('chat');
+  lock.acquire(10000);
   try {
     requireAdmin_(adminToken, 'logoutAllBrowsers','logout');
     // Keep existing mobile chat grants on their original generation, even while the app is closed.
@@ -1166,7 +1235,7 @@ function markAdminVisitorChatRead(browserId, ids, adminToken) {
   requireAdmin_(adminToken,null,'publicChat|direct');
   if (!/^staff-[0-9a-f]{32}$/.test(String(browserId || '')) || !Array.isArray(ids) || ids.length>200 ||
       ids.some(id=>typeof id!=='string' || !/^[0-9a-f-]{36}$/i.test(id))) throw new Error('既読情報が不正です。');
-  const lock = LockService.getScriptLock();lock.waitLock(10000);
+  const lock = resourceLock_('receipts');lock.acquire(10000);
   try {
     const sheet = visitorChatReadSheet_();const last=sheet.getLastRow();
     const saved = new Set(last<2?[]:sheet.getRange(2,1,last-1,2).getDisplayValues().filter(row=>row[0]===browserId).map(row=>row[1]));
@@ -1191,8 +1260,8 @@ function submitBanAppeal(browserId, text) {
   const message = typeof text === 'string' ? text.trim() : '';
   if (!message || message.length > 1000) throw new Error('理由を1〜1000文字で入力してください。');
   if (!isVisitorBanned_(browserId)) throw new Error('利用停止中のブラウザから送信してください。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('appeals');
+  lock.acquire(10000);
   try {
     if (!isVisitorBanned_(browserId)) throw new Error('利用停止は解除されています。ページを更新してください。');
     const sheet = banAppealSheet_(true);
@@ -1244,7 +1313,7 @@ function submitLinkReport(url, browserId, visitorToken) {
     throw new Error('URLの形式が正しくありません。');
   }
   const browser = visitorProfileBrowser_(browserId, visitorToken);
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  const lock = resourceLock_('reports'); lock.acquire(10000);
   try { linkReportSheet_(true).appendRow([Utilities.getUuid(), new Date(), safeCell_(value), safeCell_(browser), '']); }
   finally { lock.releaseLock(); }
   return {ok:true};
@@ -1267,7 +1336,7 @@ function markLinkReportChecked(id, checkedOrToken, adminToken) {
   if (typeof checkedOrToken !== 'boolean') adminToken = checkedOrToken;
   requireAdmin_(adminToken, 'markLinkReportChecked','reports');
   if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) throw new Error('報告IDが不正です。');
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  const lock = resourceLock_('reports'); lock.acquire(10000);
   try {
     const sheet = linkReportSheet_(false);
     if (!sheet) throw new Error('報告が見つかりません。');
@@ -1368,7 +1437,7 @@ function visitorTermsStatusForBrowser_(browser, fresh){
 function acceptVisitorTerms(version,visitorToken){
  const browser=visitorProfileBrowser_('',visitorToken);
  if(version!==VISITOR_TERMS_VERSION_)throw new Error('最新の利用規約を確認してください。');
- const lock=LockService.getScriptLock();lock.waitLock(10000);
+ const lock=resourceLock_('terms');lock.acquire(10000);
  try{
   visitorProfileBrowser_(browser,visitorToken);
   const status=visitorTermsStatusForBrowser_(browser,true);
@@ -1516,8 +1585,8 @@ function saveLink(input, adminToken) {
     throw new Error('リンクの入力内容がありません。');
   }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('links');
+  lock.acquire(10000);
 
   try {
     const sheet = ensureSheet_();
@@ -1623,7 +1692,7 @@ function planLinkFolderRename_(rows,source,newName){
 }
 function renameLinkFolder(source,newName,adminToken){
   requireAdmin_(adminToken,'renameLinkFolder','edit');
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('links');lock.acquire(10000);
   let writing=false;
   try{
     requireAdmin_(adminToken,null,'edit');
@@ -1705,8 +1774,8 @@ function setVisitorFavorite(linkId, favorite, secret, token) {
   const profile = 'visitor-' + visitorFavoritesProfile_(secret, token);
   const id = cleanText_(linkId, 200);
   if (!id || typeof favorite !== 'boolean') throw new Error('お気に入りの指定が不正です。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('links');
+  lock.acquire(10000);
   try {
     visitorFavoritesProfile_(secret, token);
     if (favorite && !getLinksForToken_(token, false).links.some(link => link.id === id)) {
@@ -1737,8 +1806,8 @@ function deleteLink(id, adminToken) {
   const linkId = cleanText_(id, 200);
   if (!linkId) throw new Error('削除するリンクIDがありません。');
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('links');
+  lock.acquire(10000);
 
   try {
     const sheet = ensureSheet_();
@@ -1875,8 +1944,8 @@ function restoreTrash(id, adminToken) {
   const trashId = cleanText_(id, 200);
   if (!trashId) throw new Error('復元するリンクIDがありません。');
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('links');
+  lock.acquire(10000);
 
   try {
     const trashSheet = ensureTrashSheet_();
@@ -1930,8 +1999,8 @@ function deleteTrashPermanently(id, adminToken) {
   const trashId = cleanText_(id, 200);
   if (!trashId) throw new Error('削除するリンクIDがありません。');
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('links');
+  lock.acquire(10000);
 
   try {
     const sheet = ensureTrashSheet_();
@@ -1955,8 +2024,8 @@ function deleteTrashPermanently(id, adminToken) {
 /** ゴミ箱をすべて空にする（復元不可）。管理者のみ。 */
 function emptyTrash(adminToken) {
   requireAdmin_(adminToken, 'emptyTrash','trash');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('links');
+  lock.acquire(10000);
   try {
     const sheet = ensureTrashSheet_();
     const lastRow = sheet.getLastRow();
@@ -2036,8 +2105,8 @@ function saveOfficialLink(input, adminToken) {
   const description = cleanText_(input.description, 1000);
   const icon = cleanText_(input.icon, 20), kind = cleanText_(input.kind, 40) || 'custom';
   if (!name) throw new Error('サイト名を入力してください。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('links');
+  lock.acquire(10000);
   try {
     const sheet = ensureOfficialSheet_();
     const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0], col = {};
@@ -2069,8 +2138,8 @@ function deleteOfficialLink(id, adminToken) {
   requireAdmin_(adminToken, 'deleteOfficialLink','official');
   const linkId = cleanText_(id, 200);
   if (!linkId) throw new Error('削除する公式リンクIDがありません。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('links');
+  lock.acquire(10000);
   try {
     const sheet = ensureOfficialSheet_(), headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
     const idColumn = headers.indexOf('ID') + 1, lastRow = sheet.getLastRow();
@@ -2181,8 +2250,8 @@ function saveMemo(input, memoToken, adminToken) {
   if (!title) throw new Error('タイトルを入力してください。');
   if (!body) throw new Error('本文を入力してください。');
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('memos');
+  lock.acquire(10000);
   try {
     const sheet = ensureMemosSheet_();
     const width = sheet.getLastColumn();
@@ -2226,8 +2295,8 @@ function deleteMemo(id, memoToken, adminToken) {
   auditAdminOperation_(adminToken, 'deleteMemo');
   const memoId = cleanText_(id, 200);
   if (!memoId) throw new Error('削除するメモIDがありません。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('memos');
+  lock.acquire(10000);
   try {
     const sheet = ensureMemosSheet_();
     const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
@@ -2308,8 +2377,8 @@ function deleteVisitorChatMessage(messageId, isPrivate, adminToken) {
   requireAdmin_(adminToken, 'deleteVisitorChatMessage','publicChat');
   if (typeof messageId !== 'string' || !messageId || messageId.length > 200 ||
       typeof isPrivate !== 'boolean') throw new Error('メッセージIDが不正です。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('chat');
+  lock.acquire(10000);
   try {
     requireAdmin_(adminToken,null,'publicChat');
     requireChatWritable_();
@@ -2387,7 +2456,7 @@ function sendChatReply(message, chatType, destination, targetId, browserId, mess
   } else if (destination) throw new Error('公開チャットに宛先は指定できません。');
   const rate = CacheService.getScriptCache(), rateKey='LINK_CORE_REPLY_RATE_'+viewerToken;
   if (rate.get(rateKey)) throw new Error('少し待ってから再送してください。');
-  const lock = LockService.getScriptLock();lock.waitLock(10000);
+  const lock = resourceLock_('chat');lock.acquire(10000);
   try {
     requireLinkViewer_(viewerToken,chatType==='staff'?'staff':'publicChat');
     // 通信が切れた直後に直接送信が完了していても、同じIDで二重投稿しない。
@@ -2441,8 +2510,8 @@ function requestVisitorSchoolAndFilterCorrection(browserId, adminToken) {
 function requestVisitorProfileCorrection_(browserId, fields, adminToken) {
   requireAdmin_(adminToken, 'requestVisitorProfileCorrection_','correction');
   if (typeof browserId !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(browserId)) throw new Error('ブラウザIDが不正です。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('profiles');
+  lock.acquire(10000);
   try {
     const sheet = visitorChatProfileSheet_();
     const last = sheet.getLastRow();
@@ -2487,7 +2556,7 @@ function setVisitorDeviceInfo(info, visitorToken) {
   if(!visitorTermsStatusForBrowser_(browserId).accepted)throw new Error('端末情報の登録には利用規約への同意が必要です。');
   const normalized = normalizeVisitorDeviceInfo_(info);
   if (info !== null && !normalized) throw new Error('端末情報が不正です。');
-  const lock=LockService.getScriptLock(); lock.waitLock(10000);
+  const lock=resourceLock_('profiles'); lock.acquire(10000);
   try {
     visitorProfileBrowser_(browserId, visitorToken);
     const sheet=visitorChatProfileSheet_(),last=sheet.getLastRow();
@@ -2530,7 +2599,7 @@ function saveVisitorChatProfile(browserId, school, filter, visitorToken) {
   browserId = visitorProfileBrowser_(browserId, visitorToken);
   const name = cleanText_(school,80), kind = cleanText_(filter,80);
   if (!name || !kind || /[\u0000-\u001f]/.test(name+kind)) throw new Error('学校名とフィルターの種類を入力してください。');
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  const lock = resourceLock_('profiles'); lock.acquire(10000);
   try {
     const sheet = visitorChatProfileSheet_();
     const last = sheet.getLastRow();
@@ -2642,7 +2711,7 @@ function postPublicChat_(message, viewerToken, image) {
   if(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(body))throw new Error('使用できない制御文字が含まれています。');
   const cache=CacheService.getScriptCache(), rateKey='LINK_CORE_CHAT_RATE_'+viewerToken;
   if(cache.get(rateKey))throw new Error('連続送信はできません。少し待ってから送信してください。');
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('chat');lock.acquire(10000);
   try{
     if(cache.get(rateKey))throw new Error('連続送信はできません。少し待ってから送信してください。');
     requireChatWritable_();
@@ -2729,8 +2798,8 @@ function recordLinkClick(linkId, browserId, visitorToken, visitId) {
 
     if (visitId !== undefined && (typeof visitId !== 'string' || !/^[0-9a-f-]{36}$/i.test(visitId))) throw new Error('閲覧記録IDが不正です。');
     stage = 'ClickLogsシートへの保存';
-    const lock = LockService.getScriptLock();
-    lock.waitLock(10000);
+    const lock = resourceLock_('views');
+    lock.acquire(10000);
     try {
       const viewSheet = linkViewsSheet_();
       const logSheet = ensureClickLogSheet_();
@@ -2756,8 +2825,8 @@ function setClickBrowserName(browserId, name, adminToken) {
   const id = cleanText_(browserId, 100);
   const label = cleanText_(name, 40);
   if (!/^[A-Za-z0-9_-]{8,100}$/.test(id)) throw new Error('ブラウザIDが不正です。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('profiles');
+  lock.acquire(10000);
   try {
     requireAdmin_(adminToken,null,'correction');
     const sheet = twoColumnRecordsSheet_(CLICK_BROWSER_NAMES_SHEET, ['ブラウザID', '名前'], !!label);
@@ -2792,8 +2861,8 @@ function getClickLogs(options, adminToken) {
       typeof cursor.anchor !== 'string' || cursor.anchor.length > 200)) {
     throw new Error('クリック履歴の読み込み位置が不正です。');
   }
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('views');
+  lock.acquire(10000);
   try {
     const properties = PropertiesService.getScriptProperties().getProperties();
     const spreadsheetId = properties[SPREADSHEET_PROPERTY];
@@ -2858,8 +2927,8 @@ function getClickLogs(options, adminToken) {
 /* 管理者によるクリック履歴の全削除 */
 function deleteClickLogs(adminToken) {
   requireAdmin_(adminToken, 'deleteClickLogs',['clicks','purge']);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('views');
+  lock.acquire(10000);
   try {
     const sheet = ensureClickLogSheet_();
     const lastRow = sheet.getLastRow();
@@ -2877,8 +2946,8 @@ function deleteClickLog(logId, adminToken) {
   requireAdmin_(adminToken, 'deleteClickLog',['clicks','purge']);
   const id = cleanText_(logId, 200);
   if (!id) throw new Error('削除対象の履歴IDがありません。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('views');
+  lock.acquire(10000);
   try {
     const sheet = ensureClickLogSheet_();
     const lastRow = sheet.getLastRow();
@@ -2928,7 +2997,7 @@ function markNoticeRead(viewerToken, noticeId, browserId) {
   const id=cleanText_(noticeId,80),browser=cleanText_(browserId,100);
   if(!id||!/^[A-Za-z0-9_-]{8,100}$/.test(browser))throw new Error('既読情報が不正です。');
   if (!isSessionValid_('ADMIN', viewerToken)) visitorProfileBrowser_(browser, viewerToken);
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('notices');lock.acquire(10000);
   try{
     const sheet=ensureNoticeReadSheet_(),last=sheet.getLastRow();
     let rows=last>=2?sheet.getRange(2,1,last-1,2).getDisplayValues():[];
@@ -3331,8 +3400,8 @@ function markStaffChatRead(ids, browserId, adminToken) {
   if (!validStaffBrowserId_(browserId) || !Array.isArray(ids) || ids.length > CHAT_MAX_MESSAGES) {
     throw new Error('既読にするメッセージを確認できません。');
   }
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('chat');
+  lock.acquire(10000);
   try {
     requireAdmin_(adminToken,null,'staff');
     requireChatWritable_();
@@ -3384,8 +3453,8 @@ function sendStaffChatMessage(message, adminToken, browserId, recipientId) {
   const body = cleanText_(message, CHAT_MAX_LENGTH);
   if (!body) throw new Error('メッセージを入力してください。');
   const recipient = staffChatPrivateRecipient_(recipientId, browserId);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('chat');
+  lock.acquire(10000);
   try {
     requireAdmin_(adminToken,null,'staff');
     requireChatWritable_();
@@ -3485,8 +3554,8 @@ function sendStaffChatAttachment(message, payload, requestId, browserId, recipie
   const body = cleanText_(message, CHAT_MAX_LENGTH);
   const recipient = staffChatPrivateRecipient_(recipientOrToken, browserId);
   const attachment = validateStaffAttachment_(payload);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  const lock = resourceLock_('chat');
+  lock.acquire(15000);
   let uploaded = null;
   try {
     requireAdmin_(adminToken,null,'staff');
@@ -3602,9 +3671,11 @@ function startStaffChatLargeUpload(message, payload, requestId, browserId, recip
   const meta = validateStaffAttachmentMeta_(payload);
   const recipient = staffChatPrivateRecipient_(recipientOrToken, browserId);
   const body = cleanText_(message, CHAT_MAX_LENGTH);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  const transfer = resourceLock_('staffTransfer');
+  const lock = resourceLock_('chat');
+  transfer.acquire(20000);
   try {
+    lock.acquire(20000);
     requireAdmin_(adminToken,null,'staff');
     let cached = CacheService.getScriptCache().get(staffLargeUploadKey_(requestId));
     if (cached) {
@@ -3657,7 +3728,7 @@ function startStaffChatLargeUpload(message, payload, requestId, browserId, recip
     staffSaveLargeUpload_(state);
     return {ok:true,offset:0,complete:false,chunkSize:STAFF_ATTACHMENT_CHUNK_BYTES};
   } finally {
-    lock.releaseLock();
+    try { lock.releaseLock(); } finally { transfer.releaseLock(); }
   }
 }
 
@@ -3665,8 +3736,8 @@ function appendStaffChatLargeUploadChunk(requestId, browserId, offset, base64, a
   requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   if (!validStaffBrowserId_(browserId)) throw new Error('送信元ブラウザを確認できません。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  const lock = resourceLock_('staffTransfer');
+  lock.acquire(20000);
   try {
     requireAdmin_(adminToken,null,'staff');
     const state = staffLargeUploadState_(requestId, browserId);
@@ -3714,9 +3785,11 @@ function finishStaffChatLargeUpload(requestId, browserId, adminToken) {
   requireAdmin_(adminToken,null,'staff');
   requireStaffSupabase_();
   if (!validStaffBrowserId_(browserId)) throw new Error('送信元ブラウザを確認できません。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  const transfer = resourceLock_('staffTransfer');
+  const lock = resourceLock_('chat');
+  transfer.acquire(20000);
   try {
+    lock.acquire(20000);
     requireAdmin_(adminToken,null,'staff');
     requireChatWritable_();
     const state = staffLargeUploadState_(requestId, browserId);
@@ -3753,7 +3826,7 @@ function finishStaffChatLargeUpload(requestId, browserId, adminToken) {
     CacheService.getScriptCache().remove(staffLargeUploadKey_(requestId));
     return {ok:true};
   } finally {
-    lock.releaseLock();
+    try { lock.releaseLock(); } finally { transfer.releaseLock(); }
   }
 }
 
@@ -3834,8 +3907,8 @@ function deleteStaffChatMessage(id, browserId, adminToken) {
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id) || !validStaffBrowserId_(browserId)) {
     throw new Error('投稿を確認できません。');
   }
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('chat');
+  lock.acquire(10000);
   try {
     requireAdmin_(adminToken,null,'staff');
     requireChatWritable_();
@@ -3976,10 +4049,10 @@ function recordVisitorCounter_(browserId, lockedSpreadsheet) {
   const digest = visitorCounterDigest_(browserId, visitorCounterSalt_());
   const cacheKey = 'LINK_CORE_COUNTED_V1_' + day + '_' + digest;
   if (cache.get(cacheKey) === '1') return;
-  const lock = lockedSpreadsheet ? null : LockService.getScriptLock();
+  const lock = lockedSpreadsheet ? null : resourceLock_('logins');
   let acquired = false;
   try {
-    if (lock) { lock.waitLock(10000); acquired = true; }
+    if (lock) { lock.acquire(10000); acquired = true; }
     if (cache.get(cacheKey) === '1') return;
     let sheet = lockedSpreadsheet ? lockedSpreadsheet.getSheetByName(VISITOR_COUNTER_SHEET) : null;
     if (!sheet || sheet.getLastRow() === 0) sheet = visitorCounterSheet_(true);
@@ -4038,8 +4111,8 @@ function backfillVisitorCounterFromLogs(startDate, endDate, adminToken) {
   if (!Number.isFinite(span) || span < 0 || span > 31) {
     throw new Error('一度に取り込める期間は32日以内です。');
   }
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  const lock = resourceLock_('logins');
+  lock.acquire(20000);
   try {
     requireAdmin_(adminToken,null,'dashboard');
     const source = visitorLoginLogSheet_();
@@ -4147,10 +4220,10 @@ function getVisitorCounterStats(viewerToken) {
 
 function recordVisitorLogin_(browserId) {
   const idForLog = typeof browserId === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(browserId) ? browserId : '';
-  const lock = LockService.getScriptLock();
+  const lock = resourceLock_('logins');
   let locked = false;
   try {
-    lock.waitLock(5000);
+    lock.acquire(5000);
     locked = true;
     const spreadsheet = visitorAccessSpreadsheet_();
     const sheet = spreadsheet.getSheetByName('VisitorLoginLogs') || spreadsheet.insertSheet('VisitorLoginLogs');
@@ -4172,9 +4245,9 @@ function getVisitorLoginLogs(adminToken) {
   const spreadsheetId = properties[SPREADSHEET_PROPERTY];
   if (!spreadsheetId) throw new Error('スプレッドシートIDが未設定です。');
   const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
-  const lock = LockService.getScriptLock();
+  const lock = resourceLock_('logins');
   let rows, history;
-  lock.waitLock(10000);
+  lock.acquire(10000);
   try {
     const sheet = spreadsheet.getSheetByName('VisitorLoginLogs');
     const last = sheet ? sheet.getLastRow() : 0;
@@ -4243,8 +4316,8 @@ function visitorLoginLogSheet_() {
 function deleteVisitorLoginLog(id, adminToken) {
   requireAdmin_(adminToken, 'deleteVisitorLoginLog',['logins','purge']);
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error('履歴IDが不正です。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('logins');
+  lock.acquire(10000);
   try {
     requireAdmin_(adminToken,null,['logins','purge']);
     const sheet = visitorLoginLogSheet_();
@@ -4261,8 +4334,8 @@ function deleteVisitorLoginLog(id, adminToken) {
 
 function deleteVisitorLoginLogs(adminToken) {
   requireAdmin_(adminToken, 'deleteVisitorLoginLogs',['logins','purge']);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('logins');
+  lock.acquire(10000);
   try {
     requireAdmin_(adminToken,null,['logins','purge']);
     const sheet = visitorLoginLogSheet_();
@@ -4492,8 +4565,8 @@ function mergeVisitorRooms_(groups,token){
   if(ids.length>5||new Set(ids).size!==ids.length)throw Error('異なるブラウザを2〜5件選んでください。');
   const found=supabaseChatRequest_('get','link_core_visitor_chat_identity?browser_id=in.('+ids.join(',')+')&select=browser_id');
   if(!ids.every(id=>found.some(row=>row.browser_id===id)))throw Error('未登録のブラウザが含まれています。');
-  const lock=LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock=resourceLock_('chat');
+  lock.acquire(10000);
   try{
     requireAdmin_(token,null,['direct','directory']);
     const props=PropertiesService.getScriptProperties(), snapshot=props.getProperties();
@@ -4517,8 +4590,8 @@ function splitVisitorRooms_(ids,token){
   requireAdmin_(token,'splitVisitorRooms',['direct','directory']);
   if(!Array.isArray(ids)||ids.length<2||ids.length>5||new Set(ids).size!==ids.length||
       ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(id)))throw Error('解除対象が不正です。');
-  const lock=LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock=resourceLock_('chat');
+  lock.acquire(10000);
   try{
     requireAdmin_(token,null,['direct','directory']);
     const props=PropertiesService.getScriptProperties(),snapshot=props.getProperties();
@@ -4643,7 +4716,7 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     if (!isAdmin) throw new Error('送信取消は管理者のみ利用できます。');
     const id = parameters.message_id;
     if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error('投稿IDが不正です。');
-    const lock = LockService.getScriptLock(); lock.waitLock(10000);
+    const lock = resourceLock_('chat'); lock.acquire(10000);
     try {
       checkGroup();
       const [item] = supabaseChatRequest_('get', base + '&id=eq.' + id + '&select=author,file_id&limit=1');
@@ -4684,8 +4757,8 @@ function visitorDirectChatProxy(parameters, viewerToken) {
     if (!isAdmin) throw new Error('管理者専用の操作です。');
     if (typeof parameters.required !== 'boolean' || typeof parameters.message_id !== 'string' ||
         !/^[0-9a-f-]{36}$/i.test(parameters.message_id)) throw new Error('返信必須の指定が不正です。');
-    const lock = LockService.getScriptLock();
-    lock.waitLock(10000);
+    const lock = resourceLock_('chat');
+    lock.acquire(10000);
     try {
       checkGroup();
       const target = supabaseChatRequest_('get', base + '&id=eq.' + encodeURIComponent(parameters.message_id) + '&select=id,author&limit=1');
@@ -4772,8 +4845,8 @@ function visitorDirectChatProxy(parameters, viewerToken) {
   cache.put(rateKey, '1', 2);
   const replyTo = parameters.reply_to;
   if (replyTo != null && (typeof replyTo !== 'string' || !/^[0-9a-f-]{36}$/i.test(replyTo))) throw new Error('返信先が不正です。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('chat');
+  lock.acquire(10000);
   try {
     checkGroup();
     const pending = visitorRequiredReplies_(peer);
@@ -4813,8 +4886,8 @@ function visitorDirectChatProxy(parameters, viewerToken) {
 function migrateChatHistoryToSupabase_() {
   const {props} = supabaseChatConfig_();
   if (supabaseChatMode_() !== 'migrating') throw new Error('LINK_CORE_CHAT_BACKEND を migrating にしてください。');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('chat');
+  lock.acquire(10000);
   try {
     const report = {};
     for (const [kind, sheet] of [['public', ensureChatSheet_()], ['direct', privateChatSheet_(false)], ['staff', staffChatSheet_(false)]]) {
@@ -4860,8 +4933,8 @@ function activateSupabaseChat_() {
   if (!props.getProperty('LINK_CORE_SUPABASE_PUBLISHABLE_KEY') || !props.getProperty('LINK_CORE_SUPABASE_JWT_SECRET')) {
     throw new Error('Realtimeの設定が足りません。');
   }
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('chat');
+  lock.acquire(10000);
   try {
     for (const [kind, sheet] of [['public', ensureChatSheet_()], ['direct', privateChatSheet_(false)], ['staff', staffChatSheet_(false)]]) {
       const next = Number(props.getProperty('LINK_CORE_CHAT_MIGRATION_NEXT_' + kind.toUpperCase())) || 2;
@@ -4898,6 +4971,7 @@ function getOnlineVisitors(adminToken) {
 function visitorOnlineSnapshot_(token, browser, active, includeNames, omitProfiles) {
   const generation = visitorSessionGeneration_();
   const key = 'LINK_CORE_VISITOR_ONLINE_V1_' + generation;
+  const properties = PropertiesService.getScriptProperties().getProperties();
   const lock = LockService.getScriptLock();
   // Presence is advisory: never queue a heartbeat behind a sheet/file write.
   // On contention, validate the cached snapshot without overwriting a newer one.
@@ -4913,7 +4987,6 @@ function visitorOnlineSnapshot_(token, browser, active, includeNames, omitProfil
     const tokens = Object.keys(sessions);
     const cacheKeys = tokens.map(id => 'LINK_CORE_VISITOR_' + id);
     const validSessions = cacheKeys.length ? CacheService.getScriptCache().getAll(cacheKeys) : {};
-    const properties = PropertiesService.getScriptProperties().getProperties();
     const byBrowser = new Map();
     tokens.forEach(id => {
       const item = sessions[id];
@@ -5038,7 +5111,7 @@ function visitorDmUploadState_(id, peer, author, token) {
 function visitorDmUpload_(parameters, peer, author, token) {
   const id = parameters.upload_id;
   const key = visitorDmUploadKey_(id);
-  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  const lock = resourceLock_('chat'); lock.acquire(20000);
   try {
     if (author==='利用者' && reviewRoom_(peer)?.active) throw Error('この会話では添付できません。');
     if (parameters.operation === 'uploadStart') {
@@ -5138,7 +5211,7 @@ function getMyFilterAccessReport(linkId, token) {
 function saveFilterAccessReport(linkId, result, token) {
   if (!['allowed','blocked',''].includes(result)) throw new Error('報告の種類が不正です。');
   const {browser,profile,link} = filterAccessVisitor_(linkId, token);
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  const lock = resourceLock_('filters'); lock.acquire(10000);
   try {
     const spreadsheet = filterAccessSpreadsheet_();
     const sheet = filterAccessSheet_(spreadsheet,'FilterAccessReports',
@@ -5269,7 +5342,7 @@ function mergeFilterAccessNames(source, target, adminToken) {
   requireAdmin_(adminToken, 'mergeFilterAccessNames','filters');
   source = cleanText_(source,80); target = cleanText_(target,80);
   if (!source || !target || /[\u0000-\u001f]/.test(source+target)) throw new Error('フィルター名を入力してください。');
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  const lock = resourceLock_('filters'); lock.acquire(10000);
   try {
     const spreadsheet = filterAccessSpreadsheet_();
     const aliases = filterAccessAliases_(spreadsheet);
@@ -5341,7 +5414,7 @@ function securityEvent_(code, scope, count, verifiedRelatedBrowser) {
     const key = 'LINK_CORE_SEC_EVENT_' + code + '_' + scope + '_' + actor + (related?'_'+related:'');
     if (state.cache.get(key)) return;
     console.warn('LINK_BASE_SECURITY', JSON.stringify({code:code,scope:scope,actor:actor}));
-    lock = LockService.getScriptLock();
+    lock = resourceLock_('security');
     acquired = lock.tryLock(100);
     if (!acquired) return;
     if (state.cache.get(key)) return;
@@ -5406,7 +5479,9 @@ function recordRightSidebarUsage(records,token){
     seen.add(item.date);
     return {key:rightSidebarUsageDigest_('right-sidebar:'+token+':'+item.date+':'+item.id),date:item.date,ms:item.ms,perVisitor:item.perVisitor===true};
   });
-  const lock=LockService.getScriptLock();lock.waitLock(5000);
+  const lock=resourceLock_('sidebar');
+  // The client retains unacknowledged cumulative totals and retries them.
+  if(!lock.tryLock(500))return {ok:false,busy:true};
   try{
     if(rightSidebarUsageRole_(token)!==role)throw new Error('ログイン情報が変わりました。');
     // Use only the authenticated server-side identity, never a client-supplied ID.
@@ -5421,16 +5496,25 @@ function recordRightSidebarUsage(records,token){
     if(sheet.getMaxColumns()<5)sheet.insertColumnsAfter(sheet.getMaxColumns(),5-sheet.getMaxColumns());
     if(!sheet.getLastRow())sheet.getRange(1,1,1,5).setValues([['集計ID','日付（日本時間）','区分','表示時間ミリ秒','利用者ブラウザID']]);
     else if(!sheet.getRange(1,5).getValue())sheet.getRange(1,5).setValue('利用者ブラウザID');
+    // A checkpoint usually updates the same row. Validate the cached
+    // position against its ID so moved rows never receive another user's time.
+    let last=sheet.getLastRow();
     for(const item of items){
-      const last=sheet.getLastRow();
-      const found=last>1?sheet.getRange(2,1,last-1,1).createTextFinder(item.key).matchEntireCell(true).matchCase(true).findNext():null;
-      if(found){
-        const cell=sheet.getRange(found.getRow(),4);
-        const previous=Number(cell.getValue())||0;
-        if(item.ms>previous)cell.setValue(item.ms);
-      }else if(item.ms>0){
-        sheet.getRange(last+1,1,1,5).setValues([[item.key,item.date,role,item.ms,item.perVisitor?safeCell_(browser):'']]);
+      if(!item.ms)continue;
+      const hint='LB_SIDEBAR_ROW_'+item.key;
+      let row=Number(cache.get(hint));
+      if(!Number.isInteger(row)||row<2||row>last||sheet.getRange(row,1).getValue()!==item.key){
+        const found=last>1?sheet.getRange(2,1,last-1,1).createTextFinder(item.key).matchEntireCell(true).matchCase(true).findNext():null;
+        row=found?found.getRow():0;
       }
+      if(row){
+        const cell=sheet.getRange(row,4);
+        if(item.ms>(Number(cell.getValue())||0))cell.setValue(item.ms);
+      }else{
+        row=++last;
+        sheet.getRange(row,1,1,5).setValues([[item.key,item.date,role,item.ms,item.perVisitor?safeCell_(browser):'']]);
+      }
+      cache.put(hint,String(row),21600);
     }
     return {ok:true};
   }finally{lock.releaseLock();}
@@ -5544,7 +5628,7 @@ function setVisitorNickname(browserId, nickname, visitorToken) {
   browserId = visitorProfileBrowser_(browserId, visitorToken);
   const name = typeof nickname === 'string' ? nickname.trim() : '';
   if (!name || name.length > 24 || /[\x00-\x1F\x7F]/.test(name)) throw new Error('ニックネームは1〜24文字で入力してください。');
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  const lock = resourceLock_('profiles'); lock.acquire(10000);
   try {
     browserId = visitorProfileBrowser_(browserId, visitorToken);
     const sheet = visitorChatProfileSheet_(), last = sheet.getLastRow();
@@ -5557,7 +5641,7 @@ function setVisitorNickname(browserId, nickname, visitorToken) {
   } finally { lock.releaseLock(); }
 }
 
-/** Called under the script lock. Seed once from retained click logs, then keep totals independently. */
+/** Called under the views reservation. Seed once from retained click logs, then keep totals independently. */
 function linkViewsSheet_() {
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
   let sheet = ss.getSheetByName('LinkViewCounts');
@@ -5575,15 +5659,15 @@ function linkViewsSheet_() {
 function linkViewsSnapshot_() {
   const saved=readChunkedJsonCache_('LINK_CORE_VIEWS_V1');
   if(saved)return saved;
-  const lock=LockService.getScriptLock();
+  const lock=resourceLock_('views');
   if(!lock.tryLock(100)) {
-    // Reading an existing totals sheet does not need the global write lock.
+    // Reading an existing totals sheet does not need the views reservation.
     // Do not publish this unlocked read to cache: a writer may invalidate it.
     const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
     const sheet=ss.getSheetByName('LinkViewCounts');
     if(sheet)return readLinkViewsSheetSnapshot_(sheet);
     // Only the first migration from click logs must wait for exclusive access.
-    lock.waitLock(10000);
+    lock.acquire(10000);
   }
   try {
     // Another request may have populated the cache while this one was waiting.
@@ -5619,8 +5703,8 @@ function getLinkSortSettings(token) {
 function saveLinkSortSettings(mode,token) {
   requireAdminAudit_(token);
   if(typeof mode!=='string'||!LINK_SORT_MODES_.includes(mode))throw new Error('並び替え方法が不正です。');
-  const lock=LockService.getScriptLock();
-  lock.waitLock(5000);
+  const lock=resourceLock_('links');
+  lock.acquire(5000);
   try {
     requireAdminAudit_(token);
     PropertiesService.getScriptProperties().setProperty(LINK_SORT_PROPERTY_,mode);
@@ -5643,7 +5727,7 @@ function setLinkViewVisibility(linkId,visible,adminToken){
   if(typeof visible!=='boolean')throw new Error('公開設定が不正です。');
   const id=String(linkId||'');
   if(!getLinksForToken_(adminToken,true).links.some(link=>String(link.id)===id))throw new Error('リンクが見つかりません。');
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('views');lock.acquire(10000);
   try {
     requireAdmin_(adminToken,null,'visibility');
     const sheet=linkViewsSheet_(),last=sheet.getLastRow(),found=last<2?null:sheet.getRange(2,1,last-1,1).createTextFinder(id).matchEntireCell(true).matchCase(true).findNext();
@@ -5658,7 +5742,7 @@ function completeLinkVisit(visitId, seconds, browserId, visitorToken) {
   const browser=visitorProfileBrowser_(browserId,visitorToken);
   if(typeof visitId!=='string'||!/^[0-9a-f-]{36}$/i.test(visitId)||
     typeof seconds!=='number'||!Number.isFinite(seconds)||seconds<0||seconds>86400)throw new Error('閲覧時間が不正です。');
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('views');lock.acquire(10000);
   try{
     visitorProfileBrowser_(browser,visitorToken);
     const sheet=ensureClickLogSheet_(),last=sheet.getLastRow();
@@ -5747,7 +5831,7 @@ function saveVisitorDowntime(browserId,enabled,start,end,adminToken){
   start=normalizeDowntimeTime_(start);end=normalizeDowntimeTime_(end);
   const valid=value=>typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
   if(!valid(start)||!valid(end)||start===end)throw new Error('開始・終了は異なる時刻を設定してください。');
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('profiles');lock.acquire(10000);
   try{
     requireAdmin_(adminToken,null,'downtime');
     const sheet=visitorDowntimeSheet_(),last=sheet.getLastRow();
@@ -5788,7 +5872,7 @@ function setVisitorWarning(browserId,message,enabled,adminToken){
   if(!/^[A-Za-z0-9_-]{8,100}$/.test(String(browserId||''))||typeof enabled!=='boolean')throw new Error('ブラウザIDまたは設定が不正です。');
   const text=typeof message==='string'?message.trim():'';
   if(enabled&&(!text||text.length>500||/[\x00-\x1f\x7f]/.test(text)))throw new Error('警告文は改行なしの1〜500文字で入力してください。');
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('profiles');lock.acquire(10000);
   try{
     requireAdmin_(adminToken,null,'warning');
     const sheet=visitorWarningSheet_(true),last=sheet.getLastRow();
@@ -5833,7 +5917,7 @@ function setLinkPageGroup(linkIds,groupName,adminToken){
   const group=groupName.trim();
   if(group.length>80||/[\x00-\x1f\x7f]/.test(group))throw new Error('集計ページ名は改行なしの80文字以内で入力してください。');
   const available=new Set(getLinksForToken_(adminToken,true).links.map(link=>String(link.id)));
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('views');lock.acquire(10000);
   try{
     requireAdmin_(adminToken,null,'groups');
     const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY));
@@ -5911,8 +5995,8 @@ function auditGeneration_() {
 function installAdminAuditPasswordHash_(hash, requireUnset, legacySalt) {
   validateAdminAuditPasswordHash_(hash);
   const crypto = adminAuditPasswordCrypto_();
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('chat');
+  lock.acquire(10000);
   try {
     const props = PropertiesService.getScriptProperties();
     const currentHash = props.getProperty(ADMIN_AUDIT_PASSWORD_HASH_PROPERTY);
@@ -6391,7 +6475,7 @@ function activityActor_(token){let actor=null;try{actor=JSON.parse(CacheService.
 function newAdminActivityActor_(context){context=context&&typeof context==='object'?context:{};const valid=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(v);const browserId=valid(context.browserId)?context.browserId:'admin-'+Utilities.getUuid();const identityId=valid(context.identityId)?context.identityId:browserId;const name=PropertiesService.getScriptProperties().getProperty('LINK_CORE_STAFF_NAME_'+identityId)||'管理者';const actor={browserId,identityId,name:auditShortText_(name,40),sessionId:Utilities.getUuid()};return actor;}
 function bindAdminActivitySession_(token,context){let existing=activityActor_(token);if(existing)return existing;const actor=newAdminActivityActor_(context);CacheService.getScriptCache().put('LINK_CORE_ADMIN_ACTIVITY_'+token,JSON.stringify(actor),SESSION_TTL_SECONDS);return actor;}
 function ensureAdminActivitySheet_(){const id=PropertiesService.getScriptProperties().getProperty(SPREADSHEET_PROPERTY);if(!id)throw new Error('スプレッドシートIDが未設定です。');const ss=SpreadsheetApp.openById(id);const sheet=ss.getSheetByName(ADMIN_ACTIVITY_SHEET)||ss.insertSheet(ADMIN_ACTIVITY_SHEET);if(sheet.getLastRow()===0)sheet.getRange(1,1,1,ADMIN_ACTIVITY_HEADERS.length).setValues([ADMIN_ACTIVITY_HEADERS]);return sheet;}
-function appendAdminActivities_(actor,items){if(!actor||!items.length)return;const lock=LockService.getScriptLock();lock.waitLock(5000);try{const sheet=ensureAdminActivitySheet_();if(items.some(e=>e.id)&&sheet.getLastRow()>1){const last=sheet.getLastRow(),first=Math.max(2,last-499),seen=new Set(sheet.getRange(first,1,last-first+1,1).getValues().map(r=>String(r[0])));items=items.filter(e=>!e.id||!seen.has(e.id));}if(!items.length)return;const now=new Date();const rows=items.map(e=>[e.id||Utilities.getUuid(),now,safeCell_(actor.browserId),safeCell_(actor.name),safeCell_(e.type),safeCell_(e.action),safeCell_(e.target||''),safeCell_(e.url||''),actor.sessionId]);sheet.getRange(sheet.getLastRow()+1,1,rows.length,ADMIN_ACTIVITY_HEADERS.length).setValues(rows);}finally{lock.releaseLock();}}
+function appendAdminActivities_(actor,items){if(!actor||!items.length)return;const lock=resourceLock_('activity');lock.acquire(5000);try{const sheet=ensureAdminActivitySheet_();if(items.some(e=>e.id)&&sheet.getLastRow()>1){const last=sheet.getLastRow(),first=Math.max(2,last-499),seen=new Set(sheet.getRange(first,1,last-first+1,1).getValues().map(r=>String(r[0])));items=items.filter(e=>!e.id||!seen.has(e.id));}if(!items.length)return;const now=new Date();const rows=items.map(e=>[e.id||Utilities.getUuid(),now,safeCell_(actor.browserId),safeCell_(actor.name),safeCell_(e.type),safeCell_(e.action),safeCell_(e.target||''),safeCell_(e.url||''),actor.sessionId]);sheet.getRange(sheet.getLastRow()+1,1,rows.length,ADMIN_ACTIVITY_HEADERS.length).setValues(rows);}finally{lock.releaseLock();}}
 function auditAdminLogin_(token,context,method){try{const actor=bindAdminActivitySession_(token,context);appendAdminActivities_(actor,[{type:'login',action:'管理者ログイン',target:method}]);}catch(error){console.error('Admin activity login record failed: '+error.message);}}
 function attachAdminActivitySession(context,token){requireAdmin_(token);const actor=bindAdminActivitySession_(token,context);return {ok:true};}
 function auditAdminOperation_(token,method){try{const actor=activityActor_(token)||bindAdminActivitySession_(token,{});appendAdminActivities_(actor,[{type:method==='logout'?'logout':'operation',action:method==='logout'?'管理者ログアウト':'操作要求',target:auditShortText_(method,80)}]);}catch(error){console.error('Admin activity operation record failed: '+error.message);}}
@@ -6454,7 +6538,7 @@ function sendChatHtmlDocument(payload, viewerToken) {
   if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('送信IDが不正です。');
   const body = '[HTML:' + id + ':' + encodeURIComponent(file.filename) + ']';
   const cache=CacheService.getScriptCache(), key='LINK_CORE_CHAT_RATE_'+viewerToken;
-  const lock=LockService.getScriptLock();lock.waitLock(15000);
+  const lock=resourceLock_('chat');lock.acquire(15000);
   let created=null;
   try {
     requireLinkViewer_(viewerToken,'publicChat');requireChatWritable_();
@@ -7755,8 +7839,8 @@ const RANKING_BOARDS = Object.freeze({
 // スクリプトエディタで手動実行する初期設定。繰り返してもランキングは消さない。
 function setupMiniGamesRanking_() {
   if (PropertiesService.getScriptProperties().getProperty(RANKING_FILE_MAP_KEY)) return;
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  const lock = resourceLock_('games');
+  lock.acquire(15000);
   try {
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty(RANKING_FILE_MAP_KEY)) {
@@ -7870,7 +7954,7 @@ function miniGamesRankingDoPost_(e) {
   } catch (error) {
     return rankingResponse_(rankingCaught_(error));
   }
-  const lock = LockService.getScriptLock();
+  const lock = resourceLock_('games');
   try {
     if (!lock.tryLock(5000)) return rankingResponse_(rankingError_('BUSY', '混み合っています。同じ送信IDでもう一度試せます。'));
     try {
@@ -8014,7 +8098,7 @@ function improvementPublicRow_(r){return {id:String(r[0]),createdAt:toIso_(r[2])
 function submitImprovementRequest(input,token){
   requireAdmin_(token,null,'requests');const hash=improvementKeyHash_(input.key);
   const request={title:improvementText_(input.title,100,true),target:improvementText_(input.target,100,true),body:improvementText_(input.body,4000,true),steps:improvementText_(input.steps,2000,false)};
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('requests');lock.acquire(10000);
   try{const sheet=improvementRequestSheet_(),rows=improvementRequestRows_(sheet),existing=rows.find(r=>r[1]===hash);if(existing)return improvementPublicRow_(existing);
     const now=new Date(),id=Utilities.getUuid(),review={status:'受付',assignee:'',plan:'',due:'',reason:'',alternative:'',verification:''};
     const row=[id,hash,now,JSON.stringify(request),JSON.stringify(review),now];sheet.appendRow(row);return improvementPublicRow_(row);
@@ -8022,11 +8106,11 @@ function submitImprovementRequest(input,token){
 }
 function getMyImprovementRequests(keys,token){
   requireAdmin_(token,null,'requests');if(!Array.isArray(keys)||keys.length>300)throw new Error('受付キーの形式が無効です。');
-  const hashes=new Set(keys.map(improvementKeyHash_));const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const hashes=new Set(keys.map(improvementKeyHash_));const lock=resourceLock_('requests');lock.acquire(10000);
   try{return improvementRequestRows_(improvementRequestSheet_()).filter(r=>hashes.has(r[1])).reverse().map(improvementPublicRow_);}finally{lock.releaseLock();}
 }
 function getImprovementRequests(token){
-  requireAdminAudit_(token);const lock=LockService.getScriptLock();lock.waitLock(10000);
+  requireAdminAudit_(token);const lock=resourceLock_('requests');lock.acquire(10000);
   try{return improvementRequestRows_(improvementRequestSheet_()).reverse().map(improvementPublicRow_);}finally{lock.releaseLock();}
 }
 function reviewImprovementRequest(input,token){
@@ -8037,7 +8121,7 @@ function reviewImprovementRequest(input,token){
   if(review.status==='対応予定'&&(!review.assignee||!review.plan||!review.due))throw new Error('担当・対応内容・予定を入力してください。');
   if(['保留','見送り'].includes(review.status)&&(!review.reason||!review.alternative))throw new Error('理由と代替案（ない場合はその旨）を入力してください。');
   if(review.status==='完了'&&(!review.plan||!review.verification))throw new Error('対応内容と確認結果を入力してください。');
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('requests');lock.acquire(10000);
   try{const sheet=improvementRequestSheet_(),rows=improvementRequestRows_(sheet),i=rows.findIndex(r=>r[0]===input.id);
     if(i<0)throw new Error('申請が見つかりません。');
     if(String(input.expectedUpdatedAt)!==toIso_(rows[i][5]))throw new Error('別の回答が保存されています。再読み込みしてください。');
@@ -8133,7 +8217,7 @@ function adminLoginSupport(browser,action,message,expectedSession,adminToken) {
   if(action==='read')return loginSupportView_(loginSupportLoad_(key));
   const preLogin=isPreLoginSupportId_(browser);
   const registeredInbox=action==='start'&&!preLogin?loginSupportInbox_(browser):'';
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('support');lock.acquire(10000);
   try {
     let state=loginSupportLoad_(key);
     requireAdmin_(adminToken,null,'support');
@@ -8163,7 +8247,7 @@ function visitorLoginSupport(browser,secret,action,message,expectedSession) {
     const latest=loginSupportLoad_(key);
     return latest&&latest.id===state.id?loginSupportView_(latest):{active:false};
   }
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  const lock=resourceLock_('support');lock.acquire(10000);
   try {
     const latest=loginSupportLoad_(key);
     if(!latest||latest.id!==state.id||latest.id!==expectedSession||latest.inbox!==inbox)return {active:false};
@@ -8184,8 +8268,8 @@ function reviewDevice_(secret) {
   return privateChatBrowserId_(adminAuditCredentialGeneration_({hash:null,legacy:digest + auditGeneration_()}));
 }
 function reviewLock_(work) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = resourceLock_('chat');
+  lock.acquire(10000);
   try { return work(); } finally { lock.releaseLock(); }
 }
 function reviewSheet_(room, create) {
@@ -8344,16 +8428,24 @@ function reviewConversation_(peer,p,admin,token,registered) {
 function fetchPublicHtml(url,adminToken) {
   requireAdmin_(adminToken);
   const page=htmlSourceUrl_(url);
-  reviewLock_(()=>{
-    const cache=CacheService.getScriptCache();
-    const key='LB_HTML_'+Math.floor(Date.now()/60000);
-    const user=key+'_'+(deskMemberId_(adminToken)||adminToken);
-    const total=Number(cache.get(key)),used=Number(cache.get(user));
-    if(total>=60||used>=12)throw Error('HTML取得が集中しています。1分後に再度お試しください。');
-    cache.put(key,String(total+1),65);
-    cache.put(user,String(used+1),65);
-  });
+  reservePublicFetch_('HTML',deskMemberId_(adminToken)||adminToken,1);
   return readPublicHtml_(page);
+}
+
+// Keep both counters atomic, including redirect batches. No network I/O
+// or admin lookup runs inside the short cache read/modify/write section.
+function reservePublicFetch_(kind,member,count) {
+  const cache=CacheService.getScriptCache(),lock=LockService.getScriptLock();
+  const html=kind==='HTML';
+  if(!lock.tryLock(3000))throw Error('取得処理が集中しています。少し待ってお試しください。');
+  try {
+    const key='LB_'+kind+'_'+Math.floor(Date.now()/60000),user=key+'_'+member;
+    const values=cache.getAll([key,user]);
+    const total=Number(values[key]||0)+count,used=Number(values[user]||0)+count;
+    if(total>(html?60:180)||used>(html?12:48))
+      throw Error(html?'HTML取得が集中しています。1分後に再度お試しください。':'CSSの取得が集中しています。');
+    cache.putAll({[key]:String(total),[user]:String(used)},65);
+  } finally {lock.releaseLock();}
 }
 
 function htmlSourceUrl_(value) {
@@ -8424,18 +8516,11 @@ function fetchPublicCss(urls,adminToken) {
   requireAdmin_(adminToken);
   if(!Array.isArray(urls)||!urls.length||urls.length>12)throw Error('CSSは一度に12件までです。');
   let batch=urls.map((url,index)=>({index,url:htmlSourceUrl_(url).url}));
+  const member=deskMemberId_(adminToken)||adminToken;
   const result=urls.map(()=>null);
   let remaining=2*1024*1024;
   for(let round=0;round<3&&batch.length&&remaining>0;round++){
-    reviewLock_(()=>{
-      const cache=CacheService.getScriptCache();
-      const key='LB_CSS_'+Math.floor(Date.now()/60000);
-      const user=key+'_'+(deskMemberId_(adminToken)||adminToken);
-      const total=Number(cache.get(key))+batch.length,used=Number(cache.get(user))+batch.length;
-      if(total>180||used>48)throw Error('CSSの取得が集中しています。');
-      cache.put(key,String(total),65);
-      cache.put(user,String(used),65);
-    });
+    reservePublicFetch_('CSS',member,batch.length);
     const responses=UrlFetchApp.fetchAll(batch.map(({url})=>({
       url,method:'get',headers:{Accept:'text/css'},validateHttpsCertificates:true,
       followRedirects:false,muteHttpExceptions:true

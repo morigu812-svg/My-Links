@@ -13,6 +13,7 @@ function gas(){
   LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
  });
  vm.runInContext(code,context);
+ context.resourceLock_=context.LockService.getScriptLock;
  context.setupMiniGamesRanking_=()=>{};
  context.rankingStore_=board=>{
   if(!records.has(board))records.set(board,{rows:[]});

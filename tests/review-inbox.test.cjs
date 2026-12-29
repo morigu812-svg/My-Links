@@ -18,7 +18,7 @@ const ctx={
  PropertiesService:{getScriptProperties:()=>props},
  Utilities:{getUuid:crypto.randomUUID,computeDigest:(_,v)=>Array.from(crypto.createHash('sha256').update(v).digest()),DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1}},
  CacheService:{getScriptCache:()=>({get:k=>k==='LINK_CORE_VISITOR_DM_user'?peer:null,put(){}})},
- LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
+ LockService:{getScriptLock:()=>({tryLock(){return true},releaseLock(){}})},
  SpreadsheetApp:{create:()=>({getId:()=>1}),openById:()=>({getSheetByName:()=>rows.length?sheet:null,insertSheet:()=>sheet}),flush(){}}
 };
 vm.runInNewContext(source,ctx);

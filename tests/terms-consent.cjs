@@ -67,7 +67,7 @@ function setup(rpc){
  const server=vm.createContext({CacheService:{getScriptCache:()=>cacheApi},visitorAccessSpreadsheet_:()=>spreadsheet,
   visitorProfileBrowser_:(browser,token)=>{if(token!=='visitor-token'||browser&&browser!==browserId)throw Error('invalid session');return browserId},
   SpreadsheetApp:{openById:()=>spreadsheet,flush(){}},PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'fixture-sheet'})},
-  SPREADSHEET_PROPERTY:'DAILY_CORE_SPREADSHEET_ID',LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},Date});
+  SPREADSHEET_PROPERTY:'DAILY_CORE_SPREADSHEET_ID',resourceLock_:()=>({acquire(){},releaseLock(){}}),Date});
  vm.runInContext(serverSource.slice(serverStart,serverEnd)+'\nglobalThis.termsApi={status:visitorTermsStatusForBrowser_,accept:acceptVisitorTerms};',server);
  assert.equal(server.termsApi.status(browserId).required,true);
  const saved=server.termsApi.accept('1.0','visitor-token');

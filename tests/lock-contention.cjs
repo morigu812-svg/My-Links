@@ -21,7 +21,7 @@ test('presence writes and releases acquired lock even if cache write fails',()=>
 });
 function views(acquired,existing=true){const c=fixture();let releases=0,writes=0,waits=0,seeds=0;
  const sheet={getLastRow:()=>3,getRange:()=>({getValues:()=>[['a',12,true],['b',7,false]]})};
- c.LockService={getScriptLock:()=>({tryLock:()=>acquired,waitLock(){waits++},releaseLock(){releases++}})};
+ c.resourceLock_=()=>({tryLock:()=>acquired,acquire(){waits++},releaseLock(){releases++}});
  c.readChunkedJsonCache_=()=>null;c.writeChunkedJsonCache_=()=>writes++;
  c.PropertiesService={getScriptProperties:()=>({getProperty:()=> 'sheet'})};
  c.SpreadsheetApp={openById:()=>({getSheetByName:()=>existing?sheet:null})};

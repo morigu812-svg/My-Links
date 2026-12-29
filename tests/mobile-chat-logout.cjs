@@ -16,7 +16,7 @@ const ctx = {
     computeHmacSha256Signature:(value,key)=>require('node:crypto').createHmac('sha256',key).update(value).digest(),
     base64EncodeWebSafe:buf=>buf.toString('base64url')
   },
-  LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
+  resourceLock_:()=>({acquire(){},releaseLock(){}}),
   CacheService:{getScriptCache:()=>({removeAll(){}})},
   SESSION_GENERATION_PROPERTY:'gen', sessionGeneration_:()=>props.get('gen'),
   DESK_BINDING_:'staff', deskBinding_:()=>({staff:'device'}),deskMember_:()=>device,

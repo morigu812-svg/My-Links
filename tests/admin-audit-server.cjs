@@ -50,7 +50,7 @@ function harness() {
     deleteProperty(k) { writes.push({ operation: 'delete', key: k, lockHeld }); props.delete(k); return this; },
     getProperties: () => Object.fromEntries(props),
   };
-  const lock = { waitLock() { lockHeld = true; }, releaseLock() { lockHeld = false; } };
+  const lock = { tryLock() { this.acquire(); return true; }, acquire() { lockHeld = true; }, releaseLock() { lockHeld = false; } };
   const context = {
     console: Object.fromEntries(['warn', 'error', 'log'].map(level => [level, (...args) => logs.push([level, ...args])])),
     PropertiesService: { getScriptProperties: () => propertyApi },
@@ -67,6 +67,7 @@ function harness() {
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(__dirname + '/../Code.gs', 'utf8'), context);
+  context.resourceLock_ = () => lock;
   context.securityEvent_ = () => {};
   context.getLinksForToken_ = () => ({ links: [{ id: 'l1', title: 'テストリンク', url: 'https://example.org/path?token=private#secret' }], categories: [] });
   return { context, props, cache, sheets, logs, writes, propertyApi, lock, isLocked: () => lockHeld };
@@ -299,8 +300,8 @@ test('initial setup refuses a present record, including blank/corrupt values, an
 
 test('initial setup checks its precondition after acquiring the shared lock', () => {
   const { context: c, props, writes, lock } = harness();
-  const waitLock = lock.waitLock;
-  lock.waitLock = () => { props.set(HASH_PROPERTY, HASH_FIXTURES.rotated); waitLock(); };
+  const acquire = lock.acquire;
+  lock.acquire = () => { props.set(HASH_PROPERTY, HASH_FIXTURES.rotated); acquire(); };
   assert.throws(() => c.installAdminAuditPasswordHash_(HASH_FIXTURES.audit, true), /すでに登録/);
   assert.equal(props.get(HASH_PROPERTY), HASH_FIXTURES.rotated);
   assert.equal(writes.length, 0);

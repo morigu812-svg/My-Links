@@ -20,11 +20,12 @@ function fixture({duplicate=false,existing=true}={}){
  };
  const context=vm.createContext({
   console,PropertiesService:{getScriptProperties:()=>({getProperty:key=>properties.get(key),setProperty:(key,value)=>properties.set(key,value)})},
-  LockService:{getScriptLock:()=>({waitLock(){locks++;},releaseLock(){}})},
+  LockService:{getScriptLock:()=>({acquire(){locks++;},releaseLock(){}})},
   MimeType:{PLAIN_TEXT:'text/plain'},
   DriveApp:{getFoldersByName:()=>iterator(existing?(duplicate?[folder,folder]:[folder]):[]),createFolder:()=>folder}
  });
  vm.runInContext(code,context);
+ context.resourceLock_=context.LockService.getScriptLock;
  for(const name of Object.values(vm.runInContext('RANKING_BOARDS',context))){
   files.set(name+'.json',{getId:()=>name+'.json',setContent:()=>writes.push(name)});
  }

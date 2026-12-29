@@ -4,8 +4,8 @@ const cache=new Map(),requests=[],queue=[];
 const context={
   requireAdmin_:token=>{if(token!=='admin')throw Error('no session');},
   deskMemberId_:()=> 'member',
-  reviewLock_:fn=>fn(),
-  CacheService:{getScriptCache:()=>({get:key=>cache.get(key)||null,put:(key,value)=>cache.set(key,value)})},
+  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
+  CacheService:{getScriptCache:()=>({getAll:keys=>Object.fromEntries(keys.map(k=>[k,cache.get(k)])),putAll:values=>Object.entries(values).forEach(([k,v])=>cache.set(k,v))})},
   UrlFetchApp:{fetch(url,options){
     requests.push(url);
     assert.equal(options.followRedirects,false);

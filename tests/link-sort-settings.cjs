@@ -6,10 +6,10 @@ const auth=source.match(/function requireAdminAudit_\(token\)\{[^\n]+\}/)[0];
 const stored=new Map();
 let locked=false,writes=0,active=true,revokeOnLock=false;
 const PropertiesService={getScriptProperties:()=>({getProperty:key=>stored.get(key)||null,setProperty:(key,value)=>{stored.set(key,value);writes++}})};
-const LockService={getScriptLock:()=>({waitLock(){assert.equal(locked,false);locked=true;if(revokeOnLock)active=false},releaseLock(){locked=false}})};
+const resourceLock_=()=>({acquire(){assert.equal(locked,false);locked=true;if(revokeOnLock)active=false},releaseLock(){locked=false}});
 const valid=(role,token)=>role==='AUDIT'?token==='audit'&&active:role==='ADMIN'?token==='admin':role==='VISITOR'&&token==='visitor';
-const api=new Function('PropertiesService','LockService','isSessionValid_','requireLinkViewer_','getLinksForToken_','linkViewsSnapshot_',auth+'\n'+source.slice(begin,end)+'\nreturn {getLinkSortSettings,saveLinkSortSettings,getLinkViewCounts};')
-(PropertiesService,LockService,valid,token=>{if(!valid('ADMIN',token)&&!valid('VISITOR',token))throw Error('viewer required')},()=>({links:[{id:'a',title:'A'},{id:'b',title:'B'}]}),()=>({entries:[{id:'a',count:55,public:false},{id:'b',count:7,public:true}]}));
+const api=new Function('PropertiesService','resourceLock_','isSessionValid_','requireLinkViewer_','getLinksForToken_','linkViewsSnapshot_',auth+'\n'+source.slice(begin,end)+'\nreturn {getLinkSortSettings,saveLinkSortSettings,getLinkViewCounts};')
+(PropertiesService,resourceLock_,valid,token=>{if(!valid('ADMIN',token)&&!valid('VISITOR',token))throw Error('viewer required')},()=>({links:[{id:'a',title:'A'},{id:'b',title:'B'}]}),()=>({entries:[{id:'a',count:55,public:false},{id:'b',count:7,public:true}]}));
 assert.equal(api.getLinkSortSettings('audit').sortMode,'popular');
 for(const token of ['admin','visitor','',null]){
  assert.throws(()=>api.getLinkSortSettings(token),/監査用ログイン/);

@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const ids=Array.from({length:6},(_,i)=>'browser'+i);
 const data={LINK_CORE_REQUIRED_REPLY_browser3:'["required"]'};
-const props={getProperties:()=>({...data}),getProperty:k=>data[k],setProperties:o=>Object.assign(data,o)};
-const ctx={PropertiesService:{getScriptProperties:()=>props},Utilities:{getUuid:()=>String(Math.random())},
-  LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
+const props={getProperties:()=>({...data}),getProperty:k=>data[k],deleteProperty:k=>delete data[k],setProperty:(k,v)=>data[k]=v,setProperties:o=>Object.assign(data,o)};
+const ctx={SpreadsheetApp:{flush(){}},PropertiesService:{getScriptProperties:()=>props},Utilities:{getUuid:()=>String(Math.random())},
+  LockService:{getScriptLock:()=>({tryLock(){return true},releaseLock(){}})},
   CacheService:{getScriptCache:()=>({get:()=>ids[3]})}};
 vm.runInNewContext(fs.readFileSync('Code.gs','utf8'),ctx);
 let secret=false;

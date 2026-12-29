@@ -25,7 +25,7 @@ const sheet = {
 ctx.requireAdmin_ = token => { if (token !== 'admin') throw Error('authentication required'); };
 ctx.ensureSheet_ = () => sheet;
 ctx.getColumnMap_ = () => Object.fromEntries(headers.map((name, index) => [name, index + 1]));
-ctx.LockService = {getScriptLock: () => ({waitLock() {}, releaseLock() {}})};
+ctx.resourceLock_ = () => ({acquire() {}, releaseLock() {}});
 ctx.Utilities = {getUuid: () => 'generated-id'};
 ctx.recordLinkOperation_ = (_sheet, action) => calls.push(action);
 ctx.invalidateLinksCache_ = () => calls.push('invalidate');
