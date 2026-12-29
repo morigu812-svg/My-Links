@@ -266,35 +266,71 @@ function connectYouTube(frame,controls,signal){
   timer=setTimeout(listen,500);
 }
 
-// The playback service receives a video ID only. No watch URL, query, GAS token or proxy.
-async function mp4Streams(client,id,signal){
+// The stream endpoint may return an empty 429 or an HTML 503. Preserve HTTP
+// status even when there's no JSON. Share the service's cooldown across players.
+let nextMp4Request=0;
+function mp4Wait(ms,signal){
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},ms);
+    function abort(){clearTimeout(timer);reject(signal.reason)}
+    signal.addEventListener('abort',abort,{once:true});
+    if(signal.aborted)abort();
+  });
+}
+function mp4RetryDelay(response,payload,fallback){
+  const delays=[];
+  for(const value of [response.headers.get('Retry-After'),payload?.retryAfter]){
+    if(value==null||!String(value).trim())continue;
+    const ms=Number.isFinite(+value)?Number(value)*1000:Date.parse(value)-Date.now();
+    if(Number.isFinite(ms)&&ms>=0)delays.push(ms);
+  }
+  return delays.length?Math.max(1000,...delays):fallback;
+}
+async function mp4Streams(client,id,signal,onStatus){
   if(!videoId(id))throw Error('Invalid video ID');
   const endpoint='https://siatube.com/api/stream/'+id;
+  let limits=0,temporary=0;
   async function send(url){
-    if(new URL(url).origin!=='https://siatube.com'||signal.aborted)throw Error('Invalid stream request');
-    const res=await fetch(url,{signal,mode:'cors',credentials:'omit',cache:'no-store',
-      redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json'}});
-    return {ok:res.ok,status:res.status,payload:await res.json()};
+    if(new URL(url).origin!=='https://siatube.com')throw Error('Invalid stream request');
+    while(!signal.aborted){
+      while(nextMp4Request>Date.now()){
+        const wait=nextMp4Request-Date.now();
+        if(wait>60000)throw Error('RATE_LIMITED');
+        if(wait>500)onStatus('配信元の応答を待っています。約'+Math.ceil(wait/1000)+'秒後に再試行します。');
+        await mp4Wait(wait,signal);
+      }
+      if(signal.aborted)break;
+      nextMp4Request=Date.now()+300;
+      onStatus('MP4を読み込んでいます…');
+      let res;
+      try{
+        res=await fetch(url,{signal,mode:'cors',credentials:'omit',cache:'no-store',
+          redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json'}});
+      }catch(e){
+        if(signal.aborted||temporary++>=1)throw e;
+        await mp4Wait(1000,signal);
+        continue;
+      }
+      const payload=await res.json().catch(()=>null);
+      if(signal.aborted)break;
+      // Leave authentication and access decisions entirely to the service client.
+      if(res.status!==401&&res.status!==403){
+        const limited=res.status===429||payload?.code==='RATE_LIMITED';
+        const transient=res.status===408||res.status>=500||(res.ok&&!payload);
+        if(limited||transient){
+          const delay=mp4RetryDelay(res,payload,limited?5000*2**limits:2000);
+          nextMp4Request=Math.max(nextMp4Request,Date.now()+delay);
+          if(limited?limits++>=2:temporary++>=1)throw Error(limited?'RATE_LIMITED':'TEMPORARY');
+          continue;
+        }
+      }
+      return {ok:res.ok,status:res.status,payload};
+    }
+    throw signal.reason;
   }
   const {ok,payload}=await client.requestStream(endpoint,{send,signal});
   if(!ok||payload?.error||payload?.unavailable||!payload?.streams||(payload.id&&payload.id!==id))throw Error('No stream');
   return payload;
-}
-function mp4Choices(client,data,quality){
-  const choices=client.selectMp4PlaybackCandidates(data,quality,'ja');
-  // A low-resolution original may have only a 240p or 144p muxed MP4.
-  if(quality!=='720p'&&!choices.length){
-    choices.push(...client.streamSets(data).muxed.filter(x=>x.hasAudio&&x.hasVideo&&!x.isM3u8&&
-      /^video\/mp4(?:;|$)/i.test(x.mimeType)&&x.height>0&&x.height<360).sort((x,y)=>y.height-x.height));
-  }
-  const cdn=value=>{
-    try{
-      const u=new URL(value);
-      return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&
-        /(^|\.)googlevideo\.com$/.test(u.hostname)&&u.hostname!=='manifest.googlevideo.com';
-    }catch{return false}
-  };
-  return choices.filter(x=>cdn(x.url)&&(!x.audioUrl||cdn(x.audioUrl)));
 }
 
 function watchPage(body,route,runScript,signal,items,url,files){
@@ -352,33 +388,41 @@ function watchPage(body,route,runScript,signal,items,url,files){
   }
   // Keep signed URLs in memory only for this open player. Never cache them in history.
   let catalog,obtained=0;
+  const failedQualities=new Set();
   async function stream(position){
     if(signal.aborted)return;
     disconnect();
     session=new AbortController();
     const task=session,active=task.signal;
     const quality=mode.value;
-    const fallback=()=>{
-      if(!active.aborted)official('MP4を読み込めないため、公式プレーヤーに切り替えました。');
+    const fallback=(reason='MP4の取得がタイムアウトしました。')=>{
+      if(active.aborted)return;
+      official(reason+'公式プレーヤーに切り替えました。');
     };
     note.textContent='';
-    holder.append(element('span','MP4を読み込んでいます…'));
+    const loading=element('span','MP4を読み込んでいます…');
+    holder.append(loading);
     const deadline=setTimeout(fallback,120000);
     active.addEventListener('abort',()=>clearTimeout(deadline),{once:true});
     try{
-      const client=await import('./browser-mp4-client.js?v=1');
+      const client=await import('./browser-mp4-client.js?v=2');
       if(active.aborted)return;
-      if(!catalog||Date.now()-obtained>120000){
-        const data=await mp4Streams(client,id,active);
+      if(!catalog||failedQualities.has(quality)||Date.now()-obtained>120000){
+        const data=await mp4Streams(client,id,active,message=>{loading.textContent=message});
         if(active.aborted)return;
-        catalog=data;obtained=Date.now();
+        catalog=data;obtained=Date.now();failedQualities.clear();
       }
-      const choices=mp4Choices(client,catalog,quality);
+      const choices=client.selectMp4PlaybackCandidates(catalog,quality,'ja');
       clearTimeout(deadline);
       let index=0;
       function next(){
         if(active.aborted)return;
-        if(index>=choices.length){fallback();return}
+        if(index>=choices.length){
+          // Re-selecting a failed mode must not replay the same stale URLs.
+          failedQualities.add(quality);
+          fallback(index?'MP4の動画データを読み込めませんでした。':'選択した画質のMP4がありません。');
+          return;
+        }
         const choice=choices[index++];
         const attempt=new AbortController();
         const cancel=()=>attempt.abort();
@@ -398,7 +442,9 @@ function watchPage(body,route,runScript,signal,items,url,files){
         }catch{failed()}
       }
       next();
-    }catch{fallback()}
+    }catch(error){
+      fallback(error?.message==='RATE_LIMITED'?'配信元のリクエスト制限中です。':'MP4の配信情報を取得できませんでした。');
+    }
   }
   function selectMode(){
     if(mode.value==='official'){official();return}
@@ -479,7 +525,8 @@ function watchPage(body,route,runScript,signal,items,url,files){
       for(const el of media){el.pause();el.removeAttribute('src');el.replaceChildren();el.load()}
     },{once:true});
     for(const el of media){
-      el.addEventListener('error',failed,{signal:active});
+      // Separate tracks put the URL on a <source> whose error does not bubble.
+      el.addEventListener('error',failed,{signal:active,capture:true});
       el.addEventListener('loadedmetadata',()=>{
         if(!audio&&start&&start<video.duration)video.currentTime=start;
         ready();

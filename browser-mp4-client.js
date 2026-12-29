@@ -285,60 +285,60 @@ function createMp4AudioMasterPlayback({
   return { play, pause, dispose, get wantsPlay() { return wantsPlay; },
     setPlaybackRate(rate) { if (Number.isFinite(rate) && rate > 0) { baseRate = rate; setRate(audio, rate); resetVideoRate(); } } };
 }
-function kazuSelectMp4DownloadCandidates(data, quality = "360p") {
-  const formats = Ig(data).muxed.filter((item) =>
-    !item.isM3u8 && item.hasVideo && item.hasAudio &&
-    (String(item.ext || "").toLowerCase() === "mp4" || /^video\/mp4(?:;|$)/i.test(item.mimeType || "")) &&
-    /^https:\/\//i.test(item.url)
-  );
-  function height(item) {
-    const n = Number(item.height);
-    if (Number.isFinite(n) && n > 0) return n;
+// LINK BASE accepts only direct, unexpired MP4 media from the video CDN.
+// Filter before ranking so manifest URLs cannot exhaust the candidate slots.
+function usableMedia(item) {
+  if (!item || item.isM3u8 || item.hasDrm) return false;
+  try {
+    const u = new URL(item.url);
+    const expires = u.searchParams.get("expire");
+    return u.protocol === "https:" && !u.username && !u.password && !u.port &&
+      /(^|\.)googlevideo\.com$/.test(u.hostname) && u.hostname !== "manifest.googlevideo.com" &&
+      (!expires || Number(expires) * 1000 > Date.now());
+  } catch { return false; }
+}
+
+function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
+  const {muxed, video} = Ig(data);
+  const height = item => {
+    if (Number(item.height) > 0) return Number(item.height);
     for (const value of [item.resolution, item.formatNote]) {
       const match = String(value || "").trim().match(/^(?:\d+\s*x\s*)?(\d+)(?:p)?$/i);
       if (match) return Number(match[1]);
     }
     return 0;
-  }
-  const at = (n) => formats.filter(item => height(item) === n);
-  if (quality === "720p") return at(720);
-  if (quality === "auto") return [...at(720), ...at(360)];
-  return at(360);
-}
-
-function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
-  if (quality !== "720p" && quality !== "auto") return kazuSelectMp4DownloadCandidates(data, "360p");
-  const muxed720 = kazuSelectMp4DownloadCandidates(data, "720p");
-  const muxed360 = quality === "auto" ? kazuSelectMp4DownloadCandidates(data, "360p") : [];
-  const valid = item => item && !item.isM3u8 && !item.hasDrm && /^https:\/\//i.test(item.url);
-  const videoHeight = item => {
-    const declared = Number(item.height);
-    if (declared > 0) return declared;
-    for (const label of [item.resolution,item.formatNote]) {
-      const match = String(label || "").trim().match(/^(?:\d+\s*x\s*)?(\d+)(?:p)?$/i);
-      if (match) return Number(match[1]);
-    }
-    return 0;
   };
+  const mp4 = item => usableMedia(item) && item.hasVideo &&
+    (/^mp4$/i.test(item.ext || item.videoExt || "") || /^video\/mp4(?:;|$)/i.test(item.mimeType || ""));
   const videoScore = item => /avc1|h264/i.test(item.vcodec || item.mimeType || "") ? 1 : 0;
   const audioScore = item => /^(?:m4a|mp4|aac)$/i.test(item.ext || item.audioExt || "") ||
     /^audio\/(?:mp4|aac)(?:;|$)/i.test(item.mimeType || "") ? 2 : /^audio\/mpeg(?:;|$)/i.test(item.mimeType || "") ? 1 : 0;
-  const videos = Ig(data).video.filter(item =>
-    valid(item) && item.hasVideo && !item.hasAudio && videoHeight(item) === 720 &&
-    (/^mp4$/i.test(item.ext || item.videoExt || "") || /^video\/mp4(?:;|$)/i.test(item.mimeType || ""))
-  ).sort((a,b) => videoScore(b)-videoScore(a));
+  const videos = video.filter(item => mp4(item) && !item.hasAudio)
+    .sort((a,b) => videoScore(b)-videoScore(a));
   const audios = Ng(data, locale).filter(item =>
-    valid(item) && item.hasAudio && !item.hasVideo &&
+    usableMedia(item) && item.hasAudio && !item.hasVideo &&
     /^audio\/(?:mp4|aac|mpeg|webm)(?:;|$)/i.test(item.mimeType || "")
   ).sort((a,b) => audioScore(b)-audioScore(a) ||
     (Number(b.abr) || Number(b.bitrate) || 0)-(Number(a.abr) || Number(a.bitrate) || 0));
-  const pairs = [];
-  for (const video of videos.slice(0,3)) {
-    for (const audio of audios.slice(0,2)) {
-      if (video.url !== audio.url) pairs.push({...video, audioUrl:audio.url, height:720});
+  const joined = muxed.filter(item => mp4(item) && item.hasAudio);
+  const candidates = [];
+  function append(n) {
+    for (const item of joined.filter(item => height(item) === n)) candidates.push({...item,height:n});
+    for (const track of videos.filter(item => height(item) === n).slice(0,3)) {
+      for (const audio of audios.slice(0,2)) {
+        if (track.url !== audio.url) candidates.push({...track,audioUrl:audio.url,height:n});
+      }
     }
   }
-  return [...muxed720,...pairs,...muxed360];
+  if (quality !== "360p") append(720);
+  if (quality !== "720p") {
+    append(360);
+    if (!candidates.length) {
+      const low = [...joined,...videos].map(height).filter(n => n > 0 && n < 360);
+      for (const n of new Set(low.sort((a,b) => b-a))) append(n);
+    }
+  }
+  return candidates;
 }
 
-export {selectMp4PlaybackCandidates,createMp4AudioMasterPlayback,Ig as streamSets};
+export {selectMp4PlaybackCandidates,createMp4AudioMasterPlayback};

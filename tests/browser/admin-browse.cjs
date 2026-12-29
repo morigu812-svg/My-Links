@@ -225,19 +225,28 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await page.inputValue('#browseMode'),'source');
     // YouTube never executes a fetched page or sends a watch URL to GAS.
     const ytRequests=[],streamCalls=[],mediaCalls=[];
+    let retryStarted;
     const mode=page.getByLabel('再生方式と画質');
     await page.route('https://siatube.com/api/stream/**',route=>{
       const request=route.request(),id='M7lc1UVf-VE';
       streamCalls.push([request.url(),request.headers().referer,request.headers().cookie]);
+      const cors={'Access-Control-Allow-Origin':'https://admin-scroll.test'};
+      // The service sometimes replies with a completely empty 429 after verification.
+      if(!retryStarted){
+        retryStarted=Date.now();
+        return route.fulfill({status:429,headers:{...cors,'Retry-After':'1','Access-Control-Expose-Headers':'Retry-After'},body:''});
+      }
       const muxed=(url,height,props={})=>({streamUrl:url,height,mediaType:'muxed',ext:'mp4',...props});
       return route.fulfill({headers:{'Access-Control-Allow-Origin':'https://admin-scroll.test'},
         json:{id,streams:{muxed:[
           muxed('https://media.googlevideo.com/encrypted',360,{hasDrm:true}),
           muxed('https://media.googlevideo.com/index.m3u8',360),
           muxed('https://googlevideo.com.invalid/test',360),
+          muxed('https://media.googlevideo.com/expired?expire=1',360),
           muxed('https://media.googlevideo.com/test',360),
           muxed('https://media.googlevideo.com/hd',720)
-        ]}}});
+        ],videoOnly:[{height:360,mediaType:'video_only',ext:'mp4',streamUrl:'https://media.googlevideo.com/split'}],
+        audioByLanguage:{ja:{streams:[{mediaType:'audio_only',ext:'m4a',streamUrl:'https://media.googlevideo.com/audio'}]}}}}});
     });
     await page.route('https://media.googlevideo.com/**',async route=>{
       mediaCalls.push(route.request().url());
@@ -275,8 +284,11 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(streamCalls.length,0);
     await page.click('.lb-yt-grid a');
     await page.frameLocator('.lb-yt-player iframe').getByText('Embedded player').waitFor();
-    assert.deepEqual(streamCalls,[['https://siatube.com/api/stream/M7lc1UVf-VE',undefined,undefined]]);
-    assert.ok(mediaCalls.length&&mediaCalls.every(url=>url==='https://media.googlevideo.com/test'));
+    assert.ok(Date.now()-retryStarted>=950);
+    assert.deepEqual(streamCalls,Array(2).fill(['https://siatube.com/api/stream/M7lc1UVf-VE',undefined,undefined]));
+    assert.equal(mediaCalls[0],'https://media.googlevideo.com/test');
+    assert.ok(mediaCalls.includes('https://media.googlevideo.com/split'));
+    assert.ok(mediaCalls.every(url=>/^https:\/\/media\.googlevideo\.com\/(test|split|audio)$/.test(url)));
     assert.equal(await mode.inputValue(),'official');
     assert.deepEqual(ytRequests,[['https://www.youtube.com/embed/M7lc1UVf-VE?playsinline=1&enablejsapi=1&origin=https%3A%2F%2Fadmin-scroll.test','https://admin-scroll.test/']]);
     assert.equal(await page.getAttribute('.lb-yt-bar a:last-child','href'),'https://www.youtube.com/watch?v=M7lc1UVf-VE');
@@ -344,7 +356,7 @@ const root = path.resolve(__dirname, '../..');
     await page.press('#browseAddress','Enter');
     await page.waitForSelector('.lb-yt-player button');
     assert.equal(ytRequests.length,2);
-    assert.equal(streamCalls.length,1);
+    assert.equal(streamCalls.length,2);
     await page.click('.lb-yt-player button');
     await page.frameLocator('.lb-yt-player iframe').getByText('Embedded player').waitFor();
     for(const [width,height] of [[320,640],[768,1024],[1366,768]]){
@@ -352,13 +364,16 @@ const root = path.resolve(__dirname, '../..');
       const box=await page.locator('.lb-yt-player iframe').boundingBox();
       assert.ok(box.width>=200&&box.height>=200&&box.x>=0&&box.x+box.width<=width);
     }
-    assert.equal(streamCalls.length,2);
-    assert.equal(streamCalls[1][0],'https://siatube.com/api/stream/M7lc1UVf-VE');
+    assert.equal(streamCalls.length,3);
+    assert.equal(streamCalls[2][0],'https://siatube.com/api/stream/M7lc1UVf-VE');
     assert.equal(ytRequests[2][0],'https://www.youtube.com/embed/M7lc1UVf-VE?playsinline=1&start=65&enablejsapi=1&origin=https%3A%2F%2Fadmin-scroll.test');
     await mode.selectOption('720p');
     await page.waitForFunction(()=>document.querySelector('.lb-media-source select').value==='official');
     assert.ok(mediaCalls.includes('https://media.googlevideo.com/hd'));
-    assert.equal(streamCalls.length,2);
+    assert.equal(streamCalls.length,3);
+    await mode.selectOption('360p');
+    await page.waitForFunction(()=>document.querySelector('.lb-media-source select').value==='official');
+    assert.equal(streamCalls.length,4,'Retry must refresh failed URLs');
     await page.click('#browsePrev');
     await page.check('#runOnFetch');
     const beforeMp4=requests.length;
