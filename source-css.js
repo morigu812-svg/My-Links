@@ -175,7 +175,7 @@ export async function combineStyles(doc,page,signal,fetchBatch,cache){
     return sheet;
   }
   async function visit(href,depth){
-    if(signal.aborted||depth>=3||(discovered.get(href)??Infinity)<=depth)return;
+    if(signal.aborted||depth>=8||(discovered.get(href)??Infinity)<=depth)return;
     discovered.set(href,depth);
     // Share the download only. Recursing on a shared traversal promise would
     // deadlock on import cycles. Revisit at a shallower depth if necessary.
@@ -201,14 +201,20 @@ export async function combineStyles(doc,page,signal,fetchBatch,cache){
       const child=sheets.get(href);
       const scope=condition?[...media,condition]:media;
       const key=JSON.stringify([href,...scope]);
-      if(!child||included.has(key)||/^(layer|supports)\b/i.test(condition)){
+      // CSS import qualifiers nest in layer, supports, media order.
+      const qualifiers=/^(?:layer(?:\(\s*([\w.-]+)\s*\))?(?=\s|$)\s*)?(?:supports\(((?:[^()]|\([^()]*\))*)\)\s*)?([\s\S]*)$/i.exec(condition);
+      const [,layer,test,query]=qualifiers;
+      if(!child||included.has(key)||/^(layer|supports)\b/i.test(query)){
         partial=true;
         output+='@import url("'+href+'") '+condition+';';
         continue;
       }
       included.add(key);
-      const css=expand(child,new Set([...seen,href]),included,scope);
-      output+=condition?'@media '+condition+'{'+css+'}':css;
+      let css=expand(child,new Set([...seen,href]),included,scope);
+      if(query)css='@media '+query+'{'+css+'}';
+      if(test)css='@supports ('+test+'){'+css+'}';
+      if(/^layer\b/i.test(condition))css='@layer'+(layer?' '+layer:'')+'{'+css+'}';
+      output+=css;
     }
     return output;
   }
