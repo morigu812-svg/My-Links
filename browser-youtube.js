@@ -643,7 +643,8 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   for(const [value,text] of [['720p','MP4 720p'],['360p','MP4 360p'],['auto','MP4 自動']]){
     mode.add(new Option(text,value));
   }
-  if(route.short)mode.value='auto';
+  // The visible selection is authoritative, including before the first change event.
+  mode.value=route.short?'auto':'720p';
   mode.style.cssText='width:auto;max-width:100%;height:36px;padding:0 10px;border:0;border-radius:18px;background:var(--yt-chip);color:var(--yt-fg);font:600 13px system-ui';
   function playbackError(reason){
     disconnect();
@@ -698,7 +699,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     note.textContent='';
     holder.append(loading);
     const attempted=new Set(),badTracks=new Set();
-    let stalls=0,rescue=false,alternate=null,triedBackup=false;
+    let alternate=null,triedBackup=false;
     // Reuse the elements the user started when swapping a stalled URL.
     // WebKit can require another tap for newly created media elements.
     const tracks={video:element('video'),audio:element('audio')};
@@ -724,8 +725,6 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       // A user retry or an explicit refresh for missing HD already requests
       // a new list. Never start an unbounded cycle of catalog refreshes.
       let refreshed=retry||!!cached&&!choices.length;
-      if(cached&&!manualQuality&&quality==='720p'&&!choices.length&&
-          client.selectMp4PlaybackCandidates(catalog,'360p','ja').length)refreshed=false;
       if(!cached||refreshed||pending){
         try{
           const data=await requestCatalog(client,loading);
@@ -743,19 +742,10 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         if(active.aborted)return;
         let choice=alternate&&usable(alternate)?alternate:choices.find(usable);
         alternate=null;
-        // Avoid a second catalog request when the current catalog already
-        // contains a combined stream. Respect explicit quality selections.
-        if(!manualQuality&&quality==='720p'&&!rescue&&(!choice||stalls>=3)){
-          const lower=client.selectMp4PlaybackCandidates(catalog,'360p','ja').filter(usable);
-          if(lower.length){
-            choice=lower[0];choices=lower;rescue=true;mode.value='auto';
-          }
-        }
-        if(stalls>=3&&(!rescue||!choice)){
-          playbackError('映像または音声の読み込みが止まりました。別の画質をお試しください。');
-          return;
-        }
-        if(!choice&&cached&&!refreshed&&!stalls&&!rescue){
+        // Only the selector's auto mode may mix resolutions. Each pair is
+        // tried at most once. A stale tab entry gets one fresh lookup after
+        // its candidates fail, even if a lower resolution is still cached.
+        if(!choice&&cached&&!refreshed){
           refreshed=true;
           note.textContent='';
           loading.textContent='配信情報を更新しています…';
@@ -769,8 +759,10 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         }
         if(!choice){
           failedQualities.add(quality);
-          playbackError(attempted.size?'配信情報は取得できましたが、映像または音声を読み込めませんでした。':
-            quality==='720p'?'720pの映像と音声がそろいません。画質を「自動」にすると360pも試せます。':'選択した画質のMP4がありません。');
+          if(quality==='720p'){
+            playbackError((attempted.size?'720pの映像または音声を読み込めませんでした。':'この配信情報には再生できる720pがありません。')+
+              '再試行するか、画質を「自動」に変更してください。');
+          }else playbackError(attempted.size?'映像または音声を読み込めませんでした。':'選択した画質のMP4がありません。');
           return;
         }
         attempted.add(key(choice));
@@ -820,7 +812,6 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         const failed=reason=>{
           if(attempt.signal.aborted)return;
           if(reason?.badTrack)badTracks.add(reason.badTrack);
-          if(reason?.stalled||reason==='interrupted')stalls++;
           if(reason==='interrupted'){
             const native=choices.find(item=>item.nativeHls&&!item.audioUrl&&usable(item));
             if(native)choices=choices.slice(choices.indexOf(native));
@@ -862,14 +853,14 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
           next().catch(failure);
         };
         try{
-          note.textContent=(rescue?'720pを利用できないため自動切替 → ':'')+(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
+          note.textContent=(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
           playMedia({tracks,backupFor,hd:choice.height===720,
             canReplace:bad=>choices.some(c=>usable(c)&&c.url!==bad&&c.audioUrl!==bad),
             active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
             pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted,
             intent:playing=>{playRequested=resume=playing},
             onReady:()=>{
-              progressed=true;stalls=0;
+              progressed=true;
               if(catalog)rememberPlayback(files,id,catalog,obtained,choice,badTracks);
             }});
         }catch{failed()}
@@ -881,8 +872,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     const current=holder.querySelector('video');
     stream(current?.currentTime,current?!current.ended&&(playRequested||!current.paused):playRequested,!!current?.muted);
   }
-  let manualQuality=false;
-  mode.onchange=()=>{manualQuality=true;selectMode()};
+  mode.onchange=selectMode;
   source.className='lb-media-source';
   note.setAttribute('role','status');
   choose.type='file';choose.accept='.mp4,video/mp4';choose.hidden=true;
@@ -942,6 +932,14 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     const valid=n=>Number.isFinite(n)&&n>0;
     const doubled=(n,base)=>valid(n)&&valid(base)&&n>1.8*base&&Math.abs(n-2*base)<=Math.max(2,base*.04);
     let cap=0;
+    function checkPicture(){
+      if(active.aborted)return false;
+      if(hd&&video.videoWidth&&video.videoHeight&&Math.min(video.videoWidth,video.videoHeight)<720){
+        failed({badTrack:url});
+        return false;
+      }
+      return true;
+    }
     function checkLength(){
       if(!hd||active.aborted||!valid(video.duration)||audio&&!valid(audio.duration))return;
       const v=video.duration,a=audio?.duration;
@@ -1051,10 +1049,14 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         el.removeAttribute('src');el.replaceChildren();el.load();
       }
     },{once:true});
+    // The CDN may label a lower-resolution file as HD. Check the
+    // decoded picture at metadata time, on resize and on first playback.
+    if(hd)video.addEventListener('resize',checkPicture,{signal:active});
     for(const el of media){
       el.addEventListener('error',failed,{signal:active});
       if(hd)el.addEventListener('durationchange',checkLength,{signal:active});
       el.addEventListener('loadedmetadata',()=>{
+        if(!checkPicture())return;
         checkLength();
         if(active.aborted)return;
         if(!audio&&start&&start<video.duration)video.currentTime=start;
@@ -1078,9 +1080,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     // Metadata alone is not proof of a working pair.
     const confirm=()=>{
       if(!onReady||media.some(el=>el.paused||el.readyState<2||el.currentTime<=start))return;
-      if(hd&&video.videoWidth&&video.videoHeight&&Math.min(video.videoWidth,video.videoHeight)<720&&Math.max(video.videoWidth,video.videoHeight)<1280){
-        failed({badTrack:url});return;
-      }
+      if(!checkPicture())return;
       started=true;note.textContent=label;
       onReady();onReady=null;
     };
@@ -1137,6 +1137,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     }
     // A buffered replacement already fired its metadata events off screen.
     if(audio&&video.readyState&&audio.readyState){
+      if(!checkPicture())return;
       checkLength();
       if(active.aborted)return;
       ready();
