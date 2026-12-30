@@ -355,6 +355,22 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
       dialog.showModal();
     },500);
   }
+  // Modifier clicks must not navigate the opaque frame or leak its origin.
+  function backgroundLink(event){
+    if(!event.isTrusted||event.defaultPrevented||event.altKey||
+       !(event.button===1||event.button===0&&(event.ctrlKey||event.metaKey)))return;
+    const link=event.composedPath().find(el=>el.matches?.('a[href]:not([download])'));
+    const raw=link?.getAttribute('href')?.trim();
+    if(!raw)return;
+    try{
+      const dest=new NativeURL(raw,document.baseURI);
+      if(dest.protocol!=='https:'||dest.username||dest.password)return;
+      event.preventDefault();
+      send({type:'background',href:dest.href});
+    }catch{}
+  }
+  addEventListener('click',backgroundLink,true);
+  addEventListener('auxclick',backgroundLink,true);
   let click=null;
   addEventListener('click',event=>{
     if(!event.isTrusted||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;

@@ -392,7 +392,8 @@ function watchSessionExpiry(deadline, onExpired) {
         target=new URL(address);
         if(target.username||target.password)throw Error();
       }else{
-        target=searchAddress(value,!login&&reader.querySelector('.lb-youtube')?youtubeSearch:yahoo);
+        const preferred=[yahoo,googleEngine,bingEngine].find(e=>e.name===engineChoice)||yahoo;
+        target=searchAddress(value,!login&&reader.querySelector('.lb-youtube')?youtubeSearch:preferred);
         if(browseMode.value!=='source'){
           browseMode.value='source';
           browseMode.dispatchEvent(new Event('change'));
@@ -419,11 +420,15 @@ function watchSessionExpiry(deadline, onExpired) {
   browsePanel.innerHTML=`
     <header class="lb-tabs">
       <span class="lb-browser-brand"><img src="./favicon.png" alt="" width="26" height="26"> LINK BASE</span>
-      <div class="lb-current-tab">
+      <div id="browseStrip"><div class="lb-current-tab">
         <span id="browseIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></span>
         <span id="browseTitle">HTML取得</span>
-      </div>
+        <button type="button" id="browseTabClose" aria-label="現在のタブを閉じる" title="現在のタブを閉じる">×</button>
+      </div></div>
+      <button type="button" id="browseNew" aria-label="新規タブ" title="新規タブ">＋</button>
       <div class="lb-window-actions">
+        <button type="button" id="browseTabs" aria-label="タブ一覧" title="タブ一覧">1</button>
+        <button type="button" id="browseTools" aria-label="ブラウザメニュー" title="ブラウザメニュー"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <button id="browseHome" type="button" aria-label="ホームに戻る" title="ホームに戻る"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 10 9-8 9 8v10a1 1 0 0 1-1 1h-5v-8H9v8H4a1 1 0 0 1-1-1Z"/></svg></button>
         <a id="browseOriginal" hidden rel="noreferrer" title="元のページを開く" aria-label="元のページを開く"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4 9 15M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a>
         <button id="browseExpand" type="button" title="全画面を切り替え" aria-label="全画面を切り替え"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
@@ -515,7 +520,13 @@ function watchSessionExpiry(deadline, onExpired) {
       <button type="submit" id="browseFindNext" aria-label="次の一致"><svg viewBox="0 0 24 24"><path d="m5 8 7 8 7-8"/></svg></button>
       <button type="button" id="browseFindClose" aria-label="検索を閉じる"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
     </form>
-    <article id="browseReader" hidden></article>`;
+    <article id="browseReader" hidden></article>
+    <dialog id="browseShelf" aria-labelledby="browseSheetTitle">
+      <div class="lb-sheet-shell">
+        <div class="lb-sheet-title"><strong id="browseSheetTitle"></strong><button type="button" id="browseDone">完了</button></div>
+        <div id="browseSheet"></div>
+      </div>
+    </dialog>`;
   browsePanel.hidden=true;
   browsePanel.setAttribute('aria-label','LINK BASE ブラウジング');
   document.body.append(browsePanel);
@@ -674,7 +685,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const scope=reader.querySelector('.lb-source-code:not([hidden]),.lb-source-page:not([hidden])');
     const root=scope?.querySelector(':scope>div')?.shadowRoot||scope;
     if(!pageTools&&clear)return;
-    pageTools??=await import('./browser-page.js?v=6');
+    pageTools??=await import('./browser-page.js?v=7');
     if(id===findId)matches({id,...pageTools.findText(root,query,index,reader)});
   }
   function closeFind(){
@@ -735,6 +746,378 @@ function watchSessionExpiry(deadline, onExpired) {
       event.preventDefault();openFind();
     }
   });
+  // Keep the workspace tied to the current administrator session. Never
+  // persist visited URLs, authentication tokens, or cached HTML in storage.
+  const siteScripts=new Map();
+  const tabs=[],closedTabs=[],bookmarks=[],readingList=[],visits=[],downloads=[];
+  let engineChoice='Yahoo! JAPAN',speech=null;
+  const shelf=$('browseShelf'),sheet=$('browseSheet'),sheetTitle=$('browseSheetTitle');
+  const strip=$('browseStrip'),tabCount=$('browseTabs');
+  function node(tag,text,cls){
+    const el=document.createElement(tag);
+    if(text!=null)el.textContent=text;
+    if(cls)el.className=cls;
+    return el;
+  }
+  function tool(text,action,cls){
+    const b=node('button',text,cls);
+    b.type='button';b.onclick=action;b.title=text;
+    return b;
+  }
+  function makeTab(owner,privateMode=false,url=''){
+    const tab={owner,history:[{url}],position:0,title:url?new URL(url).hostname:'ホーム',recent:new Map(),privateMode,zoom:100};
+    tabs.push(tab);
+    return tab;
+  }
+  function titleOf(tab){
+    return (tab.privateMode?'◒ ':'')+(tab.pinned?'★ ':'')+(tab.group?tab.group+' / ':'')+(tab.title||'ホーム');
+  }
+  function drawTabs(){
+    if(!currentTab||!tabs.includes(currentTab))return;
+    tabCount.textContent=String(tabs.length);
+    tabCount.setAttribute('aria-label','タブ一覧（'+tabs.length+'）');
+    browsePanel.classList.toggle('lb-private',currentTab.privateMode);
+    const active=browsePanel.querySelector('.lb-current-tab');
+    const key=tabs.map(t=>[t===currentTab,t===currentTab?'':titleOf(t)]);
+    const stamp=JSON.stringify(key);
+    if(strip.dataset.stamp===stamp)return;
+    strip.dataset.stamp=stamp;
+    strip.replaceChildren();
+    for(const t of tabs){
+      const el=t===currentTab?active:tool(titleOf(t),()=>switchTab(t),'lb-other-tab');
+      strip.append(el);
+    }
+    active.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  function stopReading(){
+    if(speech){window.speechSynthesis?.cancel();speech=null;}
+  }
+  function hideSheet(){
+    stopReading();
+    if(shelf.open)shelf.close();
+    sheet.replaceChildren();
+  }
+  function showSheet(title){
+    menu(false);shrinkDock(false);
+    stopReading();
+    sheetTitle.textContent=title;
+    sheet.replaceChildren();sheet.scrollTop=0;
+    if(!shelf.open)shelf.showModal();
+    $('browseDone').focus({preventScroll:true});
+  }
+  shelf.addEventListener('cancel',e=>{e.preventDefault();hideSheet();});
+  shelf.addEventListener('keydown',e=>e.stopPropagation());
+  shelf.onclick=e=>{if(e.target===shelf)hideSheet();};
+  $('browseDone').onclick=hideSheet;
+  function clearWorkspace(){
+    hideSheet();
+    for(const list of [tabs,closedTabs,bookmarks,readingList,visits,downloads])list.length=0;
+    engineChoice='Yahoo! JAPAN';siteScripts.clear();closeSplit();
+    reader.style.zoom='';
+    strip.removeAttribute('data-stamp');
+    for(const el of strip.querySelectorAll('.lb-other-tab'))el.remove();
+  }
+  function switchTab(next){
+    hideSheet();
+    if(next===currentTab||!tabs.includes(next)||next.owner!==currentTab.owner)return;
+    if(currentTab.privateMode!==next.privateMode)closeSplit();
+    suspendPlayer?.();
+    currentTab.mode=browseMode.value;
+    currentTab.homeInput=$('browseHomeQuery').value;
+    if(!currentEntry()?.url&&!reader.hidden&&!reader.querySelector('iframe')){
+      currentTab.fileView=Array.from(reader.childNodes);
+    }
+    resetReader();
+    currentTab=next;
+    browseMode.value=next.mode||'source';
+    $('browseHomeQuery').value=next.homeInput||'';
+    reader.style.zoom=String(next.zoom/100);
+    const url=currentEntry().url;
+    addressField.value=url;
+    if(url)readWebsite(new URL(url),false);
+    else{
+      if(next.fileView){reader.replaceChildren(...next.fileView);reader.hidden=false;delete next.fileView;}
+      updateTools();
+      if(reader.hidden&&!compact.matches)addressField.focus();
+    }
+  }
+  function newTab(privateMode=currentTab.privateMode,url=''){
+    switchTab(makeTab(currentTab.owner,privateMode,url));
+  }
+  function closeTab(tab){
+    const index=tabs.indexOf(tab);
+    if(index<0)return;
+    const last=tab.history[tab.position];
+    if(tab===currentTab&&tab.privateMode)closeSplit();
+    if(!tab.privateMode&&last.url&&!accountPage(new URL(last.url))){
+      closedTabs.unshift({title:tab.title,url:last.url});
+      closedTabs.splice(20);
+    }
+    tabs.splice(index,1);
+    if(tab===currentTab)switchTab(tabs[index]||tabs[index-1]||makeTab(tab.owner));
+    else drawTabs();
+  }
+  function reopenTab(){
+    const last=closedTabs.shift();
+    if(last)newTab(false,last.url);
+  }
+  function row(parent,title,desc,open,remove){
+    const item=node('div',null,'lb-tool-row');
+    const label=tool(title,open,'lb-tool-name');
+    if(desc)label.append(node('small',desc));
+    item.append(label);
+    if(remove){
+      const x=tool('×',remove,'lb-tool-x');
+      x.setAttribute('aria-label',title+' を削除');
+      item.append(x);
+    }
+    parent.append(item);
+    return item;
+  }
+  function filterList(){
+    const input=node('input');
+    input.type='search';input.placeholder='タイトル・URLで検索';input.setAttribute('aria-label',input.placeholder);
+    input.oninput=()=>{
+      for(const el of sheet.querySelectorAll('.lb-tool-row'))el.hidden=!el.textContent.toLowerCase().includes(input.value.trim().toLowerCase());
+    };
+    sheet.append(input);
+  }
+  function tabList(){
+    showSheet('タブ一覧');
+    const bar=node('div',null,'lb-tool-grid');
+    bar.append(tool('＋ 新規タブ',()=>newTab(false)),tool('＋ 履歴を残さない',()=>newTab(true)),
+      tool('タブを複製',()=>newTab(currentTab.privateMode,currentEntry().url)),
+      tool(currentTab.pinned?'固定を解除':'タブを固定',()=>{
+        const t=currentTab;
+        tabs.splice(tabs.indexOf(t),1);
+        t.pinned=!t.pinned;
+        if(t.pinned)tabs.unshift(t);else tabs.push(t);
+        drawTabs();tabList();
+      }));
+    if(closedTabs.length)bar.append(tool('閉じたタブを開く',reopenTab));
+    sheet.append(bar);
+    const group=node('input');
+    group.placeholder='現在のタブのグループ名';group.value=currentTab.group||'';group.maxLength=32;
+    group.setAttribute('aria-label',group.placeholder);
+    group.onchange=()=>{currentTab.group=group.value.trim();drawTabs();updateTools();};
+    sheet.append(group,tool('グループで整理',()=>{
+      tabs.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(a.group||'').localeCompare(b.group||''));
+      drawTabs();tabList();
+    }));
+    filterList();
+    const cards=node('div',null,'lb-tab-cards');
+    sheet.append(cards);
+    for(const tab of tabs){
+      const entry=tab.history[tab.position];
+      const item=row(cards,titleOf(tab),entry.url||'LINK BASE',()=>switchTab(tab),()=>{
+        closeTab(tab);tabList();
+      });
+      if(tab===currentTab)item.setAttribute('aria-current','page');
+    }
+    sheet.append(node('p','履歴を残さないタブも、接続先や通信経路にはアクセスが記録される場合があります。閉じると復元できません。'));
+  }
+  function readable(){
+    const shadow=reader.querySelector('.lb-source-page>div')?.shadowRoot;
+    const body=shadow?.querySelector('body')||reader.querySelector('.lb-doc,.lb-web-results');
+    if(!body)return '';
+    const copy=(body.querySelector('article,main,[role=main]')||body).cloneNode(true);
+    copy.querySelectorAll('style,script,nav,header,footer,aside,form,button,select,svg,[hidden],[aria-hidden=true]').forEach(n=>n.remove());
+    for(const block of copy.querySelectorAll('h1,h2,h3,p,div,li,br,section,tr,blockquote'))block.after('\n');
+    return copy.textContent.replace(/[ \t]+/g,' ').replace(/\s*\n\s*/g,'\n\n').trim();
+  }
+  let splitObserver;
+  function closeSplit(){
+    splitObserver?.disconnect();
+    $('browseReference')?.remove();
+    browsePanel.classList.remove('lb-split');
+  }
+  function splitText(item){
+    hideSheet();
+    closeSplit();
+    const panel=node('aside');panel.id='browseReference';
+    panel.append(tool('比較を終了',closeSplit),node('h3',item.title),node('article',item.text,'lb-reading'));
+    browsePanel.append(panel);browsePanel.classList.add('lb-split');
+    const resize=()=>{
+      const height=reader.hidden?browsePanel.clientHeight-dock.offsetHeight-strip.parentElement.offsetHeight:
+        reader.getBoundingClientRect().height;
+      panel.style.setProperty('--reference-height',height+'px');
+    };
+    splitObserver=new ResizeObserver(resize);splitObserver.observe(reader);splitObserver.observe(browsePanel);resize();
+  }
+  compact.addEventListener('change',()=>{if(compact.matches)closeSplit();});
+  function readText(item){
+    showSheet('リーダー');
+    const body=node('article',item.text,'lb-reading');
+    let size=18;
+    const bar=node('div',null,'lb-tool-grid');
+    const resize=d=>{size=Math.min(36,Math.max(12,size+d));body.style.fontSize=size+'px';};
+    bar.append(tool('文字を小さく',()=>resize(-2)),tool('文字を大きく',()=>resize(2)));
+    if(!compact.matches)bar.append(tool('横に並べる',()=>splitText(item)));
+    bar.append(tool('本文を保存',()=>sendFile('article.txt',item.title+'\n'+item.url+'\n\n'+item.text)));
+    if(window.speechSynthesis&&window.SpeechSynthesisUtterance){
+      const speak=tool('読み上げ',()=>{
+        if(speech){stopReading();speak.textContent='読み上げ';return;}
+        const parts=item.text.match(/[\s\S]{1,160}[。！？.\n]?/g)||[];
+        let i=0;
+        function play(){
+          if(i>=parts.length){speech=null;speak.textContent='読み上げ';return;}
+          const u=speech=new SpeechSynthesisUtterance(parts[i++]);
+          u.onend=()=>{if(speech===u)play();};
+          u.onerror=()=>{if(speech===u){speech=null;speak.textContent='再試行';}};
+          window.speechSynthesis.speak(u);
+        }
+        speak.textContent='読み上げを停止';play();
+      });
+      bar.append(speak);
+    }
+    bar.append(tool('印刷・PDF保存',()=>{
+      const frame=node('iframe');
+      frame.style.cssText='position:fixed;width:1px;height:1px;opacity:0;pointer-events:none';
+      sheet.append(frame);
+      const doc=frame.contentDocument;
+      doc.title=item.title;
+      const text=doc.createElement('div');
+      text.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.8 system-ui';
+      text.textContent=item.title+'\n'+item.url+'\n\n'+item.text;
+      doc.body.append(text);frame.contentWindow.print();
+    }));
+    sheet.append(bar,node('h3',item.title),body);
+  }
+  function sendFile(name,text){
+    const a=node('a');
+    a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+    a.download=name;a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  }
+  function library(list,title){
+    showSheet(title);
+    if(list===bookmarks){
+      const upload=node('input');upload.type='file';upload.accept='.json';upload.hidden=true;
+      upload.onchange=async()=>{
+        const owner=currentTab?.owner;
+        try{
+          const data=JSON.parse(await upload.files[0].text());
+          if(!upload.isConnected||currentTab?.owner!==owner)return;
+          if(!Array.isArray(data))throw Error();
+          for(const entry of data){
+            const url=webAddress(entry?.url,'about:blank');
+            if(!url||typeof entry.title!=='string'||bookmarks.some(b=>b.url===url))continue;
+            bookmarks.push({url,title:entry.title.slice(0,200)||new URL(url).hostname});
+          }
+          library(list,title);
+        }catch{if(upload.isConnected)sheet.append(node('p','ブックマークのJSONを読み込めませんでした。'));}
+      };
+      sheet.append(upload,tool('JSONを読み込む',()=>upload.click()),tool('JSONに書き出す',()=>sendFile('bookmarks.json',JSON.stringify(bookmarks))));
+    }
+    if(list.length)filterList();
+    for(const item of list){
+      const open=()=>{
+        if(list===readingList)return readText(item);
+        if(list===downloads)return sendFile(item.title,item.text);
+        hideSheet();browseMode.value='source';readWebsite(new URL(item.url));
+      };
+      row(sheet,item.title,item.url,open,()=>{list.splice(list.indexOf(item),1);library(list,title);});
+    }
+    if(!list.length)sheet.append(node('p','項目はありません。'));
+    sheet.append(node('p','この管理セッション内で保持します。ページの再読み込み、ログアウトで消去されます。'));
+  }
+  function pageToolsMenu(){
+    showSheet('ブラウザメニュー');
+    const url=currentEntry()?.url;
+    const item={url,title:currentTab.title};
+    const grid=node('div',null,'lb-tool-grid');
+    sheet.append(grid);
+    const add=(name,fn)=>grid.append(tool(name,fn));
+    add('タブ一覧',tabList);
+    add('＋ 新規タブ',()=>newTab());
+    add('ブックマーク',()=>library(bookmarks,'ブックマーク'));
+    add('リーディングリスト',()=>library(readingList,'リーディングリスト'));
+    add('履歴',()=>library(visits,'履歴'));
+    add('ダウンロード',()=>library(downloads,'ダウンロード'));
+    if(url&&!accountPage(new URL(url))){
+      const saved=bookmarks.findIndex(b=>b.url===url);
+      add(saved<0?'☆ ブックマークに追加':'★ ブックマークを解除',()=>{
+        if(saved<0)bookmarks.unshift(item);else bookmarks.splice(saved,1);
+        pageToolsMenu();
+      });
+      const share=async useShare=>{
+        try{
+          if(useShare)await navigator.share(item);else await navigator.clipboard.writeText(url);
+          hideSheet();if(!useShare)browseStatus.textContent='URLをコピーしました。';
+        }catch(e){if(e.name!=='AbortError'){hideSheet();addressField.focus();addressField.select();}}
+      };
+      add('URLをコピー',()=>share(false));
+      if(navigator.share)add('共有',()=>share(true));
+      if(!actions.hidden)add('ページ内検索',()=>{hideSheet();openFind();});
+      if(!reader.hidden&&reader.querySelector('.lb-source-page,.lb-doc')){
+        const article=()=>({...item,text:readable()});
+        add('リーダーを表示',()=>{
+          const entry=article();
+          if(entry.text)readText(entry);else sheet.append(node('p','読み取れる本文がありません。'));
+        });
+        add('あとで読む',()=>{
+          const entry=article();
+          if(!entry.text){sheet.append(node('p','読み取れる本文がありません。'));return;}
+          const old=readingList.findIndex(b=>b.url===url);
+          if(old>=0)readingList.splice(old,1);
+          readingList.unshift(entry);library(readingList,'リーディングリスト');
+        });
+      }
+      if(!actions.hidden)add('原文を保存',()=>{hideSheet();$('saveSource').click();});
+      if(!reader.hidden&&!reader.querySelector('.lb-youtube')){
+        const scale=node('div',null,'lb-scale');
+        const reset=tool(currentTab.zoom+'%',()=>zoom(100));
+        function zoom(value){
+          currentTab.zoom=Math.max(50,Math.min(200,value));
+          reset.textContent=currentTab.zoom+'%';
+          reader.style.zoom=String(currentTab.zoom/100);
+        }
+        scale.append(node('span','ページの拡大率'),tool('−',()=>zoom(currentTab.zoom-10)),reset,tool('＋',()=>zoom(currentTab.zoom+10)));
+        sheet.append(scale);
+      }
+    }
+    if(url&&!currentTab.privateMode&&!accountPage(new URL(url))){
+      const origin=new URL(url).origin;
+      const setting=node('select');setting.setAttribute('aria-label','このサイトのJavaScript');
+      for(const [name,value] of [['共通設定','default'],['有効','on'],['無効','off']]){
+        setting.add(new Option(name,value,false,(siteScripts.get(origin)||'default')===value));
+      }
+      setting.onchange=()=>{
+        if(setting.value==='default')siteScripts.delete(origin);else siteScripts.set(origin,setting.value);
+        hideSheet();readWebsite(new URL(url),false);
+      };
+      const js=node('label','このサイトのJavaScript','lb-scale');js.append(setting);sheet.append(js);
+    }
+    const select=node('select');select.setAttribute('aria-label','検索エンジン');
+    for(const engine of [yahoo,googleEngine,bingEngine])select.add(new Option(engine.name,engine.name,false,engineChoice===engine.name));
+    select.onchange=()=>{engineChoice=select.value;};
+    const line=node('label','検索エンジン','lb-scale');line.append(select);
+    sheet.append(line,tool('履歴と一時キャッシュを消去',()=>{
+      visits.length=closedTabs.length=0;
+      for(const tab of tabs){
+        tab.recent.clear();tab.styles=null;tab.searchPage=null;
+        tab.history=[tab.history[tab.position]];tab.position=0;
+      }
+      updateTools();hideSheet();browseStatus.textContent='履歴と一時キャッシュを消去しました。';
+    }));
+  }
+  $('browseTools').onclick=pageToolsMenu;
+  $('browseNew').onclick=()=>newTab();
+  $('browseTabClose').onclick=()=>closeTab(currentTab);
+  tabCount.onclick=tabList;
+  browsePanel.addEventListener('keydown',e=>{
+    if(!currentTab||e.isComposing||e.defaultPrevented||shelf.open)return;
+    if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
+      e.preventDefault();travel(e.key==='ArrowLeft'?-1:1);return;
+    }
+    if(!(e.ctrlKey||e.metaKey))return;
+    const commands={t:()=>e.shiftKey?reopenTab():newTab(),w:()=>closeTab(currentTab),
+      l:()=>{shrinkDock(false);addressField.focus();addressField.select();},
+      d:()=>{pageToolsMenu();Array.from(sheet.querySelectorAll('button')).find(b=>b.textContent.includes('ブックマークに追加'))?.click();},
+      h:()=>library(visits,'履歴'),j:()=>library(downloads,'ダウンロード')};
+    const action=Object.hasOwn(commands,e.key.toLowerCase())&&commands[e.key.toLowerCase()];
+    if(action){e.preventDefault();action();}
+  });
   function currentEntry(){return currentTab?.history[currentTab.position];}
   function addVisit(url,documentKey={},route=0){
     const entry={url,documentKey,route};
@@ -742,6 +1125,11 @@ function watchSessionExpiry(deadline, onExpired) {
     currentTab.history.push(entry);
     if(currentTab.history.length>40)currentTab.history.shift();
     currentTab.position=currentTab.history.length-1;
+    if(url&&!currentTab.privateMode&&!accountPage(new URL(url))){
+      const record={url,title:new URL(url).hostname};
+      entry.record=record;
+      visits.unshift(record);visits.splice(300);
+    }
     return entry;
   }
   function rememberScroll(top){
@@ -817,10 +1205,12 @@ function watchSessionExpiry(deadline, onExpired) {
     submit.querySelector('span').textContent=caption;
     submit.setAttribute('aria-label',caption);
     const label=$('browseTitle');
-    label.textContent=currentTab.title;
+    label.textContent=titleOf(currentTab);
+    if(currentEntry()?.record)currentEntry().record.title=currentTab.title;
+    drawTabs();
     label.title=currentTab.title;
   }
-  // A tab belongs to this authenticated page only. Keep its sandbox and
+  // Tabs belong to this authenticated page only. Keep its sandbox and
   // navigation stack in memory so reopening does not repeat a request.
   function hideBrowser(){
     if(ownFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
@@ -830,6 +1220,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   discardBrowserTab=()=>{
     if(!currentTab)return;
+    clearWorkspace();
     hideBrowser();
     currentTab=null;
     $('browseHomeQuery').value='';
@@ -841,7 +1232,7 @@ function watchSessionExpiry(deadline, onExpired) {
   };
   function closeBrowser(){
     if(!currentTab||!browsePanel.open)return;
-    menu(false);shrinkDock(false);
+    hideSheet();menu(false);shrinkDock(false);
     rememberScroll();
     currentTab.top=reader.scrollTop;
     suspendPlayer?.();
@@ -861,7 +1252,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(currentTab&&currentTab.owner!==owner)discardBrowserTab();
     if(!owner)return;
     if(!currentTab){
-      currentTab={owner,history:[{url:''}],position:0,title:'ホーム',recent:new Map()};
+      currentTab=makeTab(owner);
       browseMode.value='source';
     }
     browsePanel.hidden=false;browsePanel.showModal();fitBrowser();updateTools();
@@ -994,6 +1385,11 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!link||!webAddress(link.href,'about:blank'))return;
     event.preventDefault();
     const target=new URL(link.href);
+    if(event.isTrusted&&(event.ctrlKey||event.metaKey||event.shiftKey)){
+      const tab=makeTab(currentTab.owner,currentTab.privateMode,target.href);
+      if(event.shiftKey)switchTab(tab);else drawTabs();
+      return;
+    }
     const root=reader.firstElementChild?.dataset.sourceBase;
     if(activeVisit&&target.href.includes('#')&&[activeVisit.url.split('#')[0],root].includes(target.href.split('#')[0])){
       jump(target.hash||'#');
@@ -1827,11 +2223,18 @@ function watchSessionExpiry(deadline, onExpired) {
           }
           if(searchKey&&data?.type==='query')return submitSearch(data.query,engine);
           if(data?.type==='anchor'&&typeof data.hash==='string')return jump(data.hash,data.top);
-          if(!['link','search','route'].includes(data?.type)||typeof data.href!=='string')return;
+          if(!['link','search','route','background'].includes(data?.type)||typeof data.href!=='string')return;
           if(data.href.length>2048){browseStatus.textContent='URLが長すぎます。';return;}
           const href=webAddress(data.href,base.href);
           if(!href)return;
           const target=new URL(href);
+          if(data.type==='background'){
+            if(target.protocol!=='https:')return;
+            makeTab(currentTab.owner,currentTab.privateMode,target.href);
+            drawTabs();
+            browseStatus.textContent='新しいタブに追加しました。';
+            return;
+          }
           if(data.type!=='link'&&target.origin!==base.origin)return;
           rememberScroll(data.top);
           if(data.type==='route'){
@@ -1901,7 +2304,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     resumeAfterHide=false;
   });
-  // A single tab owns both views. The raw response is always a text node,
+  // Each tab owns both views. The raw response is always a text node,
   // never a document in the admin origin.
   $('toggleSource').onclick=()=>{
     closeFind();
@@ -1930,7 +2333,7 @@ function watchSessionExpiry(deadline, onExpired) {
   // third-party resources until this response identifies its dependencies.
   function loadPreviewModules(){
     return {
-      page:import('./browser-page.js?v=6').catch(()=>null),
+      page:import('./browser-page.js?v=7').catch(()=>null),
       css:import('./source-css.js?v=4').catch(()=>null),
       documents:import('./source-documents.js?v=3').catch(()=>null)
     };
@@ -2106,11 +2509,13 @@ function watchSessionExpiry(deadline, onExpired) {
   $('saveSource').onclick=()=>{
     const pre=reader.querySelector('.lb-source-code');
     if(!pre)return;
-    const link=document.createElement('a');
-    link.href=URL.createObjectURL(new Blob([pre.textContent],{type:'text/plain;charset=utf-8'}));
-    link.download=pre.parentElement.dataset.file?'source.txt':'source.html.txt';
-    link.click();
-    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    const name=pre.parentElement.dataset.file?'source.txt':'source.html.txt';
+    const text=pre.textContent;
+    sendFile(name,text);
+    if(!currentTab.privateMode){
+      downloads.unshift({title:name,url:currentEntry()?.url||currentTab.title,text});
+      downloads.splice(10);
+    }
   };
   $('clearSource').onclick=()=>{
     addressField.value='';
@@ -2138,7 +2543,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch(error){
       // Do not retry authorization failures, quota responses or HTTP denials.
       if(signal.aborted||!/GASからサイトに接続できませんでした|取得先が HTTP 50[0234] |HTMLが空です/.test(error.message))throw error;
-      const {readPublicPage}=await import('./browser-page.js?v=6');
+      const {readPublicPage}=await import('./browser-page.js?v=7');
       const result=await readPublicPage(url,signal).catch(()=>null);
       if(result)return result;
       throw error;
@@ -2304,8 +2709,9 @@ function watchSessionExpiry(deadline, onExpired) {
     return true;
   }
   async function readWebsite(target,remember=true){
-    const runScript=browseMode.value==='source'&&runOnFetch.checked;
     if(!currentTab)return;
+    const js=currentTab.privateMode?null:siteScripts.get(target.origin);
+    const runScript=browseMode.value==='source'&&(js?js==='on':runOnFetch.checked);
     if(target.protocol==='http:')target.protocol='https:';
     const displayUrl=target.href;
     target.hash=''; // Never forward fragment data to the GAS bridge.

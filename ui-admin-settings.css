@@ -636,3 +636,59 @@ html body #browsePanel #sourceGuide .lb-run-option{background:#0a264899!importan
 @media(max-width:700px){
   #browseReader .lb-yh-related{flex-wrap:nowrap;white-space:nowrap;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
 }
+
+/* Desktop tab strip, compact switcher and browser tools */
+#browsePanel #browseStrip{display:flex;align-self:stretch;align-items:stretch;min-width:0;max-width:100%;overflow-x:auto;gap:3px;scrollbar-width:none}
+#browseStrip::-webkit-scrollbar{display:none}
+#browsePanel #browseStrip .lb-current-tab{flex:0 0 auto;max-width:min(31vw,300px);padding:3px 7px 3px 13px;box-sizing:border-box}
+#browsePanel.lb-private .lb-current-tab{background:#463366!important;color:#fff!important}
+@layer lb-browser{
+  html body #browsePanel #browseStrip .lb-other-tab{max-width:190px;overflow:hidden;text-overflow:ellipsis;display:block;border-radius:10px 10px 0 0!important;margin-top:2px}
+  html body #browsePanel #browseNew,html body #browsePanel #browseTabClose{font:20px/1 system-ui!important;width:30px;padding:0;height:30px;align-self:center}
+  html body #browsePanel #browseTabClose{width:25px;height:25px;font-size:18px!important}
+  html body #browsePanel #browseTabs{width:25px;height:24px;border:1.7px solid currentColor!important;border-radius:7px!important;font:600 12px system-ui!important;margin:0 6px;padding:0}
+  html body #browsePanel #browseShelf button{background:var(--surface)!important;border-radius:11px!important;min-height:40px;height:auto;white-space:normal;text-align:left;line-height:1.4!important;padding:10px 12px}
+  html body #browsePanel #browseShelf button:hover{background:var(--hover)!important}
+  html body #browsePanel #browseShelf button:is(.lb-tool-name,.lb-tool-x,#browseDone){background:transparent!important;color:var(--blue)!important}
+  html body #browsePanel #browseShelf .lb-tool-name{flex:1;display:block;color:var(--text)!important;overflow-wrap:anywhere}
+  html body #browsePanel #browseShelf button.lb-tool-x{font-size:20px!important;padding:6px 12px}
+}
+#browsePanel #browseShelf{position:fixed;inset:65px 16px auto auto;margin:0;width:min(420px,94vw);max-width:none;max-height:calc(100dvh - 90px);padding:0;background:var(--paper)!important;color:var(--text)!important;border:1px solid var(--edge)!important;border-radius:18px!important;box-shadow:0 18px 65px #0003;overflow:hidden}
+#browseShelf::backdrop{background:#16284c30}
+#browsePanel .lb-sheet-shell{display:flex;flex-direction:column;max-height:calc(100dvh - 92px)}
+#browsePanel .lb-sheet-title{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px 8px 20px;border-bottom:1px solid var(--edge);font-size:16px}
+#browsePanel #browseSheet{overflow:auto;overscroll-behavior:contain;padding:14px;overflow-wrap:anywhere}
+#browseSheet p{font:13px/1.6 system-ui;color:var(--text)!important;opacity:.78}
+#browseSheet .lb-tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:12px}
+#browseSheet .lb-tool-row,#browseSheet .lb-scale{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--edge);min-width:0}
+#browseSheet .lb-scale{justify-content:space-between;padding:9px 0;margin-bottom:10px}
+#browseSheet .lb-scale span{margin-right:auto}
+#browseSheet .lb-tool-row[aria-current]{background:var(--surface)!important;border-radius:12px;box-shadow:inset 3px 0 var(--blue)}
+#browseSheet .lb-tool-name small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:12px;opacity:.69}
+html body #browsePanel #browseSheet :is(input,select){width:100%;box-sizing:border-box;padding:9px 12px;font:16px system-ui!important;background:var(--surface)!important;color:var(--text)!important;border-radius:10px!important;border:1px solid var(--edge)!important;margin:6px 0}
+html body #browsePanel #browseSheet select{width:auto}
+#browseSheet .lb-reading{white-space:pre-wrap;line-height:1.83;font-family:Georgia,"Yu Mincho",serif;font-size:18px;user-select:text;-webkit-user-select:text}
+#browsePanel #browseShelf:has(.lb-reading){inset:0;margin:auto;width:min(740px,94vw);height:fit-content}
+@media(max-width:700px){
+  #browsePanel #browseStrip{flex:1;overflow:hidden}
+  #browsePanel #browseStrip .lb-current-tab{flex:1;max-width:100%;padding:0}
+  @layer lb-browser{
+    html body #browsePanel #browseStrip button.lb-other-tab,html body #browsePanel #browseTabClose,html body #browsePanel #browseNew{display:none}
+    html body #browsePanel #browseTabs,html body #browsePanel #browseTools{color:var(--ios)!important}
+  }
+  #browsePanel #browseShelf,#browsePanel #browseShelf:has(.lb-reading){inset:auto 0 0;width:100%;margin:0;box-sizing:border-box;max-height:89dvh;border-radius:24px 24px 0 0!important}
+  #browsePanel .lb-sheet-shell{max-height:88dvh;padding-bottom:env(safe-area-inset-bottom)}
+  #browsePanel #browseSheet{padding:12px 14px max(18px,env(safe-area-inset-bottom))}
+  #browsePanel .lb-tab-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0}
+  #browsePanel .lb-tab-cards .lb-tool-row{min-height:100px;align-items:flex-start;background:var(--surface)!important;border-radius:16px;border:2px solid transparent;position:relative;overflow:hidden}
+  #browsePanel .lb-tab-cards .lb-tool-row[aria-current]{border-color:var(--ios);box-shadow:none}
+  @layer lb-browser{
+    html body #browsePanel #browseShelf .lb-tab-cards .lb-tool-name{height:100%;padding:34px 10px 14px}
+    html body #browsePanel #browseShelf .lb-tab-cards .lb-tool-x{position:absolute;right:0;top:0}
+  }
+}
+#browsePanel .lb-browser-info{z-index:12}
+#browsePanel #browseSheet input::placeholder{color:var(--text)!important;opacity:.68}
+html body #browsePanel.lb-split #browseReader{width:52%}
+#browsePanel #browseReference{position:absolute;right:0;bottom:0;top:calc(100% - var(--reference-height,70%));width:48%;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:20px;border-left:1px solid var(--edge);background:var(--paper)!important;color:var(--text)!important}
+#browsePanel #browseReference article{white-space:pre-wrap;overflow-wrap:anywhere;font:17px/1.9 Georgia,serif;user-select:text;-webkit-user-select:text}
