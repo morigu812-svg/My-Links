@@ -225,6 +225,17 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await page.inputValue('#browseMode'),'source');
     // YouTube never executes a fetched page or sends a watch URL to GAS.
     const ytRequests=[],streamCalls=[],mediaCalls=[];
+    // Preparing a connection must not disclose a search term or fetch any
+    // video. Hold setup across navigation, then exercise the failure fallback.
+    const setupCalls=[];
+    let releaseSetup;
+    const holdSetup=new Promise(resolve=>{releaseSetup=resolve});
+    await page.route('https://siatube.com/api/__guard/**',async route=>{
+      const request=route.request();
+      setupCalls.push([request.url(),request.headers().referer,request.headers().cookie]);
+      await holdSetup;
+      return route.fulfill({status:403,headers:{'Access-Control-Allow-Origin':'https://admin-scroll.test'},json:{}});
+    });
     let retryStarted,releaseCatalog,notifyStarted;
     const catalogStarted=new Promise(resolve=>{notifyStarted=resolve});
     const holdCatalog=new Promise(resolve=>{releaseCatalog=resolve});
@@ -288,7 +299,11 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await page.locator('.lb-yt-grid em,.lb-source-runner').count(),0);
     const ytCount=requests.length;
     assert.equal(streamCalls.length,0);
+    assert.deepEqual(setupCalls,[['https://siatube.com/api/__guard/status',undefined,undefined]]);
     await page.click('.lb-yt-grid a');
+    await mode.waitFor();
+    assert.equal(streamCalls.length,0,'Join the existing setup before requesting the stream');
+    releaseSetup();
     await Promise.race([catalogStarted,page.waitForTimeout(3000)]);
     await mode.selectOption('720p');
     await mode.selectOption('360p');
@@ -359,6 +374,7 @@ const root = path.resolve(__dirname, '../..');
     await page.waitForSelector('.lb-yt-player button');
     assert.equal(ytRequests.length,0);
     assert.equal(streamCalls.length,3);
+    assert.equal(setupCalls.length,1,'Do not repeat failed background setup on each search');
     await page.click('.lb-yt-player button');
     await retry.waitFor();
     for(const [width,height] of [[320,640],[768,1024],[1366,768]]){

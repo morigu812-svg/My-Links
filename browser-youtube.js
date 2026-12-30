@@ -255,28 +255,27 @@ function mp4RetryDelay(response,payload,fallback){
   }
   return delays.length?Math.max(1000,...delays):fallback;
 }
-async function mp4Streams(client,id,signal,onStatus){
-  if(!videoId(id))throw Error('Invalid video ID');
-  const endpoint='https://siatube.com/api/stream/'+id;
+function mp4Transport(signal,onStatus){
+  const preparing=!onStatus;
   let limits=0,temporary=0;
-  async function send(url){
+  return async function send(url){
     if(new URL(url).origin!=='https://siatube.com')throw Error('Invalid stream request');
     while(!signal.aborted){
       while(nextMp4Request>Date.now()){
         const wait=nextMp4Request-Date.now();
         if(wait>60000)throw Error('RATE_LIMITED');
-        if(wait>500)onStatus('配信元の応答を待っています。約'+Math.ceil(wait/1000)+'秒後に再試行します。');
+        if(wait>500)onStatus?.('配信元の応答を待っています。約'+Math.ceil(wait/1000)+'秒後に再試行します。');
         await mp4Wait(wait,signal);
       }
       if(signal.aborted)break;
       nextMp4Request=Date.now()+300;
-      onStatus('MP4を読み込んでいます…');
+      onStatus?.('MP4を読み込んでいます…');
       let res;
       try{
         res=await fetch(url,{signal,mode:'cors',credentials:'omit',cache:'no-store',
           redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json'}});
       }catch(e){
-        if(signal.aborted||temporary++>=1)throw e;
+        if(preparing||signal.aborted||temporary++>=1)throw e;
         await mp4Wait(1000,signal);
         continue;
       }
@@ -289,17 +288,56 @@ async function mp4Streams(client,id,signal,onStatus){
         if(limited||transient){
           const delay=mp4RetryDelay(res,payload,limited?5000*2**limits:2000);
           nextMp4Request=Math.max(nextMp4Request,Date.now()+delay);
-          if(limited?limits++>=2:temporary++>=1)throw Error(limited?'RATE_LIMITED':'TEMPORARY');
+          if(preparing||(limited?limits++>=2:temporary++>=1))throw Error(limited?'RATE_LIMITED':'TEMPORARY');
           continue;
         }
       }
       return {ok:res.ok,status:res.status,payload};
     }
     throw signal.reason;
-  }
+  };
+}
+
+const mp4Client=()=>import('./browser-mp4-client.js?v=5');
+let preparingSession,prepareAfter=0;
+// Only the connection is shared across views. No search terms or video IDs
+// are sent during setup. A failed warmup leaves the normal request path intact.
+function prepareSession(client){
+  if(preparingSession)return preparingSession;
+  if(Date.now()<prepareAfter||Date.now()+500<nextMp4Request)return;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),30000);
+  const {signal}=controller;
+  preparingSession=client.preparePlayback({send:mp4Transport(signal),signal})
+    .catch(()=>{prepareAfter=Date.now()+60000})
+    .finally(()=>{clearTimeout(timer);preparingSession=null});
+  return preparingSession;
+}
+async function mp4Streams(client,id,signal,onStatus){
+  if(!videoId(id))throw Error('Invalid video ID');
+  const endpoint='https://siatube.com/api/stream/'+id;
+  // Direct links and manual loads can go straight to the normal client.
+  if(preparingSession)await preparingSession;
+  if(signal.aborted)throw signal.reason;
+  const send=mp4Transport(signal,onStatus);
   const {ok,payload}=await client.requestStream(endpoint,{send,signal});
   if(!ok||payload?.error||payload?.unavailable||!payload?.streams||(payload.id&&payload.id!==id))throw Error('No stream');
   return payload;
+}
+
+// Retain only the last playable catalog per browsing tab, never on disk.
+// Reopening a video still runs selection to discard expired media URLs.
+const recentPlayback=new WeakMap(),catalogLifetime=120000;
+function rememberPlayback(files,id,catalog,obtained){
+  const remaining=obtained+catalogLifetime-Date.now();
+  if(remaining<=0)return;
+  const previous=recentPlayback.get(files);
+  if(previous?.catalog===catalog)return;
+  clearTimeout(previous?.timer);
+  const timer=setTimeout(()=>{
+    if(recentPlayback.get(files)?.timer===timer)recentPlayback.delete(files);
+  },remaining);
+  recentPlayback.set(files,{id,catalog,obtained,timer});
 }
 
 function watchPage(body,route,runScript,signal,items,url,files){
@@ -353,6 +391,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
       loading.textContent=pending.message;
       return pending.promise;
     }
+    if(recentPlayback.get(files)?.id===id)recentPlayback.delete(files);
     const controller=new AbortController();
     const job=pending={controller,loading,message:loading.textContent};
     const timer=setTimeout(()=>controller.abort(),120000);
@@ -384,11 +423,13 @@ function watchPage(body,route,runScript,signal,items,url,files){
         error?.name==='AbortError'?'MP4の取得がタイムアウトしました。':'MP4の配信情報を取得できませんでした。');
     };
     try{
-      const client=playbackClient??(playbackClient=await import('./browser-mp4-client.js?v=4'));
+      const client=playbackClient??(playbackClient=await mp4Client());
       if(active.aborted)return;
       const select=data=>client.selectMp4PlaybackCandidates(data,quality,'ja');
       const retry=failedQualities.has(quality);
-      const cached=catalog&&!retry&&Date.now()-obtained<=120000;
+      const recent=recentPlayback.get(files);
+      if(!catalog&&recent?.id===id)({catalog,obtained}=recent);
+      const cached=catalog&&!retry&&Date.now()-obtained<catalogLifetime;
       let choices=cached?select(catalog):[];
       // A user retry or an explicit refresh for missing HD already requests
       // a new list. Never start an unbounded cycle of catalog refreshes.
@@ -438,6 +479,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
             if(!native)return;
             choices=choices.slice(choices.indexOf(native));
           }
+          if(recentPlayback.get(files)?.catalog===catalog)recentPlayback.delete(files);
           // Reusing a broken video with another audio track (or vice versa)
           // cannot repair that URL. Retain the healthy track for other pairs.
           if(reason?.target?.error){
@@ -458,7 +500,11 @@ function watchPage(body,route,runScript,signal,items,url,files){
           note.textContent=(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
           playMedia({active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
             pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted,
-            intent:playing=>{resume=playing}});
+            intent:playing=>{resume=playing},
+            onReady:()=>{
+              const first=catalog&&select(catalog)[0];
+              if(first&&key(first)===key(choice))rememberPlayback(files,id,catalog,obtained);
+            }});
         }catch{failed()}
       }
       await next();
@@ -508,7 +554,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
       else suspend();
     }});
   }
-  function playMedia({active,url,local=false,failed,position,audioUrl,pair,resume,muted,intent}){
+  function playMedia({active,url,local=false,failed,position,audioUrl,pair,resume,muted,intent,onReady}){
     const video=element('video'),audio=audioUrl?element('audio'):null;
     const params=new URL(route.frame).searchParams;
     const start=position??(Number(params.get('start'))||0),end=Number(params.get('end'))||0;
@@ -522,6 +568,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
       if(!video.readyState||audio&&!audio.readyState)return;
       stopWatch();
       sync();controls.panel.hidden=false;
+      onReady?.();onReady=null;
     };
     controls.bind((name,at)=>{
       if(active.aborted)return;
@@ -634,6 +681,9 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(!view.classList.toggle('compact')));
   if(route.frame)return {view,suspend:watchPage(body,route,runScript,signal,items,url,files)};
+  if(runScript&&route.catalog&&!navigator.connection?.saveData){
+    mp4Client().then(client=>{if(!signal.aborted)return prepareSession(client)}).catch(()=>{});
+  }
   const chips=element('div');chips.className='lb-yt-chips';
   const query=url.searchParams.get('search_query');
   const categories=['すべて','ゲーム','ライブ','ニュース','スポーツ','学習','科学','旅行','料理','動物','テクノロジー'];
