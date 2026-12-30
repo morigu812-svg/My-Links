@@ -674,7 +674,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const scope=reader.querySelector('.lb-source-code:not([hidden]),.lb-source-page:not([hidden])');
     const root=scope?.querySelector(':scope>div')?.shadowRoot||scope;
     if(!pageTools&&clear)return;
-    pageTools??=await import('./browser-page.js?v=5');
+    pageTools??=await import('./browser-page.js?v=6');
     if(id===findId)matches({id,...pageTools.findText(root,query,index,reader)});
   }
   function closeFind(){
@@ -956,6 +956,38 @@ function watchSessionExpiry(deadline, onExpired) {
       browsePanel.querySelector('form').requestSubmit();
     }
   };
+  // A public HTML preview has neither the site's cookie jar nor permission
+  // to submit forms. Never forward sign-in fields through the HTML bridge.
+  function accountPage(url){
+    return url.protocol==='https:'&&!url.username&&!url.password&&
+      /(?:^|\/)(?:log[-_]?in|sign[-_]?in|sign[-_]?up|register)(?:\.html?)?\/?$/i.test(url.pathname);
+  }
+  function openPageLink(target,from,trusted){
+    if(trusted&&accountPage(target)&&from&&target.origin===new URL(from).origin&&
+       target.origin!==location.origin){
+      const direct=document.createElement('a');
+      direct.href=target.href;
+      direct.target='_self';
+      direct.rel='noreferrer noopener';
+      direct.click();
+      return;
+    }
+    readWebsite(target);
+  }
+  function showAccountPage(url){
+    const section=document.createElement('section');
+    section.className='lb-site-links';
+    const heading=document.createElement('h2'),note=document.createElement('p'),link=document.createElement('a');
+    heading.textContent=url.hostname;
+    note.textContent='ログインや登録は、ブラウザでサイトを直接開いて行ってください。';
+    link.href=url.href;link.target='_self';link.rel='noreferrer noopener';
+    link.textContent=url.hostname+' を開く';
+    link.addEventListener('click',event=>event.stopPropagation());
+    section.append(heading,note,link);
+    reader.replaceChildren(section);reader.hidden=false;
+    browseStatus.textContent='';
+    updateTools();
+  }
   reader.addEventListener('click',event=>{
     if(browseMode.value!=='source')return;
     const link=event.composedPath().find(node=>node.tagName==='A');
@@ -969,7 +1001,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     const fromResults=!!link.closest('.lb-web-results');
     if(fromResults&&currentTab.searchPage)currentTab.searchPage.top=reader.scrollTop;
-    readWebsite(target);
+    openPageLink(target,root||activeVisit?.url,event.isTrusted);
   });
   const browserChanges=new MutationObserver(updateTools);
   browserChanges.observe(reader,{attributes:true,attributeFilter:['hidden']});
@@ -1143,6 +1175,16 @@ function watchSessionExpiry(deadline, onExpired) {
         limited=true;return;
       }
       if(node.nodeType===3){parent.append(document.createTextNode(node.data));return;}
+      if(node.nodeType===1&&node.matches('button,input[type=submit i],[role=link],[role=button]')){
+        const href=pageTools.buttonLink(node,page,base);
+        if(href){
+          const link=document.createElement('a');
+          link.href=href;link.rel='noreferrer noopener';
+          link.textContent=node.textContent.trim()||node.getAttribute('aria-label')||node.value||href;
+          parent.append(link);
+          return;
+        }
+      }
       if(node.nodeType!==1||node.matches('select,textarea,button,[contenteditable],input[type=hidden i],script,style,noscript,iframe,object,embed,svg,template,[hidden],dialog:not([open]),[popover],title,head,link,base'))return;
       let dest=parent;
       if(/^(H[1-6]|P|DIV|SECTION|ARTICLE|MAIN|ASIDE|HEADER|FOOTER|NAV|SPAN|FIGURE|FIGCAPTION|UL|OL|LI|DL|DT|DD|BLOCKQUOTE|PRE|CODE|STRONG|EM|B|I|SMALL|SUB|SUP|BR|HR|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|CAPTION|TIME|MARK|RUBY|RT|RP|BDI|BDO|WBR|S|U|DEL|INS|ABBR|CITE|KBD|SAMP|VAR|DFN|DETAILS|SUMMARY|ADDRESS|Q|HGROUP)$/.test(node.tagName)){
@@ -1184,6 +1226,11 @@ function watchSessionExpiry(deadline, onExpired) {
       for(const child of node.childNodes){
         if(limited&&count>maxNodes)break;
         copy(child,dest,depth+1);
+      }
+      if(dest!==parent&&dest.tagName==='A'&&node.querySelector('svg')&&!dest.querySelector('img')&&
+         (!dest.textContent.trim()||dest.querySelector('.visually-hidden,.sr-only'))){
+        const label=node.getAttribute('aria-label')||node.getAttribute('title')||dest.textContent.trim();
+        if(label)dest.textContent=label;
       }
     }
     if(doc.body){
@@ -1514,7 +1561,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const styledPages=new WeakMap();
   // Serialized into the opaque sandbox before the first remote script. No parent
   // storage, cookies, URL, DOM or credentials are copied into the frame.
-  function sourceEnvironment(searchKey,primaryKey,searchDescriptor,minimumText,watchVerticalScroll,transparentIntro,installPage,findText,address,imageTools,filterAds){
+  function sourceEnvironment(searchKey,primaryKey,searchDescriptor,minimumText,watchVerticalScroll,transparentIntro,installPage,findText,address,imageTools,filterAds,buttonLink){
     filterAds(document,address,true);
     imageTools().watch();
     // Only this bootstrap owns the sending end. The sandbox cannot use an
@@ -1525,7 +1572,7 @@ function watchSessionExpiry(deadline, onExpired) {
     watchVerticalScroll(document,small=>{
       if(innerWidth<=700)send({type:'dock',small});
     });
-    const visibleField=installPage(channel.port1,send,address,searchKey,findText);
+    const visibleField=installPage(channel.port1,send,address,searchKey,findText,buttonLink);
     // A hidden dialog does not send visibilitychange to its iframe.
     let tabHidden=false;
     channel.port1.addEventListener('message',({data})=>{
@@ -1720,7 +1767,7 @@ function watchSessionExpiry(deadline, onExpired) {
       length>=1000?Math.min(480,Math.ceil(length*.16)):0;
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
       '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+
-      '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+JSON.stringify(wrap.dataset.primaryKey||'')+','+pageTools.searchDescriptor.toString()+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+','+filterAds.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
+      '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+JSON.stringify(wrap.dataset.primaryKey||'')+','+pageTools.searchDescriptor.toString()+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+','+filterAds.toString()+','+pageTools.buttonLink.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     let deadline,events,startupError=false;
@@ -1795,7 +1842,7 @@ function watchSessionExpiry(deadline, onExpired) {
             }else activateVisit(addVisit(href,activeVisit.documentKey,data.route));
             return;
           }
-          readWebsite(target);
+          openPageLink(target,base.href,data.type==='link');
         };
         return;
       }
@@ -1883,7 +1930,7 @@ function watchSessionExpiry(deadline, onExpired) {
   // third-party resources until this response identifies its dependencies.
   function loadPreviewModules(){
     return {
-      page:import('./browser-page.js?v=5').catch(()=>null),
+      page:import('./browser-page.js?v=6').catch(()=>null),
       css:import('./source-css.js?v=4').catch(()=>null),
       documents:import('./source-documents.js?v=3').catch(()=>null)
     };
@@ -1901,6 +1948,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const file=result.mime&&!['text/html','application/xhtml+xml'].includes(result.mime);
     const prepared=file?null:new DOMParser().parseFromString(result.html,'text/html');
     if(prepared)filterAds(prepared,address);
+    if(accountPage(effective))return showAccountPage(effective);
     tabIcon(effective,prepared?.head);
     if(!file){
       pageTools=await modules.page;
@@ -2090,7 +2138,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch(error){
       // Do not retry authorization failures, quota responses or HTTP denials.
       if(signal.aborted||!/GASからサイトに接続できませんでした|取得先が HTTP 50[0234] |HTMLが空です/.test(error.message))throw error;
-      const {readPublicPage}=await import('./browser-page.js?v=5');
+      const {readPublicPage}=await import('./browser-page.js?v=6');
       const result=await readPublicPage(url,signal).catch(()=>null);
       if(result)return result;
       throw error;
@@ -2290,6 +2338,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }else{
       original.href=displayUrl;original.hidden=false;original.target='_self';
     }
+    if(accountPage(target))return showAccountPage(new URL(displayUrl));
     const controller=reading=new AbortController();
     if(!engine&&!youtubeHost(target)&&/\.mp4$/i.test(target.pathname)&&target.protocol==='https:'&&!target.username&&!target.password){
       return showMp4(new URL(displayUrl),controller);

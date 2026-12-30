@@ -84,6 +84,19 @@ const root = path.resolve(__dirname, '../..');
         ${'<img src="wide.png" width="2" height="2">'.repeat(152)}
         <img id="last" src="last.png">`},
       '/features2':{mime:'text/html',html:'<h1>Second</h1>'},
+      '/controls':{mime:'text/html',html:`<main>
+        <a href="/features2" target="_blank" onclick="event.stopPropagation()"><span>Nested link</span></a>
+        <button data-href="/features2">Go</button>
+        <button data-url="/features2" onclick="event.preventDefault();this.textContent='Handled'">Local</button>
+        <button data-url="https://elsewhere.example.net/login">External</button>
+        <button aria-expanded="false" aria-controls="more">More</button>
+        <section hidden id="more">Panel content</section>
+        <button aria-expanded="false" aria-controls="submenu">Products</button>
+        <div id="submenu" hidden><a href="/features2">Overview</a></div>
+        <form action="/features2"><button>Next page</button></form>
+        <form action="/features2" method="post"><button>Post data</button></form>
+        <a href="/users/sign_in"><svg aria-hidden="true"></svg><span class="sr-only">Sign in</span></a>
+      </main>`},
       '/navigation':{mime:'text/html',html:'<header><button aria-label="Open menu" aria-expanded="false">Menu</button>'+
         '<nav style="display:none"><a href="/features2"><span>Docs</span><span>Learn more</span></a>'+
         '<a href="javascript:bad()">Invalid</a><a href="/features2">Duplicate</a></nav></header><main>Home</main>'},
@@ -688,6 +701,38 @@ const root = path.resolve(__dirname, '../..');
     await live.locator('input[type=search]').first().press('Enter');
     await waitAddress('search?q=music&lang=ja');
     await page.waitForSelector('.lb-source-runner:not([inert])');
+    await openLive('controls');
+    const priorControls=requests.length;
+    await live.getByText('Local',{exact:true}).click();
+    await live.getByText('Handled',{exact:true}).waitFor();
+    await live.getByText('External',{exact:true}).click();
+    await live.getByText('Post data',{exact:true}).click();
+    await live.getByText('More',{exact:true}).click();
+    await live.getByText('Panel content').waitFor();
+    await live.getByText('More',{exact:true}).click();
+    await live.getByText('Panel content').waitFor({state:'hidden'});
+    assert.equal(requests.length,priorControls);
+    await live.getByText('Products').click();
+    await live.getByRole('dialog').getByText('Overview').click();
+    await waitAddress('features2');
+    for(const label of ['Go','Nested link','Next page']){
+      await openLive('controls');
+      await live.getByText(label,{exact:true}).click();
+      await waitAddress('features2');
+      await live.getByRole('heading',{name:'Second'}).waitFor();
+    }
+    await openLive('controls');
+    const auth=page.waitForRequest('https://example.org/users/sign_in');
+    await page.route('https://example.org/users/sign_in',r=>r.fulfill({status:204}));
+    await live.locator('a[href="/users/sign_in"]').click();
+    assert.equal((await auth).headers().referer,undefined);
+    assert.ok(!requests.some(([url])=>url.includes('/users/sign_in')));
+    await action('#sourceScript');
+    assert.equal(await page.locator('#browseReader a[href="https://example.org/users/sign_in"]').innerText(),'Sign in');
+    await page.locator('#browseReader').getByText('Go',{exact:true}).click();
+    await waitAddress('features2');
+    await action('#clearSource');
+    await page.check('#runOnFetch');
     await openLive('navigation');
     await live.getByRole('button',{name:'Open menu'}).click();
     const fallbackMenu=live.getByRole('dialog',{name:'メニュー'});

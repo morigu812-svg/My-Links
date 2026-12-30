@@ -169,9 +169,27 @@ export function preparePage(doc,address){
   return {base:base.href,title:doc.title?.replace(/\s+/g,' ').trim().slice(0,200)};
 }
 
+// Only navigation controls with an explicit public destination. A form with
+// any other fields is never converted into a link or serialized.
+export function buttonLink(button,page,base){
+  if(!button||button.closest('[hidden],[inert],[aria-disabled=true],:disabled,a[href]'))return;
+  const form=button.form;
+  let raw;
+  if(form){
+    if(button.type!=='submit'||button.name||form.method!=='get'||
+       button.hasAttribute('formmethod')||Array.from(form.elements).some(el=>el!==button))return;
+    raw=button.getAttribute('formaction')||form.getAttribute('action');
+  }else raw=button.getAttribute('data-href')||button.getAttribute('data-url');
+  if(!raw?.trim()||raw.trim().startsWith('#'))return;
+  try{
+    const dest=new URL(raw,base);
+    if(dest.protocol==='https:'&&dest.origin===new URL(page).origin&&!dest.username&&!dest.password)return dest.href;
+  }catch{}
+}
+
 // Serialized into srcdoc. No closures over the administrator document, account,
 // or GAS bridge. The port is established before any site script runs.
-export function installPage(port,send,initial,searchKey,findText){
+export function installPage(port,send,initial,searchKey,findText,buttonLink){
   const NativeURL=window.URL;
   const site=new NativeURL(initial);
   const base=document.querySelector('base[href]');
@@ -272,21 +290,37 @@ export function installPage(port,send,initial,searchKey,findText){
   let disclosureTimer;
   function checkMenu(event){
     clearTimeout(disclosureTimer);
-    const button=event.target.closest?.('button,[role=button]');
+    const button=event.composedPath().find(el=>el.matches?.('button,[role=button]'));
     if(!button||button.form||button.closest('a[href]')||button.getAttribute('aria-expanded')==='true')return;
     const label=button.getAttribute('aria-label')||button.textContent.trim();
     const named=/^(?:(?:toggle|open|show|main|site|global)\s+)*(?:menu|navigation|nav)|^(?:メイン|サイト|グローバル)?(?:メニュー|ナビゲーション)/i.test(label);
     const id=button.getAttribute('aria-controls');
-    const nav=(id&&document.getElementById(id))||(named&&(
+    const controlled=id&&button.getRootNode().getElementById?.(id);
+    const nav=controlled||(named&&(
       button.closest('nav')||button.closest('header')?.querySelector('nav')||document.querySelector('nav,[role=navigation]')));
-    if(!nav||(!named&&!(button.closest('nav,[role=navigation]')&&button.getAttribute('aria-expanded')==='false')))return;
+    if(!nav||(!named&&(!controlled||!button.hasAttribute('aria-expanded'))))return;
+    const wasHidden=nav.hidden;
+    // Visible links elsewhere in the header do not mean this panel opened.
+    const shown=()=>Array.from(nav.querySelectorAll('a[href]')).filter(visible);
+    const initial=shown();
     const open=()=>!button.isConnected||!nav.isConnected||button.getAttribute('aria-expanded')==='true'||
       document.querySelector('dialog[open],[role=dialog][aria-modal=true]:not([hidden])')||
-      Array.from(nav.querySelectorAll('a[href]')).some(visible);
-    if(open())return;
+      shown().some(link=>!initial.includes(link));
+    if(open()||(initial.length&&initial.length===nav.querySelectorAll('a[href]').length))return;
     const before=current;
     disclosureTimer=setTimeout(()=>{
       if(open()||before!==current||!visible(button)||!document.hasFocus())return;
+      if(controlled&&wasHidden&&!nav.querySelector('a[href]')&&nav.hidden&&
+         !nav.matches('dialog,[popover]')&&!nav.querySelector('form,input,textarea,iframe')){
+        nav.hidden=false;
+        button.setAttribute('aria-expanded','true');
+        const close=()=>{
+          nav.hidden=true;
+          button.setAttribute('aria-expanded','false');
+        };
+        button.addEventListener('click',close,{once:true});
+        return;
+      }
       const links=new Map();
       for(const a of nav.querySelectorAll('a[href]:not([download])')){
         const text=linkText(a);
@@ -327,23 +361,49 @@ export function installPage(port,send,initial,searchKey,findText){
     checkMenu(event);
     click={event,top:scrollY,handled:false};
     const gesture=click;
-    setTimeout(()=>{if(click===gesture)click=null;},0);
-  },true);
-  addEventListener('click',event=>{
-    if(click?.event!==event||event.defaultPrevented)return;
-    const link=event.composedPath().find(el=>['a','area'].includes(el.localName)&&el.hasAttribute('href'));
-    if(!link||link.hasAttribute('download'))return;
-    const raw=link.getAttribute('href').trim();
-    if(!raw)return;
+    // Save the destination during capture. The composed path is cleared
+    // after dispatch and a site can stop propagation before the window.
+    const path=event.composedPath();
+    const link=path.find(el=>el.matches?.('a[href],area[href]'));
+    const button=!link&&path.find(el=>el.matches?.('button,input[type=submit i],[role=link],[role=button]'));
+    const raw=(link?.getAttribute('href')||buttonLink(button,current,document.baseURI)||'').trim();
+    setTimeout(()=>{
+      if(click===gesture)click=null;
+      if(button&&gesture.dest&&button.isConnected&&visible(button)&&!event.defaultPrevented&&
+         !gesture.handled&&button.getAttribute('aria-expanded')!=='true'&&!document.querySelector('dialog[open]'))follow(gesture);
+    },0);
+    if(!raw||link?.hasAttribute('download')||(link||button).closest('[inert],[aria-disabled=true],:disabled'))return;
     let dest;
     try{dest=new NativeURL(raw,document.baseURI);}catch{return;}
-    if(!['http:','https:'].includes(dest.protocol)||dest.username||dest.password)return;
+    if(!['http:','https:'].includes(dest.protocol)||dest.username||dest.password||(button&&dest.origin!==site.origin))return;
+    gesture.dest=dest;
+    gesture.anchor=raw.startsWith('#')||dest.href.split('#')[0]===current.split('#')[0]&&dest.href.includes('#');
+    if(!link){
+      // A GET form with no fields would otherwise be blocked by form-action.
+      if(!button.form)gesture.deferred=true;
+      return;
+    }
+    // A stopped click still has a browser default action. Keep it out of
+    // the srcdoc frame even when an ancestor stops bubbling.
+    const stopped=e=>{
+      if(e===event&&e.cancelBubble)handleLink(e);
+    };
+    const listeners=new AbortController();
+    for(const el of path)if(el.nodeType===1)el.addEventListener('click',stopped,{signal:listeners.signal});
+    setTimeout(()=>listeners.abort(),0);
+  },true);
+  function follow(gesture){
+    if(!gesture.dest||gesture.handled)return;
+    gesture.handled=true;
+    if(gesture.anchor)send({type:'anchor',hash:gesture.dest.hash||'#',top:gesture.top});
+    else send({type:'link',href:gesture.dest.href,top:gesture.top});
+  }
+  function handleLink(event){
+    if(click?.event!==event||click.deferred||!click.dest||event.defaultPrevented)return;
     event.preventDefault();
-    if(click.handled)return;
-    if(raw.startsWith('#')||dest.href.split('#')[0]===current.split('#')[0]&&dest.href.includes('#')){
-      send({type:'anchor',hash:dest.hash||'#',top:click.top});
-    }else send({type:'link',href:dest.href,top:click.top});
-  });
+    follow(click);
+  }
+  addEventListener('click',handleLink);
 
   // location.assign/replace and scripted navigation do not dispatch a link
   // click. Keep user-initiated document navigation in the HTML reader.
