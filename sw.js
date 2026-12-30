@@ -82,10 +82,10 @@ var STATIC_ASSETS = [
  './buttons.css?v=10',
  './admin-page.css?v=inline-pencil1',
  './admin-page.js?v=youtube6',
- './html-source.js?v=2',
+ './html-source.js?v=3',
  './source-documents.js?v=3',
  './source-css.js?v=4',
- './browser-page.js?v=3',
+ './browser-page.js?v=4',
  './browser-youtube.js?v=6',
  './browser-mp4-client.js?v=7',
  './login-support.js?v=1',
@@ -235,7 +235,7 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil((async function () {
     var keys=await caches.keys(),current=await caches.open(STATIC_CACHE);
-    // Refresh YouTube Shorts navigation and player layout.
+    // Refresh the browser with the updated document readers.
     if(current.delete)for(const asset of ['./browser-youtube.js?v=6','./ui-admin-settings.css?v=youtube6','./admin-page.js?v=youtube6']){
       await current.delete(new URL(asset,self.location.href).href);
     }

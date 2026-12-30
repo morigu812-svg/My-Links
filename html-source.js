@@ -1,8 +1,6 @@
 // Decode only the main document in a binary Safari WebArchive. No subresources,
 // archived cookies, response headers or nested frames are restored.
-const maxHTML=16*1024*1024;
 const bytesToText=(bytes,encoding)=>{
-  if(bytes.length>maxHTML)throw Error('HTMLは16MB以内のものを選んでください。');
   if(bytes[0]===255&&bytes[1]===254)encoding='utf-16le';
   else if(bytes[0]===254&&bytes[1]===255)encoding='utf-16be';
   else if(bytes[0]===239&&bytes[1]===187&&bytes[2]===191)encoding='utf-8';
@@ -69,9 +67,7 @@ function mainResource(bytes){
 }
 
 export async function readSourceFile(file){
-  if(file.size>100*1024*1024)throw Error('Webアーカイブは100MB以内のものを選んでください。');
   const archive=/\.webarchive$/i.test(file.name)||await file.slice(0,8).text()==='bplist00';
-  if(!archive&&file.size>maxHTML)throw Error('HTMLは16MB以内のものを選んでください。');
   const bytes=new Uint8Array(await file.arrayBuffer());
   if(archive)return mainResource(bytes);
   return bytesToText(bytes);

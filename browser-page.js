@@ -509,7 +509,7 @@ export async function readPublicPage(target,signal){
   const controller=new AbortController();
   const abort=()=>controller.abort();
   if(signal.aborted)return;
-  const timeout=setTimeout(abort,9000);
+  let timeout=setTimeout(abort,9000);
   signal.addEventListener('abort',abort,{once:true});
   try{
     const response=await fetch(target.href,{method:'GET',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',
@@ -517,16 +517,16 @@ export async function readPublicPage(target,signal){
     const type=response.headers.get('content-type')||'';
     const mime=type.split(';')[0].trim().toLowerCase();
     if(!response.ok||response.type!=='cors'||!['text/html','application/xhtml+xml','text/plain','application/json','text/markdown'].includes(mime))return;
-    const limit=5*1024*1024;
-    if(!response.body?.getReader||Number(response.headers.get('content-length'))>limit)return;
+    if(!response.body?.getReader)return;
     const stream=response.body.getReader();
     const decoder=new TextDecoder(/charset\s*=\s*["']?([\w-]+)/i.exec(type)?.[1]||'utf-8');
-    let total=0,html='';
+    let html='';
     while(true){
       const {value,done}=await stream.read();
       if(done)break;
-      total+=value.byteLength;
-      if(total>limit)return;
+      // Apply the timeout to inactivity, allowing large downloads to finish.
+      clearTimeout(timeout);
+      timeout=setTimeout(abort,9000);
       html+=decoder.decode(value,{stream:true});
     }
     html+=decoder.decode();

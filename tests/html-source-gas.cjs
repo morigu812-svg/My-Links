@@ -42,10 +42,11 @@ queue.push(response(302,{Location:'/'}));
 assert.throws(()=>read(),/転送/);
 queue.push(response(200,{'content-type':'text/html'},'<meta charset=Shift_JIS>'));
 assert.equal(read().html,'日本語');
-queue.push(response(403,{}),response(200,{'Content-Type':'image/png'}),response(200,{'Content-Type':'text/html','Content-Length':'6500000'}));
+const largeHtml='x'.repeat(6500000)+'終';
+queue.push(response(403,{}),response(200,{'Content-Type':'image/png'}),response(200,{'Content-Type':'text/html','Content-Length':String(Buffer.byteLength(largeHtml))},largeHtml));
 assert.throws(()=>read(),/403/);
 assert.throws(()=>read(),/HTML形式/);
-assert.throws(()=>read(),/5MB/);
+assert.equal(read().html,largeHtml);
 cache.set('LB_HTML_1_member','12');
 assert.throws(()=>read(),/1分/);
 assert.match(fs.readFileSync('bridge.html','utf8'),/'fetchPublicHtml'/);
@@ -63,12 +64,15 @@ const css=urls=>context.fetchPublicCss(urls,'admin');
 assert.throws(()=>context.fetchPublicCss(['https://example.org/x.css'],null),/session/);
 assert.throws(()=>css(['http://localhost/site.css']),/HTTPS/);
 assert.throws(()=>css(Array(13).fill('https://example.org/x.css')),/12/);
+const largeCss='/*'+'a'.repeat(2200000)+'*/body{color:red}';
 queue.push(response(302,{Location:'../assets/main.css'}),response(200,{'content-type':'text/html'}),
-  response(200,{'content-type':'text/css','content-length':'650001'}),response(302,{Location:'https://server.local/test'}),
+  response(200,{'content-type':'text/css','content-length':String(largeCss.length)},largeCss),response(302,{Location:'https://server.local/test'}),
   response(200,{'content-type':'text/css;charset=Shift_JIS'}),response(200,{'content-type':'text/css'},'h1{color:red}'));
 const styles=css(['main','html','large','internal','text'].map(k=>'https://example.org/styles/'+k+'.css'));
 assert.equal(styles[0].css,'h1{color:red}');
-assert.deepEqual(Array.from(styles.slice(1,4)),[null,null,null]);
+assert.equal(styles[1],null);
+assert.equal(styles[2].css,largeCss);
+assert.equal(styles[3],null);
 assert.equal(styles[4].css,'日本語');
 assert.equal(batches.length,2);
 assert.equal(batches[1].length,1);

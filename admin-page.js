@@ -489,8 +489,8 @@ function watchSessionExpiry(deadline, onExpired) {
         <summary>検索・ファイルの使い方と注意点</summary>
       <p>URLを入力するとページが開き、キーワードを入力するとYahoo! JAPANで検索します。「HTMLを見る」で元のコードも確認できます。ログイン情報や認証コードを含むURLは入力しないでください。</p>
       <p class="lb-source-note">このブラウザで設定を保持します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。サイト内検索には一部対応しています。ログイン、決済、個人情報の入力は元のサイトで行ってください。</p>
-      <p class="lb-source-note">公開HTTPSページ、Markdown、JSON、ソースコードなどを5MBまで取得できます。コードファイルは実行せずに表示します。外部CSSはブラウザとGASで順次取得し、元の順番でページに適用します。画像はブラウザから読み込みます。</p>
-      <p class="lb-source-note">HTML・テキスト・コードは16MBまで、SafariのWebアーカイブは100MBまで。ファイルは端末内で読み取ります。</p>
+      <p class="lb-source-note">公開HTTPSページ、Markdown、JSON、ソースコードなどを取得できます。コードファイルは実行せずに表示します。外部CSSはブラウザとGASで順次取得し、元の順番でページに適用します。画像はブラウザから読み込みます。</p>
+      <p class="lb-source-note">HTML・テキスト・コード・SafariのWebアーカイブは端末内で読み取ります。</p>
       <details>
         <summary>iPadのSafariで保存する</summary>
         <p>対象ページで「共有」→「オプション」→「Webアーカイブ」→「完了」→「“ファイル”に保存」を選びます。この画面に戻り、保存したファイルを選んでください。</p>
@@ -674,7 +674,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const scope=reader.querySelector('.lb-source-code:not([hidden]),.lb-source-page:not([hidden])');
     const root=scope?.querySelector(':scope>div')?.shadowRoot||scope;
     if(!pageTools&&clear)return;
-    pageTools??=await import('./browser-page.js?v=3');
+    pageTools??=await import('./browser-page.js?v=4');
     if(id===findId)matches({id,...pageTools.findText(root,query,index,reader)});
   }
   function closeFind(){
@@ -1713,7 +1713,7 @@ function watchSessionExpiry(deadline, onExpired) {
   // third-party resources until this response identifies its dependencies.
   function loadPreviewModules(){
     return {
-      page:import('./browser-page.js?v=3').catch(()=>null),
+      page:import('./browser-page.js?v=4').catch(()=>null),
       css:import('./source-css.js?v=4').catch(()=>null),
       documents:import('./source-documents.js?v=3').catch(()=>null)
     };
@@ -1849,7 +1849,7 @@ function watchSessionExpiry(deadline, onExpired) {
     setLoading(true,file.name);
     browseStatus.textContent='ファイルを読み込んでいます…';
     try{
-      const {readSourceFile}=await import('./html-source.js?v=2');
+      const {readSourceFile}=await import('./html-source.js?v=3');
       if(controller.signal.aborted)return;
       const code=await readSourceFile(file);
       if(controller.signal.aborted)return;
@@ -1910,7 +1910,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch(error){
       // Do not retry authorization failures, quota responses or HTTP denials.
       if(signal.aborted||!/GASからサイトに接続できませんでした|取得先が HTTP 50[0234] |HTMLが空です/.test(error.message))throw error;
-      const {readPublicPage}=await import('./browser-page.js?v=3');
+      const {readPublicPage}=await import('./browser-page.js?v=4');
       const result=await readPublicPage(url,signal).catch(()=>null);
       if(result)return result;
       throw error;
@@ -2050,7 +2050,7 @@ function watchSessionExpiry(deadline, onExpired) {
       }catch(error){
         report(error);
         const status=String(error?.message||'').match(/HTTP (\d{3})\b/);
-        source='YouTube 検索 ・ '+(status?status[0]:/5MB/.test(error?.message)?'ページが5MBを超えました':issue);
+        source='YouTube 検索 ・ '+(status?status[0]:issue);
       }
       if(stale())return true;
       // A successful HTTP response can contain only the YouTube app shell.

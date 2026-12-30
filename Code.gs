@@ -8489,10 +8489,7 @@ function readPublicHtml_(page) {
     const mime=type.split(';')[0].trim().toLowerCase();
     if(!/^(?:text\/[a-z0-9.+_-]+|application\/(?:[a-z0-9._-]+\+(?:json|xml)|json|xml|(?:x-)?(?:javascript|ecmascript|typescript|yaml|toml|ndjson|python|ruby|php|sh|sql|graphql|httpd-php|tex|latex|markdown|jsonlines)|manifest\+json)|image\/svg\+xml)$/.test(mime))
       throw Error('HTML形式またはテキスト形式のページを指定してください。');
-    const limit=5*1024*1024;
-    if(Number(header('content-length'))>limit)throw Error('GASで取得できるHTML・テキストは5MBまでです。');
     const bytes=res.getContent();
-    if(bytes.length>limit)throw Error('GASで取得できるHTML・テキストは5MBまでです。');
     const a=bytes[0]&255,b=bytes[1]&255,c=bytes[2]&255;
     const bom=a===255&&b===254?'UTF-16LE':a===254&&b===255?'UTF-16BE':a===239&&b===187&&c===191?'UTF-8':'';
     let html=res.getContentText();
@@ -8518,8 +8515,7 @@ function fetchPublicCss(urls,adminToken) {
   let batch=urls.map((url,index)=>({index,url:htmlSourceUrl_(url).url}));
   const member=deskMemberId_(adminToken)||adminToken;
   const result=urls.map(()=>null);
-  let remaining=2*1024*1024;
-  for(let round=0;round<3&&batch.length&&remaining>0;round++){
+  for(let round=0;round<3&&batch.length;round++){
     reservePublicFetch_('CSS',member,batch.length);
     const responses=UrlFetchApp.fetchAll(batch.map(({url})=>({
       url,method:'get',headers:{Accept:'text/css'},validateHttpsCertificates:true,
@@ -8543,14 +8539,9 @@ function fetchPublicCss(urls,adminToken) {
         }
         const type=header('content-type');
         if(status!==200||!/^text\/css(?:\s*;|$)/i.test(type))return;
-        const limit=Math.min(remaining,650000);
-        if(Number(header('content-length'))>limit)return;
-        const size=res.getContent().length;
-        if(size>limit)return;
         const charset=/charset\s*=\s*["']?([a-z0-9._-]+)/i.exec(type);
         const css=charset?res.getContentText(charset[1]):res.getContentText();
         result[index]={base:url.split('?')[0],css};
-        remaining-=size;
       }catch(e){/* Keep the other stylesheets if one is invalid. */}
     });
     batch=next;
