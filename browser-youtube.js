@@ -263,13 +263,13 @@ function icon(name){
   const path=document.createElementNS(svg.namespaceURI,'path');
   path.setAttribute('d',icons[name]);svg.append(path);return svg;
 }
-function card(item){
+function card(item,priority=false){
   const link=element('a');link.href=item.href;
   const row=element('div');row.className='lb-yt-card';
   if(item.short){link.classList.add('lb-yt-reel-link');row.classList.add('lb-yt-reel-link')}
   const pic=element('div');pic.className='lb-yt-thumb';
   if(item.id){
-    const img=element('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';
+    const img=element('img');img.alt='';img.loading=priority?'eager':'lazy';img.decoding='async';if(priority)img.fetchPriority='high';img.referrerPolicy='no-referrer';
     img.src='https://i.ytimg.com/vi/'+item.id+'/hqdefault.jpg';
     pic.append(img);
     if(item.short||item.duration)pic.append(element('span',item.short?'ショート':item.duration));
@@ -822,7 +822,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     const video=tracks?.video||element('video'),audio=audioUrl?tracks.audio:null;
     const params=new URL(route.frame).searchParams;
     const start=position??(Number(params.get('start'))||0),end=Number(params.get('end'))||0;
-    video.playsInline=true;video.controls=true;video.preload='metadata';
+    video.playsInline=true;video.controls=true;video.preload=resume&&!local&&!navigator.connection?.saveData?'auto':'metadata';
     if(route.short&&!local){
       video.poster='https://i.ytimg.com/vi/'+id+'/hqdefault.jpg';
       if(!audio)video.loop=true;
@@ -1136,7 +1136,7 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
     }
     const grid=element('div');grid.className='lb-yt-grid';
     if(query)grid.classList.add('results');
-    for(const item of items)grid.append(card(item));
+    for(const [index,item] of items.entries())grid.append(card(item,index<3));
     body.append(grid);
   }
   return {view,render,searchingWeb};

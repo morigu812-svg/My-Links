@@ -1202,7 +1202,7 @@ function watchSessionExpiry(deadline, onExpired) {
       visits.length=closedTabs.length=0;
       videoLibrary.clearHistory?.();
       for(const tab of tabs){
-        tab.recent.clear();tab.styles=null;tab.searchPage=null;
+        tab.ytPages?.clear();tab.ytPending=null;tab.recent.clear();tab.styles=null;tab.searchPage=null;
         tab.history=[tab.history[tab.position]];tab.position=0;
       }
       updateTools();hideSheet();browseStatus.textContent='履歴と一時キャッシュを消去しました。';
@@ -1363,6 +1363,7 @@ function watchSessionExpiry(deadline, onExpired) {
       browseMode.value='source';
     }
     browsePanel.hidden=false;browsePanel.showModal();fitBrowser();updateTools();
+    if(!navigator.connection?.saveData)loadYouTube().catch(()=>{});
     const {pending,restart,top}=currentTab;
     currentTab.pending=null;currentTab.restart=false;
     if(pending)readWebsite(new URL(pending),false);
@@ -1526,7 +1527,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   browseMode.addEventListener('change',()=>{
     if(currentTab){
-      currentTab.recent.clear();currentTab.styles=null;currentTab.searchPage=null;currentTab.history=[{url:''}];currentTab.position=0;
+      currentTab.ytPages?.clear();currentTab.ytPending=null;currentTab.recent.clear();currentTab.styles=null;currentTab.searchPage=null;currentTab.history=[{url:''}];currentTab.position=0;
       currentTab.title=browseMode.value==='source'?'ホーム':'同じタブで開く';
     }
     resetReader();
@@ -2605,7 +2606,7 @@ function watchSessionExpiry(deadline, onExpired) {
     event.target.value='';
     if(!file||browseMode.value!=='source'||!currentTab)return;
     addressField.value='';
-    currentTab.recent.clear();currentTab.styles=null;currentTab.searchPage=null;currentTab.history=[{url:''}];currentTab.position=0;currentTab.title='HTML取得';
+    currentTab.ytPages?.clear();currentTab.ytPending=null;currentTab.recent.clear();currentTab.styles=null;currentTab.searchPage=null;currentTab.history=[{url:''}];currentTab.position=0;currentTab.title='HTML取得';
     resetReader();
     const controller=reading=new AbortController();
     setLoading(true,file.name);
@@ -2733,8 +2734,33 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
+  const loadYouTube=()=>import('./browser-youtube.js?v=13');
+  function rememberCatalog(tab,result){
+    const pages=tab.ytPages??=new Map();
+    pages.delete(result.catalog);
+    pages.set(result.catalog,{result,time:Date.now()});
+    if(pages.size>8)pages.delete(pages.keys().next().value);
+    tab.searchPage=result;
+  }
+  function recentCatalog(tab,key,historyMove){
+    if(!key)return;
+    if(historyMove&&tab.searchPage?.catalog===key)return tab.searchPage;
+    const saved=tab.ytPages?.get(key);
+    if(saved&&Date.now()-saved.time<60000)return saved.result;
+    tab.ytPages?.delete(key);
+  }
+  function youtubeRequest(tab,url,signal){
+    const jobs=tab.ytPending??=new Map();
+    const key=url.href;
+    let job=jobs.get(key);
+    if(!job){
+      job=pageRequest(url,false,signal).finally(()=>jobs.delete(key));
+      jobs.set(key,job);
+    }
+    return job;
+  }
   async function showYouTube(url,controller,runScript,historyMove){
-    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems,youtubeCollection}=await import('./browser-youtube.js?v=12');
+    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems,youtubeCollection}=await loadYouTube();
     const route=youtubeRoute(url);
     if(!route)return false;
     const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -2742,8 +2768,10 @@ function watchSessionExpiry(deadline, onExpired) {
     if(stale())return true;
     const form=searchForm(url,youtubeSearch);
     form.querySelector('label').textContent='YouTubeで検索';
-    const cached=currentTab.searchPage;
     const tab=currentTab;
+    const hit=recentCatalog(tab,route.catalog,historyMove);
+    if(hit)tab.searchPage=hit;
+    const cached=tab.searchPage;
     const extra={
       library:tab.privateMode?(tab.privateLibrary??={}):videoLibrary,
       privateMode:tab.privateMode, tab:tab.videoTools??={},
@@ -2764,17 +2792,17 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!route.catalog)return true;
     if(route.feed||/^\/(?:@|channel\/|user\/|c\/)/.test(url.pathname)){
       if(route.feed)currentTab.title='ショート – YouTube';
-      if(historyMove&&cached?.catalog===route.catalog){render(cached.items)}
+      if(hit){render(cached.items)}
       else{
-        const {items,issue}=await youtubeCollection(route,target=>pageRequest(target,false,controller.signal),stale);
+        const {items,issue}=await youtubeCollection(route,target=>youtubeRequest(tab,target,controller.signal),stale);
         if(stale())return true;
-        if(items.length)currentTab.searchPage={catalog:route.catalog,items};
+        if(items.length)rememberCatalog(tab,{catalog:route.catalog,items});
         render(items,false,issue);
       }
       if(activeVisit?.scroll!=null)reader.scrollTop=activeVisit.scroll;
       return true;
     }
-    if(historyMove&&cached?.catalog===route.catalog){
+    if(hit){
       render(cached.items,cached.fromWeb,'',cached.source);
     }else{
       let items=[],fromWeb=false,issue='',canSearch=true,source='';
@@ -2793,7 +2821,7 @@ function watchSessionExpiry(deadline, onExpired) {
           catalog.searchParams.set('gl','JP');
           catalog.searchParams.set('app','desktop');
         }
-        const response=await pageRequest(catalog,false,controller.signal);
+        const response=await youtubeRequest(tab,catalog,controller.signal);
         if(stale())return true;
         const base=new URL(response.base||route.catalog);
         // Only describe the response shape. Do not expose remote HTML, cookies or redirect URLs.
@@ -2830,7 +2858,7 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       if(stale())return true;
       render(items,fromWeb,issue,source);
-      if(items.length)currentTab.searchPage={catalog:route.catalog,items,fromWeb,source};
+      if(items.length)rememberCatalog(tab,{catalog:route.catalog,items,fromWeb,source});
     }
     if(!stale()&&activeVisit?.scroll!=null)reader.scrollTop=activeVisit.scroll;
     return true;
