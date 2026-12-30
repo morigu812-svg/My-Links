@@ -1011,6 +1011,45 @@ function watchSessionExpiry(deadline, onExpired) {
   });
   new MutationObserver(()=>{if(!authGate.classList.contains('is-hidden'))discardBrowserTab();})
     .observe(authGate,{attributes:true,attributeFilter:['class']});
+  // Shared by detached HTML, search result parsers and the isolated live page.
+  // Match explicit ad slots and dedicated ad hosts, never article keywords.
+  function filterAds(root,base,watch=false){
+    const slots=[
+      'ins.adsbygoogle','[data-ad-slot]','[data-ad-client]','[data-ad-unit]','[data-advertisement]',
+      '[data-ad-format]','[data-text-ad]','[data-ad="true"]','[data-ad=""]','[id^="div-gpt-ad-"]',
+      '[id^="google_ads_iframe_"]','[id^="google_ads_frame"]','.ad','.ads','#ad','#ads','.ad-slot','.ad-container','.ad-banner',
+      '.ad-unit','.advertisement','.adsbygoogle','.ad-wrapper','.ad-placement','.ad_box','.ad-box',
+      '#ad-banner','#ad-container','#tads','#bottomads','.b_ad','.AdTop','.AdBottom','.sw-Card.Ad',
+      '[aria-label="広告"]','[aria-label="スポンサー広告"]','[aria-label="Advertisement" i]',
+      '[aria-label="Sponsored" i]','iframe[title="Advertisement" i]'
+    ].join(',');
+    const resources='script[src],iframe[src],img[src],img[data-src],source[src],link[href],a[href]';
+    const network=/(^|\.)(?:doubleclick\.net|googlesyndication\.com|googleadservices\.com|googletagservices\.com|adservice\.google\.com|amazon-adsystem\.com|ads\.yahoo\.com|yads\.yahoo\.co\.jp|yads\.c\.yimg\.jp|ad\.yahoo\.co\.jp|adnxs\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|ad-stir\.com|adingo\.jp|microad\.jp|i-mobile\.co\.jp)$/i;
+    function filter(node){
+      if(node.matches(slots)){node.remove();return;}
+      const raw=node.getAttribute('src')||node.getAttribute('data-src')||node.getAttribute('href');
+      if(!raw||!/^\s*(?:https?:)?\/\//i.test(raw))return;
+      try{
+        if(network.test(new URL(raw,base).hostname))node.remove();
+      }catch{}
+    }
+    const candidates=slots+','+resources;
+    function scan(node){
+      if(node.nodeType===1&&node.matches(candidates))filter(node);
+      if(node.childElementCount)for(const item of node.querySelectorAll(candidates))filter(item);
+    }
+    scan(root);
+    if(!watch)return;
+    new MutationObserver(records=>{
+      for(const record of records){
+        if(record.type==='attributes'){
+          const el=record.target;
+          if(el.isConnected&&el.matches(candidates))filter(el);
+        }else for(const node of record.addedNodes)if(node.nodeType===1&&node.isConnected)scan(node);
+      }
+    }).observe(root,{childList:true,subtree:true,attributes:true,
+      attributeFilter:['class','id','src','href','data-src','aria-label','data-ad','data-ad-slot','data-ad-client','data-ad-unit','data-advertisement','data-ad-format','data-text-ad']});
+  }
   function webAddress(value,base){
     if(!value)return '';
     try{
@@ -1252,7 +1291,13 @@ function watchSessionExpiry(deadline, onExpired) {
       browseStatus.textContent=message+' このタブで前回取得した結果を表示しています。';
       return;
     }
-    reader.replaceChildren(searchForm(target));
+    const form=searchForm(target);
+    if(searchEngine(target)===yahoo){
+      const box=document.createElement('section');
+      box.className='lb-yh';
+      box.append(yahooHeader(target,form));
+      reader.replaceChildren(box);
+    }else reader.replaceChildren(form);
     reader.hidden=false;
     original.hidden=true;
     browseStatus.textContent=message;
@@ -1275,6 +1320,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const template=document.createElement('template');
     template.innerHTML=result.html;
     const doc=template.content;
+    filterAds(doc,target.href);
     const seen=new Set(),items=[];
     const clean=node=>node?.textContent.replace(/\s+/g,' ').trim()||'';
     for(const heading of doc.querySelectorAll('h3,[role="heading"][aria-level="3"],.BNeawe.vvjwJb')){
@@ -1296,30 +1342,90 @@ function watchSessionExpiry(deadline, onExpired) {
     const template=document.createElement('template');
     template.innerHTML=result.html;
     const doc=template.content;
+    filterAds(doc,target.href);
     const seen=new Set(),items=[];
     const clean=node=>node?.textContent.replace(/\s+/g,' ').trim()||'';
     // Yahoo serves an ordered list to a simple HTML client, and richer
     // result cards to other clients. Extract no scripts or tracking attributes.
     const selector=engine===bingEngine?'#b_results .b_algo h2 a[href]':
-      '#web ol>li>a[href],.sw-Card__title a[href],.sw-Card__titleInner[href],#contents h3 a[href],#contents a[href]:has(h3)';
+      '.Algo a.sw-Card__space[href]:has(h3),#web ol>li>a[href],.sw-Card__title a[href],.sw-Card__titleInner[href],#contents h3 a[href],#contents a[href]:has(h3)';
     for(const link of doc.querySelectorAll(selector)){
       if(link.closest('[hidden],[aria-hidden="true"],[data-ad]'))continue;
       const href=webAddress(link.getAttribute('href'),target.href);
       const title=clean(link.querySelector('h3')||link);
       if(!href||!title||seen.has(href)||searchEngine(new URL(href)))continue;
       const block=link.closest('li,.sw-Card,article')||link.parentElement;
+      if(engine===yahoo&&block?.matches('li,.sw-Card,article')&&
+         (block.matches('.Ad,.Sponsored,[data-sponsored]')||Array.from(block.querySelectorAll('span,small,em,.ad-label')).some(n=>/^(広告|スポンサー|スポンサーリンク|Sponsored|PR)$/i.test(n.textContent.trim())&&!link.contains(n))))continue;
       const snippet=clean(block?.querySelector(engine===bingEngine?'p':'.sw-Card__summary,.sw-Card__description,:scope>div:not(:has(a))'));
-      items.push({title:title.slice(0,350),href,snippet:snippet.slice(0,650)});
+      const siteName=engine===yahoo?clean(block?.querySelector('.sw-Cite__textSiteName')).slice(0,100):'';
+      const icon=engine===yahoo&&block?.querySelector('.sw-Cite__favicon img')?.getAttribute('src');
+      const favicon=icon&&icon.length<32768&&/^data:image\/(?:gif|png|webp|jpeg);base64,[a-z0-9+/]+=*$/i.test(icon)?icon:'';
+      items.push({title:title.slice(0,350),href,snippet:snippet.slice(0,650),siteName,favicon});
       seen.add(href);
       if(items.length===50)break;
     }
     return items;
   }
+  function yahooHeader(target,form){
+    const header=document.createElement('div');
+    header.className='lb-yh-head';
+    const home=document.createElement('a');
+    home.href='https://www.yahoo.co.jp/';
+    home.className='lb-yh-logo';
+    home.setAttribute('aria-label','Yahoo! JAPAN');
+    home.innerHTML='<span>Yahoo!<small>JAPAN</small></span>';
+    const logo=new Image();
+    logo.alt='Yahoo! JAPAN';logo.referrerPolicy='no-referrer';
+    logo.onload=()=>home.replaceChildren(logo);
+    logo.src='https://i.yimg.jp/c/logo/f/2.0/yj_r_34.gif';
+    const query=target.searchParams.get('p')||'';
+    const tabs=document.createElement('div');
+    tabs.className='lb-yh-tabs';
+    const web=document.createElement('span');
+    web.textContent='ウェブ';web.setAttribute('aria-current','page');
+    tabs.append(web);
+    for(const [label,path] of [['画像','/image/search'],['動画','/video/search'],['知恵袋','https://chiebukuro.yahoo.co.jp/search/'],
+        ['地図','https://map.yahoo.co.jp/mapsearch/search'],['リアルタイム','/realtime/search'],['ニュース','https://news.yahoo.co.jp/search/'],['ショッピング','/shopping']]){
+      const a=document.createElement('a'),url=new URL(path,yahoo.url);
+      url.searchParams.set('p',query);
+      a.textContent=label;a.href=url.href;
+      tabs.append(a);
+    }
+    header.append(home,form,tabs);
+    return header;
+  }
+  function yahooExtras(main,doc,target,list){
+    const info=doc.querySelector('#inf,.Hits__item,.SearchResult__resultCount,.ResultCount');
+    const count=info?.textContent.match(/約?[\d,]+件(?!目)/)?.[0];
+    const summary=document.createElement('div');
+    summary.className='lb-yh-count';
+    const start=Number(target.searchParams.get('b'))||1;
+    summary.textContent=(count?count+'　':'')+(1+Math.floor((Math.max(1,start)-1)/10))+'ページ目';
+    list.before(summary);
+    const related=document.createElement('div'),seen=new Set();
+    related.className='lb-yh-related';
+    for(const link of doc.querySelectorAll('#rel a[href],.RelatedSearch a[href],.RelatedKeywords a[href],a[href*="&rs="]')){
+      const href=webAddress(link.getAttribute('href'),target.href);
+      if(!href)continue;
+      const url=new URL(href),q=url.searchParams.get('p')?.trim();
+      if(searchEngine(url)!==yahoo||!q||q.length>150||seen.has(q)||q===target.searchParams.get('p'))continue;
+      const a=document.createElement('a');
+      a.textContent=q;a.href=searchAddress(q,yahoo).href;
+      related.append(a);seen.add(q);
+      if(seen.size===6)break;
+    }
+    if(related.childElementCount)list.before(related);
+  }
   function displaySearchResults(target,items,raw){
     const engine=searchEngine(target);
     const main=document.createElement('section');
     main.className='lb-web-results lb-source-page';
-    main.append(searchForm(target));
+    const form=searchForm(target);
+    if(engine===yahoo){
+      main.classList.add('lb-yh');
+      main.append(yahooHeader(target,form));
+    }else main.append(form);
     const list=document.createElement('ol');
     for(const item of items){
       const row=document.createElement('li');
@@ -1327,7 +1433,24 @@ function watchSessionExpiry(deadline, onExpired) {
       const link=document.createElement('a');
       link.href=item.href;
       link.textContent=item.title;
-      site.textContent=new URL(item.href).hostname;
+      const destination=new URL(item.href);
+      site.textContent=destination.hostname;
+      if(engine===yahoo){
+        const name=item.siteName||destination.hostname.replace(/^www\./,'');
+        const badge=document.createElement('span'),source=document.createElement('span'),path=document.createElement('span');
+        badge.className='lb-yh-badge';badge.setAttribute('aria-hidden','true');
+        badge.textContent=Array.from(name)[0]?.toUpperCase()||'';
+        if(item.favicon){
+          const icon=new Image(18,18);
+          icon.alt='';icon.src=item.favicon;
+          badge.replaceChildren(icon);
+        }
+        source.textContent=name;
+        path.textContent=destination.origin+destination.pathname.split('/').filter(Boolean).map(part=>{
+          try{return ' › '+decodeURIComponent(part);}catch{return ' › '+part;}
+        }).join('');
+        site.replaceChildren(badge,source,path);
+      }
       heading.append(link);
       row.append(site,heading);
       if(item.snippet){
@@ -1341,10 +1464,13 @@ function watchSessionExpiry(deadline, onExpired) {
     if(engine===yahoo&&raw){
       const template=document.createElement('template');
       template.innerHTML=raw;
+      filterAds(template.content,target.href);
+      yahooExtras(main,template.content,target,list);
       const nav=document.createElement('nav');
       nav.setAttribute('aria-label','検索結果のページ');
       for(const direction of ['prev','next']){
-        const anchor=template.content.querySelector('a[data-cl-params*="_cl_link:'+direction+'"],a[rel="'+direction+'"]');
+        const anchor=template.content.querySelector('a[data-cl-params*="_cl_vmodule:pagination"][data-cl-params*="_cl_link:'+direction+'"],a[rel="'+direction+'"]')||
+          template.content.querySelector('a[data-cl-params*="_cl_link:'+direction+'"]');
         const href=webAddress(anchor?.getAttribute('href'),target.href);
         if(!href)continue;
         const url=new URL(href);
@@ -1388,7 +1514,8 @@ function watchSessionExpiry(deadline, onExpired) {
   const styledPages=new WeakMap();
   // Serialized into the opaque sandbox before the first remote script. No parent
   // storage, cookies, URL, DOM or credentials are copied into the frame.
-  function sourceEnvironment(searchKey,primaryKey,searchDescriptor,minimumText,watchVerticalScroll,transparentIntro,installPage,findText,address,imageTools){
+  function sourceEnvironment(searchKey,primaryKey,searchDescriptor,minimumText,watchVerticalScroll,transparentIntro,installPage,findText,address,imageTools,filterAds){
+    filterAds(document,address,true);
     imageTools().watch();
     // Only this bootstrap owns the sending end. The sandbox cannot use an
     // ordinary window message to request a URL from the authenticated bridge.
@@ -1593,7 +1720,7 @@ function watchSessionExpiry(deadline, onExpired) {
       length>=1000?Math.min(480,Math.ceil(length*.16)):0;
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
       '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+
-      '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+JSON.stringify(wrap.dataset.primaryKey||'')+','+pageTools.searchDescriptor.toString()+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
+      '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+JSON.stringify(wrap.dataset.primaryKey||'')+','+pageTools.searchDescriptor.toString()+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+','+filterAds.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     let deadline,events,startupError=false;
@@ -1773,6 +1900,7 @@ function watchSessionExpiry(deadline, onExpired) {
     // Only HTML documents are eligible for the opaque script sandbox.
     const file=result.mime&&!['text/html','application/xhtml+xml'].includes(result.mime);
     const prepared=file?null:new DOMParser().parseFromString(result.html,'text/html');
+    if(prepared)filterAds(prepared,address);
     tabIcon(effective,prepared?.head);
     if(!file){
       pageTools=await modules.page;

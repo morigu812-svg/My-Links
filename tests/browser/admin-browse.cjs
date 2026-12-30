@@ -17,6 +17,7 @@ const root = path.resolve(__dirname, '../..');
     const intro='<nav>Menu</nav><main><div aria-hidden="true" style="opacity:0"><h1>Menu item</h1></div><div class="intro" style="opacity:0"><h1>Welcome</h1><p>First paragraph</p></div>'+
       '<aside style="opacity:0">Help</aside></main>';
     const startup={
+      adverts:'<main><div class="ad-slot">Static Ad</div><h1>Advertising news</h1><div id="address">Address</div><script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script><script>setTimeout(()=>{const box=document.createElement("div");box.textContent="Dynamic Ad";document.body.append(box);box.setAttribute("data-ad-slot","123");document.body.dataset.inserted="yes"},80)</script></main>',
       area:'<form role="search" action="/results"><textarea name="query" rows="1"></textarea><input type="hidden" name="sid" value="omit"></form>',
       lookup:'<header>Portal</header><form role="search" action="/lookup"><input name="keyword" hidden></form><script>if(!window.indexedDB)setTimeout(()=>document.querySelector("input").hidden=false,900)</script>',
       offscreen:'<form action="/find"><input type="search" name="s" style="position:absolute;top:3000px"><input type="hidden" name="token" value="skip"></form>',
@@ -158,7 +159,7 @@ const root = path.resolve(__dirname, '../..');
               return this.done({base:target.origin+target.pathname,host:target.hostname,html});
             }
             if(target.searchParams.get('p')==='failed')return this.fail(Error('HTTP 429'));
-            const html='<div id="web"><h2>ウェブ</h2><ol><li><a href="https://example.org/read" ping="/track"><b>Yahoo記事</b></a><div>記事の説明</div></li><li><a href="javascript:alert(1)">不可</a></li></ol></div><a rel="next" href="/search?p=OpenAI&amp;b=11">次へ</a>';
+            const html='<div id="web"><h2>ウェブ</h2><ol><li><span>スポンサー</span><a href="https://example.org/ad">Ad</a></li><li><a href="https://example.org/read" ping="/track"><b>Yahoo記事</b></a><div>記事の説明</div></li><li><a href="javascript:alert(1)">不可</a></li></ol></div><a rel="next" href="/search?p=OpenAI&amp;b=11">次へ</a>';
             return this.done({base:'https://search.yahoo.co.jp/search',host:target.hostname,html});
           }
           if(target.hostname==='www.google.com'||target.hostname==='google.co.jp'){
@@ -788,6 +789,8 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await page.locator('.lb-web-results li').count(),1);
     assert.equal(await page.innerText('.lb-web-results li p'),'記事の説明');
     assert.equal(await page.getAttribute('.lb-web-results li a','ping'),null);
+    assert.ok(await page.isVisible('.lb-yh-logo'));
+    assert.equal(await page.locator('.lb-yh-tabs a').first().getAttribute('href'),'https://search.yahoo.co.jp/image/search?p=%E5%A4%A7%E9%98%AA+%26+C%2B%2B');
     await page.fill('#readerWebQuery','OpenAI');
     await page.click('.lb-web-search button');
     await page.waitForSelector('.lb-web-results nav a');
@@ -992,6 +995,19 @@ const root = path.resolve(__dirname, '../..');
       assert.equal(await runFrame.locator('main h1').innerText(),{reveal:'表示完了',compact:'完了',late:'遅延表示'}[name]);
       await action('#clearSource');
     }
+    let adRequests=0;
+    await page.route('https://pagead2.googlesyndication.com/**',route=>{adRequests++;return route.abort();});
+    await launchSample('adverts');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    await runFrame.locator('body[data-inserted]').waitFor();
+    assert.equal(await runFrame.locator('.ad-slot,[data-ad-slot]').count(),0);
+    assert.equal(await runFrame.locator('#address').innerText(),'Address');
+    assert.equal(adRequests,0);
+    await action('#sourceScript');
+    assert.equal(await page.locator('#browseReader .ad-slot').count(),0);
+    assert.equal(await page.innerText('#browseReader h1'),'Advertising news');
+    assert.match(await page.textContent('.lb-source-code'),/Static Ad/);
+    await action('#clearSource');
     await launchSample('lookup');
     await page.waitForSelector('#readerWebQuery');
     assert.equal(await page.locator('.lb-source-runner').evaluate(f=>f.inert),true);
