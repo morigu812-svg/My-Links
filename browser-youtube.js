@@ -470,7 +470,7 @@ function mp4Transport(signal,onStatus,client){
 }
 
 let clientModule;
-const mp4Client=()=>clientModule??=import('./browser-mp4-client.js?v=12').catch(error=>{
+const mp4Client=()=>clientModule??=import('./browser-mp4-client.js?v=13').catch(error=>{
   clientModule=null;throw error;
 });
 let preparingSession;
@@ -966,12 +966,20 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     // stalled video alive, and an internal pause may be waiting for audio.
     const watch=()=>{
       if(timeout||local||active.aborted)return;
-      const clocks=media.map(el=>({el,time:el.currentTime,since:performance.now()}));
+      let warmupStart=performance.now();
+      const clocks=media.map(el=>({el,time:el.currentTime,since:performance.now(),state:el.readyState}));
       timeout=setInterval(()=>{
         const now=performance.now();
         if(active.aborted||video.ended||audio?.ended)return stopWatch();
+        if(document.hidden)warmupStart=now;
         for(const clock of clocks){
           const el=clock.el;
+          // Metadata or the first frame is progress during startup. Give
+          // the other half time to finish before blaming a paused partner.
+          if(!started&&hd&&audio&&el.readyState>clock.state){
+            clock.state=el.readyState;
+            for(const partner of clocks)partner.since=now;
+          }
           if(document.hidden||(el.readyState>=2&&el.currentTime!==clock.time)){
             clock.time=el.currentTime;clock.since=now;
           }
@@ -981,10 +989,13 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         // browser emits progress events or adjusts its clock while empty.
         const missing=media.filter(el=>el.readyState===0);
         if(!started&&!document.hidden&&audio&&missing.length===1&&
-            media.some(el=>el.readyState>=2)&&now-clocks.find(c=>c.el===missing[0]).since>=2000){
+            media.some(el=>el.readyState>=2)&&now-warmupStart>=2000){
           backupFor(missing[0]);
         }
-        const limit=!started&&missing.length===media.length?6500:8000;
+        // Both HD requests may share a slow connection. Neither is
+        // evidence of a bad URL while both are still waiting for metadata.
+        const limit=!started&&hd&&audio&&missing.length===media.length?15000:
+          !started&&missing.length===media.length?6500:8000;
         if(!started&&!document.hidden&&now-clocks[0].since>=1000&&missing.length){
           note.textContent=label+' ・ '+(missing.length===2?'映像と音声':missing[0]===audio?'音声':'映像')+'を読み込み中';
         }

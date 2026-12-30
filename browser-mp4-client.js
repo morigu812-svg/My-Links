@@ -206,7 +206,9 @@ function createMp4AudioMasterPlayback({
     restoreInitialVideo();
     applyAudioTarget();
     if (audioTarget !== null || audio.seeking || audioHeldForSeek) {
-      holdVideo();
+      // Keep the initial play request alive until the video has a frame.
+      // Pausing an empty element can suspend its load on mobile browsers.
+      if (video.readyState >= 2) holdVideo();
       resumeAudioAfterSeek();
       return;
     }
