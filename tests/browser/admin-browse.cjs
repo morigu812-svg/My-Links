@@ -225,14 +225,18 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await page.inputValue('#browseMode'),'source');
     // YouTube never executes a fetched page or sends a watch URL to GAS.
     const ytRequests=[],streamCalls=[],mediaCalls=[];
-    let retryStarted;
+    let retryStarted,releaseCatalog,notifyStarted;
+    const catalogStarted=new Promise(resolve=>{notifyStarted=resolve});
+    const holdCatalog=new Promise(resolve=>{releaseCatalog=resolve});
     const mode=page.getByLabel('再生方式と画質');
-    await page.route('https://siatube.com/api/stream/**',route=>{
+    await page.route('https://siatube.com/api/stream/**',async route=>{
       const request=route.request(),id='M7lc1UVf-VE';
       streamCalls.push([request.url(),request.headers().referer,request.headers().cookie]);
       const cors={'Access-Control-Allow-Origin':'https://admin-scroll.test'};
       // The service sometimes replies with a completely empty 429 after verification.
       if(!retryStarted){
+        notifyStarted();
+        await holdCatalog;
         retryStarted=Date.now();
         return route.fulfill({status:429,headers:{...cors,'Retry-After':'1','Access-Control-Expose-Headers':'Retry-After'},body:''});
       }
@@ -244,11 +248,12 @@ const root = path.resolve(__dirname, '../..');
           muxed('https://googlevideo.com.invalid/test',360),
           muxed('https://media.googlevideo.com/expired?expire=1',360),
           muxed('https://media.googlevideo.com/test',360),
-          ...(streamCalls.length>=4?[{height:720,mediaType:'muxed',ext:'mp4',isM3u8:true,
+          ...(streamCalls.length===3?[muxed('https://media.googlevideo.com/replacement',360)]:[]),
+          ...(streamCalls.length>=6?[{height:720,mediaType:'muxed',ext:'mp4',isM3u8:true,
             streamUrl:'https://manifest.googlevideo.com/api/manifest/hls_playlist/test'}]:[])
         ],videoOnly:[
           {height:360,mediaType:'video_only',ext:'mp4',streamUrl:'https://media.googlevideo.com/split'},
-          ...(streamCalls.length>=4?['hd1','hd2'].map(name=>({qualityLabel:'720p60',mediaType:'video_only',
+          ...(streamCalls.length>=6?['hd1','hd2'].map(name=>({qualityLabel:'720p60',mediaType:'video_only',
             ext:'mp4',streamUrl:'https://media.googlevideo.com/'+name})):[])
         ],audioByLanguage:{
           ja:{streams:[{mediaType:'audio_only',ext:'m4a',streamUrl:'https://media.googlevideo.com/stale?expire=1'}]},
@@ -284,12 +289,18 @@ const root = path.resolve(__dirname, '../..');
     const ytCount=requests.length;
     assert.equal(streamCalls.length,0);
     await page.click('.lb-yt-grid a');
+    await Promise.race([catalogStarted,page.waitForTimeout(3000)]);
+    await mode.selectOption('720p');
+    await mode.selectOption('360p');
+    releaseCatalog();
     await retry.waitFor();
     assert.ok(Date.now()-retryStarted>=950);
-    assert.deepEqual(streamCalls,Array(2).fill(['https://siatube.com/api/stream/M7lc1UVf-VE',undefined,undefined]));
+    assert.deepEqual(streamCalls,Array(3).fill(['https://siatube.com/api/stream/M7lc1UVf-VE',undefined,undefined]));
     assert.equal(mediaCalls[0],'https://media.googlevideo.com/test');
     assert.ok(mediaCalls.includes('https://media.googlevideo.com/split'));
-    assert.ok(mediaCalls.every(url=>/^https:\/\/media\.googlevideo\.com\/(test|split|audio)$/.test(url)));
+    assert.equal(mediaCalls.filter(url=>url.endsWith('/test')).length,1,'Do not replay a rejected URL');
+    assert.ok(mediaCalls.includes('https://media.googlevideo.com/replacement'),'Pick up the replacement without a manual retry');
+    assert.ok(mediaCalls.every(url=>/^https:\/\/media\.googlevideo\.com\/(test|split|audio|replacement)$/.test(url)));
     assert.equal(await mode.inputValue(),'360p');
     assert.equal(await mode.locator('option[value=official]').count(),0);
     assert.equal(ytRequests.length,0);
@@ -347,7 +358,7 @@ const root = path.resolve(__dirname, '../..');
     await page.press('#browseAddress','Enter');
     await page.waitForSelector('.lb-yt-player button');
     assert.equal(ytRequests.length,0);
-    assert.equal(streamCalls.length,2);
+    assert.equal(streamCalls.length,3);
     await page.click('.lb-yt-player button');
     await retry.waitFor();
     for(const [width,height] of [[320,640],[768,1024],[1366,768]]){
@@ -355,8 +366,8 @@ const root = path.resolve(__dirname, '../..');
       const box=await page.locator('.lb-yt-player').boundingBox();
       assert.ok(box.width>=200&&box.height>=200&&box.x>=0&&box.x+box.width<=width);
     }
-    assert.equal(streamCalls.length,3);
-    assert.equal(streamCalls[2][0],'https://siatube.com/api/stream/M7lc1UVf-VE');
+    assert.equal(streamCalls.length,5,'Stop after one refresh with no new URL');
+    assert.equal(streamCalls[3][0],'https://siatube.com/api/stream/M7lc1UVf-VE');
     // Simulate native HLS support. A failed first pair must not skip the next MP4.
     await page.evaluate(()=>{
       const native=window.originalCanPlay=HTMLMediaElement.prototype.canPlayType;
@@ -366,7 +377,7 @@ const root = path.resolve(__dirname, '../..');
     });
     await mode.selectOption('720p');
     await retry.waitFor();
-    assert.equal(streamCalls.length,4,'Refresh a 360p-only catalog once for HD');
+    assert.equal(streamCalls.length,6,'Refresh a 360p-only catalog once for HD');
     const first=mediaCalls.indexOf('https://media.googlevideo.com/hd1');
     const second=mediaCalls.indexOf('https://media.googlevideo.com/hd2');
     assert.ok(first>=0&&second>first);
@@ -375,7 +386,7 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(ytRequests.length,0);
     await retry.click();
     await retry.waitFor();
-    assert.equal(streamCalls.length,5,'Retry must refresh failed URLs');
+    assert.equal(streamCalls.length,7,'Retry must refresh failed URLs');
     await page.evaluate(()=>{HTMLMediaElement.prototype.canPlayType=window.originalCanPlay;delete window.originalCanPlay});
     await page.click('#browsePrev');
     await page.check('#runOnFetch');

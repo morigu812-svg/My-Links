@@ -235,7 +235,7 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil((async function () {
     var keys=await caches.keys(),current=await caches.open(STATIC_CACHE);
-    // Refresh the player and its MP4 track selector together.
+    // Refresh the player with shared catalog requests and media recovery.
     if(current.delete)for(const asset of ['./browser-youtube.js?v=6','./ui-admin-settings.css?v=youtube6','./admin-page.js?v=youtube6']){
       await current.delete(new URL(asset,self.location.href).href);
     }

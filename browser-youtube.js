@@ -314,12 +314,15 @@ function watchPage(body,route,runScript,signal,items,url,files){
   status.textContent=item?.author||'YouTube';
   const controls=playerControls();
   let session;
-  function disconnect(){
+  function disconnect(keepRequest=false){
     session?.abort();session=null;
+    if(!keepRequest&&pending){
+      pending.controller.abort();pending=null;
+    }
     controls.bind(null);
     holder.replaceChildren();
   }
-  signal.addEventListener('abort',disconnect,{once:true});
+  signal.addEventListener('abort',()=>disconnect(),{once:true});
   main.append(holder,controls.panel,element('h2',item?.title||'YouTube'),actions);
   body.append(main);
   for(const other of items)if(other.id&&other.id!==route.id)side.append(card(other));
@@ -340,85 +343,126 @@ function watchPage(body,route,runScript,signal,items,url,files){
     load.textContent='MP4の取得を再試行';
     holder.append(load);
   }
-  // Keep signed URLs in memory only for this open player. Never cache them in history.
-  let playbackClient,catalog,obtained=0;
+  // A quality change replaces the player, not the in-flight request for this ID.
+  // Leaving the page, suspending it or choosing a local file cancels both.
+  let playbackClient,catalog,obtained=0,pending;
   const failedQualities=new Set();
+  function requestCatalog(client,loading){
+    if(pending){
+      pending.loading=loading;
+      loading.textContent=pending.message;
+      return pending.promise;
+    }
+    const controller=new AbortController();
+    const job=pending={controller,loading,message:loading.textContent};
+    const timer=setTimeout(()=>controller.abort(),120000);
+    job.promise=mp4Streams(client,id,controller.signal,message=>{
+      job.message=message;
+      job.loading.textContent=message;
+    }).then(data=>{
+      if(controller.signal.aborted)throw controller.signal.reason;
+      catalog=data;obtained=Date.now();failedQualities.clear();
+      return data;
+    }).finally(()=>{
+      clearTimeout(timer);
+      if(pending===job)pending=null;
+    });
+    return job.promise;
+  }
   async function stream(position,resume=false,muted=false){
     if(signal.aborted)return;
-    disconnect();
+    disconnect(true);
     session=new AbortController();
-    const task=session,active=task.signal;
-    const quality=mode.value;
-    const fallback=(reason='MP4の取得がタイムアウトしました。')=>{
-      if(active.aborted)return;
-      playbackError(reason);
-    };
-    note.textContent='';
+    const active=session.signal,quality=mode.value;
     const loading=element('span','MP4を読み込んでいます…');
+    note.textContent='';
     holder.append(loading);
-    const deadline=setTimeout(fallback,120000);
-    active.addEventListener('abort',()=>clearTimeout(deadline),{once:true});
+    const attempted=new Set(),badTracks=new Set();
+    const failure=error=>{
+      if(active.aborted)return;
+      playbackError(error?.message==='RATE_LIMITED'?'配信元のリクエスト制限中です。':
+        error?.name==='AbortError'?'MP4の取得がタイムアウトしました。':'MP4の配信情報を取得できませんでした。');
+    };
     try{
       const client=playbackClient??(playbackClient=await import('./browser-mp4-client.js?v=4'));
       if(active.aborted)return;
       const select=data=>client.selectMp4PlaybackCandidates(data,quality,'ja');
-      const cached=catalog&&!failedQualities.has(quality)&&Date.now()-obtained<=120000;
+      const retry=failedQualities.has(quality);
+      const cached=catalog&&!retry&&Date.now()-obtained<=120000;
       let choices=cached?select(catalog):[];
-      // A list obtained for 360p can lack the HD tracks. On an HD request,
-      // fetch a fresh list once before accepting a lower quality or native HLS.
-      if(!cached||(quality!=='360p'&&!choices.some(item=>item.height===720&&!item.nativeHls))){
-        const previous=choices;
+      // A user retry or an explicit refresh for missing HD already requests
+      // a new list. Never start an unbounded cycle of catalog refreshes.
+      let refreshed=retry||!!cached&&!choices.some(item=>quality==='360p'||item.height===720&&!item.nativeHls);
+      if(!cached||refreshed||pending){
         try{
-          const data=await mp4Streams(client,id,active,message=>{loading.textContent=message});
+          const data=await requestCatalog(client,loading);
           if(active.aborted)return;
-          catalog=data;obtained=Date.now();failedQualities.clear();
-          choices=select(data);
-          if(!choices.length)choices=previous;
+          const fresh=select(data);
+          if(fresh.length||!choices.length)choices=fresh;
         }catch(error){
           if(active.aborted)return;
-          if(!previous.length)throw error;
+          if(!choices.length)throw error;
         }
       }
-      clearTimeout(deadline);
-      let index=0;
-      function next(){
+      const key=item=>JSON.stringify([item.url,item.audioUrl]);
+      const usable=item=>!attempted.has(key(item))&&!badTracks.has(item.url)&&!badTracks.has(item.audioUrl);
+      async function next(){
         if(active.aborted)return;
-        if(index>=choices.length){
-          // Re-selecting a failed mode must not replay the same stale URLs.
+        let choice=choices.find(usable);
+        if(!choice&&!refreshed){
+          refreshed=true;
+          note.textContent='';
+          loading.textContent='配信情報を更新しています…';
+          holder.replaceChildren(loading);
+          try{
+            const data=await requestCatalog(client,loading);
+            if(active.aborted)return;
+            choices=select(data);
+            choice=choices.find(usable);
+          }catch(error){failure(error);return}
+        }
+        if(!choice){
           failedQualities.add(quality);
-          fallback(index?'MP4の動画データを読み込めませんでした。':
+          playbackError(attempted.size?'MP4の動画データを読み込めませんでした。':
             quality==='720p'?'720pの映像と音声がそろいません。画質を「自動」にすると360pも試せます。':'選択した画質のMP4がありません。');
           return;
         }
-        const choice=choices[index++];
+        attempted.add(key(choice));
         const attempt=new AbortController();
         const cancel=()=>attempt.abort();
         active.addEventListener('abort',cancel,{once:true});
-        const failed=(reason)=>{
+        const failed=reason=>{
           if(attempt.signal.aborted)return;
-          const native=choices.findIndex((item,i)=>i>=index&&item.nativeHls);
-          // Exhaust the MP4 pairs in order. Only a repeated device-level
-          // interruption can make all two-element combinations unusable.
           if(reason==='interrupted'){
-            if(native<0)return;
-            index=native;
+            const native=choices.find(item=>item.nativeHls&&usable(item));
+            if(!native)return;
+            choices=choices.slice(choices.indexOf(native));
+          }
+          // Reusing a broken video with another audio track (or vice versa)
+          // cannot repair that URL. Retain the healthy track for other pairs.
+          if(reason?.target?.error){
+            badTracks.add(reason.target.tagName==='AUDIO'?choice.audioUrl:choice.url);
+          }
+          const video=holder.querySelector('video');
+          if(video){
+            if(video.currentTime>0)position=video.currentTime;
+            muted=video.muted;
           }
           active.removeEventListener('abort',cancel);
           cancel();
           controls.bind(null);
           holder.replaceChildren();
-          next();
+          next().catch(failure);
         };
         try{
           note.textContent=(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
           playMedia({active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
-            pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted});
+            pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted,
+            intent:playing=>{resume=playing}});
         }catch{failed()}
       }
-      next();
-    }catch(error){
-      fallback(error?.message==='RATE_LIMITED'?'配信元のリクエスト制限中です。':'MP4の配信情報を取得できませんでした。');
-    }
+      await next();
+    }catch(error){failure(error)}
   }
   function selectMode(){
     const current=holder.querySelector('video');
@@ -464,7 +508,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
       else suspend();
     }});
   }
-  function playMedia({active,url,local=false,failed,position,audioUrl,pair,resume,muted}){
+  function playMedia({active,url,local=false,failed,position,audioUrl,pair,resume,muted,intent}){
     const video=element('video'),audio=audioUrl?element('audio'):null;
     const params=new URL(route.frame).searchParams;
     const start=position??(Number(params.get('start'))||0),end=Number(params.get('end'))||0;
@@ -472,20 +516,22 @@ function watchPage(body,route,runScript,signal,items,url,files){
     video.muted=!!muted;
     video.setAttribute('aria-label','LINK BASE MP4');
     let binding,timeout,interruptions=0;
-    const watch=()=>{clearTimeout(timeout);timeout=setTimeout(failed,30000)};
+    const stopWatch=()=>{clearTimeout(timeout);timeout=null};
+    const watch=()=>{stopWatch();timeout=setTimeout(failed,30000)};
     const ready=()=>{
       if(!video.readyState||audio&&!audio.readyState)return;
-      clearTimeout(timeout);
+      stopWatch();
       sync();controls.panel.hidden=false;
     };
     controls.bind((name,at)=>{
       if(active.aborted)return;
       if(name==='playVideo'){
+        intent?.(true);
         if(!local)watch();
         if(binding)binding.play();
         else video.play().catch(e=>{if(e.name==='NotSupportedError')failed()});
       }
-      if(name==='pauseVideo')binding?binding.pause():video.pause();
+      if(name==='pauseVideo'){intent?.(false);stopWatch();binding?binding.pause():video.pause()}
       if(name==='seekTo')video.currentTime=at;
       if(name==='mute'||name==='unMute')video.muted=name==='mute';
     });
@@ -496,7 +542,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
     };
     const media=audio?[video,audio]:[video];
     active.addEventListener('abort',()=>{
-      clearTimeout(timeout);binding?.dispose();
+      stopWatch();binding?.dispose();
       for(const el of media){el.pause();el.removeAttribute('src');el.replaceChildren();el.load()}
     },{once:true});
     for(const el of media){
@@ -507,8 +553,9 @@ function watchPage(body,route,runScript,signal,items,url,files){
       },{signal:active});
       if(!local){
         el.addEventListener('waiting',watch,{signal:active});
+        el.addEventListener('progress',()=>{if(timeout)watch()},{signal:active});
         for(const event of ['playing','pause','ended','canplay']){
-          el.addEventListener(event,()=>{if(media.every(x=>x.readyState>=1&&(x.paused||x.readyState>=3)))clearTimeout(timeout)},{signal:active});
+          el.addEventListener(event,()=>{if(media.every(x=>x.readyState>=1&&(x.paused||x.readyState>=3)))stopWatch()},{signal:active});
         }
       }
     }
@@ -520,16 +567,23 @@ function watchPage(body,route,runScript,signal,items,url,files){
       video.addEventListener(name,sync,{signal:active});
     }
     holder.replaceChildren(video);
-    if(!local)watch();
+    if(!local){
+      // Safari can defer preload until a gesture. Never time out an idle player.
+      controls.panel.hidden=false;
+      video.addEventListener('play',()=>{intent(true);watch()},{signal:active});
+      video.addEventListener('pause',()=>{
+        if(!video.error&&!binding?.wantsPlay){intent(false);stopWatch()}
+      },{signal:active});
+      if(resume)watch();
+    }
     if(audio){
-      // Make Play available even when Safari defers metadata until a tap.
       audio.hidden=true;audio.preload='auto';audio.setAttribute('playsinline','');
       holder.append(audio);
       controls.panel.hidden=false;
       binding=pair({video,audio,videoSources:[url],audioSources:[audioUrl],initialTime:start,
         onPlaybackIntent:sync,onPlayError:e=>{
           if(e.name==='NotAllowedError'||e.name==='AbortError'){
-            clearTimeout(timeout);
+            stopWatch();
             if(++interruptions>1)failed('interrupted');
             if(active.aborted)return;
             note.textContent='下の再生ボタンを押してください。';
