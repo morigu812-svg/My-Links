@@ -1,8 +1,8 @@
 // Shared by the sanitized reader and the isolated live frame. The latter
 // receives this function as source, with no references to the admin page.
 export function imageTools(){
-  const srcKeys=['data-src','data-original','data-lazy-src','data-original-src','data-lazy','data-actualsrc','data-defer-src'];
-  const setKeys=['data-srcset','data-lazy-srcset','data-original-srcset','data-src-set'];
+  const srcKeys=['data-src','data-original','data-lazy-src','data-original-src','data-lazy','data-actualsrc','data-defer-src','data-lazyload','data-flickity-lazyload-src','data-splide-lazy'];
+  const setKeys=['data-srcset','data-lazy-srcset','data-original-srcset','data-src-set','data-flickity-lazyload-srcset','data-splide-lazy-srcset'];
   const first=(node,keys)=>keys.map(key=>node.getAttribute(key)?.trim()).find(Boolean);
   const placeholder=raw=>!raw||/^(?:data:image\/|about:blank|#)|(?:placeholder|spacer|blank|transparent|loading|pixel)\.(?:gif|png|svg|webp|jpg)/i.test(raw);
   function url(value,base){
@@ -38,14 +38,18 @@ export function imageTools(){
     }
     return result;
   }
-  const promoted=new WeakMap();
+  const promoted=new WeakMap(),sets=new WeakMap(),sizes=new WeakMap();
   function prepare(node,base){
     const lazySet=first(node,setKeys);
-    if(lazySet&&placeholder(node.getAttribute('srcset'))){
+    const currentSet=node.getAttribute('srcset');
+    if(lazySet&&(placeholder(currentSet)||sets.get(node)===currentSet)){
       const set=candidates(lazySet,base).map(([src,size])=>size?src+' '+size:src).join(', ');
-      if(set)node.setAttribute('srcset',set);
+      if(set&&set!==currentSet){sets.set(node,set);node.setAttribute('srcset',set);}
     }
-    if(!node.hasAttribute('sizes')&&node.dataset.sizes&&node.dataset.sizes!=='auto')node.sizes=node.dataset.sizes;
+    const size=node.dataset.sizes;
+    if(size&&size!=='auto'&&(!node.hasAttribute('sizes')||sizes.get(node)===node.sizes)&&size!==node.sizes){
+      sizes.set(node,size);node.sizes=size;
+    }
     if(node.localName!=='img')return;
     const raw=node.getAttribute('src')?.trim();
     const src=lazyURL(node,base);
@@ -116,7 +120,7 @@ export function imageTools(){
         }
       }
       for(const node of nodes)if(node.isConnected)prepare(node,document.baseURI);
-    }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:[...srcKeys,...setKeys]});
+    }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:[...srcKeys,...setKeys,'data-sizes']});
   }
   // Copy only image attributes, never remote markup or event handlers.
   function copy(node,base){
@@ -196,14 +200,20 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
   const fixedBase=document.baseURI!==initial;
   let current=site.href;
   const isSrcdoc=value=>value==='about:srcdoc'||value===location;
+  const resolve=value=>isSrcdoc(value)?current:value;
   // Libraries use new URL(relative, location.href) instead of document.baseURI.
   // Leave actual origin checks, fetch, and the Location object to the browser.
   window.URL=class URL extends NativeURL{
     constructor(value,relativeTo){
-      super(isSrcdoc(value)?current:value,isSrcdoc(relativeTo)?current:relativeTo);
+      super(resolve(value),resolve(relativeTo));
     }
   };
 
+  for(const method of ['canParse','parse']){
+    if(typeof NativeURL[method]==='function')Object.defineProperty(window.URL,method,{
+      configurable:true,writable:true,value:(value,relativeTo)=>NativeURL[method](resolve(value),resolve(relativeTo))
+    });
+  }
   function visible(el){
     if(!el||el.disabled||el.readOnly||el.closest('[hidden],[inert],[aria-hidden="true"]'))return false;
     const rect=el.getBoundingClientRect();
@@ -484,41 +494,58 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
   let cancelRestore=()=>{};
   function restore({hash,top,route:destination}){
     cancelRestore();
+    const oldURL=current;
     if(destination!==route&&states.has(destination)){
       route=destination;
       const item=states.get(route);
       setBase(item.url);
       dispatchEvent(new PopStateEvent('popstate',{state:item.state}));
     }
-    const oldURL=current;
-    current=current.split('#')[0]+hash;
-    if(oldURL!==current)dispatchEvent(new HashChangeEvent('hashchange',{oldURL,newURL:current}));
+    const next=current.split('#')[0]+(hash||'');
+    if(current!==next)setBase(next);
+    if(new NativeURL(oldURL).hash!==new NativeURL(current).hash)dispatchEvent(new HashChangeEvent('hashchange',{oldURL,newURL:current}));
     let id=hash.slice(1);
     try{id=decodeURIComponent(id);}catch{}
+    let lastTarget,lastPosition;
     function apply(){
       if(typeof top==='number'||!id){
         scrollTo({top:top||0,behavior:'instant'});
         return !top||scrollY>=top-1;
       }
       const match=document.getElementById(id)||document.getElementsByName(id)[0];
-      if(match){match.scrollIntoView({block:'start',behavior:'instant'});return true;}
+      if(match){
+        const position=match.getBoundingClientRect().top+scrollY;
+        if(match!==lastTarget||Math.abs(position-lastPosition)>0.5){
+          match.scrollIntoView({block:'start',behavior:'instant'});
+          lastTarget=match;lastPosition=position;
+        }
+        return true;
+      }
       if(id.toLowerCase()==='top'){scrollTo(0,0);return true;}
       return false;
     }
-    if(apply())return;
+    if(apply()&&(typeof top==='number'||!id||id.toLowerCase()==='top'))return;
     // Late rendering and images can move the target. User input always wins.
-    const observer=new MutationObserver(()=>{if(apply())cancelRestore();});
+    let frame=0;
+    const observer=new MutationObserver(retry);
+    const resize=typeof ResizeObserver==='function'?new ResizeObserver(retry):null;
+    if(document.body)resize?.observe(document.body);
     const events=['wheel','touchstart','pointerdown','keydown'];
     const timer=setTimeout(()=>cancelRestore(),3000);
     const stop=cancelRestore=()=>{
-      observer.disconnect();clearTimeout(timer);
+      observer.disconnect();resize?.disconnect();cancelAnimationFrame(frame);clearTimeout(timer);
       for(const key of events)removeEventListener(key,stop,true);
       removeEventListener('load',retry,true);
     };
-    function retry(){if(apply())stop();}
+    function retry(){
+      if(!frame)frame=requestAnimationFrame(()=>{
+        frame=0;
+        if(apply()&&typeof top==='number')stop();
+      });
+    }
     for(const key of events)addEventListener(key,stop,true);
     addEventListener('load',retry,true);
-    observer.observe(document,{subtree:true,childList:true});
+    observer.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['id','name']});
   }
   addEventListener('keydown',event=>{
     if(event.isTrusted&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='f'){
@@ -605,7 +632,20 @@ export async function readPublicPage(target,signal){
     if(!response.ok||response.type!=='cors'||!['text/html','application/xhtml+xml','text/plain','application/json','text/markdown'].includes(mime))return;
     if(!response.body?.getReader)return;
     const stream=response.body.getReader();
-    const decoder=new TextDecoder(/charset\s*=\s*["']?([\w-]+)/i.exec(type)?.[1]||'utf-8');
+    // Buffer only the header, even when the server splits a meta tag across packets.
+    const prefix=new Uint8Array(1024);
+    let used=0,decoder;
+    function start(){
+      const bytes=prefix.subarray(0,used);
+      const header=new TextDecoder('windows-1252').decode(bytes).replace(/<!--[\s\S]*?-->/g,'');
+      const bom=bytes[0]===239&&bytes[1]===187&&bytes[2]===191?'utf-8':
+        bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':null;
+      const meta=mime==='text/html'&&/<meta\s[^>]*?\bcharset\s*=\s*["']?([\w.-]+)/i.exec(header)?.[1];
+      for(const label of [bom,/charset\s*=\s*["']?([\w.-]+)/i.exec(type)?.[1],meta,'utf-8']){
+        if(label)try{decoder=new TextDecoder(label);break;}catch{}
+      }
+      html=decoder.decode(bytes,{stream:true});
+    }
     let html='';
     while(true){
       const {value,done}=await stream.read();
@@ -613,8 +653,16 @@ export async function readPublicPage(target,signal){
       // Apply the timeout to inactivity, allowing large downloads to finish.
       clearTimeout(timeout);
       timeout=setTimeout(abort,9000);
-      html+=decoder.decode(value,{stream:true});
+      let offset=0;
+      if(!decoder){
+        offset=Math.min(value.length,prefix.length-used);
+        prefix.set(value.subarray(0,offset),used);used+=offset;
+        if(used<prefix.length)continue;
+        start();
+      }
+      html+=decoder.decode(value.subarray(offset),{stream:true});
     }
+    if(!decoder)start();
     html+=decoder.decode();
     if(html.trim()&&!html.includes('\0'))return {base:target.href,host:target.hostname,html,mime,direct:true};
   }finally{
