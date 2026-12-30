@@ -325,8 +325,12 @@ function createMp4AudioMasterPlayback({
   if (initialTime > 0) audioTarget = initialTime;
   // One source per attempt. Direct src lets Safari report a failed media load
   // on the element itself, including when metadata loading is deferred.
-  video.src = Ty(videoSources)[0].url;
-  audio.src = Ty(audioSources)[0].url;
+  // A replacement pair can already have both tracks buffered. Assigning
+  // even the identical src would discard that buffer and restart the transfer.
+  for (const [media, sources] of [[video, videoSources], [audio, audioSources]]) {
+    const url = Ty(sources)[0].url;
+    if (media.getAttribute?.("src") !== url || media.error) media.src = url;
+  }
   return { play, pause, dispose, get wantsPlay() { return wantsPlay; },
     setPlaybackRate(rate) { if (Number.isFinite(rate) && rate > 0) { baseRate = rate; setRate(audio, rate); resetVideoRate(); } } };
 }

@@ -263,13 +263,15 @@ function icon(name){
   const path=document.createElementNS(svg.namespaceURI,'path');
   path.setAttribute('d',icons[name]);svg.append(path);return svg;
 }
-function card(item,priority=false){
+function card(item,priority=false,related=false){
   const link=element('a');link.href=item.href;
+  if(item.id)link.style.touchAction='manipulation';
   const row=element('div');row.className='lb-yt-card';
   if(item.short){link.classList.add('lb-yt-reel-link');row.classList.add('lb-yt-reel-link')}
   const pic=element('div');pic.className='lb-yt-thumb';
   if(item.id){
     const img=element('img');img.alt='';img.loading=priority?'eager':'lazy';img.decoding='async';if(priority)img.fetchPriority='high';img.referrerPolicy='no-referrer';
+    if(related)img.fetchPriority='low';
     img.src='https://i.ytimg.com/vi/'+item.id+'/hqdefault.jpg';
     pic.append(img);
     if(item.short||item.duration)pic.append(element('span',item.short?'ショート':item.duration));
@@ -290,7 +292,7 @@ function card(item,priority=false){
   const caption=element('div');
   const heading=element('strong',item.title);
   if(item.channelUrl){
-    const title=element('a');title.href=item.href;title.append(heading);
+    const title=element('a');title.href=item.href;title.style.touchAction='manipulation';title.append(heading);
     link.setAttribute('aria-label',item.title);link.tabIndex=-1;
     link.append(pic);caption.append(title,author,element('small',item.meta));
     info.append(avatar,caption);row.append(link,info);
@@ -435,7 +437,7 @@ function mp4Transport(signal,onStatus,client){
       const deadline=setTimeout(cancel,stream?90000:20000);
       const progress=stream?setTimeout(()=>onStatus?.('配信元で動画を準備しています…'),12000):null;
       try{
-        res=await fetch(url,{signal:request.signal,mode:'cors',credentials:'omit',cache:'no-store',
+        res=await fetch(url,{signal:request.signal,priority:stream?'high':'auto',mode:'cors',credentials:'omit',cache:'no-store',
           redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json'}});
         payload=await res.json().catch(()=>null);
         if(request.signal.aborted)throw request.signal.reason;
@@ -467,7 +469,10 @@ function mp4Transport(signal,onStatus,client){
   };
 }
 
-const mp4Client=()=>import('./browser-mp4-client.js?v=11');
+let clientModule;
+const mp4Client=()=>clientModule??=import('./browser-mp4-client.js?v=12').catch(error=>{
+  clientModule=null;throw error;
+});
 let preparingSession;
 const failedWarmups=new WeakSet();
 // Only the connection is shared across views. No search terms or video IDs
@@ -500,13 +505,18 @@ async function mp4Streams(client,id,signal,onStatus){
 
 // Keep a bounded history of usable catalogs in this tab, never on disk.
 // Every reuse rechecks media URL expiry through the normal selector.
-const recentPlayback=new WeakMap(),catalogLifetime=120000;
+const recentPlayback=new WeakMap(),catalogLifetime=600000;
 function rememberPlayback(files,id,catalog,obtained,choice,badTracks){
   const remaining=obtained+catalogLifetime-Date.now();
   if(remaining<=0)return;
   let entries=recentPlayback.get(files);
   if(!entries)recentPlayback.set(files,entries=new Map());
-  if(entries.get(id)?.catalog===catalog)return;
+  const previous=entries.get(id);
+  if(previous?.catalog===catalog){
+    previous.choice=choice;
+    previous.badTracks=new Set(badTracks);
+    return;
+  }
   entries.delete(id);
   if(entries.size>=6)entries.delete(entries.keys().next().value);
   const entry={catalog,obtained,choice,badTracks:new Set(badTracks)};
@@ -608,8 +618,22 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   main.append(holder,controls.panel,element('h2',item?.title||'YouTube'),actions);
   body.append(main);
   if(route.short)shortNavigation(body,holder,items,route.id,signal);
-  else for(const other of items)if(other.id&&other.id!==route.id)side.append(card(other));
-  if(side.childElementCount)body.append(side);else body.classList.add('solo');
+  const related=route.short?[]:items.filter(other=>other.id&&other.id!==route.id);
+  if(related.length){
+    body.append(side);
+    // Let the selected stream start before building the recommendation grid.
+    // Keep synchronous layout for history navigation and scroll restoration.
+    if(extra?.playOnOpen){
+      let index=0;
+      const renderBatch=()=>{
+        if(signal.aborted)return;
+        const end=Math.min(index+8,related.length);
+        while(index<end)side.append(card(related[index++],false,true));
+        if(index<related.length)requestAnimationFrame(renderBatch);
+      };
+      requestAnimationFrame(renderBatch);
+    }else for(const other of related)side.append(card(other,false,true));
+  }else body.classList.add('solo');
   // Files selected by the viewer stay with this browser tab, never in storage or GAS.
   const id=route.id;
   const source=element('div'),choose=element('input'),attach=element('button','端末のMP4を選ぶ');
@@ -654,6 +678,9 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         }
       }
       catalog=data;obtained=Date.now();failedQualities.clear();
+      // Navigation during buffering should not repeat a successful lookup.
+      // Only confirm a preferred pair after both clocks have advanced.
+      rememberPlayback(files,id,data,obtained,null,[]);
       return data;
     }).finally(()=>{
       clearTimeout(timer);
@@ -671,7 +698,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     note.textContent='';
     holder.append(loading);
     const attempted=new Set(),badTracks=new Set();
-    let stalls=0,rescue=false,alternate=null;
+    let stalls=0,rescue=false,alternate=null,triedBackup=false;
     // Reuse the elements the user started when swapping a stalled URL.
     // WebKit can require another tap for newly created media elements.
     const tracks={video:element('video'),audio:element('audio')};
@@ -691,12 +718,12 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       let choices=cached?select(catalog):[];
       if(cached&&recent?.catalog===catalog){
         for(const url of recent.badTracks)badTracks.add(url);
-        const preferred=choices.find(c=>c.url===recent.choice.url&&c.audioUrl===recent.choice.audioUrl);
+        const preferred=recent.choice&&choices.find(c=>c.url===recent.choice.url&&c.audioUrl===recent.choice.audioUrl);
         if(preferred)alternate=preferred;
       }
       // A user retry or an explicit refresh for missing HD already requests
       // a new list. Never start an unbounded cycle of catalog refreshes.
-      let refreshed=retry||!!cached&&!choices.some(item=>quality==='360p'||item.height===720&&!item.nativeHls);
+      let refreshed=retry||!!cached&&!choices.length;
       if(cached&&!manualQuality&&quality==='720p'&&!choices.length&&
           client.selectMp4PlaybackCandidates(catalog,'360p','ja').length)refreshed=false;
       if(!cached||refreshed||pending){
@@ -751,6 +778,45 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         const attempt=new AbortController();
         const cancel=()=>attempt.abort();
         active.addEventListener('abort',cancel,{once:true});
+        // Try only one other track, at the same resolution, for this selection.
+        // Keep the original running until its replacement has actual data.
+        function backupFor(missing){
+          if(triedBackup||choice.height!==720||!choice.audioUrl||choice.nativeHls||navigator.connection?.saveData)return;
+          const sound=missing===tracks.audio;
+          const other=choices.find(c=>usable(c)&&!c.nativeHls&&c.height===choice.height&&c.audioUrl&&
+            (sound?c.url===choice.url&&c.audioUrl!==choice.audioUrl:c.audioUrl===choice.audioUrl&&c.url!==choice.url));
+          if(!other)return;
+          triedBackup=true;
+          const spare=element(sound?'audio':'video');
+          spare.playsInline=true;spare.preload='auto';
+          const signal=attempt.signal;
+          let adopted=false;
+          function release(){
+            if(adopted||!spare.hasAttribute('src'))return;
+            spare.removeAttribute('src');spare.load();
+          }
+          signal.addEventListener('abort',release,{once:true});
+          missing.addEventListener('loadedmetadata',release,{once:true,signal});
+          spare.addEventListener('loadeddata',()=>{
+            if(signal.aborted||progressed||missing.readyState||!resume||document.hidden||spare.readyState<2)return release();
+            const ready=sound?tracks.video:tracks.audio;
+            if(ready.error||ready.readyState<2)return release();
+            muted=tracks.video.muted;
+            adopted=true;
+            alternate=other;
+            tracks.keep=ready;
+            active.removeEventListener('abort',cancel);
+            cancel();
+            tracks.keep=null;
+            // One clock can have advanced slightly before the other stalled.
+            // Align it before attaching the replacement synchronization hooks.
+            if(ready.currentTime>0&&!position&&!ready.seeking)ready.currentTime=0;
+            tracks[sound?'audio':'video']=spare;
+            controls.bind(null);
+            next().catch(failure);
+          },{once:true,signal});
+          spare.src=sound?other.audioUrl:other.url;
+        }
         const failed=reason=>{
           if(attempt.signal.aborted)return;
           if(reason?.badTrack)badTracks.add(reason.badTrack);
@@ -797,7 +863,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         };
         try{
           note.textContent=(rescue?'720pを利用できないため自動切替 → ':'')+(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
-          playMedia({tracks,hd:choice.height===720,
+          playMedia({tracks,backupFor,hd:choice.height===720,
             canReplace:bad=>choices.some(c=>usable(c)&&c.url!==bad&&c.audioUrl!==bad),
             active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
             pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted,
@@ -856,7 +922,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       else suspend();
     }});
   }
-  function playMedia({tracks,hd,canReplace,active,url,local=false,failed,position,audioUrl,pair,resume,muted,intent,onReady}){
+  function playMedia({tracks,backupFor,hd,canReplace,active,url,local=false,failed,position,audioUrl,pair,resume,muted,intent,onReady}){
     const video=tracks?.video||element('video'),audio=audioUrl?tracks.audio:null;
     const params=new URL(route.frame).searchParams;
     const start=position??(Number(params.get('start'))||0),end=Number(params.get('end'))||0;
@@ -915,6 +981,10 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         // buffering during playback. Bound it from the tap, even if the
         // browser emits progress events or adjusts its clock while empty.
         const missing=media.filter(el=>el.readyState===0);
+        if(!started&&!document.hidden&&audio&&missing.length===1&&
+            media.some(el=>el.readyState>=2)&&now-clocks.find(c=>c.el===missing[0]).since>=2000){
+          backupFor(missing[0]);
+        }
         const limit=!started&&missing.length===media.length?6500:8000;
         if(!started&&!document.hidden&&now-clocks[0].since>=1000&&missing.length){
           note.textContent=label+' ・ '+(missing.length===2?'映像と音声':missing[0]===audio?'音声':'映像')+'を読み込み中';
@@ -975,7 +1045,11 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     };
     active.addEventListener('abort',()=>{
       stopWatch();binding?.dispose();
-      for(const el of media){el.pause();el.removeAttribute('src');el.replaceChildren();el.load()}
+      for(const el of media){
+        el.pause();
+        if(el===tracks?.keep)continue;
+        el.removeAttribute('src');el.replaceChildren();el.load();
+      }
     },{once:true});
     for(const el of media){
       el.addEventListener('error',failed,{signal:active});
@@ -1001,7 +1075,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       },500);
       active.addEventListener('abort',()=>clearInterval(startup),{once:true});
     }
-    // Metadata alone is not proof of a working pair. Cache after both clocks move.
+    // Metadata alone is not proof of a working pair.
     const confirm=()=>{
       if(!onReady||media.some(el=>el.paused||el.readyState<2||el.currentTime<=start))return;
       if(hd&&video.videoWidth&&video.videoHeight&&Math.min(video.videoWidth,video.videoHeight)<720&&Math.max(video.videoWidth,video.videoHeight)<1280){
@@ -1060,6 +1134,12 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     if(extra){
       extra.setSpeed=value=>{if(!active.aborted){if(binding)binding.setPlaybackRate(value);else video.playbackRate=value}};
       if(extra.tab.speed)extra.setSpeed(extra.tab.speed);
+    }
+    // A buffered replacement already fired its metadata events off screen.
+    if(audio&&video.readyState&&audio.readyState){
+      checkLength();
+      if(active.aborted)return;
+      ready();
     }
     if(resume)begin();
   }
@@ -1134,7 +1214,6 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
   toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(!view.classList.toggle('compact')));
   if(runScript&&!navigator.connection?.saveData){
     const selectCard=event=>{
-      if(event.type==='pointerdown'&&event.pointerType!=='mouse')return;
       if(event.target.closest('button,input,select')||!event.isTrusted||event.defaultPrevented||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
       const link=event.target.closest('a[href]');
       if(!link?.closest('.lb-yt-card'))return;
@@ -1142,7 +1221,7 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
       const next=youtubeRoute(target);
       if(target.pathname==='/watch'&&next?.id)openCatalog(files,next.id);
     };
-    view.addEventListener('pointerdown',selectCard,{capture:true,signal});
+    // A press can still become a drag, long press or scroll. Require a real click.
     view.addEventListener('click',selectCard,{capture:true,signal});
   }
   if(route.frame)return {view,suspend:watchPage(body,route,runScript,signal,items,url,files,extra)};

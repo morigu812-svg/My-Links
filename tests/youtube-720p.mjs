@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const src=readFileSync(new URL('../browser-mp4-client.js',import.meta.url));
-const {selectMp4PlaybackCandidates:select}=await import('data:text/javascript;base64,'+src.toString('base64'));
+const {selectMp4PlaybackCandidates:select,createMp4AudioMasterPlayback:pair}=await import('data:text/javascript;base64,'+src.toString('base64'));
 const url=name=>'https://media.googlevideo.com/'+name;
 const hd={height:720,width:1280,mediaType:'video_only',ext:'mp4',url:url('hd')};
 const sd={height:360,width:640,mediaType:'muxed',ext:'mp4',url:url('sd')};
@@ -35,4 +35,33 @@ test('a fourth HD source is retained and native muxed HD takes priority',()=>{
   const choices=get(tracks,[{...hd,mediaType:'muxed'}],[audio('a')]);
   assert.equal(choices[0].url,hd.url);
   assert.equal(choices[4].url,url('hd4'));
+});
+
+test('changing one track keeps the other buffer and reuses a loaded replacement',()=>{
+  class Track extends EventTarget {
+    constructor(source){
+      super();this.source=source;this.writes=0;this.paused=true;
+    }
+    getAttribute(name){return name==='src'?this.source:null}
+    set src(value){this.source=value;this.writes++}
+    pause(){this.paused=true}
+  }
+  const video=new Track(hd.url),sound=new Track(url('a'));
+  function attach(audioUrl){
+    const binding=pair({video,audio:sound,videoSources:[hd.url],audioSources:[audioUrl]});
+    binding.dispose();
+    return [video.writes,sound.writes];
+  }
+  assert.deepEqual(attach(url('a')),[0,0]);
+  assert.deepEqual(attach(url('b')),[0,1]);
+  video.error={code:2};
+  assert.deepEqual(attach(url('b')),[1,1]);
+});
+
+test('reopening a video skips expired tracks even when the catalog is cached',()=>{
+  const expiring=audio('first?expire='+Math.floor(Date.now()/1000+60));
+  const tracks=[expiring,audio('next')];
+  assert.equal(get([hd],[],tracks)[0].audioUrl,expiring.url);
+  expiring.url=url('first?expire=1');
+  assert.equal(get([hd],[],tracks)[0].audioUrl,url('next'));
 });
