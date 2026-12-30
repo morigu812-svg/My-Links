@@ -65,7 +65,7 @@ function createMp4AudioMasterPlayback({
   let disposed = false, wantsPlay = false, timer = null, generation = 0;
   let baseRate = Number(playbackRate) > 0 ? Number(playbackRate) : 1;
   let userSeeking = false, internalVideoSeek = null, audioTarget = null;
-  let videoHeld = false, audioHeldForSeek = false;
+  let videoHeld = false, audioHeldForSeek = false, waitingForVideo = false;
   let audioClock = 0, audioAdvancedAt = performance.now();
   let lastForwardSync = -Infinity, lagSince = null;
   const pending = new Map(), internalPauses = new Map(), listeners = [];
@@ -91,7 +91,7 @@ function createMp4AudioMasterPlayback({
     generation++;
     clearTimeout(timer); timer = null;
     pending.clear();
-    videoHeld = audioHeldForSeek = false;
+    videoHeld = audioHeldForSeek = waitingForVideo = false;
     internalPause(video);
     internalPause(audio);
     resetVideoRate();
@@ -194,6 +194,19 @@ function createMp4AudioMasterPlayback({
       return;
     }
     if (audio.ended) { pause(); return; }
+    // When the first frame stalls, the audio may finish before the video
+    // even has metadata. Keep both clocks near the same playback position.
+    if (waitingForVideo) {
+      if (video.readyState < 2 || video.seeking) return;
+      waitingForVideo = false;
+      audioAdvancedAt = now();
+      start(audio);
+    } else if (!videoHeld && !video.ended && video.readyState < 2 &&
+               audio.currentTime > video.currentTime + 0.25) {
+      waitingForVideo = true;
+      internalPause(audio);
+      return;
+    }
     // Only native video user pause is a user command. An unexpected audio pause
     // is an interruption and must not silently leave the video playing.
     if (audio.paused && !pending.has(audio)) {
@@ -254,6 +267,7 @@ function createMp4AudioMasterPlayback({
     if (internalVideoSeek !== null && Math.abs(video.currentTime - internalVideoSeek) < 0.15) return;
     internalVideoSeek = null;
     initialTime = 0;
+    waitingForVideo = false;
     userSeeking = true;
     audioTarget = null;
     audioHeldForSeek = true;

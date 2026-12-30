@@ -305,7 +305,7 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(streamCalls.length,0,'Join the existing setup before requesting the stream');
     releaseSetup();
     await Promise.race([catalogStarted,page.waitForTimeout(3000)]);
-    await mode.selectOption('720p');
+    assert.equal(await mode.inputValue(),'720p');
     await mode.selectOption('360p');
     releaseCatalog();
     await retry.waitFor();
@@ -400,7 +400,22 @@ const root = path.resolve(__dirname, '../..');
     assert.ok(!mediaCalls.some(url=>url.includes('stale')));
     assert.ok(mediaCalls.findIndex(url=>url.includes('manifest.googlevideo.com'))>second);
     assert.equal(ytRequests.length,0);
+    // Neither request completes. Download progress alone must not leave
+    // playback spinning forever or require a manual retry for the next URL.
+    const held=[];
+    const hang=route=>{held.push(route)};
+    const stuckURL=/^https:\/\/media\.googlevideo\.com\/(hd1|audio)$/;
+    await page.route(stuckURL,hang);
+    const nextHD=page.waitForRequest('https://media.googlevideo.com/hd2',{timeout:22000});
     await retry.click();
+    await page.locator('.lb-video-controls').getByRole('button',{name:'再生',exact:true}).click();
+    await page.evaluate(()=>{
+      const el=document.querySelector('.lb-yt-player audio');
+      const timer=setInterval(()=>el.isConnected?el.dispatchEvent(new Event('progress')):clearInterval(timer),250);
+    });
+    await nextHD;
+    await page.unroute(stuckURL,hang);
+    await Promise.all(held.map(r=>r.abort().catch(()=>{})));
     await retry.waitFor();
     assert.equal(streamCalls.length,7,'Retry must refresh failed URLs');
     await page.evaluate(()=>{HTMLMediaElement.prototype.canPlayType=window.originalCanPlay;delete window.originalCanPlay});

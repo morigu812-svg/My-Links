@@ -270,16 +270,25 @@ function mp4Transport(signal,onStatus){
       if(signal.aborted)break;
       nextMp4Request=Date.now()+300;
       onStatus?.('MP4を読み込んでいます…');
-      let res;
+      let res,payload;
+      const request=new AbortController();
+      const cancel=()=>request.abort();
+      signal.addEventListener('abort',cancel,{once:true});
+      const deadline=setTimeout(cancel,20000);
       try{
-        res=await fetch(url,{signal,mode:'cors',credentials:'omit',cache:'no-store',
+        res=await fetch(url,{signal:request.signal,mode:'cors',credentials:'omit',cache:'no-store',
           redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json'}});
+        payload=await res.json().catch(()=>null);
+        if(request.signal.aborted)throw request.signal.reason;
       }catch(e){
         if(preparing||signal.aborted||temporary++>=1)throw e;
+        onStatus('配信元の応答が途切れたため、再接続しています…');
         await mp4Wait(1000,signal);
         continue;
+      }finally{
+        clearTimeout(deadline);
+        signal.removeEventListener('abort',cancel);
       }
-      const payload=await res.json().catch(()=>null);
       if(signal.aborted)break;
       // Leave authentication and access decisions entirely to the service client.
       if(res.status!==401&&res.status!==403){
@@ -298,7 +307,7 @@ function mp4Transport(signal,onStatus){
   };
 }
 
-const mp4Client=()=>import('./browser-mp4-client.js?v=5');
+const mp4Client=()=>import('./browser-mp4-client.js?v=6');
 let preparingSession,prepareAfter=0;
 // Only the connection is shared across views. No search terms or video IDs
 // are sent during setup. A failed warmup leaves the normal request path intact.
@@ -476,13 +485,12 @@ function watchPage(body,route,runScript,signal,items,url,files){
           if(attempt.signal.aborted)return;
           if(reason==='interrupted'){
             const native=choices.find(item=>item.nativeHls&&usable(item));
-            if(!native)return;
-            choices=choices.slice(choices.indexOf(native));
+            if(native)choices=choices.slice(choices.indexOf(native));
           }
           if(recentPlayback.get(files)?.catalog===catalog)recentPlayback.delete(files);
           // Reusing a broken video with another audio track (or vice versa)
           // cannot repair that URL. Retain the healthy track for other pairs.
-          if(reason?.target?.error){
+          if(reason?.target?.error||reason?.stalled){
             badTracks.add(reason.target.tagName==='AUDIO'?choice.audioUrl:choice.url);
           }
           const video=holder.querySelector('video');
@@ -562,11 +570,29 @@ function watchPage(body,route,runScript,signal,items,url,files){
     video.muted=!!muted;
     video.setAttribute('aria-label','LINK BASE MP4');
     let binding,timeout,interruptions=0;
-    const stopWatch=()=>{clearTimeout(timeout);timeout=null};
-    const watch=()=>{stopWatch();timeout=setTimeout(failed,30000)};
+    const media=audio?[video,audio]:[video];
+    const stopWatch=()=>{clearInterval(timeout);timeout=null};
+    // Only advancing playback counts. A healthy audio download cannot keep a
+    // stalled video alive, and an internal pause may be waiting for audio.
+    const watch=()=>{
+      if(timeout||local||active.aborted)return;
+      const clocks=media.map(el=>({el,time:el.currentTime,since:performance.now()}));
+      timeout=setInterval(()=>{
+        const now=performance.now();
+        if(active.aborted||video.ended||audio?.ended)return stopWatch();
+        for(const clock of clocks){
+          const el=clock.el;
+          if(document.hidden||el.currentTime!==clock.time){
+            clock.time=el.currentTime;clock.since=now;
+          }
+        }
+        const stuck=clocks.filter(c=>now-c.since>=12000)
+          .sort((a,b)=>a.el.readyState-b.el.readyState)[0];
+        if(stuck)failed({target:stuck.el,stalled:true});
+      },1000);
+    };
     const ready=()=>{
       if(!video.readyState||audio&&!audio.readyState)return;
-      stopWatch();
       sync();controls.panel.hidden=false;
       onReady?.();onReady=null;
     };
@@ -587,7 +613,6 @@ function watchPage(body,route,runScript,signal,items,url,files){
       controls.update({duration:video.duration,currentTime:video.currentTime,
         playerState:(binding?binding.wantsPlay:!video.paused)?1:2,muted:video.muted});
     };
-    const media=audio?[video,audio]:[video];
     active.addEventListener('abort',()=>{
       stopWatch();binding?.dispose();
       for(const el of media){el.pause();el.removeAttribute('src');el.replaceChildren();el.load()}
@@ -599,11 +624,18 @@ function watchPage(body,route,runScript,signal,items,url,files){
         ready();
       },{signal:active});
       if(!local){
-        el.addEventListener('waiting',watch,{signal:active});
-        el.addEventListener('progress',()=>{if(timeout)watch()},{signal:active});
-        for(const event of ['playing','pause','ended','canplay']){
-          el.addEventListener(event,()=>{if(media.every(x=>x.readyState>=1&&(x.paused||x.readyState>=3)))stopWatch()},{signal:active});
-        }
+        // Safari may defer preload. Recover only an actual pending load.
+        let preload;
+        const clearPreload=()=>clearTimeout(preload);
+        el.addEventListener('loadstart',()=>{
+          clearPreload();
+          preload=setTimeout(()=>{
+            if(!timeout&&!el.readyState&&el.networkState===el.NETWORK_LOADING)
+              failed({target:el,stalled:true});
+          },15000);
+        },{signal:active});
+        el.addEventListener('loadedmetadata',clearPreload,{signal:active});
+        active.addEventListener('abort',clearPreload,{once:true});
       }
     }
     if(audio)audio.addEventListener('playing',()=>{
@@ -628,7 +660,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
       holder.append(audio);
       controls.panel.hidden=false;
       binding=pair({video,audio,videoSources:[url],audioSources:[audioUrl],initialTime:start,
-        onPlaybackIntent:sync,onPlayError:e=>{
+        onPlaybackIntent:playing=>{if(playing)watch();else stopWatch();sync()},onPlayError:e=>{
           if(e.name==='NotAllowedError'||e.name==='AbortError'){
             stopWatch();
             if(++interruptions>1)failed('interrupted');
