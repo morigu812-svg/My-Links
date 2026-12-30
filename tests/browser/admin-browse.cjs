@@ -17,6 +17,10 @@ const root = path.resolve(__dirname, '../..');
     const intro='<nav>Menu</nav><main><div aria-hidden="true" style="opacity:0"><h1>Menu item</h1></div><div class="intro" style="opacity:0"><h1>Welcome</h1><p>First paragraph</p></div>'+
       '<aside style="opacity:0">Help</aside></main>';
     const startup={
+      reveal:'<style>main:not([data-ready]){display:none}</style><main><h1>表示完了</h1></main><script>setTimeout(()=>document.querySelector("main").setAttribute("data-ready","yes"),350)</script>',
+      compact:'<main><p>'+('長い記事'.repeat(450))+'</p></main><script>document.querySelector("main").innerHTML="<h1>完了</h1><button>Start</button>"</script>',
+      late:'<main>取得済みの本文</main><script>document.querySelector("main").replaceChildren();setTimeout(()=>document.querySelector("main").innerHTML="<h1>遅延表示</h1>",13000)</script>',
+
       frozen:intro,
       hydrated:intro+'<script>setTimeout(()=>document.querySelector(".intro").style.opacity="0.8",80)</script>',
       header:'<header>Menu</header><main><h1>Server text</h1></main><script>document.querySelector("main").replaceChildren()</script>',
@@ -108,6 +112,12 @@ const root = path.resolve(__dirname, '../..');
           if(args[0].endsWith('/styled'))return this.done({base:'https://www.example.org/docs/article',html:${JSON.stringify(styled)},host:'www.example.org'});
           await captureRequest(args);
           const target=new URL(args[0]);
+          if(target.hostname==='bing.com'||target.hostname==='www.bing.com'){
+            const html=target.pathname==='/search'
+              ?'<main><ol id="b_results"><li class="b_algo"><h2><a href="https://example.org/nasa">NASA result</a></h2><p>Details</p></li></ol></main>'
+              :'<header>Bing</header><form action="/search"><input type="search" name="q" hidden></form><script>if(window.indexedDB)indexedDB.open("cache");setTimeout(()=>document.querySelector("input").hidden=false,450)</'+'script>';
+            return this.done({base:'https://www.bing.com'+target.pathname,host:'www.bing.com',html});
+          }
           if(target.hostname==='www.youtube.com'){
             if(target.pathname==='/shorts/'||target.pathname==='/hashtag/shorts/shorts'){
               const reel=id=>({shortsLockupViewModel:{onTap:{innertubeCommand:{reelWatchEndpoint:{videoId:id}}},accessibilityText:'Clip '+id}});
@@ -971,6 +981,22 @@ const root = path.resolve(__dirname, '../..');
       await page.click('#browseSubmit');
       await page.waitForSelector('iframe.lb-source-runner',{state:'attached'});
     };
+    for(const name of ['reveal','compact','late']){
+      await launchSample(name);
+      await page.waitForSelector('.lb-source-runner:not([inert])',{timeout:name==='late'?16500:3000});
+      assert.equal(await runFrame.locator('main h1').innerText(),{reveal:'表示完了',compact:'完了',late:'遅延表示'}[name]);
+      await action('#clearSource');
+    }
+    await page.fill('#browseAddress','bing.com');
+    await page.click('#browseSubmit');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    const bingQuery=runFrame.locator('input[name=q]');
+    assert.ok(await bingQuery.isVisible());
+    await bingQuery.fill('NASA');
+    await bingQuery.press('Enter');
+    await page.getByText('NASA result',{exact:true}).waitFor();
+    assert.equal(requests.at(-1)[0],'https://www.bing.com/search?q=NASA');
+    await action('#clearSource');
     // Missing client hydration must not leave the leading text invisible.
     const paintedText=el=>el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
     await launchSample('frozen');

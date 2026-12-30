@@ -1208,7 +1208,9 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   const yahoo={name:'Yahoo! JAPAN',key:'p',url:'https://search.yahoo.co.jp/search'};
   const googleEngine={name:'Google',key:'q',url:'https://www.google.com/search'};
+  const bingEngine={name:'Bing',key:'q',url:'https://www.bing.com/search'};
   function searchEngine(url){
+    if(['https://bing.com','https://www.bing.com'].includes(url.origin)&&['/','/search','/search/'].includes(url.pathname))return bingEngine;
     if(isGoogleSearch(url))return googleEngine;
     if(['https://www.yahoo.co.jp','https://yahoo.co.jp'].includes(url.origin)&&url.pathname==='/')return yahoo;
     if(url.origin==='https://search.yahoo.co.jp'&&['/','/search','/search/'].includes(url.pathname))return yahoo;
@@ -1290,7 +1292,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return items;
   }
-  function yahooResults(result,target){
+  function listResults(result,target,engine=yahoo){
     const template=document.createElement('template');
     template.innerHTML=result.html;
     const doc=template.content;
@@ -1298,13 +1300,15 @@ function watchSessionExpiry(deadline, onExpired) {
     const clean=node=>node?.textContent.replace(/\s+/g,' ').trim()||'';
     // Yahoo serves an ordered list to a simple HTML client, and richer
     // result cards to other clients. Extract no scripts or tracking attributes.
-    for(const link of doc.querySelectorAll('#web ol>li>a[href],.sw-Card__title a[href],.sw-Card__titleInner[href],#contents h3 a[href],#contents a[href]:has(h3)')){
+    const selector=engine===bingEngine?'#b_results .b_algo h2 a[href]':
+      '#web ol>li>a[href],.sw-Card__title a[href],.sw-Card__titleInner[href],#contents h3 a[href],#contents a[href]:has(h3)';
+    for(const link of doc.querySelectorAll(selector)){
       if(link.closest('[hidden],[aria-hidden="true"],[data-ad]'))continue;
       const href=webAddress(link.getAttribute('href'),target.href);
       const title=clean(link.querySelector('h3')||link);
       if(!href||!title||seen.has(href)||searchEngine(new URL(href)))continue;
       const block=link.closest('li,.sw-Card,article')||link.parentElement;
-      const snippet=clean(block?.querySelector('.sw-Card__summary,.sw-Card__description,:scope>div:not(:has(a))'));
+      const snippet=clean(block?.querySelector(engine===bingEngine?'p':'.sw-Card__summary,.sw-Card__description,:scope>div:not(:has(a))'));
       items.push({title:title.slice(0,350),href,snippet:snippet.slice(0,650)});
       seen.add(href);
       if(items.length===50)break;
@@ -1407,6 +1411,11 @@ function watchSessionExpiry(deadline, onExpired) {
       if(tabHidden&&event.target instanceof HTMLMediaElement)event.target.pause();
     },true);
 
+    // Opaque origins expose IDBFactory but open() throws synchronously.
+    // Let sites that check for support use their no-cache path.
+    if(self.origin==='null'){
+      try{Object.defineProperty(window,'indexedDB',{configurable:true,value:undefined});}catch{}
+    }
     for(const name of ['localStorage','sessionStorage']){
       try{if(window[name])continue;}catch{}
       try{
@@ -1436,7 +1445,11 @@ function watchSessionExpiry(deadline, onExpired) {
 
     // load fires even for an empty document. Check actual layout instead, also
     // after delayed hydration or a script replacing the initial page.
+    const bingHome=searchKey==='q'&&/^https:\/\/(?:www\.)?bing\.com\/(?:[?#]|$)/.test(address);
     let introSince=0,interacted=false;
+    addEventListener('error',event=>{
+      if(!reported&&event instanceof ErrorEvent)send({type:'startupError'});
+    },true);
     for(const type of ['pointerdown','keydown'])addEventListener(type,event=>{
       if(event.isTrusted)interacted=true;
     },true);
@@ -1452,10 +1465,23 @@ function watchSessionExpiry(deadline, onExpired) {
         }
         return false;
       }
+      // Bing can paint its header long before the search box is usable.
+      if(bingHome&&!interacted){
+        const field=body.querySelector('form input[name=q]:not([type=hidden]),form textarea[name=q]');
+        if(!field||field.disabled||field.readOnly)return false;
+        const rect=field.getBoundingClientRect();
+        if(!rect.width||!rect.height||rect.top>=innerHeight||rect.bottom<=0||rect.left>=innerWidth||rect.right<=0)return false;
+        for(let p=field;p;p=p.parentElement){
+          const style=getComputedStyle(p);
+          if(style.visibility!=='visible'||style.opacity==='0')return false;
+        }
+        return true;
+      }
       // A menu or loading indicator must not replace an article already available.
+      let compact=false;
       if(minimumText&&!interacted&&(!reported||performance.now()<6000)){
         const main=body.querySelector('main,[role=main]')||body.querySelector('article')||body;
-        if(main.innerText.trim().length<minimumText)return false;
+        compact=main.innerText.trim().length<minimumText;
       }
       const main=body.querySelector('main,[role="main"]');
       const content=main&&!main.closest('[hidden],[aria-hidden="true"],[inert]')?main:body;
@@ -1469,6 +1495,7 @@ function watchSessionExpiry(deadline, onExpired) {
           range.selectNodeContents(node);
         }else if(!el.matches('input,button,textarea,select,canvas,svg,video,audio,progress,hr')&&
                  !(el.localName==='img'&&(el.naturalWidth||el.alt))&&!el.shadowRoot)continue;
+        if(compact&&!el.matches('button:enabled,input:enabled,textarea:enabled,select:enabled,canvas,video')&&!el.shadowRoot)continue;
         const rect=(text?range:el).getBoundingClientRect();
         if(!rect.width||!rect.height)continue;
         if(el.checkVisibility){
@@ -1482,11 +1509,21 @@ function watchSessionExpiry(deadline, onExpired) {
       }
       return false;
     }
-    let reported=false,scheduled=false;
+    let reported=false,scheduled=false,recheck;
+    const size=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;
+    let observed;
     function check(){
       scheduled=false;
       if(tabHidden||!innerWidth||!innerHeight)return;
+      if(size&&observed!==document.body){
+        size.disconnect();
+        observed=document.body;
+        if(observed)size.observe(observed);
+      }
       const visible=painted();
+      clearTimeout(recheck);
+      // CSSOM edits need not change attributes or the dimensions of the body.
+      if(!visible&&performance.now()<60000)recheck=setTimeout(schedule,1000);
       if(visible===reported)return;
       reported=visible;
       parent.postMessage(visible?'lb-source-visible':'lb-source-empty','*');
@@ -1499,7 +1536,8 @@ function watchSessionExpiry(deadline, onExpired) {
       setTimeout(check,reported?180:40);
     }
     new MutationObserver(schedule).observe(document,{childList:true,subtree:true,characterData:true,
-      attributes:true,attributeFilter:['class','style','hidden','src']});
+      attributes:true});
+    document.addEventListener('readystatechange',schedule);
     for(const event of ['load','DOMContentLoaded','resize','transitionend','animationend'])
       addEventListener(event,schedule,true);
     schedule();
@@ -1562,7 +1600,7 @@ function watchSessionExpiry(deadline, onExpired) {
       '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
-    let deadline,events;
+    let deadline,events,startupError=false;
     // With no static body, keep a loader in place until the frame paints.
     const pending=preview?null:loadingView.cloneNode(true);
     if(pending){
@@ -1582,6 +1620,10 @@ function watchSessionExpiry(deadline, onExpired) {
       clearTimeout(deadline);
       deadline=setTimeout(()=>{
         if(!frame.isConnected||reader.querySelector('.lb-source-runner')!==frame)return;
+        if(!startupError){
+          browseStatus.textContent=preview?'元の表示を維持しています。JavaScriptの描画が完了すると切り替わります。':'まだ描画中です。「実行を停止」で取得したHTMLを表示できます。';
+          return;
+        }
         stopSourceScript();
         browseStatus.textContent='JavaScriptで本文を表示できなかったため、'+(preview?'元の表示':'取得したHTML')+'に戻しました。';
       },12000);
@@ -1593,7 +1635,11 @@ function watchSessionExpiry(deadline, onExpired) {
         events=event.ports[0];
         sendToPage=message=>events.postMessage(message);
         events.onmessage=({data})=>{
-          if(!browsePanel.open||!frame.isConnected||frame.hidden||frame.hasAttribute('inert'))return;
+          if(!browsePanel.open||!frame.isConnected||frame.hidden)return;
+          if(frame.hasAttribute('inert')){
+            if(data?.type==='startupError')startupError=true;
+            return;
+          }
           if(data?.type==='matches')return matches(data);
           if(data?.type==='dock'&&typeof data.small==='boolean'){
             shrinkDock(data.small);
@@ -1639,6 +1685,7 @@ function watchSessionExpiry(deadline, onExpired) {
       if(preview)preview.hidden=true;
       if(pending)pending.hidden=true;
       code.hidden=true;
+      startupError=false;
       frame.removeAttribute('inert');
       if(!findForm.hidden&&findMode.value==='page'&&findTerm.value)locate();
       reader.scrollTop=0;
@@ -1802,7 +1849,7 @@ function watchSessionExpiry(deadline, onExpired) {
         heading.textContent=metadata.title||name;
         status.textContent='本文がまだ表示されていません。ページから取得できたリンクを表示しています。';
         panel.append(heading,status);
-        if(site)panel.append(searchForm(target,site));
+        if(site||search)panel.append(searchForm(target,site));
         const list=document.createElement('nav');
         list.setAttribute('aria-label','このページのリンク');
         for(const [href,text] of nav){
@@ -2062,7 +2109,7 @@ function watchSessionExpiry(deadline, onExpired) {
           const response=await pageRequest(search,false,controller.signal);
           if(stale())return true;
           if(searchEngine(new URL(response.base||search.href))===yahoo&&typeof response.html==='string'){
-            const videos=youtubeWebItems(yahooResults(response,search));
+            const videos=youtubeWebItems(listResults(response,search));
             if(videos.length){items=videos;fromWeb=true;}
             issue='';
           }else issue='検索先で確認が必要です';
@@ -2138,7 +2185,7 @@ function watchSessionExpiry(deadline, onExpired) {
         return;
       }
       if(results){
-        const items=engine===yahoo?yahooResults(result,target):googleResults(result,target);
+        const items=engine===googleEngine?googleResults(result,target):listResults(result,target,engine);
         if(items.length){
           currentTab.searchPage={url:target.href,items,raw:result.html,top:0};
           return displaySearchResults(target,items,result.html);
