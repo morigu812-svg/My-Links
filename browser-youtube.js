@@ -754,6 +754,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
             const data=await requestCatalog(client,loading);
             if(active.aborted)return;
             choices=select(data);
+            attempted.clear();badTracks.clear();
             choice=choices.find(usable);
           }catch(error){failure(error);return}
         }
