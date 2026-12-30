@@ -689,6 +689,9 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     });
     return job.promise;
   }
+  // Keep media elements scoped to the watch page so that quality changes
+  // retain per-element playback permission. Each attempt still owns its listeners.
+  const tracks={video:element('video'),audio:element('audio')};
   async function stream(position,resume=false,muted=false){
     if(signal.aborted)return;
     playRequested=resume;
@@ -700,9 +703,6 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     holder.append(loading);
     const attempted=new Set(),badTracks=new Set();
     let alternate=null,triedBackup=false;
-    // Reuse the elements the user started when swapping a stalled URL.
-    // WebKit can require another tap for newly created media elements.
-    const tracks={video:element('video'),audio:element('audio')};
     const failure=error=>{
       if(active.aborted)return;
       playbackError(error?.message==='RATE_LIMITED'?'配信元のリクエスト制限中です。':
@@ -812,6 +812,11 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         }
         const failed=reason=>{
           if(attempt.signal.aborted)return;
+          if(reason?.restart){
+            position=0;
+            alternate=choice;
+            attempted.delete(key(choice));
+          }
           if(reason?.badTrack)badTracks.add(reason.badTrack);
           if(reason==='interrupted'){
             const native=choices.find(item=>item.nativeHls&&!item.audioUrl&&usable(item));
@@ -844,7 +849,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
           }
           const video=holder.querySelector('video');
           if(video){
-            if(progressed&&video.currentTime>0)position=video.currentTime;
+            if(!reason?.restart&&progressed&&video.currentTime>0)position=video.currentTime;
             muted=video.muted;
           }
           active.removeEventListener('abort',cancel);
@@ -916,8 +921,9 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   function playMedia({tracks,backupFor,hd,canReplace,active,url,local=false,failed,position,audioUrl,pair,resume,muted,intent,onReady}){
     const video=tracks?.video||element('video'),audio=audioUrl?tracks.audio:null;
     const params=new URL(route.frame).searchParams;
-    const start=position??(Number(params.get('start'))||0),end=Number(params.get('end'))||0;
-    video.playsInline=true;video.controls=true;video.preload=resume&&!local&&!navigator.connection?.saveData?'auto':'metadata';
+    const start=position??(Number(params.get('start'))||0);
+    const end=Number(params.get('end'))||0;
+    video.loop=false;video.playsInline=true;video.controls=true;video.preload=resume&&!local&&!navigator.connection?.saveData?'auto':'metadata';
     if(route.short&&!local){
       video.poster='https://i.ytimg.com/vi/'+id+'/hqdefault.jpg';
       if(!audio)video.loop=true;
@@ -940,6 +946,17 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         return false;
       }
       return true;
+    }
+    function checkStart(){
+      if(!hd||active.aborted||!(start>0)||!audio)return;
+      const shortVideo=valid(video.duration)&&start>=video.duration;
+      const shortAudio=valid(audio.duration)&&start>=audio.duration;
+      if(!shortVideo&&!shortAudio)return;
+      const badTrack=shortVideo?url:audioUrl;
+      if(canReplace(badTrack))return failed({badTrack});
+      // A position outside the new pair seeks both elements to ended.
+      // Keep the selected resolution and restart together when there is no longer track.
+      failed({restart:true});
     }
     function checkLength(){
       if(!hd||active.aborted||!valid(video.duration)||audio&&!valid(audio.duration))return;
@@ -1069,6 +1086,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       if(hd)el.addEventListener('durationchange',checkLength,{signal:active});
       el.addEventListener('loadedmetadata',()=>{
         if(!checkPicture())return;
+        checkStart();
         checkLength();
         if(active.aborted)return;
         if(!audio&&start&&start<video.duration)video.currentTime=start;
@@ -1150,6 +1168,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     // A buffered replacement already fired its metadata events off screen.
     if(audio&&video.readyState&&audio.readyState){
       if(!checkPicture())return;
+      checkStart();
       checkLength();
       if(active.aborted)return;
       ready();
