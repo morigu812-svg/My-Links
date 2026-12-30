@@ -811,3 +811,10 @@ html body #browsePanel.lb-split #browseReader{width:52%}
     html body #browsePanel #sourceActions.is-open button{font:400 16px -apple-system,system-ui!important;padding-inline:17px;min-height:46px}
   }
 }
+
+#browseShelf[data-view=tabs] .lb-site-tile.lb-preview{width:110px;height:68px;background:white;overflow:hidden;display:block}
+#browseShelf .lb-site-tile.lb-preview:before{display:none}
+#browseShelf .lb-preview canvas{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+@media(max-width:700px){
+  #browseShelf[data-view=tabs] .lb-site-tile.lb-preview{width:100%;height:clamp(105px,32vw,185px);margin:0 auto 8px;border-radius:10px}
+}
