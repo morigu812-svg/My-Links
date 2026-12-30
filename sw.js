@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-youtube6-browser9';
+var CACHE_VERSION = 'link-base-main-ythd24-browser10';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -81,11 +81,11 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=inline-pencil1',
- './admin-page.js?v=youtube6',
+ './admin-page.js?v=ythd24b9',
  './html-source.js?v=3',
  './source-documents.js?v=3',
  './source-css.js?v=4',
- './browser-page.js?v=7',
+ './browser-page.js?v=8',
  './browser-youtube.js?v=12',
  './browser-youtube-tools.js?v=1',
  './browser-mp4-client.js?v=9',
@@ -237,7 +237,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil((async function () {
     var keys=await caches.keys(),current=await caches.open(STATIC_CACHE);
     // Refresh browser frame styles for desktop tabs and the mobile address bar, tab overview and menus (revision 2).
-    if(current.delete)for(const asset of ['./browser-youtube.js?v=12','./ui-admin-settings.css?v=youtube6','./admin-page.js?v=youtube6']){
+    if(current.delete)for(const asset of ['./browser-youtube.js?v=12','./ui-admin-settings.css?v=youtube6','./admin-page.js?v=ythd24b9']){
       await current.delete(new URL(asset,self.location.href).href);
     }
     var thumbsPath=new URL('./assets/site-thumbnails/',self.registration.scope).pathname;
