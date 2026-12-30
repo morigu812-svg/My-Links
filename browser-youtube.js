@@ -25,10 +25,11 @@ export function youtubeRoute(url){
     if(start)frame.searchParams.set('start',String(start));
     const end=seconds(params.get('end'));
     if(end>start)frame.searchParams.set('end',String(end));
-    return {frame:frame.href,id:videoId(id)?id:null};
+    return {frame:frame.href,id:videoId(id)?id:null,...(path.startsWith('/shorts/')&&{short:true})};
   }
   // Never pass account pages, share tokens, or arbitrary URL parameters to GAS.
   if(!/^(?:www\.|m\.)?youtube\.com$/.test(host))return {};
+  if(path==='/shorts'||path==='/shorts/')return {catalog:site+'/shorts/',feed:true};
   if(path==='/')return {catalog:site+'/'};
   if(path==='/results'&&params.get('search_query')?.trim()){
     const search=new URL('/results',site);
@@ -75,16 +76,34 @@ export function youtubeItems(html){
   const data=initialData(html),items=new Map();
   const owner=data?.metadata?.channelMetadataRenderer||data?.response?.metadata?.channelMetadataRenderer;
   const ownerUrl=channelVideos({browseEndpoint:{browseId:owner?.externalId}});
+  // The Shorts landing page supplies a single reel outside the usual grid.
+  const reel=data?.replacementEndpoint?.reelWatchEndpoint?.videoId;
+  if(videoId(reel)){
+    let title='',author='',channelUrl;
+    function readOverlay(node,depth){
+      if(!node||typeof node!=='object'||depth>35)return;
+      const name=node.reelChannelBarViewModel?.channelName;
+      title||=label(node.videoTitleHeaderViewModel?.videoTitle);
+      author||=label(name);
+      channelUrl||=channelVideos(name?.commandRuns?.[0]?.onTap?.innertubeCommand)||channelVideos(node.videoDescriptionHeaderRenderer?.channelNavigationEndpoint);
+      for(const child of Object.values(node))readOverlay(child,depth+1);
+    }
+    readOverlay(data.overlay,0);readOverlay(data.engagementPanels,0);
+    const href=site+'/shorts/'+reel;
+    items.set(href,{id:reel,href,title:title||'ショート',author,channelUrl,short:true});
+  }
   function collect(node,depth){
     if(!node||typeof node!=='object'||depth>60||items.size>=100)return;
     if(node.adSlotRenderer||node.promotedVideoRenderer)return;
     const video=node.videoRenderer||node.gridVideoRenderer||node.compactVideoRenderer||node.videoWithContextRenderer||node.playlistVideoRenderer||node.reelItemRenderer;
     const model=node.shortsLockupViewModel||node.lockupViewModel;
     const meta=model?.metadata?.lockupMetadataViewModel;
-    const id=video?.videoId||video?.navigationEndpoint?.watchEndpoint?.videoId||
+    const id=video?.videoId||video?.navigationEndpoint?.watchEndpoint?.videoId||video?.navigationEndpoint?.reelWatchEndpoint?.videoId||
+      model?.rendererContext?.commandContext?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId||
       model?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId||
       model?.rendererContext?.commandContext?.onTap?.innertubeCommand?.watchEndpoint?.videoId||model?.contentId;
-    const title=label(video?.title)||label(video?.headline)||label(meta?.title)||label(model?.overlayMetadata?.primaryText);
+    const title=label(video?.title)||label(video?.headline)||label(meta?.title)||label(model?.overlayMetadata?.primaryText)||
+      (node.shortsLockupViewModel&&String(model.accessibilityText||'ショート').replace(/, [^,]*回視聴.*$/,'').slice(0,350));
     if(videoId(id)&&title){
       const parts=meta?.metadata?.contentMetadataViewModel?.metadataRows||[];
       const bylines=[video?.ownerText,video?.shortBylineText,video?.longBylineText];
@@ -95,10 +114,12 @@ export function youtubeItems(html){
       ]).find(channelVideos);
       const channelUrl=channelVideos(endpoint)||channelVideos(video?.channelThumbnailSupportedRenderers?.channelThumbnailWithLinkRenderer?.navigationEndpoint)||ownerUrl;
       const author=bylines.map(label).find(Boolean)||(ownerUrl&&owner?.title)||label(texts[0])||'';
-      const href=site+'/watch?v='+id;
+      const short=!!(node.shortsLockupViewModel||node.reelItemRenderer||video?.navigationEndpoint?.reelWatchEndpoint||
+        model?.rendererContext?.commandContext?.onTap?.innertubeCommand?.reelWatchEndpoint);
+      const href=site+(short?'/shorts/':'/watch?v=')+id;
       const duration=label(video?.lengthText);
       const metaText=[label(video?.shortViewCountText)||label(video?.viewCountText),label(video?.publishedTimeText)].filter(Boolean).join(' • ')||texts.map(label).filter(t=>t&&t!==author).join(' • ');
-      if(!items.has(href))items.set(href,{href,id,title,author,...(channelUrl&&{channelUrl}),...(duration&&{duration}),...(metaText&&{meta:metaText})});
+      if(!items.has(href))items.set(href,{href,id,title,author,...(short&&{short}),...(channelUrl&&{channelUrl}),...(duration&&{duration}),...(metaText&&{meta:metaText})});
       return;
     }
     const channel=node.channelRenderer,playlist=node.playlistRenderer||node.gridPlaylistRenderer;
@@ -124,8 +145,9 @@ export function youtubeItems(html){
       const id=youtubeRoute(url)?.id;
       const title=(a.getAttribute('title')||a.getAttribute('aria-label')||a.textContent).trim().slice(0,350);
       if(!id||!title||a.closest('[hidden],[aria-hidden=true]'))continue;
-      const href=site+'/watch?v='+id;
-      if(!items.has(href))items.set(href,{href,id,title,author:'YouTube'});
+      const short=url.pathname.startsWith('/shorts/');
+      const href=site+(short?'/shorts/':'/watch?v=')+id;
+      if(!items.has(href))items.set(href,{href,id,title,author:'YouTube',...(short&&{short})});
     }
   }
   return Array.from(items.values());
@@ -177,12 +199,13 @@ function icon(name){
 function card(item){
   const link=element('a');link.href=item.href;
   const row=element('div');row.className='lb-yt-card';
+  if(item.short){link.classList.add('lb-yt-reel-link');row.classList.add('lb-yt-reel-link')}
   const pic=element('div');pic.className='lb-yt-thumb';
   if(item.id){
     const img=element('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';
     img.src='https://i.ytimg.com/vi/'+item.id+'/hqdefault.jpg';
     pic.append(img);
-    if(item.duration)pic.append(element('span',item.duration));
+    if(item.short||item.duration)pic.append(element('span',item.short?'ショート':item.duration));
   }else if(item.channelCard){
     pic.classList.add('lb-yt-channel-pic');
     pic.append(element('span',Array.from(item.title)[0]));
@@ -209,7 +232,7 @@ function card(item){
   caption.append(heading,author,element('small',item.meta));
   if(!item.channelCard)info.append(avatar);
   info.append(caption);link.append(pic,info);
-  link.className='lb-yt-card';
+  link.classList.add('lb-yt-card');
   return link;
 }
 // Keep third-party scripts out of the admin origin. Render only verified player state.
@@ -394,7 +417,7 @@ function mp4Transport(signal,onStatus){
   };
 }
 
-const mp4Client=()=>import('./browser-mp4-client.js?v=6');
+const mp4Client=()=>import('./browser-mp4-client.js?v=7');
 let preparingSession,prepareAfter=0;
 // Only the connection is shared across views. No search terms or video IDs
 // are sent during setup. A failed warmup leaves the normal request path intact.
@@ -437,6 +460,49 @@ function rememberPlayback(files,id,catalog,obtained){
   setTimeout(()=>{if(entries.get(id)===entry)entries.delete(id)},remaining);
 }
 
+function shortNavigation(body,holder,items,id,signal){
+  body.classList.add('lb-yt-reel');
+  const reels=items.filter(item=>item.short&&item.id);
+  const index=reels.findIndex(item=>item.id===id);
+  const controls=element('div');controls.className='lb-reel-nav';
+  function arrow(step,name,glyph){
+    const link=element('a',glyph);
+    link.setAttribute('aria-label',name);link.title=name;
+    const target=reels[index+step];
+    if(target)link.href=target.href;
+    else if(step>0)link.href=site+'/shorts/';
+    else link.setAttribute('aria-disabled','true');
+    controls.append(link);
+    return link;
+  }
+  const prev=arrow(-1,'前のショート','↑');
+  if(index>=0)controls.append(element('span',(index+1)+' / '+reels.length));
+  const next=arrow(1,'次のショート','↓');
+  holder.after(controls);
+  const move=step=>{
+    const link=step>0?next:prev;
+    if(link.href&&!signal.aborted&&holder.isConnected)link.click();
+  };
+  let start;
+  holder.addEventListener('touchstart',e=>{
+    start=e.touches.length===1?e.touches[0]:null;
+  },{passive:true,signal});
+  holder.addEventListener('touchcancel',()=>{start=null},{signal});
+  holder.addEventListener('touchend',e=>{
+    if(!start||!e.changedTouches.length)return;
+    const end=e.changedTouches[0],dy=start.clientY-end.clientY,dx=start.clientX-end.clientX;
+    start=null;
+    if(Math.abs(dy)>50&&Math.abs(dy)>Math.abs(dx)*1.3)move(dy);
+  },{passive:true,signal});
+  body.addEventListener('keydown',e=>{
+    if(e.target.matches('input,select,textarea')||e.altKey||e.metaKey||e.ctrlKey)return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();if(!e.repeat)move(e.key==='ArrowDown'?1:-1);
+    }
+  },{signal});
+  holder.tabIndex=0;
+}
+
 function watchPage(body,route,runScript,signal,items,url,files){
   const main=element('div'),side=element('div'),holder=element('div'),status=element('a');
   body.classList.add('lb-yt-watch');side.className='lb-yt-grid';
@@ -461,7 +527,8 @@ function watchPage(body,route,runScript,signal,items,url,files){
   signal.addEventListener('abort',()=>disconnect(),{once:true});
   main.append(holder,controls.panel,element('h2',item?.title||'YouTube'),actions);
   body.append(main);
-  for(const other of items)if(other.id&&other.id!==route.id)side.append(card(other));
+  if(route.short)shortNavigation(body,holder,items,route.id,signal);
+  else for(const other of items)if(other.id&&other.id!==route.id)side.append(card(other));
   if(side.childElementCount)body.append(side);else body.classList.add('solo');
   // Files selected by the viewer stay with this browser tab, never in storage or GAS.
   const id=route.id;
@@ -472,6 +539,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
   for(const [value,text] of [['720p','MP4 720p'],['360p','MP4 360p'],['auto','MP4 自動']]){
     mode.add(new Option(text,value));
   }
+  if(route.short)mode.value='auto';
   mode.style.cssText='width:auto;max-width:100%;height:36px;padding:0 10px;border:0;border-radius:18px;background:var(--yt-chip);color:var(--yt-fg);font:600 13px system-ui';
   function playbackError(reason){
     disconnect();
@@ -663,6 +731,10 @@ function watchPage(body,route,runScript,signal,items,url,files){
     const params=new URL(route.frame).searchParams;
     const start=position??(Number(params.get('start'))||0),end=Number(params.get('end'))||0;
     video.playsInline=true;video.controls=true;video.preload='metadata';
+    if(route.short&&!local){
+      video.poster='https://i.ytimg.com/vi/'+id+'/hqdefault.jpg';
+      if(!audio)video.loop=true;
+    }
     video.muted=!!muted;
     video.setAttribute('aria-label','LINK BASE MP4');
     let binding,timeout,interruptions=0;
@@ -765,11 +837,18 @@ function watchPage(body,route,runScript,signal,items,url,files){
             controls.panel.hidden=false;
           }else failed();
         }});
+      if(route.short)audio.addEventListener('ended',()=>{
+        if(!active.aborted&&!document.hidden){video.currentTime=0;audio.currentTime=0;binding.play()}
+      },{signal:active});
       video.addEventListener('ratechange',()=>{if(!binding?.wantsPlay)binding?.setPlaybackRate(video.playbackRate)},{signal:active});
     }else video.src=url;
     if(resume) {
       if(binding)binding.play();
-      else video.play().catch(e=>{if(e.name==='NotSupportedError')failed()});
+      else video.play().catch(e=>{
+        if(active.aborted)return;
+        if(e.name==='NotSupportedError')failed();
+        else {stopWatch();intent?.(false)}
+      });
     }
   }
 
@@ -780,7 +859,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
     holder.append(load);
   };
   load.onclick=()=>hasFile()?startFile(files.get(id)):selectMode();
-  if(hasFile())startFile(files.get(id));else if(runScript&&id)selectMode();else suspend();
+  if(hasFile())startFile(files.get(id));else if(runScript&&id){if(route.short)stream(0,true,true);else selectMode()}else suspend();
   return suspend;
 }
 
@@ -797,20 +876,37 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
   bar.append(toggle,home,form,open);
   const nav=element('nav');nav.setAttribute('aria-label','YouTube メニュー');
   for(const [name,path,symbol] of [['ホーム','/','home'],['ショート','/shorts/','shorts'],['登録チャンネル','/feed/subscriptions','subscriptions'],['履歴','/feed/history','history'],['再生リスト','/feed/playlists','list']]){
-    const link=path==='/'?element('a',name):external(site+path,name);
-    link.href=site+path;link.prepend(icon(symbol));link.title=path==='/'?name:name+'をYouTubeで開く';
-    if(path==='/'&&url.pathname==='/')link.setAttribute('aria-current','page');
+    const internal=path==='/'||path==='/shorts/';
+    const link=internal?element('a',name):external(site+path,name);
+    link.href=site+path;link.prepend(icon(symbol));link.title=internal?name:name+'をYouTubeで開く';
+    if((path==='/'&&url.pathname==='/')||(path==='/shorts/'&&(route.short||route.feed)))link.setAttribute('aria-current','page');
     nav.append(link);
   }
   const body=element('div');body.className='lb-yt-main';
   view.append(bar,nav,body);
-  const collapsed=matchMedia('(max-width:900px)').matches||!!route.frame;
+  const collapsed=matchMedia('(max-width:900px)').matches||!!route.frame||!!route.feed;
   view.classList.toggle('compact',collapsed);
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(!view.classList.toggle('compact')));
   if(route.frame)return {view,suspend:watchPage(body,route,runScript,signal,items,url,files)};
   if(runScript&&route.catalog&&!navigator.connection?.saveData){
     mp4Client().then(client=>{if(!signal.aborted)return prepareSession(client)}).catch(()=>{});
+  }
+  if(route.feed){
+    const status=element('p','ショートを読み込んでいます…');
+    status.setAttribute('role','status');body.append(status);
+    let suspend;
+    return {view,suspend:()=>suspend?.(),render(reels){
+      if(signal.aborted)return;
+      if(!reels.length){
+        status.textContent='ショートを取得できませんでした。';
+        const retry=element('a','もう一度読み込む');retry.href=site+'/shorts/';status.append(retry);
+        return;
+      }
+      const first=new URL(reels[0].href);
+      status.remove();open.href=first.href;
+      suspend=watchPage(body,youtubeRoute(first),runScript,signal,reels,first,files);
+    }};
   }
   const chips=element('div');chips.className='lb-yt-chips';
   const query=url.searchParams.get('search_query');

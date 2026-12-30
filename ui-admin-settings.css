@@ -487,6 +487,24 @@ html body #browsePanel #browseReader .lb-yt-watch h2{color:var(--yt-fg)!importan
 #browseReader .lb-mp4-page{background:#0f0f0f;min-height:100%;display:grid;justify-items:center;align-content:center;gap:12px;padding:12px;color:white}
 #browseReader .lb-mp4-page video{display:block;width:min(100%,1200px);max-height:72vh;background:#000;border-radius:12px}
 
+/* Shorts keep one active player in the viewer. */
+#browseReader .lb-yt-grid:not(.results):has(>.lb-yt-reel-link):not(:has(>.lb-yt-card:not(.lb-yt-reel-link))){grid-template-columns:repeat(auto-fill,minmax(min(164px,45%),1fr))}
+#browseReader .lb-yt-reel-link .lb-yt-thumb{aspect-ratio:9/16}
+#browseReader .results .lb-yt-reel-link .lb-yt-thumb,#browseReader .lb-yt-watch .lb-yt-reel-link .lb-yt-thumb{aspect-ratio:16/9}
+#browseReader .lb-yt-watch.solo.lb-yt-reel{width:min(100%,490px);margin:6px auto 20px;padding-inline:8px}
+#browseReader .lb-yt-reel>div{position:relative}
+#browseReader .lb-yt-reel .lb-yt-player{width:min(100%,max(154px,calc((100dvh - 305px)*.5625)));aspect-ratio:9/16;margin-inline:auto;touch-action:pan-x pinch-zoom;position:relative}
+#browseReader .lb-yt-reel .lb-yt-player video{width:100%;height:100%;touch-action:pan-x pinch-zoom}
+#browseReader .lb-yt-reel .lb-yt-player>span{font-size:13px;text-align:center;padding:12px}
+#browseReader .lb-reel-nav{position:absolute;right:0;top:12px;display:grid;justify-items:center;gap:10px;z-index:1}
+#browseReader .lb-reel-nav a,#browseReader .lb-reel-nav span{background:#151515cb;border-radius:99px;color:white!important;display:grid;place-items:center}
+#browseReader .lb-reel-nav a{height:42px;width:42px;font:600 24px/1 system-ui}
+#browseReader .lb-reel-nav a[aria-disabled]{opacity:.4}
+#browseReader .lb-reel-nav span{font:600 11px system-ui;padding:5px 8px}
+html body #browsePanel #browseReader .lb-yt-reel h2{font-size:16px;margin:6px 0}
+#browseReader .lb-yt-reel .lb-yt-options a{margin-top:0;padding:7px 12px}
+#browseReader .lb-yt-reel .lb-media-source{margin-top:6px}
+
 /* Touch controls below the video, outside the embedded player. */
 #browseReader .lb-video-controls:not([hidden]){
  display:grid;grid-template-columns:42px 40px 40px minmax(40px,1fr) auto 40px;

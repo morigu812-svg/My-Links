@@ -1992,6 +1992,26 @@ function watchSessionExpiry(deadline, onExpired) {
     browseStatus.textContent='';
     setLoading(false);
     if(!route.catalog)return true;
+    if(route.feed){
+      currentTab.title='ショート – YouTube';
+      if(historyMove&&cached?.catalog===route.catalog){render(cached.items);return true}
+      // Public YouTube pages only. The landing page usually contains one
+      // reel; the Shorts hashtag supplies additional explicitly marked reels.
+      const pages=await Promise.all(['/shorts/','/hashtag/shorts/shorts'].map(async path=>{
+        const target=new URL(path+'?hl=ja&gl=JP','https://www.youtube.com');
+        try{
+          const response=await pageRequest(target,false,controller.signal);
+          if(stale()||typeof response.html!=='string')return [];
+          const base=new URL(response.base||target.href);
+          if(base.origin!==target.origin||!(base.pathname===path||youtubeRoute(base)?.short))return [];
+          return youtubeItems(response.html).filter(item=>item.short&&item.id);
+        }catch{return []}
+      }));
+      if(stale())return true;
+      const items=[...new Map(pages.flat().map(item=>[item.id,item])).values()];
+      if(items.length)currentTab.searchPage={catalog:route.catalog,items};
+      render(items);return true;
+    }
     if(historyMove&&cached?.catalog===route.catalog){
       render(cached.items,cached.fromWeb,'',cached.source);
     }else{

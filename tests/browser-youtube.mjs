@@ -19,6 +19,9 @@ for(const path of ['/watch?v=bad','/signin?next=abc','/feed/history','/embed/foo
 assert.equal(route(base+'/?si=ignored').catalog,base+'/');
 assert.equal(route(base+'/results?search_query=a%26b&token=ignore#ignored').catalog,base+'/results?search_query=a%26b');
 assert.equal(route(base+'/@NASA/videos?private=1').catalog,base+'/@NASA/videos');
+assert.deepEqual(route(base+'/shorts?si=drop'),{feed:true,catalog:base+'/shorts/'});
+assert.equal(route(base+'/shorts/'+id).short,true);
+assert.equal(route(base+'/watch?v='+id).short,undefined);
 const title='Test } " { <img src=x onerror=alert(1)>';
 const video={videoRenderer:{videoId:id,title:{runs:[{text:title}]},ownerText:{simpleText:'NASA'}}};
 const data={contents:{section:[video,video,{videoRenderer:{videoId:'javascript:bad',title:{simpleText:'bad'}}},
@@ -30,6 +33,8 @@ const data={contents:{section:[video,video,{videoRenderer:{videoId:'javascript:b
 for(const prefix of ['var ytInitialData = ','window["ytInitialData"]=']){
   const items=youtubeItems('<script>'+prefix+JSON.stringify(data)+';throw Error()</script>');
   assert.equal(items.length,5);
+  assert.equal(items[1].href,base+'/shorts/abcdefghijk');
+  assert.equal(items[1].short,true);
   assert.deepEqual(items[0],{href:base+'/watch?v='+id,title,id,author:'NASA'});
   assert.deepEqual(items.map(x=>x.title),[title,'Short','Live','Playlist','Channel']);
 }

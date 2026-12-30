@@ -329,7 +329,10 @@ function usableMedia(item) {
 function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
   const {muxed, video, audio, hls} = Ig(data);
   const height = item => {
-    if (Number(item.height) > 0) return Number(item.height);
+    // Portrait 720p is 720 x 1280. Match the shorter side.
+    if (Number(item.height) > 0) return Number(item.width)>0 ? Math.min(+item.width,+item.height) : +item.height;
+    const dimensions=String(item.resolution||'').match(/^(\d+)\s*[x×]\s*(\d+)$/i);
+    if(dimensions&&+dimensions[1]>0&&+dimensions[2]>0)return Math.min(+dimensions[1],+dimensions[2]);
     for (const value of [item.resolution, item.formatNote, item.qualityLabel, item.height]) {
       const match = String(value || "").trim().match(/^(?:\d+\s*[x×]\s*)?(\d+)(?:p(?:\d{2,3})?)?(?:\s+HDR)?$/i);
       if (match) return Number(match[1]);

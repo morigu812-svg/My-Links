@@ -109,6 +109,14 @@ const root = path.resolve(__dirname, '../..');
           await captureRequest(args);
           const target=new URL(args[0]);
           if(target.hostname==='www.youtube.com'){
+            if(target.pathname==='/shorts/'||target.pathname==='/hashtag/shorts/shorts'){
+              const reel=id=>({shortsLockupViewModel:{onTap:{innertubeCommand:{reelWatchEndpoint:{videoId:id}}},accessibilityText:'Clip '+id}});
+              const data=target.pathname==='/shorts/'?{
+                replacementEndpoint:{reelWatchEndpoint:{videoId:'abcdefghijk'}},
+                overlay:{videoTitleHeaderViewModel:{videoTitle:{content:'First'}}}
+              }:{contents:[reel('abcdefghijk'),{videoRenderer:{videoId:'11111111111',title:{simpleText:'Regular'}}},reel('12345678901')]};
+              return this.done({base:target.href,html:'var ytInitialData = '+JSON.stringify(data)+';'});
+            }
             const q=target.searchParams.get('search_query');
             const channelId='UCabcdefghijklmnopqrstuv';
             if(q==='channel-only'||target.pathname==='/channel/'+channelId+'/videos'){
@@ -456,6 +464,19 @@ const root = path.resolve(__dirname, '../..');
     await page.locator('.lb-yt-options a',{hasText:'Space'}).click();
     await page.waitForSelector('.lb-yt-channel-name');
     assert.equal(await page.innerText('.lb-yt-grid strong'),'Launch');
+    const beforeShorts=requests.length,previousStreams=streamCalls.length;
+    await page.locator('.lb-youtube nav a[href$="/shorts/"]').click();
+    await page.waitForSelector('.lb-reel-nav');
+    assert.equal(await page.innerText('.lb-reel-nav span'),'1 / 2');
+    assert.deepEqual(requests.slice(beforeShorts).map(([href])=>new URL(href).origin),Array(2).fill('https://www.youtube.com'));
+    await page.getByLabel('次のショート').click();
+    await page.getByText('Clip 12345678901',{exact:true}).waitFor();
+    assert.equal(await page.innerText('.lb-reel-nav span'),'2 / 2');
+    await page.getByLabel('前のショート').click();
+    await page.waitForSelector('.lb-reel-nav');
+    assert.equal(await page.innerText('.lb-reel-nav span'),'1 / 2');
+    assert.equal(streamCalls.length,previousStreams,'JS off preserves manual playback');
+    assert.equal(requests.length,beforeShorts+2,'Moving between reels uses the YouTube list');
     await page.click("#browseHome");
     await page.waitForSelector("#browseHomeQuery");
     await page.check('#runOnFetch');
