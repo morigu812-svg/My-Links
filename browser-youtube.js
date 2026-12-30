@@ -368,28 +368,19 @@ function playerControls(){
 // Share timing only, never video IDs or signed URLs. A reload must not
 // discard a Retry-After received by another player on this origin.
 const trafficKey='lb.mp4.traffic.v1';
-let traffic={until:0,stream:0,limitedAt:0,strikes:0};
-function readTraffic(){
+let retryUntil=0;
+function sharedRetryUntil(){
   try{
     const saved=JSON.parse(localStorage.getItem(trafficKey));
-    if(saved&&Object.keys(traffic).every(k=>Number.isFinite(saved[k])&&saved[k]>=0)){
-      for(const k of ['until','stream'])traffic[k]=Math.max(traffic[k],saved[k]);
-      if(saved.limitedAt>=traffic.limitedAt){
-        traffic.limitedAt=saved.limitedAt;traffic.strikes=saved.strikes;
-      }
-    }
+    if(Number.isFinite(saved?.until))retryUntil=Math.max(retryUntil,saved.until);
   }catch{}
-  return traffic;
+  return retryUntil;
 }
-function saveTraffic(){
-  try{localStorage.setItem(trafficKey,JSON.stringify(traffic))}catch{}
-}
-function deferRequests(ms){
-  traffic.until=Math.max(readTraffic().until,Date.now()+ms);
-  saveTraffic();
-}
-function streamGap(){
-  return Date.now()-traffic.limitedAt<120000?5000:2000;
+function rememberRetry(delay){
+  if(!delay)return;
+  retryUntil=Math.max(sharedRetryUntil(),Date.now()+delay);
+  // Keep the record readable by older tabs, without scheduling local gaps.
+  try{localStorage.setItem(trafficKey,JSON.stringify({until:retryUntil,stream:0,limitedAt:0,strikes:0}))}catch{}
 }
 function mp4Wait(ms,signal){
   return new Promise((resolve,reject)=>{
@@ -399,14 +390,14 @@ function mp4Wait(ms,signal){
     if(signal.aborted)abort();
   });
 }
-function mp4RetryDelay(response,payload,fallback){
+function mp4RetryDelay(response,payload){
   const delays=[];
   for(const value of [response.headers.get('Retry-After'),payload?.retryAfter]){
     if(value==null||!String(value).trim())continue;
     const ms=Number.isFinite(+value)?Number(value)*1000:Date.parse(value)-Date.now();
     if(Number.isFinite(ms)&&ms>=0)delays.push(ms);
   }
-  return delays.length?Math.max(1000,...delays):fallback;
+  return delays.length?Math.max(...delays):null;
 }
 function mp4Transport(signal,onStatus,client){
   const preparing=!onStatus;
@@ -423,8 +414,7 @@ function mp4Transport(signal,onStatus,client){
     const stream=endpoint.pathname.startsWith('/api/stream/');
     while(!signal.aborted){
       while(true){
-        const state=readTraffic();
-        const wait=Math.max(state.until,stream?state.stream:0)-Date.now();
+        const wait=sharedRetryUntil()-Date.now();
         if(wait<=0)break;
         if(wait>60000)throw Error('RATE_LIMITED');
         if(wait>500)onStatus?.('約'+Math.ceil(wait/1000)+'秒後に配信情報を取得します。');
@@ -434,8 +424,6 @@ function mp4Transport(signal,onStatus,client){
       // Another tab may have renewed the session during Retry-After.
       // Re-read it only after the shared cooldown and before the retry.
       if(stream&&limits>0)url=client.currentStreamUrl(url);
-      if(stream)traffic.stream=Date.now()+streamGap();
-      deferRequests(300);
       onStatus?.('MP4を読み込んでいます…');
       let res,payload;
       const request=new AbortController();
@@ -453,7 +441,6 @@ function mp4Transport(signal,onStatus,client){
       }catch(e){
         if(preparing||signal.aborted||request.signal.aborted||temporary++>=1)throw e;
         onStatus('配信元の応答が途切れたため、再接続しています…');
-        await mp4Wait(1000,signal);
         continue;
       }finally{
         clearTimeout(deadline);clearTimeout(progress);
@@ -465,23 +452,13 @@ function mp4Transport(signal,onStatus,client){
         const limited=res.status===429||payload?.code==='RATE_LIMITED';
         const transient=res.status===408||res.status>=500||(res.ok&&!payload);
         if(limited||transient){
-          const now=Date.now();
-          readTraffic();
-          if(limited){
-            traffic.strikes=now-traffic.limitedAt<120000?Math.min(4,traffic.strikes+1):1;
-            traffic.limitedAt=now;
-          }
-          const fallback=limited?Math.min(60000,8000*2**(traffic.strikes-1)):2000;
-          deferRequests(mp4RetryDelay(res,payload,fallback));
+          const delay=mp4RetryDelay(res,payload);
+          // An unspecified 429 is not permission to retry immediately.
+          if(limited&&delay===null)throw Error('RATE_LIMITED');
+          rememberRetry(delay);
           if(preparing||(limited?limits++>=2:temporary++>=1))throw Error(limited?'RATE_LIMITED':'TEMPORARY');
           continue;
         }
-      }
-      // Allow the service to settle after a new verification. Time already
-      // spent browsing counts toward this interval.
-      if(res.ok&&endpoint.pathname==='/api/__guard/verify'&&payload?.ok){
-        traffic.stream=Math.max(readTraffic().stream,Date.now()+5000);
-        saveTraffic();
       }
       return {ok:res.ok,status:res.status,payload};
     }
@@ -490,17 +467,18 @@ function mp4Transport(signal,onStatus,client){
 }
 
 const mp4Client=()=>import('./browser-mp4-client.js?v=9');
-let preparingSession,prepareAfter=0;
+let preparingSession;
+const failedWarmups=new WeakSet();
 // Only the connection is shared across views. No search terms or video IDs
 // are sent during setup. A failed warmup leaves the normal request path intact.
-function prepareSession(client){
+function prepareSession(client,files){
   if(preparingSession)return preparingSession;
-  if(Date.now()<prepareAfter||Date.now()+500<readTraffic().until)return;
+  if(failedWarmups.has(files)||Date.now()<sharedRetryUntil())return;
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),30000);
   const {signal}=controller;
   preparingSession=client.preparePlayback({send:mp4Transport(signal),signal})
-    .catch(()=>{prepareAfter=Date.now()+60000})
+    .catch(()=>{failedWarmups.add(files)})
     .finally(()=>{clearTimeout(timer);preparingSession=null});
   return preparingSession;
 }
@@ -1010,7 +988,7 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
   toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(!view.classList.toggle('compact')));
   if(route.frame)return {view,suspend:watchPage(body,route,runScript,signal,items,url,files)};
   if(runScript&&route.catalog&&!navigator.connection?.saveData){
-    mp4Client().then(client=>{if(!signal.aborted)return prepareSession(client)}).catch(()=>{});
+    mp4Client().then(client=>{if(!signal.aborted)return prepareSession(client,files)}).catch(()=>{});
   }
   if(route.feed){
     const status=element('p','ショートを読み込んでいます…');
