@@ -418,8 +418,24 @@ const root = path.resolve(__dirname, '../..');
     await Promise.race([catalogStarted,page.waitForTimeout(3000)]);
     assert.equal(await mode.inputValue(),'720p');
     await mode.selectOption('360p');
+    // Observe only the read time, never the session value.
+    await page.evaluate(()=>{
+      const read=Storage.prototype.getItem;
+      window.sessionReads=[];
+      window.restoreRead=()=>{Storage.prototype.getItem=read};
+      Storage.prototype.getItem=function(key){
+        if(key==='siatube.guard.session.v1')window.sessionReads.push(performance.now());
+        return read.call(this,key);
+      };
+      window.beforeLimit=performance.now();
+    });
     releaseCatalog();
     await retry.waitFor({timeout:16000});
+    const reread=await page.evaluate(()=>{
+      window.restoreRead();
+      return window.sessionReads[0]-window.beforeLimit;
+    });
+    assert.ok(reread>=950&&reread<streamTimes[2]-retryStarted-1000,'Read the saved session after cooldown, before the catalog refresh');
     assert.ok(streamTimes[1]-retryStarted>=950,'Respect Retry-After before sending a second request');
     assert.ok(streamTimes[2]-streamTimes[1]>=4800,'Slow down subsequent refreshes after a 429');
     assert.deepEqual(streamCalls,Array(3).fill(['https://siatube.com/api/stream/M7lc1UVf-VE',undefined,undefined]));

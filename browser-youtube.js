@@ -408,7 +408,7 @@ function mp4RetryDelay(response,payload,fallback){
   }
   return delays.length?Math.max(1000,...delays):fallback;
 }
-function mp4Transport(signal,onStatus){
+function mp4Transport(signal,onStatus,client){
   const preparing=!onStatus;
   let limits=0,temporary=0;
   // Serialize individual service calls across tabs. Release the lock
@@ -431,6 +431,9 @@ function mp4Transport(signal,onStatus){
         await mp4Wait(wait,signal);
       }
       if(signal.aborted)break;
+      // Another tab may have renewed the session during Retry-After.
+      // Re-read it only after the shared cooldown and before the retry.
+      if(stream&&limits>0)url=client.currentStreamUrl(url);
       if(stream)traffic.stream=Date.now()+streamGap();
       deferRequests(300);
       onStatus?.('MP4を読み込んでいます…');
@@ -486,7 +489,7 @@ function mp4Transport(signal,onStatus){
   };
 }
 
-const mp4Client=()=>import('./browser-mp4-client.js?v=8');
+const mp4Client=()=>import('./browser-mp4-client.js?v=9');
 let preparingSession,prepareAfter=0;
 // Only the connection is shared across views. No search terms or video IDs
 // are sent during setup. A failed warmup leaves the normal request path intact.
@@ -507,7 +510,7 @@ async function mp4Streams(client,id,signal,onStatus){
   // Direct links and manual loads can go straight to the normal client.
   if(preparingSession)await preparingSession;
   if(signal.aborted)throw signal.reason;
-  const send=mp4Transport(signal,onStatus);
+  const send=mp4Transport(signal,onStatus,client);
   const {ok,payload}=await client.requestStream(endpoint,{send,signal});
   if(!ok||payload?.error||payload?.unavailable||(!payload?.streams&&!payload?.m3u8?.list?.length)||(payload.id&&payload.id!==id))throw Error('No stream');
   return payload;
