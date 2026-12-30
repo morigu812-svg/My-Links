@@ -640,7 +640,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
     note.textContent='';
     holder.append(loading);
     const attempted=new Set(),badTracks=new Set();
-    let stalls=0,rescue=false;
+    let stalls=0,rescue=false,alternate=null;
     // Reuse the elements the user started when swapping a stalled URL.
     // WebKit can require another tap for newly created media elements.
     const tracks={video:element('video'),audio:element('audio')};
@@ -676,7 +676,8 @@ function watchPage(body,route,runScript,signal,items,url,files){
       const usable=item=>!attempted.has(key(item))&&!badTracks.has(item.url)&&!badTracks.has(item.audioUrl);
       async function next(){
         if(active.aborted)return;
-        let choice=choices.find(usable);
+        let choice=alternate&&usable(alternate)?alternate:choices.find(usable);
+        alternate=null;
         // Avoid a second catalog request when the current catalog already
         // contains a combined stream. Respect explicit quality selections.
         if(attempted.size&&!manualQuality&&quality==='720p'&&!rescue&&(!choice||stalls>=2)){
@@ -724,6 +725,21 @@ function watchPage(body,route,runScript,signal,items,url,files){
           // Both elements can fail in the same turn before the second error event.
           for(const media of holder.querySelectorAll('video,audio')){
             if(media.error)badTracks.add(media.tagName==='AUDIO'?choice.audioUrl:choice.url);
+          }
+          // An idle pair can have two missing tracks. Avoid reusing the
+          // same stalled audio with every HD variant. If only one side
+          // has data, retain that side and prefer a new partner for it.
+          if(reason?.stalled&&choice.audioUrl){
+            const missingVideo=tracks.video.readyState===0;
+            const missingAudio=tracks.audio.readyState===0;
+            if(missingVideo&&missingAudio){
+              alternate=choices.find(item=>usable(item)&&item.height===choice.height&&
+                item.url!==choice.url&&item.audioUrl&&item.audioUrl!==choice.audioUrl);
+              if(alternate)badTracks.add(choice.audioUrl);
+            }else if(missingVideo||missingAudio){
+              alternate=choices.find(item=>usable(item)&&item.height===choice.height&&
+                (missingAudio?item.url===choice.url:item.audioUrl===choice.audioUrl));
+            }
           }
           if(reason?.target?.error||reason?.stalled){
             badTracks.add(reason.target.tagName==='AUDIO'?choice.audioUrl:choice.url);
@@ -810,7 +826,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
     }
     video.muted=!!muted;
     video.setAttribute('aria-label','LINK BASE MP4');
-    let binding,timeout,interruptions=0;
+    let binding,timeout,interruptions=0,started=false;
     const media=audio?[video,audio]:[video];
     const stopWatch=()=>{clearInterval(timeout);timeout=null};
     // Only advancing playback counts. A healthy audio download cannot keep a
@@ -823,13 +839,21 @@ function watchPage(body,route,runScript,signal,items,url,files){
         if(active.aborted||video.ended||audio?.ended)return stopWatch();
         for(const clock of clocks){
           const el=clock.el;
-          if(document.hidden||el.currentTime!==clock.time){
+          if(document.hidden||(el.readyState>=2&&el.currentTime!==clock.time)){
             clock.time=el.currentTime;clock.since=now;
           }
         }
-        const stuck=clocks.filter(c=>now-c.since>=8000)
+        // No metadata from either side is a different failure from
+        // buffering during playback. Bound it from the tap, even if the
+        // browser emits progress events or adjusts its clock while empty.
+        const missing=media.filter(el=>el.readyState===0);
+        const limit=!started&&missing.length===media.length?4000:8000;
+        if(!started&&!document.hidden&&now-clocks[0].since>=1000&&missing.length){
+          note.textContent=label+' ・ '+(missing.length===2?'映像と音声':missing[0]===audio?'音声':'映像')+'を読み込み中';
+        }
+        const stuck=clocks.filter(c=>now-c.since>=limit)
           .sort((a,b)=>a.el.readyState-b.el.readyState)[0];
-        if(stuck)failed({target:stuck.el,stalled:true});
+        if(stuck)failed({target:missing[0]||stuck.el,stalled:true});
       },1000);
     };
     const ready=()=>{
@@ -902,6 +926,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
     // Metadata alone is not proof of a working pair. Cache after both clocks move.
     const confirm=()=>{
       if(!onReady||media.some(el=>el.paused||el.readyState<2||el.currentTime<=start))return;
+      started=true;note.textContent=label;
       onReady();onReady=null;
     };
     if(onReady)for(const el of media)el.addEventListener('timeupdate',confirm,{signal:active});

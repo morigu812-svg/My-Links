@@ -373,7 +373,10 @@ const root = path.resolve(__dirname, '../..');
             ext:'mp4',streamUrl:'https://media.googlevideo.com/'+name})):[])
         ],audioByLanguage:{
           ja:{streams:[{mediaType:'audio_only',ext:'m4a',streamUrl:'https://media.googlevideo.com/stale?expire=1'}]},
-          en:{streams:[{mediaType:'audio_only',ext:'m4a',streamUrl:'https://media.googlevideo.com/audio'}]}
+          en:{streams:[
+            {mediaType:'audio_only',ext:'m4a',streamUrl:'https://media.googlevideo.com/audio'},
+            ...(streamCalls.length===7?[{mediaType:'audio_only',ext:'m4a',streamUrl:'https://media.googlevideo.com/audio2'}]:[])
+          ]}
         }}}});
     });
     await page.route('https://*.googlevideo.com/**',async route=>{
@@ -535,6 +538,7 @@ const root = path.resolve(__dirname, '../..');
     const stuckURL=/^https:\/\/media\.googlevideo\.com\/(hd1|audio)$/;
     await page.route(stuckURL,hang);
     const nextHD=page.waitForRequest('https://media.googlevideo.com/hd2',{timeout:22000});
+    const nextAudio=page.waitForRequest('https://media.googlevideo.com/audio2',{timeout:22000});
     await retry.click();
     await page.getByRole('button',{name:'動画を再生',exact:true}).click();
     await page.evaluate(()=>{
@@ -555,7 +559,7 @@ const root = path.resolve(__dirname, '../..');
       const el=document.querySelector('.lb-yt-player audio');
       const timer=setInterval(()=>el.isConnected?el.dispatchEvent(new Event('progress')):clearInterval(timer),250);
     });
-    await nextHD;
+    await Promise.all([nextHD,nextAudio]);
     assert.equal(await page.evaluate(()=>window.reusedTracks),true,'Retain the media elements started by the tap');
     await page.unroute(stuckURL,hang);
     await Promise.all(held.map(r=>r.abort().catch(()=>{})));
