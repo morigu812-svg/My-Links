@@ -237,7 +237,32 @@ function playerControls(){
 
 // The stream endpoint may return an empty 429 or an HTML 503. Preserve HTTP
 // status even when there's no JSON. Share the service's cooldown across players.
-let nextMp4Request=0;
+// Share timing only, never video IDs or signed URLs. A reload must not
+// discard a Retry-After received by another player on this origin.
+const trafficKey='lb.mp4.traffic.v1';
+let traffic={until:0,stream:0,limitedAt:0,strikes:0};
+function readTraffic(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(trafficKey));
+    if(saved&&Object.keys(traffic).every(k=>Number.isFinite(saved[k])&&saved[k]>=0)){
+      for(const k of ['until','stream'])traffic[k]=Math.max(traffic[k],saved[k]);
+      if(saved.limitedAt>=traffic.limitedAt){
+        traffic.limitedAt=saved.limitedAt;traffic.strikes=saved.strikes;
+      }
+    }
+  }catch{}
+  return traffic;
+}
+function saveTraffic(){
+  try{localStorage.setItem(trafficKey,JSON.stringify(traffic))}catch{}
+}
+function deferRequests(ms){
+  traffic.until=Math.max(readTraffic().until,Date.now()+ms);
+  saveTraffic();
+}
+function streamGap(){
+  return Date.now()-traffic.limitedAt<120000?5000:2000;
+}
 function mp4Wait(ms,signal){
   return new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},ms);
@@ -258,17 +283,28 @@ function mp4RetryDelay(response,payload,fallback){
 function mp4Transport(signal,onStatus){
   const preparing=!onStatus;
   let limits=0,temporary=0;
-  return async function send(url){
-    if(new URL(url).origin!=='https://siatube.com')throw Error('Invalid stream request');
+  // Serialize individual service calls across tabs. Release the lock
+  // before the client performs any subsequent authentication step.
+  return function send(url){
+    if(!navigator.locks?.request)return transmit(url);
+    return navigator.locks.request('lb.mp4.traffic',{signal},()=>transmit(url));
+  };
+  async function transmit(url){
+    const endpoint=new URL(url);
+    if(endpoint.origin!=='https://siatube.com')throw Error('Invalid stream request');
+    const stream=endpoint.pathname.startsWith('/api/stream/');
     while(!signal.aborted){
-      while(nextMp4Request>Date.now()){
-        const wait=nextMp4Request-Date.now();
+      while(true){
+        const state=readTraffic();
+        const wait=Math.max(state.until,stream?state.stream:0)-Date.now();
+        if(wait<=0)break;
         if(wait>60000)throw Error('RATE_LIMITED');
-        if(wait>500)onStatus?.('配信元の応答を待っています。約'+Math.ceil(wait/1000)+'秒後に再試行します。');
+        if(wait>500)onStatus?.('約'+Math.ceil(wait/1000)+'秒後に配信情報を取得します。');
         await mp4Wait(wait,signal);
       }
       if(signal.aborted)break;
-      nextMp4Request=Date.now()+300;
+      if(stream)traffic.stream=Date.now()+streamGap();
+      deferRequests(300);
       onStatus?.('MP4を読み込んでいます…');
       let res,payload;
       const request=new AbortController();
@@ -295,11 +331,23 @@ function mp4Transport(signal,onStatus){
         const limited=res.status===429||payload?.code==='RATE_LIMITED';
         const transient=res.status===408||res.status>=500||(res.ok&&!payload);
         if(limited||transient){
-          const delay=mp4RetryDelay(res,payload,limited?5000*2**limits:2000);
-          nextMp4Request=Math.max(nextMp4Request,Date.now()+delay);
+          const now=Date.now();
+          readTraffic();
+          if(limited){
+            traffic.strikes=now-traffic.limitedAt<120000?Math.min(4,traffic.strikes+1):1;
+            traffic.limitedAt=now;
+          }
+          const fallback=limited?Math.min(60000,8000*2**(traffic.strikes-1)):2000;
+          deferRequests(mp4RetryDelay(res,payload,fallback));
           if(preparing||(limited?limits++>=2:temporary++>=1))throw Error(limited?'RATE_LIMITED':'TEMPORARY');
           continue;
         }
+      }
+      // Allow the service to settle after a new verification. Time already
+      // spent browsing counts toward this interval.
+      if(res.ok&&endpoint.pathname==='/api/__guard/verify'&&payload?.ok){
+        traffic.stream=Math.max(readTraffic().stream,Date.now()+5000);
+        saveTraffic();
       }
       return {ok:res.ok,status:res.status,payload};
     }
@@ -313,7 +361,7 @@ let preparingSession,prepareAfter=0;
 // are sent during setup. A failed warmup leaves the normal request path intact.
 function prepareSession(client){
   if(preparingSession)return preparingSession;
-  if(Date.now()<prepareAfter||Date.now()+500<nextMp4Request)return;
+  if(Date.now()<prepareAfter||Date.now()+500<readTraffic().until)return;
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),30000);
   const {signal}=controller;
@@ -334,19 +382,20 @@ async function mp4Streams(client,id,signal,onStatus){
   return payload;
 }
 
-// Retain only the last playable catalog per browsing tab, never on disk.
-// Reopening a video still runs selection to discard expired media URLs.
+// Keep a bounded history of usable catalogs in this tab, never on disk.
+// Every reuse rechecks media URL expiry through the normal selector.
 const recentPlayback=new WeakMap(),catalogLifetime=120000;
 function rememberPlayback(files,id,catalog,obtained){
   const remaining=obtained+catalogLifetime-Date.now();
   if(remaining<=0)return;
-  const previous=recentPlayback.get(files);
-  if(previous?.catalog===catalog)return;
-  clearTimeout(previous?.timer);
-  const timer=setTimeout(()=>{
-    if(recentPlayback.get(files)?.timer===timer)recentPlayback.delete(files);
-  },remaining);
-  recentPlayback.set(files,{id,catalog,obtained,timer});
+  let entries=recentPlayback.get(files);
+  if(!entries)recentPlayback.set(files,entries=new Map());
+  if(entries.get(id)?.catalog===catalog)return;
+  entries.delete(id);
+  if(entries.size>=6)entries.delete(entries.keys().next().value);
+  const entry={catalog,obtained};
+  entries.set(id,entry);
+  setTimeout(()=>{if(entries.get(id)===entry)entries.delete(id)},remaining);
 }
 
 function watchPage(body,route,runScript,signal,items,url,files){
@@ -400,7 +449,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
       loading.textContent=pending.message;
       return pending.promise;
     }
-    if(recentPlayback.get(files)?.id===id)recentPlayback.delete(files);
+    recentPlayback.get(files)?.delete(id);
     const controller=new AbortController();
     const job=pending={controller,loading,message:loading.textContent};
     const timer=setTimeout(()=>controller.abort(),120000);
@@ -436,8 +485,8 @@ function watchPage(body,route,runScript,signal,items,url,files){
       if(active.aborted)return;
       const select=data=>client.selectMp4PlaybackCandidates(data,quality,'ja');
       const retry=failedQualities.has(quality);
-      const recent=recentPlayback.get(files);
-      if(!catalog&&recent?.id===id)({catalog,obtained}=recent);
+      const recent=recentPlayback.get(files)?.get(id);
+      if(!catalog&&recent)({catalog,obtained}=recent);
       const cached=catalog&&!retry&&Date.now()-obtained<catalogLifetime;
       let choices=cached?select(catalog):[];
       // A user retry or an explicit refresh for missing HD already requests
@@ -487,7 +536,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
             const native=choices.find(item=>item.nativeHls&&usable(item));
             if(native)choices=choices.slice(choices.indexOf(native));
           }
-          if(recentPlayback.get(files)?.catalog===catalog)recentPlayback.delete(files);
+          if(recentPlayback.get(files)?.get(id)?.catalog===catalog)recentPlayback.get(files).delete(id);
           // Reusing a broken video with another audio track (or vice versa)
           // cannot repair that URL. Retain the healthy track for other pairs.
           if(reason?.target?.error||reason?.stalled){
