@@ -467,7 +467,7 @@ function mp4Transport(signal,onStatus,client){
   };
 }
 
-const mp4Client=()=>import('./browser-mp4-client.js?v=10');
+const mp4Client=()=>import('./browser-mp4-client.js?v=11');
 let preparingSession;
 const failedWarmups=new WeakSet();
 // Only the connection is shared across views. No search terms or video IDs
@@ -629,7 +629,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   }
   // A quality change replaces the player, not the in-flight request for this ID.
   // Leaving the page, suspending it or choosing a local file cancels both.
-  let playbackClient,catalog,obtained=0,pending;
+  let playbackClient,catalog,obtained=0,pending,playRequested=false;
   const failedQualities=new Set();
   function requestCatalog(client,loading){
     if(pending){
@@ -663,6 +663,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   }
   async function stream(position,resume=false,muted=false){
     if(signal.aborted)return;
+    playRequested=resume;
     disconnect(true);
     session=new AbortController();
     const active=session.signal,quality=mode.value;
@@ -717,13 +718,13 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         alternate=null;
         // Avoid a second catalog request when the current catalog already
         // contains a combined stream. Respect explicit quality selections.
-        if(!manualQuality&&quality==='720p'&&!rescue&&(!choice||stalls>=2)){
+        if(!manualQuality&&quality==='720p'&&!rescue&&(!choice||stalls>=3)){
           const lower=client.selectMp4PlaybackCandidates(catalog,'360p','ja').filter(usable);
           if(lower.length){
             choice=lower[0];choices=lower;rescue=true;mode.value='auto';
           }
         }
-        if(stalls>=3){
+        if(stalls>=3&&(!rescue||!choice)){
           playbackError('映像または音声の読み込みが止まりました。別の画質をお試しください。');
           return;
         }
@@ -746,6 +747,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
           return;
         }
         attempted.add(key(choice));
+        let progressed=false;
         const attempt=new AbortController();
         const cancel=()=>attempt.abort();
         active.addEventListener('abort',cancel,{once:true});
@@ -784,7 +786,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
           }
           const video=holder.querySelector('video');
           if(video){
-            if(video.currentTime>0)position=video.currentTime;
+            if(progressed&&video.currentTime>0)position=video.currentTime;
             muted=video.muted;
           }
           active.removeEventListener('abort',cancel);
@@ -799,9 +801,9 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
             canReplace:bad=>choices.some(c=>usable(c)&&c.url!==bad&&c.audioUrl!==bad),
             active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
             pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted,
-            intent:playing=>{resume=playing},
+            intent:playing=>{playRequested=resume=playing},
             onReady:()=>{
-              stalls=0;
+              progressed=true;stalls=0;
               if(catalog)rememberPlayback(files,id,catalog,obtained,choice,badTracks);
             }});
         }catch{failed()}
@@ -811,7 +813,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   }
   function selectMode(){
     const current=holder.querySelector('video');
-    stream(current?.currentTime,!!current&&!current.paused&&!current.ended,!!current?.muted);
+    stream(current?.currentTime,current?!current.ended&&(playRequested||!current.paused):playRequested,!!current?.muted);
   }
   let manualQuality=false;
   mode.onchange=()=>{manualQuality=true;selectMode()};
@@ -1002,6 +1004,9 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     // Metadata alone is not proof of a working pair. Cache after both clocks move.
     const confirm=()=>{
       if(!onReady||media.some(el=>el.paused||el.readyState<2||el.currentTime<=start))return;
+      if(hd&&video.videoWidth&&video.videoHeight&&Math.min(video.videoWidth,video.videoHeight)<720&&Math.max(video.videoWidth,video.videoHeight)<1280){
+        failed({badTrack:url});return;
+      }
       started=true;note.textContent=label;
       onReady();onReady=null;
     };

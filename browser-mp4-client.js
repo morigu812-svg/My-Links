@@ -384,13 +384,14 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
   function append(n) {
     for (const item of joined.filter(item => height(item) === n)) candidates.push({...item,height:n});
     const canPlayHls = n === 720 && probe && probe.canPlayType("application/vnd.apple.mpegurl");
-    for (const track of videos.filter(item => height(item) === n).slice(0,3)) {
-      for (const audio of audios.slice(0,2)) {
+    const hdTracks=videos.filter(item => height(item) === n);
+    const sounds=audios.filter((item,index,list)=>list.findIndex(other=>other.url===item.url)===index);
+    for (const track of hdTracks) {
+      for (const audio of sounds) {
         if (track.url !== audio.url) candidates.push({...track,audioUrl:audio.url,height:n});
       }
     }
-    // Some iPhones only allow one active media element. Keep a single native
-    // 720p stream as a last resort when both MP4 tracks cannot play together.
+    // Keep native HLS as a fallback after MP4.
     if (canPlayHls) {
       const seen = new Set();
       for (const item of [...muxed,...hls,...video].sort((a,b) => Number(b.hasAudio)-Number(a.hasAudio))) {
@@ -404,6 +405,15 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
         if (item.hasAudio) candidates.push({...item, nativeHls:true, height:n});
         else if (item.hasVideo && audios.length)
           candidates.push({...item, audioUrl:audios[0].url, nativeHls:true, height:n});
+      }
+    }
+    if(n===720){
+      // A muxed MP4 can supply the audio element when standalone audio is unavailable.
+      // Its lower-resolution picture is never rendered.
+      const sound=joined.filter(item=>height(item)>0&&height(item)<720)
+        .sort((a,b)=>height(a)-height(b))[0];
+      if(sound)for(const track of hdTracks){
+        if(track.url!==sound.url)candidates.push({...track,audioUrl:sound.url,height:n,muxedAudio:true});
       }
     }
   }
