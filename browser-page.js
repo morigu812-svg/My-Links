@@ -201,17 +201,26 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
   let current=site.href;
   const isSrcdoc=value=>value==='about:srcdoc'||value===location;
   const resolve=value=>isSrcdoc(value)?current:value;
+  // Routers often construct a base from location.origin inside an opaque frame.
+  // Only normalize the base argument. Keep the real origin and network policy intact.
+  function resolveBase(value){
+    if(typeof value==='string'){
+      if(value==='null'||value==='null/')return site.origin+'/';
+      if(/^about:srcdoc[?#]/.test(value))return current;
+    }
+    return resolve(value);
+  }
   // Libraries use new URL(relative, location.href) instead of document.baseURI.
   // Leave actual origin checks, fetch, and the Location object to the browser.
   window.URL=class URL extends NativeURL{
     constructor(value,relativeTo){
-      super(resolve(value),resolve(relativeTo));
+      super(resolve(value),resolveBase(relativeTo));
     }
   };
 
   for(const method of ['canParse','parse']){
     if(typeof NativeURL[method]==='function')Object.defineProperty(window.URL,method,{
-      configurable:true,writable:true,value:(value,relativeTo)=>NativeURL[method](resolve(value),resolve(relativeTo))
+      configurable:true,writable:true,value:(value,relativeTo)=>NativeURL[method](resolve(value),resolveBase(relativeTo))
     });
   }
   function visible(el){
