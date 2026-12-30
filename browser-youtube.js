@@ -371,7 +371,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
   const remove=element('button','動画のMP4に戻す'),note=element('span');
   const mode=element('select');
   mode.setAttribute('aria-label','再生方式と画質');
-  for(const [value,text] of [['360p','MP4 360p'],['720p','MP4 720p'],['auto','MP4 自動']]){
+  for(const [value,text] of [['720p','MP4 720p'],['360p','MP4 360p'],['auto','MP4 自動']]){
     mode.add(new Option(text,value));
   }
   mode.style.cssText='width:auto;max-width:100%;height:36px;padding:0 10px;border:0;border-radius:18px;background:var(--yt-chip);color:var(--yt-fg);font:600 13px system-ui';
