@@ -749,6 +749,7 @@ function watchSessionExpiry(deadline, onExpired) {
   // Keep the workspace tied to the current administrator session. Never
   // persist visited URLs, authentication tokens, or cached HTML in storage.
   const siteScripts=new Map();
+  let videoLibrary={};
   const tabs=[],closedTabs=[],bookmarks=[],readingList=[],visits=[],downloads=[];
   let engineChoice='Yahoo! JAPAN',speech=null;
   const shelf=$('browseShelf'),sheet=$('browseSheet'),sheetTitle=$('browseSheetTitle');
@@ -810,6 +811,7 @@ function watchSessionExpiry(deadline, onExpired) {
   shelf.onclick=e=>{if(e.target===shelf)hideSheet();};
   $('browseDone').onclick=hideSheet;
   function clearWorkspace(){
+    videoLibrary={};
     hideSheet();
     for(const list of [tabs,closedTabs,bookmarks,readingList,visits,downloads])list.length=0;
     engineChoice='Yahoo! JAPAN';siteScripts.clear();closeSplit();
@@ -1094,6 +1096,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const line=node('label','検索エンジン','lb-scale');line.append(select);
     sheet.append(line,tool('履歴と一時キャッシュを消去',()=>{
       visits.length=closedTabs.length=0;
+      videoLibrary.clearHistory?.();
       for(const tab of tabs){
         tab.recent.clear();tab.styles=null;tab.searchPage=null;
         tab.history=[tab.history[tab.position]];tab.position=0;
@@ -2603,7 +2606,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
   async function showYouTube(url,controller,runScript,historyMove){
-    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems,youtubeCollection}=await import('./browser-youtube.js?v=11');
+    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems,youtubeCollection}=await import('./browser-youtube.js?v=12');
     const route=youtubeRoute(url);
     if(!route)return false;
     const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -2612,7 +2615,13 @@ function watchSessionExpiry(deadline, onExpired) {
     const form=searchForm(url,youtubeSearch);
     form.querySelector('label').textContent='YouTubeで検索';
     const cached=currentTab.searchPage;
-    const {view,render,searchingWeb,suspend}=youtubeView(url,route,form,runScript,controller.signal,cached?.catalog?cached.items:[],currentTab.mediaFiles??=new Map());
+    const tab=currentTab;
+    const extra={
+      library:tab.privateMode?(tab.privateLibrary??={}):videoLibrary,
+      privateMode:tab.privateMode, tab:tab.videoTools??={},
+      go:target=>{if(!stale()&&currentTab===tab&&youtubeRoute(target))readWebsite(target)}
+    };
+    const {view,render,searchingWeb,suspend}=youtubeView(url,route,form,runScript,controller.signal,cached?.catalog?cached.items:[],currentTab.mediaFiles??=new Map(),extra);
     suspendPlayer=suspend;
     const wrap=document.createElement('div');
     wrap.append(view);

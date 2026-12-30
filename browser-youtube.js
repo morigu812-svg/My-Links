@@ -119,7 +119,8 @@ export function youtubeItems(html){
       const href=site+(short?'/shorts/':'/watch?v=')+id;
       const duration=label(video?.lengthText);
       const metaText=[label(video?.shortViewCountText)||label(video?.viewCountText),label(video?.publishedTimeText)].filter(Boolean).join(' • ')||texts.map(label).filter(t=>t&&t!==author).join(' • ');
-      if(!items.has(href))items.set(href,{href,id,title,author,...(short&&{short}),...(channelUrl&&{channelUrl}),...(duration&&{duration}),...(metaText&&{meta:metaText})});
+      const shortCount=short&&label(model?.overlayMetadata?.secondaryText);
+      if(!items.has(href))items.set(href,{href,id,title,author,...(shortCount&&{shortCount}),...(short&&{short}),...(channelUrl&&{channelUrl}),...(duration&&{duration}),...(metaText&&{meta:metaText})});
       return;
     }
     const channel=node.channelRenderer,playlist=node.playlistRenderer||node.gridPlaylistRenderer;
@@ -553,10 +554,12 @@ function shortNavigation(body,holder,items,id,signal){
   holder.tabIndex=0;
 }
 
-function watchPage(body,route,runScript,signal,items,url,files){
+function watchPage(body,route,runScript,signal,items,url,files,extra){
   const main=element('div'),side=element('div'),holder=element('div'),status=element('a');
   body.classList.add('lb-yt-watch');side.className='lb-yt-grid';
-  const item=items.find(x=>x.id===route.id);
+  const queued=extra&&extra.tab.pending?.id===route.id?extra.tab.pending:null;
+  const item=items.find(x=>x.id===route.id)||queued;
+  if(extra)delete extra.tab.pending;
   const load=element('button','MP4を読み込む');
   load.type='button';load.className='primary';
   holder.className='lb-yt-player';
@@ -972,21 +975,38 @@ function watchPage(body,route,runScript,signal,items,url,files){
       },{signal:active});
       video.addEventListener('ratechange',()=>{if(!binding?.wantsPlay)binding?.setPlaybackRate(video.playbackRate)},{signal:active});
     }else video.src=url;
+    if(extra){
+      extra.setSpeed=value=>{if(!active.aborted){if(binding)binding.setPlaybackRate(value);else video.playbackRate=value}};
+      if(extra.tab.speed)extra.setSpeed(extra.tab.speed);
+    }
     if(resume)begin();
   }
 
+  if(extra){
+    extra.media=()=>({catalog,download:catalog&&playbackClient?.selectMp4PlaybackCandidates(catalog,'auto','ja'),
+      local:files.get(id)});
+    extra.startLocal=file=>{if(!signal.aborted&&!files.has(id)){files.set(id,file);startFile(file)}};
+    extra.player={route,item,items,url,main,holder,controls,actions};
+    queueMicrotask(()=>extra.refresh?.());
+  }
+  if(extra&&extra.tab.openLocal===id){
+    delete extra.tab.openLocal;
+    const saved=extra.library.saved?.get(id);
+    if(saved&&!files.has(id))files.set(id,saved.file);
+  }
   const hasFile=()=>source.parentElement===main&&files.has(id);
   const suspend=()=>{
+    extra?.close?.();
     disconnect();catalog=null;
     load.textContent=hasFile()?'端末のMP4を読み込む':'MP4を読み込む';
     holder.append(load);
   };
   load.onclick=()=>hasFile()?startFile(files.get(id)):selectMode();
-  if(hasFile())startFile(files.get(id));else if(runScript&&id){if(route.short)stream(0,true,true);else selectMode()}else suspend();
+  if(hasFile())startFile(files.get(id));else if(runScript&&id){if(route.short)stream(0,true,true);else if(queued?.play)stream(undefined,true);else selectMode()}else suspend();
   return suspend;
 }
 
-export function youtubeView(url,route,form,runScript,signal,items=[],files=new Map()){
+export function youtubeView(url,route,form,runScript,signal,items=[],files=new Map(),extra){
   const view=element('section'),bar=element('div'),home=element('a','YouTube'),toggle=element('button');
   view.className='lb-youtube lb-source-page';bar.className='lb-yt-bar';
   home.href=site+'/';home.className='lb-yt-logo';
@@ -1007,11 +1027,30 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
   }
   const body=element('div');body.className='lb-yt-main';
   view.append(bar,nav,body);
+  if(extra){
+    // Extensions load independently. Basic navigation and playback work even
+    // when this optional asset is unavailable during a cache update.
+    extra.request=async path=>{
+      if(!/^\/(?:video|comments|comment\/replies|channel|playlist|suggest|search)(?:\/|\?)/.test(path))throw Error();
+      const endpoint=new URL('/api'+path,'https://siatube.com');
+      if(endpoint.origin!=='https://siatube.com'||!endpoint.pathname.startsWith('/api/'))throw Error();
+      const client=await mp4Client();
+      if(preparingSession)await preparingSession;
+      if(signal.aborted)throw signal.reason;
+      const send=mp4Transport(signal,()=>{},client);
+      const {ok,payload}=await client.requestStream(endpoint.href,{send,signal});
+      if(!ok||!payload||payload.error)throw Error();
+      return payload;
+    };
+    import('./browser-youtube-tools.js?v=1').then(({mount})=>{
+      if(!signal.aborted)mount({view,body,form,url,route,signal,extra});
+    }).catch(()=>{});
+  }
   const collapsed=matchMedia('(max-width:900px)').matches||!!route.frame||!!route.feed;
   view.classList.toggle('compact',collapsed);
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(!view.classList.toggle('compact')));
-  if(route.frame)return {view,suspend:watchPage(body,route,runScript,signal,items,url,files)};
+  if(route.frame)return {view,suspend:watchPage(body,route,runScript,signal,items,url,files,extra)};
   if(runScript&&route.catalog&&!navigator.connection?.saveData){
     mp4Client().then(client=>{if(!signal.aborted)return prepareSession(client,files)}).catch(()=>{});
   }
@@ -1028,7 +1067,7 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
       }
       const first=new URL(reels[0].href);
       status.remove();open.href=first.href;
-      suspend=watchPage(body,youtubeRoute(first),runScript,signal,reels,first,files);
+      suspend=watchPage(body,youtubeRoute(first),runScript,signal,reels,first,files,extra);
     }};
   }
   const chips=element('div');chips.className='lb-yt-chips';
@@ -1060,6 +1099,7 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
     status.textContent='Yahoo! JAPANでYouTubeの動画を探しています…';
   }
   function render(items,fromWeb=false,issue='',source=''){
+    if(extra){extra.items=items;queueMicrotask(()=>extra.refresh?.())}
     if(channelBase){
       const owner=items.find(x=>x.channelUrl&&x.author);
       const heading=element('h2',owner?.author||channelBase.split('/').pop());

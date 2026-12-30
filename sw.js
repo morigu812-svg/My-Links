@@ -86,7 +86,8 @@ var STATIC_ASSETS = [
  './source-documents.js?v=3',
  './source-css.js?v=4',
  './browser-page.js?v=7',
- './browser-youtube.js?v=11',
+ './browser-youtube.js?v=12',
+ './browser-youtube-tools.js?v=1',
  './browser-mp4-client.js?v=9',
  './login-support.js?v=1',
  './login-support.css?v=3',
@@ -236,7 +237,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil((async function () {
     var keys=await caches.keys(),current=await caches.open(STATIC_CACHE);
     // Refresh the browser with the tab workspace and reading tools.
-    if(current.delete)for(const asset of ['./browser-youtube.js?v=11','./ui-admin-settings.css?v=youtube6','./admin-page.js?v=youtube6']){
+    if(current.delete)for(const asset of ['./browser-youtube.js?v=12','./ui-admin-settings.css?v=youtube6','./admin-page.js?v=youtube6']){
       await current.delete(new URL(asset,self.location.href).href);
     }
     var thumbsPath=new URL('./assets/site-thumbnails/',self.registration.scope).pathname;
