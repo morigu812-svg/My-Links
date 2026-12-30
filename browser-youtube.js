@@ -664,6 +664,8 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       // A user retry or an explicit refresh for missing HD already requests
       // a new list. Never start an unbounded cycle of catalog refreshes.
       let refreshed=retry||!!cached&&!choices.some(item=>quality==='360p'||item.height===720&&!item.nativeHls);
+      if(cached&&!manualQuality&&quality==='720p'&&!choices.length&&
+          client.selectMp4PlaybackCandidates(catalog,'360p','ja').length)refreshed=false;
       if(!cached||refreshed||pending){
         try{
           const data=await requestCatalog(client,loading);
@@ -683,7 +685,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         alternate=null;
         // Avoid a second catalog request when the current catalog already
         // contains a combined stream. Respect explicit quality selections.
-        if(attempted.size&&!manualQuality&&quality==='720p'&&!rescue&&(!choice||stalls>=2)){
+        if(!manualQuality&&quality==='720p'&&!rescue&&(!choice||stalls>=2)){
           const lower=client.selectMp4PlaybackCandidates(catalog,'360p','ja').filter(usable);
           if(lower.length){
             choice=lower[0];choices=lower;rescue=true;mode.value='auto';
@@ -759,7 +761,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
           next().catch(failure);
         };
         try{
-          note.textContent=(rescue?'720pの読み込み停止 → ':'')+(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
+          note.textContent=(rescue?'720pを利用できないため自動切替 → ':'')+(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
           playMedia({tracks,active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
             pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted,
             intent:playing=>{resume=playing},
@@ -1002,7 +1004,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     holder.append(load);
   };
   load.onclick=()=>hasFile()?startFile(files.get(id)):selectMode();
-  if(hasFile())startFile(files.get(id));else if(runScript&&id){if(route.short)stream(0,true,true);else if(queued?.play)stream(undefined,true);else selectMode()}else suspend();
+  if(hasFile())startFile(files.get(id));else if(runScript&&id){if(route.short)stream(0,true,true);else if(extra?.playOnOpen||queued?.play)stream(undefined,true);else selectMode()}else suspend();
   return suspend;
 }
 

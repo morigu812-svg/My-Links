@@ -1505,6 +1505,10 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     const fromResults=!!link.closest('.lb-web-results');
     if(fromResults&&currentTab.searchPage)currentTab.searchPage.top=reader.scrollTop;
+    if(event.isTrusted&&link.closest('.lb-youtube .lb-yt-card')&&youtubeHost(target)&&target.pathname==='/watch'){
+      readWebsite(target,true,true);
+      return;
+    }
     openPageLink(target,root||activeVisit?.url,event.isTrusted);
   });
   const browserChanges=new MutationObserver(updateTools);
@@ -2734,7 +2738,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
-  const loadYouTube=()=>import('./browser-youtube.js?v=13');
+  const loadYouTube=()=>import('./browser-youtube.js?v=14');
   function rememberCatalog(tab,result){
     const pages=tab.ytPages??=new Map();
     pages.delete(result.catalog);
@@ -2759,7 +2763,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }
     return job;
   }
-  async function showYouTube(url,controller,runScript,historyMove){
+  async function showYouTube(url,controller,runScript,historyMove,playOnOpen=false){
     const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems,youtubeCollection}=await loadYouTube();
     const route=youtubeRoute(url);
     if(!route)return false;
@@ -2774,7 +2778,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const cached=tab.searchPage;
     const extra={
       library:tab.privateMode?(tab.privateLibrary??={}):videoLibrary,
-      privateMode:tab.privateMode, tab:tab.videoTools??={},
+      playOnOpen,privateMode:tab.privateMode, tab:tab.videoTools??={},
       go:target=>{if(!stale()&&currentTab===tab&&youtubeRoute(target))readWebsite(target)}
     };
     const {view,render,searchingWeb,suspend}=youtubeView(url,route,form,runScript,controller.signal,cached?.catalog?cached.items:[],currentTab.mediaFiles??=new Map(),extra);
@@ -2863,7 +2867,7 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!stale()&&activeVisit?.scroll!=null)reader.scrollTop=activeVisit.scroll;
     return true;
   }
-  async function readWebsite(target,remember=true){
+  async function readWebsite(target,remember=true,playOnOpen=false){
     if(!currentTab)return;
     const js=currentTab.privateMode?null:siteScripts.get(target.origin);
     const runScript=browseMode.value==='source'&&(js?js==='on':runOnFetch.checked);
@@ -2908,7 +2912,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const token=adminSession.getItem(ADMIN_TOKEN_KEY);
     browseStatus.textContent=results?engine.name+'で検索しています…':runScript?'HTMLを取得後にJavaScriptを実行します…':'GASでHTMLを取得しています…';
     try{
-      if(youtubeHost(target)&&await showYouTube(new URL(displayUrl),controller,runScript,!remember))return;
+      if(youtubeHost(target)&&await showYouTube(new URL(displayUrl),controller,runScript,!remember,playOnOpen))return;
       const modules=results?null:loadPreviewModules();
       const result=await pageRequest(target,!remember,controller.signal);
       if(controller.signal.aborted||token!==adminSession.getItem(ADMIN_TOKEN_KEY))return;
