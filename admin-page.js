@@ -1385,6 +1385,20 @@ function watchSessionExpiry(deadline, onExpired) {
     field.blur();
     navigateWeb(field.value,browseStatus);
   };
+  let streamHint;
+  function connectForYouTube(){
+    if(navigator.connection?.saveData||streamHint?.isConnected)return;
+    const hint=document.createElement('link');
+    hint.rel='preconnect';
+    hint.crossOrigin='anonymous';
+    hint.href='https://siatube.com';
+    document.head.append(hint);
+    streamHint=hint;
+    setTimeout(()=>hint.remove(),10000);
+  }
+  $('sourceGuide').querySelector('[data-site="https://www.youtube.com/"]')?.addEventListener('pointerdown',event=>{
+    if(event.isTrusted&&event.button===0&&runOnFetch.checked&&browseMode.value==='source')connectForYouTube();
+  });
   for(const link of $('sourceGuide').querySelectorAll('[data-site]')){
     link.onclick=()=>navigateWeb(link.dataset.site,browseStatus);
   }
@@ -2738,7 +2752,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
-  const loadYouTube=()=>import('./browser-youtube.js?v=14');
+  const loadYouTube=()=>import('./browser-youtube.js?v=15');
   function rememberCatalog(tab,result){
     const pages=tab.ytPages??=new Map();
     pages.delete(result.catalog);
@@ -2872,6 +2886,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const js=currentTab.privateMode?null:siteScripts.get(target.origin);
     const runScript=browseMode.value==='source'&&(js?js==='on':runOnFetch.checked);
     if(target.protocol==='http:')target.protocol='https:';
+    if(runScript&&youtubeHost(target))connectForYouTube();
     const displayUrl=target.href;
     target.hash=''; // Never forward fragment data to the GAS bridge.
     const engine=searchEngine(target);

@@ -40,19 +40,29 @@ export function currentStreamUrl(url){
 // Start the bundled client's normal session setup independently of a video.
 // The service remains authoritative when requestStream checks the session.
 export async function preparePlayback(options){
-  const session=Wl();
-  if(session?.verifiedUntil>Date.now()+15000)return;
-  // Ask the service to open a guest session before the usual locked
-  // verification. Starting without a session caused 429s on the first stream.
-  if(!session){
-    const status=await Du(options.send,Tu(hu),options.signal);
-    if(!status.ok)throw Error('Playback session unavailable');
-    Eu(status);
-    if(status.payload?.verified===true)return;
-  }
-  await Fu(options);
+  const ready=()=>Wl()?.verifiedUntil>Date.now()+15000;
+  if(ready())return;
+  if(yu)return yu;
+  const check=async()=>{
+    if(options.signal?.aborted)throw options.signal.reason;
+    if(ready())return;
+    if(Wl()){
+      if(await Mu(options.send,options.signal))return;
+    }else{
+      const status=await Du(options.send,Tu(hu),options.signal);
+      if(!status.ok)throw Error('Playback session unavailable');
+      Eu(status);
+      if(status.payload?.verified===true)return;
+    }
+    // The status above was checked inside the same lock as verification.
+    // Reuse the bundled verifier without another lock or status round trip.
+    await Nu(options);
+  };
+  const locks=globalThis.navigator?.locks;
+  const work=()=>locks?.request?locks.request(gu,{signal:options.signal},check):check();
+  yu=Promise.resolve().then(work).finally(()=>{yu=null;ku('idle')});
+  return yu;
 }
-
 
 // MP4 selection and audio-clock synchronization from the same release.
 function mg(e){return Array.isArray(e)?e:[]}function hg(e){return String(e||`ja`).replace(`_`,`-`).toLowerCase()}function gg(e,t){let n=hg(e),r=hg(t);return n===r||n.split(`-`)[0]===r.split(`-`)[0]}

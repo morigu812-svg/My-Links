@@ -467,7 +467,7 @@ function mp4Transport(signal,onStatus,client){
   };
 }
 
-const mp4Client=()=>import('./browser-mp4-client.js?v=9');
+const mp4Client=()=>import('./browser-mp4-client.js?v=10');
 let preparingSession;
 const failedWarmups=new WeakSet();
 // Only the connection is shared across views. No search terms or video IDs
