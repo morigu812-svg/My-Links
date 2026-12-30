@@ -369,7 +369,10 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
     (/avc1|h264/i.test(item.vcodec || item.mimeType || "") ? 1 : 0);
   const audioScore = item => /^(?:m4a|mp4|aac)$/i.test(item.ext || item.audioExt || "") ||
     /^audio\/(?:mp4|aac)(?:;|$)/i.test(item.mimeType || "") ? 2 : /^audio\/mpeg(?:;|$)/i.test(item.mimeType || "") ? 1 : 0;
-  const videos = video.filter(item => mp4(item) && !item.hasAudio)
+  // Some catalogs group tracks by delivery method. Classify HD tracks by
+  // their actual media flags, even when they arrived in another list.
+  const pictures = Mg([...video,...muxed]);
+  const videos = pictures.filter(item => mp4(item) && !item.hasAudio)
     .sort((a,b) => videoScore(b)-videoScore(a));
   const playableAudio = items => items.filter(item =>
     usableMedia(item) && item.hasAudio && !item.hasVideo &&
@@ -385,7 +388,7 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
   if (compatible && !audios.slice(0,2).some(item => audioScore(item) === 2)) {
     audios.splice(probe && !probe.canPlayType(audios[0].mimeType) ? 0 : 1, 0, compatible);
   }
-  const joined = muxed.filter(item => mp4(item) && item.hasAudio);
+  const joined = Mg([...muxed,...video]).filter(item => mp4(item) && item.hasAudio);
   const candidates = [];
   function append(n) {
     for (const item of joined.filter(item => height(item) === n)) candidates.push({...item,height:n});
@@ -400,7 +403,7 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
     // Keep native HLS as a fallback after MP4.
     if (canPlayHls) {
       const seen = new Set();
-      for (const item of [...muxed,...hls,...video].sort((a,b) => Number(b.hasAudio)-Number(a.hasAudio))) {
+      for (const item of [...muxed,...hls,...video,...Ng(data,locale).filter(track=>track.isM3u8)].sort((a,b) => Number(b.hasAudio)-Number(a.hasAudio))) {
         if (!item.isM3u8 || height(item) !== n || seen.has(item.url)) continue;
         let u;
         try { u=new URL(item.url); } catch { continue; }
@@ -409,8 +412,9 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
         seen.add(item.url);
         // A video-only playlist cannot serve as a combined stream.
         if (item.hasAudio) candidates.push({...item, nativeHls:true, height:n});
-        else if (item.hasVideo && audios.length)
-          candidates.push({...item, audioUrl:audios[0].url, nativeHls:true, height:n});
+        else if (item.hasVideo) for (const audio of sounds) {
+          if(audio.url!==item.url)candidates.push({...item,audioUrl:audio.url,nativeHls:true,height:n});
+        }
       }
     }
     if(n===720){
@@ -420,6 +424,15 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
         .sort((a,b)=>height(a)-height(b))[0];
       if(sound)for(const track of hdTracks){
         if(track.url!==sound.url)candidates.push({...track,audioUrl:sound.url,height:n,muxedAudio:true});
+      }
+      // Keep MP4 first. Use an alternate video-only WebM only when the
+      // browser supports its codec. It cannot become a saved MP4 file.
+      if(probe)for(const track of pictures){
+        if(height(track)!==720||!track.hasVideo||track.hasAudio||!usableMedia(track)||
+           !/^video\/webm(?:;|$)/i.test(track.mimeType)||!probe.canPlayType(track.mimeType))continue;
+        for(const audio of [...sounds,...(sound?[sound]:[])]){
+          if(track.url!==audio.url)candidates.push({...track,height:n,webm:true,audioUrl:audio.url,muxedAudio:audio===sound});
+        }
       }
     }
   }

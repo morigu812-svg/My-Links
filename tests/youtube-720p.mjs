@@ -65,3 +65,25 @@ test('reopening a video skips expired tracks even when the catalog is cached',()
   expiring.url=url('first?expire=1');
   assert.equal(get([hd],[],tracks)[0].audioUrl,url('next'));
 });
+
+test('HD tracks are classified by content even if listed with muxed streams',()=>{
+  const choices=get([],[sd,hd],[audio('a')]);
+  assert.equal(choices[0].url,hd.url);
+  assert.equal(choices[0].audioUrl,url('a'));
+});
+test('compatible WebM can rescue 720p after MP4 but never bypasses URL checks',()=>{
+  const track={...hd,url:url('vp9'),ext:'webm',mimeType:'video/webm; codecs="vp9"'};
+  const choices=()=>get([hd,track,{...track,url:'https://example.org/hd'},
+    {...track,url:url('expired?expire=1')},{...track,url:url('drm'),hasDrm:true}],[],[audio('a')]);
+  const original=globalThis.document;
+  try{
+    globalThis.document={createElement:()=>({canPlayType:()=>''})};
+    assert.deepEqual(choices().map(item=>item.url),[hd.url]);
+    globalThis.document={createElement:()=>({canPlayType:type=>type===track.mimeType?'probably':''})};
+    assert.deepEqual(choices().map(item=>item.url),[hd.url,track.url]);
+    assert.equal(choices()[1].audioUrl,url('a'));
+  }finally{
+    if(original===undefined)delete globalThis.document;
+    else globalThis.document=original;
+  }
+});

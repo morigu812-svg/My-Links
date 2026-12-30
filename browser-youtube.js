@@ -470,7 +470,7 @@ function mp4Transport(signal,onStatus,client){
 }
 
 let clientModule;
-const mp4Client=()=>clientModule??=import('./browser-mp4-client.js?v=13').catch(error=>{
+const mp4Client=()=>clientModule??=import('./browser-mp4-client.js?v=14').catch(error=>{
   clientModule=null;throw error;
 });
 let preparingSession;
@@ -640,7 +640,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   const remove=element('button','動画のMP4に戻す'),note=element('span');
   const mode=element('select');
   mode.setAttribute('aria-label','再生方式と画質');
-  for(const [value,text] of [['720p','MP4 720p'],['360p','MP4 360p'],['auto','MP4 自動']]){
+  for(const [value,text] of [['720p','720p HD'],['360p','MP4 360p'],['auto','MP4 自動']]){
     mode.add(new Option(text,value));
   }
   // The visible selection is authoritative, including before the first change event.
@@ -702,7 +702,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     note.textContent='';
     holder.append(loading);
     const attempted=new Set(),badTracks=new Set();
-    let alternate=null,triedBackup=false;
+    let alternate=null,triedBackup=false,lastFailure='';
     const failure=error=>{
       if(active.aborted)return;
       playbackError(error?.message==='RATE_LIMITED'?'配信元のリクエスト制限中です。':
@@ -761,7 +761,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         if(!choice){
           failedQualities.add(quality);
           if(quality==='720p'){
-            playbackError((attempted.size?'720pの映像または音声を読み込めませんでした。':'この配信情報には再生できる720pがありません。')+
+            playbackError((lastFailure||(attempted.size?'720pの映像または音声を読み込めませんでした。':'この配信情報には再生できる720pがありません。'))+
               '再試行するか、画質を「自動」に変更してください。');
           }else playbackError(attempted.size?'映像または音声を読み込めませんでした。':'選択した画質のMP4がありません。');
           return;
@@ -812,6 +812,14 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         }
         const failed=reason=>{
           if(attempt.signal.aborted)return;
+          const media=reason?.target;
+          const part=media===tracks.audio?'音声':'映像';
+          if(reason?.stalled)lastFailure='720pの'+part+'の読み込みが止まりました。';
+          else if(media?.error){
+            const cause=['','読み込みが中断されました','通信に失敗しました','デコードできませんでした','この配信を再生できませんでした'][media.error.code];
+            lastFailure='720pの'+part+'で'+(cause||'エラーが発生しました')+'。';
+          }else if(reason==='interrupted')lastFailure='720pの映像と音声の同時再生が中断されました。';
+          else if(reason?.badTrack)lastFailure='720pの解像度または再生時間が一致しませんでした。';
           if(reason?.restart){
             position=0;
             alternate=choice;
@@ -859,7 +867,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
           next().catch(failure);
         };
         try{
-          note.textContent=(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
+          note.textContent=(choice.nativeHls?'HLS ・ ':choice.webm?'WebM ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
           playMedia({tracks,backupFor,hd:choice.height===720,
             canReplace:bad=>choices.some(c=>usable(c)&&c.url!==bad&&c.audioUrl!==bad),
             active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
@@ -1148,13 +1156,13 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       holder.append(audio);
       controls.panel.hidden=false;
       binding=pair({video,audio,videoSources:[url],audioSources:[audioUrl],initialTime:start,
-        onPlaybackIntent:playing=>{if(playing)watch();else stopWatch();sync()},onPlayError:e=>{
+        onPlaybackIntent:playing=>{if(playing)watch();else stopWatch();sync()},onPlayError:(e,media)=>{
           if(e.name==='NotAllowedError'||e.name==='AbortError'){
             stopWatch();
             if(++interruptions>1)failed('interrupted');
             if(active.aborted)return;
             prompt();
-          }else failed();
+          }else failed({target:media});
         }});
       if(route.short)audio.addEventListener('ended',()=>{
         if(!active.aborted&&!document.hidden){video.currentTime=0;audio.currentTime=0;binding.play()}
