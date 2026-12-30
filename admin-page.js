@@ -2159,6 +2159,9 @@ function watchSessionExpiry(deadline, onExpired) {
     addEventListener('error',event=>{
       if(!reported&&event instanceof ErrorEvent)send({type:'startupError'});
     },true);
+    addEventListener('unhandledrejection',()=>{
+      if(!reported)send({type:'startupError'});
+    });
     for(const type of ['pointerdown','keydown'])addEventListener(type,event=>{
       if(event.isTrusted)interacted=true;
     },true);
@@ -2199,9 +2202,9 @@ function watchSessionExpiry(deadline, onExpired) {
         if(text){
           if(!node.data.trim()||el.matches('script,style,noscript,template,title'))continue;
           range.selectNodeContents(node);
-        }else if(!el.matches('input,button,textarea,select,canvas,svg,video,audio,progress,hr')&&
+        }else if(!el.isContentEditable&&!el.matches('input,button,textarea,select,canvas,svg,video,audio,progress,hr')&&
                  !(el.localName==='img'&&(el.naturalWidth||el.alt))&&!el.shadowRoot)continue;
-        if(compact&&!el.matches('button:enabled,input:enabled,textarea:enabled,select:enabled,canvas,video')&&!el.shadowRoot)continue;
+        if(compact&&!el.isContentEditable&&!el.matches('button:enabled,input:enabled,textarea:enabled,select:enabled,canvas,video')&&!el.shadowRoot)continue;
         const rect=(text?range:el).getBoundingClientRect();
         if(!rect.width||!rect.height)continue;
         if(el.checkVisibility){
@@ -2326,6 +2329,12 @@ function watchSessionExpiry(deadline, onExpired) {
       clearTimeout(deadline);
       deadline=setTimeout(()=>{
         if(!frame.isConnected||reader.querySelector('.lb-source-runner')!==frame)return;
+        const shell=preview?.querySelector('.lb-site-links .lb-native-open');
+        if(shell){
+          browseStatus.textContent='本文を表示できていません。元のサイトを新しいタブで開けます。';
+          // Keep late hydration possible even after a non-critical script rejects.
+          return;
+        }
         if(!startupError){
           browseStatus.textContent=preview?'元の表示を維持しています。JavaScriptの描画が完了すると切り替わります。':'まだ描画中です。「実行を停止」で取得したHTMLを表示できます。';
           return;
@@ -2583,6 +2592,18 @@ function watchSessionExpiry(deadline, onExpired) {
         heading.textContent=metadata.title||name;
         status.textContent='本文がまだ表示されていません。ページから取得できたリンクを表示しています。';
         panel.append(heading,status);
+        if(target.protocol==='https:'&&!target.username&&!target.password){
+          const direct=document.createElement('button');
+          direct.type='button';
+          direct.className='lb-native-open';
+          direct.textContent=target.hostname+' をブラウザの新しいタブで開く';
+          direct.style.cssText='display:block;padding:12px 16px;margin:12px 0 18px;border:0;border-radius:12px;background:#0865cb;color:white;font:inherit;cursor:pointer';
+          const destination=target.href;
+          direct.addEventListener('click',event=>{
+            if(event.isTrusted)window.open(destination,'_blank','noopener,noreferrer');
+          });
+          panel.append(direct);
+        }
         if(site||search)panel.append(searchForm(target,site));
         const list=document.createElement('nav');
         list.setAttribute('aria-label','このページのリンク');
