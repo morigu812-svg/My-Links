@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {youtubeRoute,youtubeItems,youtubeWebItems} from '../browser-youtube.js';
+import {youtubeRoute,youtubeItems,youtubeWebItems,youtubeCollection} from '../browser-youtube.js';
 
 const route=address=>youtubeRoute(new URL(address));
 const id='M7lc1UVf-VE',base='https://www.youtube.com';
@@ -50,3 +50,50 @@ assert.deepEqual(youtubeWebItems([
   {href:base+'/shorts/abcdefghijk',title:'Short'}
 ]).map(x=>x.href),[base+'/watch?v='+id,base+'/watch?v=abcdefghijk']);
 console.log('PASS YouTube URL routing, isolation, timestamps, public catalog and malformed responses');
+
+const channel=route(base+'/channel/UCabcdefghijklmnopqrstuv/videos');
+const feed=route(base+'/shorts/');
+const requests=[];
+const collect=(route,respond)=>youtubeCollection(route,async target=>{
+  requests.push(target);
+  const contents=respond(target);
+  return {base:target.href,html:'var ytInitialData = '+JSON.stringify({contents})};
+},()=>false);
+const uploads=await collect(channel,u=>u.pathname==='/playlist'?[video]:[]);
+assert.equal(uploads.items[0].id,id);
+assert.equal(requests.at(-1).searchParams.get('list'),'UUabcdefghijklmnopqrstuv');
+const reel={shortsLockupViewModel:{onTap:{innertubeCommand:{watchEndpoint:{videoId:id}}}}};
+const shorts=await collect(feed,u=>u.pathname==='/results'?[reel,video,reel]:[]);
+assert.deepEqual(shorts.items.map(x=>x.href),[base+'/shorts/'+id]);
+assert.equal(requests.at(-1).searchParams.get('search_query'),'#shorts');
+assert.ok(requests.every(u=>u.origin===base));
+for(const route of [channel,feed]){
+  requests.length=0;
+  const denied=await collect(route,()=>{throw Error('取得先が HTTP 403 を返しました。')});
+  assert.match(denied.issue,/許可/);
+  assert.ok(!requests.some(u=>['/results','/playlist'].includes(u.pathname)));
+}
+assert.equal(youtubeItems('ytInitialData='+JSON.stringify({onResponseReceivedEndpoints:[reel]}))[0].id,id);
+assert.equal(youtubeItems('ytInitialData='+JSON.stringify({currentVideoEndpoint:{reelWatchEndpoint:{videoId:id}}}))[0].short,true);
+console.log('PASS YouTube uploads, Shorts fallback, mobile variants and permission failures');
+
+const {selectMp4PlaybackCandidates:select}=await import('../browser-mp4-client.js');
+const media=(name,mediaType,ext,extra={})=>({mediaType,ext,streamUrl:'https://media.googlevideo.com/'+name,...extra});
+const playlist={isM3u8:true,height:720,mediaType:'video_only',streamUrl:'https://manifest.googlevideo.com/api/manifest/hls_playlist/hd'};
+const catalog={streams:{
+  videoOnly:[media('hd','video_only','mp4',{width:720,height:1280,vcodec:'avc1.4D401F'})],
+  audioByLanguage:{
+    ja:{streams:[media('opus1','audio_only','webm'),media('opus2','audio_only','webm')]},
+    en:{streams:[media('aac','audio_only','m4a')]}
+  }
+},m3u8:{list:[playlist]}};
+globalThis.document={createElement:()=>({canPlayType:mime=>mime.includes('webm')?'':'maybe'})};
+try{
+  const choices=select(catalog,'720p');
+  assert.equal(choices[0].height,720);
+  assert.equal(choices[0].audioUrl,'https://media.googlevideo.com/aac');
+  assert.ok(choices.find(item=>item.nativeHls&&item.audioUrl));
+  assert.equal(select({m3u8:{list:[playlist]}},'720p').length,0);
+  assert.equal(select({m3u8:{list:[{...playlist,mediaType:'muxed'}]}},'720p')[0].nativeHls,true);
+}finally{delete globalThis.document}
+console.log('PASS portrait HD, AAC fallback and separate HLS audio');

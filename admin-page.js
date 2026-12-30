@@ -2603,7 +2603,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
   async function showYouTube(url,controller,runScript,historyMove){
-    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems}=await import('./browser-youtube.js?v=6');
+    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems,youtubeCollection}=await import('./browser-youtube.js?v=7');
     const route=youtubeRoute(url);
     if(!route)return false;
     const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -2625,25 +2625,17 @@ function watchSessionExpiry(deadline, onExpired) {
     browseStatus.textContent='';
     setLoading(false);
     if(!route.catalog)return true;
-    if(route.feed){
-      currentTab.title='ショート – YouTube';
-      if(historyMove&&cached?.catalog===route.catalog){render(cached.items);return true}
-      // Public YouTube pages only. The landing page usually contains one
-      // reel; the Shorts hashtag supplies additional explicitly marked reels.
-      const pages=await Promise.all(['/shorts/','/hashtag/shorts/shorts'].map(async path=>{
-        const target=new URL(path+'?hl=ja&gl=JP','https://www.youtube.com');
-        try{
-          const response=await pageRequest(target,false,controller.signal);
-          if(stale()||typeof response.html!=='string')return [];
-          const base=new URL(response.base||target.href);
-          if(base.origin!==target.origin||!(base.pathname===path||youtubeRoute(base)?.short))return [];
-          return youtubeItems(response.html).filter(item=>item.short&&item.id);
-        }catch{return []}
-      }));
-      if(stale())return true;
-      const items=[...new Map(pages.flat().map(item=>[item.id,item])).values()];
-      if(items.length)currentTab.searchPage={catalog:route.catalog,items};
-      render(items);return true;
+    if(route.feed||/^\/(?:@|channel\/|user\/|c\/)/.test(url.pathname)){
+      if(route.feed)currentTab.title='ショート – YouTube';
+      if(historyMove&&cached?.catalog===route.catalog){render(cached.items)}
+      else{
+        const {items,issue}=await youtubeCollection(route,target=>pageRequest(target,false,controller.signal),stale);
+        if(stale())return true;
+        if(items.length)currentTab.searchPage={catalog:route.catalog,items};
+        render(items,false,issue);
+      }
+      if(activeVisit?.scroll!=null)reader.scrollTop=activeVisit.scroll;
+      return true;
     }
     if(historyMove&&cached?.catalog===route.catalog){
       render(cached.items,cached.fromWeb,'',cached.source);
@@ -2668,9 +2660,7 @@ function watchSessionExpiry(deadline, onExpired) {
         if(stale())return true;
         const base=new URL(response.base||route.catalog);
         // Only describe the response shape. Do not expose remote HTML, cookies or redirect URLs.
-        const channelPath=path=>/^\/(?:@|channel\/|user\/|c\/)/.test(path);
-        const channelRedirect=channelPath(catalog.pathname)&&channelPath(base.pathname)&&youtubeRoute(base)?.catalog;
-        if(!youtubeRoute(base)||(base.pathname!==catalog.pathname&&!channelRedirect)){
+        if(!youtubeRoute(base)||base.pathname!==catalog.pathname){
           source='YouTube の検索ページから別のページに転送されました。';
         }else if(typeof response.html==='string'){
           const html=response.html;

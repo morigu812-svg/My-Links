@@ -77,7 +77,7 @@ export function youtubeItems(html){
   const owner=data?.metadata?.channelMetadataRenderer||data?.response?.metadata?.channelMetadataRenderer;
   const ownerUrl=channelVideos({browseEndpoint:{browseId:owner?.externalId}});
   // The Shorts landing page supplies a single reel outside the usual grid.
-  const reel=data?.replacementEndpoint?.reelWatchEndpoint?.videoId;
+  const reel=data?.replacementEndpoint?.reelWatchEndpoint?.videoId||data?.reelWatchEndpoint?.videoId||data?.currentVideoEndpoint?.reelWatchEndpoint?.videoId;
   if(videoId(reel)){
     let title='',author='',channelUrl;
     function readOverlay(node,depth){
@@ -95,12 +95,12 @@ export function youtubeItems(html){
   function collect(node,depth){
     if(!node||typeof node!=='object'||depth>60||items.size>=100)return;
     if(node.adSlotRenderer||node.promotedVideoRenderer)return;
-    const video=node.videoRenderer||node.gridVideoRenderer||node.compactVideoRenderer||node.videoWithContextRenderer||node.playlistVideoRenderer||node.reelItemRenderer;
+    const video=node.videoRenderer||node.gridVideoRenderer||node.compactVideoRenderer||node.videoWithContextRenderer||node.playlistVideoRenderer||node.playlistPanelVideoRenderer||node.reelItemRenderer;
     const model=node.shortsLockupViewModel||node.lockupViewModel;
     const meta=model?.metadata?.lockupMetadataViewModel;
     const id=video?.videoId||video?.navigationEndpoint?.watchEndpoint?.videoId||video?.navigationEndpoint?.reelWatchEndpoint?.videoId||
       model?.rendererContext?.commandContext?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId||
-      model?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId||
+      model?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId||model?.onTap?.innertubeCommand?.watchEndpoint?.videoId||
       model?.rendererContext?.commandContext?.onTap?.innertubeCommand?.watchEndpoint?.videoId||model?.contentId;
     const title=label(video?.title)||label(video?.headline)||label(meta?.title)||label(model?.overlayMetadata?.primaryText)||
       (node.shortsLockupViewModel&&String(model.accessibilityText||'ショート').replace(/, [^,]*回視聴.*$/,'').slice(0,350));
@@ -133,7 +133,11 @@ export function youtubeItems(html){
     }else for(const value of Object.values(node))collect(value,depth+1);
   }
   collect(data?.contents||data?.response?.contents,0);
-  if(!items.size)collect(data?.onResponseReceivedCommands||data?.onResponseReceivedActions,0);
+  if(!Array.from(items.values()).some(x=>x.id)){
+    collect(data?.onResponseReceivedCommands,0);
+    collect(data?.onResponseReceivedActions,0);
+    collect(data?.onResponseReceivedEndpoints,0);
+  }
   // Older HTML and server-rendered lists may have links instead of renderers.
   if(!Array.from(items.values()).some(x=>x.id)&&typeof document!=='undefined'&&/(?:\/watch\?|\/shorts\/|\/live\/)/.test(html)){
     const template=document.createElement('template');
@@ -151,6 +155,68 @@ export function youtubeItems(html){
     }
   }
   return Array.from(items.values());
+}
+
+// Only read public YouTube pages. Never fall back across an access denial.
+export async function youtubeCollection(route,read,stale){
+  const catalog=new URL(route.catalog);
+  let issue='',blocked=false;
+  async function page(target,accept){
+    if(stale()||blocked)return [];
+    target.searchParams.set('hl','ja');
+    target.searchParams.set('gl','JP');
+    target.searchParams.set('app','desktop');
+    try{
+      const res=await read(target);
+      if(stale())return [];
+      const final=new URL(res.base||target.href);
+      if(!youtubeRoute(final)||!accept(final)){
+        blocked=true;issue='YouTubeの転送先を確認してください。';return [];
+      }
+      const html=typeof res.html==='string'?res.html:'';
+      if(!html.includes('ytInitialData')&&/captcha|unusual traffic|ロボットではない|before you continue to youtube/i.test(html)){
+        blocked=true;issue='YouTubeで確認が必要です。';return [];
+      }
+      return youtubeItems(html);
+    }catch(error){
+      const message=String(error?.message||'');
+      if(/ログイン|認証/.test(message))issue='管理者として再ログインしてください。';
+      else if(/取得が集中|処理が集中|HTTP 429/.test(message))issue='取得が集中しています。1分後にお試しください。';
+      else if(/HTTP 40[13]/.test(message))issue='YouTubeが取得を許可しませんでした。';
+      else if(/ブリッジ|秒以内|ロックのタイムアウト/.test(message))issue='GASからの応答がありません。';
+      else {issue='YouTubeの一覧を読み込めませんでした。';return []}
+      blocked=true;return [];
+    }
+  }
+  if(route.feed){
+    const pages=await Promise.all(['/shorts/','/hashtag/shorts/shorts'].map(path=>
+      page(new URL(path,site),u=>u.pathname.replace(/\/$/,'')===path.replace(/\/$/,'')||youtubeRoute(u).short)));
+    const reels=new Map();
+    function add(items){
+      for(const item of items)if(item.short&&item.id&&!reels.has(item.id))reels.set(item.id,item);
+    }
+    pages.forEach(add);
+    if(reels.size<2)add(await page(new URL('/results?search_query=%23shorts',site),u=>u.pathname==='/results'));
+    return {items:[...reels.values()],issue};
+  }
+  const path=catalog.pathname.replace(/\/$/,'');
+  const root=path.replace(/\/(videos|shorts|streams|featured|playlists)$/,'');
+  const tab=path.slice(root.length);
+  const channel=u=>/^\/(?:@|channel\/|user\/|c\/)/.test(u.pathname)&&youtubeRoute(u).catalog;
+  let items=await page(catalog,channel);
+  if(tab==='/shorts')items=items.filter(x=>x.short);
+  if(!items.some(x=>x.id)&&(!tab||tab==='/videos'||tab==='/featured'||tab==='/shorts')){
+    const id=root.match(/^\/channel\/(UC[\w-]{22})$/)?.[1];
+    if(id&&tab==='/videos'){
+      const list='UU'+id.slice(2);
+      const uploads=await page(new URL('/playlist?list='+list,site),u=>u.pathname==='/playlist'&&u.searchParams.get('list')===list);
+      items=uploads.filter(x=>x.id&&(!x.channelUrl||x.channelUrl===site+root+'/videos'));
+    }else{
+      const alternate=await page(new URL(root+(tab==='/videos'||tab==='/shorts'?'':'/videos'),site),channel);
+      items=alternate.filter(x=>x.id&&(tab==='/shorts'?x.short:!x.short));
+    }
+  }
+  return {items,issue};
 }
 
 export function youtubeWebItems(results){
@@ -372,19 +438,22 @@ function mp4Transport(signal,onStatus){
       const request=new AbortController();
       const cancel=()=>request.abort();
       signal.addEventListener('abort',cancel,{once:true});
-      const deadline=setTimeout(cancel,20000);
+      // Stream generation can outlast the handshake timeout. Keep one request
+      // alive within the catalog budget rather than duplicating slow work.
+      const deadline=setTimeout(cancel,stream?90000:20000);
+      const progress=stream?setTimeout(()=>onStatus?.('配信元で動画を準備しています…'),12000):null;
       try{
         res=await fetch(url,{signal:request.signal,mode:'cors',credentials:'omit',cache:'no-store',
           redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json'}});
         payload=await res.json().catch(()=>null);
         if(request.signal.aborted)throw request.signal.reason;
       }catch(e){
-        if(preparing||signal.aborted||temporary++>=1)throw e;
+        if(preparing||signal.aborted||request.signal.aborted||temporary++>=1)throw e;
         onStatus('配信元の応答が途切れたため、再接続しています…');
         await mp4Wait(1000,signal);
         continue;
       }finally{
-        clearTimeout(deadline);
+        clearTimeout(deadline);clearTimeout(progress);
         signal.removeEventListener('abort',cancel);
       }
       if(signal.aborted)break;
@@ -417,7 +486,7 @@ function mp4Transport(signal,onStatus){
   };
 }
 
-const mp4Client=()=>import('./browser-mp4-client.js?v=7');
+const mp4Client=()=>import('./browser-mp4-client.js?v=8');
 let preparingSession,prepareAfter=0;
 // Only the connection is shared across views. No search terms or video IDs
 // are sent during setup. A failed warmup leaves the normal request path intact.
@@ -440,7 +509,7 @@ async function mp4Streams(client,id,signal,onStatus){
   if(signal.aborted)throw signal.reason;
   const send=mp4Transport(signal,onStatus);
   const {ok,payload}=await client.requestStream(endpoint,{send,signal});
-  if(!ok||payload?.error||payload?.unavailable||!payload?.streams||(payload.id&&payload.id!==id))throw Error('No stream');
+  if(!ok||payload?.error||payload?.unavailable||(!payload?.streams&&!payload?.m3u8?.list?.length)||(payload.id&&payload.id!==id))throw Error('No stream');
   return payload;
 }
 
@@ -637,7 +706,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
         }
         if(!choice){
           failedQualities.add(quality);
-          playbackError(attempted.size?'MP4の動画データを読み込めませんでした。':
+          playbackError(attempted.size?'配信情報は取得できましたが、映像または音声を読み込めませんでした。':
             quality==='720p'?'720pの映像と音声がそろいません。画質を「自動」にすると360pも試せます。':'選択した画質のMP4がありません。');
           return;
         }
@@ -648,12 +717,16 @@ function watchPage(body,route,runScript,signal,items,url,files){
         const failed=reason=>{
           if(attempt.signal.aborted)return;
           if(reason==='interrupted'){
-            const native=choices.find(item=>item.nativeHls&&usable(item));
+            const native=choices.find(item=>item.nativeHls&&!item.audioUrl&&usable(item));
             if(native)choices=choices.slice(choices.indexOf(native));
           }
           if(recentPlayback.get(files)?.get(id)?.catalog===catalog)recentPlayback.get(files).delete(id);
           // Reusing a broken video with another audio track (or vice versa)
           // cannot repair that URL. Retain the healthy track for other pairs.
+          // Both elements can fail in the same turn before the second error event.
+          for(const media of holder.querySelectorAll('video,audio')){
+            if(media.error)badTracks.add(media.tagName==='AUDIO'?choice.audioUrl:choice.url);
+          }
           if(reason?.target?.error||reason?.stalled){
             badTracks.add(reason.target.tagName==='AUDIO'?choice.audioUrl:choice.url);
           }
@@ -762,7 +835,6 @@ function watchPage(body,route,runScript,signal,items,url,files){
     const ready=()=>{
       if(!video.readyState||audio&&!audio.readyState)return;
       sync();controls.panel.hidden=false;
-      onReady?.();onReady=null;
     };
     controls.bind((name,at)=>{
       if(active.aborted)return;
@@ -806,6 +878,12 @@ function watchPage(body,route,runScript,signal,items,url,files){
         active.addEventListener('abort',clearPreload,{once:true});
       }
     }
+    // Metadata alone is not proof of a working pair. Cache after both clocks move.
+    const confirm=()=>{
+      if(!onReady||media.some(el=>el.paused||el.readyState<2||el.currentTime<=start))return;
+      onReady();onReady=null;
+    };
+    if(onReady)for(const el of media)el.addEventListener('timeupdate',confirm,{signal:active});
     if(audio)audio.addEventListener('playing',()=>{
       interruptions=0;
       if(note.textContent==='下の再生ボタンを押してください。')note.textContent='MP4 ・ '+(video.videoHeight||parseInt(mode.value)||720)+'p';
@@ -896,10 +974,10 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
     const status=element('p','ショートを読み込んでいます…');
     status.setAttribute('role','status');body.append(status);
     let suspend;
-    return {view,suspend:()=>suspend?.(),render(reels){
+    return {view,suspend:()=>suspend?.(),render(reels,fromWeb,issue){
       if(signal.aborted)return;
       if(!reels.length){
-        status.textContent='ショートを取得できませんでした。';
+        status.textContent=issue||'ショートを取得できませんでした。';
         const retry=element('a','もう一度読み込む');retry.href=site+'/shorts/';status.append(retry);
         return;
       }

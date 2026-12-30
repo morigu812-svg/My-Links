@@ -341,7 +341,9 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
   };
   const mp4 = item => usableMedia(item) && item.hasVideo &&
     (/^mp4$/i.test(item.ext || item.videoExt || "") || /^video\/mp4(?:;|$)/i.test(item.mimeType || ""));
-  const videoScore = item => /avc1|h264/i.test(item.vcodec || item.mimeType || "") ? 1 : 0;
+  const probe = typeof document !== "undefined" && document.createElement("video");
+  const videoScore = item => (probe && probe.canPlayType(item.mimeType) ? 2 : 0) +
+    (/avc1|h264/i.test(item.vcodec || item.mimeType || "") ? 1 : 0);
   const audioScore = item => /^(?:m4a|mp4|aac)$/i.test(item.ext || item.audioExt || "") ||
     /^audio\/(?:mp4|aac)(?:;|$)/i.test(item.mimeType || "") ? 2 : /^audio\/mpeg(?:;|$)/i.test(item.mimeType || "") ? 1 : 0;
   const videos = video.filter(item => mp4(item) && !item.hasAudio)
@@ -354,13 +356,17 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
   // Prefer the selected language. A language group containing only expired
   // URLs or manifests must not hide an otherwise usable original audio track.
   const preferred = playableAudio(Ng(data, locale));
+  // A language with only WebM audio should not crowd out every AAC track on Safari.
   const audios = preferred.length ? preferred : playableAudio(audio);
+  const compatible = playableAudio(audio).find(item => audioScore(item) === 2);
+  if (compatible && !audios.slice(0,2).some(item => audioScore(item) === 2)) {
+    audios.splice(probe && !probe.canPlayType(audios[0].mimeType) ? 0 : 1, 0, compatible);
+  }
   const joined = muxed.filter(item => mp4(item) && item.hasAudio);
   const candidates = [];
   function append(n) {
     for (const item of joined.filter(item => height(item) === n)) candidates.push({...item,height:n});
-    const canPlayHls = n === 720 && typeof document !== "undefined" &&
-      document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
+    const canPlayHls = n === 720 && probe && probe.canPlayType("application/vnd.apple.mpegurl");
     for (const track of videos.filter(item => height(item) === n).slice(0,3)) {
       for (const audio of audios.slice(0,2)) {
         if (track.url !== audio.url) candidates.push({...track,audioUrl:audio.url,height:n});
@@ -370,14 +376,17 @@ function selectMp4PlaybackCandidates(data, quality = "360p", locale = "ja") {
     // 720p stream as a last resort when both MP4 tracks cannot play together.
     if (canPlayHls) {
       const seen = new Set();
-      for (const item of [...muxed,...hls]) {
+      for (const item of [...muxed,...hls,...video].sort((a,b) => Number(b.hasAudio)-Number(a.hasAudio))) {
         if (!item.isM3u8 || height(item) !== n || seen.has(item.url)) continue;
         let u;
         try { u=new URL(item.url); } catch { continue; }
         if (u.origin !== "https://manifest.googlevideo.com" || u.username || u.password ||
             !u.pathname.startsWith("/api/manifest/hls_")) continue;
         seen.add(item.url);
-        candidates.push({...item, nativeHls:true, height:n});
+        // A video-only playlist cannot serve as a combined stream.
+        if (item.hasAudio) candidates.push({...item, nativeHls:true, height:n});
+        else if (item.hasVideo && audios.length)
+          candidates.push({...item, audioUrl:audios[0].url, nativeHls:true, height:n});
       }
     }
   }
