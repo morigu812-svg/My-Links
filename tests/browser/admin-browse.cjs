@@ -17,6 +17,11 @@ const root = path.resolve(__dirname, '../..');
     const intro='<nav>Menu</nav><main><div aria-hidden="true" style="opacity:0"><h1>Menu item</h1></div><div class="intro" style="opacity:0"><h1>Welcome</h1><p>First paragraph</p></div>'+
       '<aside style="opacity:0">Help</aside></main>';
     const startup={
+      area:'<form role="search" action="/results"><textarea name="query" rows="1"></textarea><input type="hidden" name="sid" value="omit"></form>',
+      lookup:'<header>Portal</header><form role="search" action="/lookup"><input name="keyword" hidden></form><script>if(!window.indexedDB)setTimeout(()=>document.querySelector("input").hidden=false,900)</script>',
+      offscreen:'<form action="/find"><input type="search" name="s" style="position:absolute;top:3000px"><input type="hidden" name="token" value="skip"></form>',
+      secondary:'<header><form action="/find"><input type="search" name="s" hidden></form></header><main><p>Article body</p></main>',
+      restricted:'<main>Account</main><form role="search" method="post"><input name="q"></form><form action="https://other.example.org/search"><input type="search" name="s"></form><form action="/search"><input name="q"><input type="password"></form>',
       reveal:'<style>main:not([data-ready]){display:none}</style><main><h1>表示完了</h1></main><script>setTimeout(()=>document.querySelector("main").setAttribute("data-ready","yes"),350)</script>',
       compact:'<main><p>'+('長い記事'.repeat(450))+'</p></main><script>document.querySelector("main").innerHTML="<h1>完了</h1><button>Start</button>"</script>',
       late:'<main>取得済みの本文</main><script>document.querySelector("main").replaceChildren();setTimeout(()=>document.querySelector("main").innerHTML="<h1>遅延表示</h1>",13000)</script>',
@@ -987,6 +992,34 @@ const root = path.resolve(__dirname, '../..');
       assert.equal(await runFrame.locator('main h1').innerText(),{reveal:'表示完了',compact:'完了',late:'遅延表示'}[name]);
       await action('#clearSource');
     }
+    await launchSample('lookup');
+    await page.waitForSelector('#readerWebQuery');
+    assert.equal(await page.locator('.lb-source-runner').evaluate(f=>f.inert),true);
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.ok(await runFrame.locator('input[name=keyword]').isVisible());
+    await action('#clearSource');
+    await launchSample('area');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    await runFrame.locator('textarea').fill('City park');
+    await runFrame.locator('textarea').press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#browseAddress').value==='https://example.org/results?query=City+park');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.equal(requests.at(-1)[0],'https://example.org/results?query=City+park');
+    await action('#clearSource');
+    await launchSample('offscreen');
+    await page.fill('#readerWebQuery','夏 & C++');
+    await page.press('#readerWebQuery','Enter');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.equal(requests.at(-1)[0],'https://example.org/find?s=%E5%A4%8F+%26+C%2B%2B');
+    await action('#clearSource');
+    await launchSample('secondary');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.equal(await runFrame.locator('main').innerText(),'Article body');
+    await action('#clearSource');
+    await launchSample('restricted');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.equal(await page.locator('#readerWebQuery').count(),0);
+    await action('#clearSource');
     await page.fill('#browseAddress','bing.com');
     await page.click('#browseSubmit');
     await page.waitForSelector('.lb-source-runner:not([inert])');

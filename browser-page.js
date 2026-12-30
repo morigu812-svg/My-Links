@@ -189,15 +189,20 @@ export function installPage(port,send,initial,searchKey,findText){
   function visible(el){
     if(!el||el.disabled||el.readOnly||el.closest('[hidden],[inert],[aria-hidden="true"]'))return false;
     const rect=el.getBoundingClientRect();
-    return rect.width>1&&rect.height>1&&rect.top<innerHeight&&rect.bottom>0&&rect.left<innerWidth&&rect.right>0&&
-      (el.checkVisibility?el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}):getComputedStyle(el).visibility==='visible');
+    if(rect.width<=1||rect.height<=1||rect.top>=innerHeight||rect.bottom<=0||rect.left>=innerWidth||rect.right<=0)return false;
+    if(el.checkVisibility)return el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
+    for(let node=el;node;node=node.parentElement){
+      const style=getComputedStyle(node);
+      if(style.visibility!=='visible'||style.opacity==='0')return false;
+    }
+    return true;
   }
   // A public site search is a single search term, never a serialized form.
   // Keep changes made by script, hidden fields and credentials out of the URL.
   const edits=new WeakMap();
   addEventListener('input',event=>{
     const el=event.target;
-    if(event.isTrusted&&(el.type==='text'||el.type==='search'||(searchKey&&el.localName==='textarea')))
+    if(event.isTrusted&&(el.type==='text'||el.type==='search'||(el.localName==='textarea'&&(searchKey||el.form?.getAttribute('role')==='search'))))
       edits.set(el,el.value);
   },true);
   function search(event,field,button){
@@ -212,7 +217,7 @@ export function installPage(port,send,initial,searchKey,findText){
       send({type:'query',query:value});
       return;
     }
-    if(!form||!['search','text'].includes(field.type)||! /^(?:q|s|query|search|search_query|searchterm|searchword|keyword|keywords|term|word|text|k|p)$/i.test(field.name))return;
+    if(!form||(field.type==='textarea'&&form.getAttribute('role')!=='search')||!['search','text','textarea'].includes(field.type)||! /^(?:q|s|query|search|search_query|searchterm|searchword|keyword|keywords|term|word|text|k|p)$/i.test(field.name))return;
     const method=button?.getAttribute('formmethod')??form.getAttribute('method')??'get';
     if(method.toLowerCase()!=='get')return;
     let target;
@@ -451,6 +456,7 @@ export function installPage(port,send,initial,searchKey,findText){
       send({type:'matches',id:data.id,...result});
     }
   };
+  return visible;
 }
 
 // Some applications only deliver a navigation shell before their APIs run.
@@ -482,21 +488,25 @@ export function siteNavigation(doc,page,base){
 
 // A static copy cannot run the site's form. Build a separate, visibly labelled
 // search box using only a same-origin GET endpoint and its search parameter.
-export function searchDescriptor(doc,page,base){
+export function searchDescriptor(doc,page,base,accept){
   const site=new URL(page);
   for(const form of doc.querySelectorAll('form')){
     if((form.getAttribute('method')||'get').toLowerCase()!=='get'||
        form.closest('[hidden],[aria-hidden=true]')||
        form.querySelector('input[type="password" i],input[type="email" i],input[type="file" i],[formaction],[formmethod]'))continue;
-    const field=form.querySelector('input[type="search" i][name]:not([disabled])');
-    if(!field||field.closest('[hidden],[aria-hidden=true]')||
-       !/^(?:q|s|query|search|search_query|searchterm|searchword|keyword|keywords|term|word|text|k|p)$/i.test(field.name))continue;
-    try{
-      const url=new URL(form.getAttribute('action')||page,base);
-      if(url.origin!==site.origin||url.username||url.password)continue;
-      url.hash='';url.search='';
+    let url;
+    try{url=new URL(form.getAttribute('action')||page,base);}catch{continue;}
+    if(url.origin!==site.origin||url.username||url.password)continue;
+    url.hash='';url.search='';
+    for(const field of form.querySelectorAll('input[name],textarea[name]')){
+      if(field.type==='textarea'&&form.getAttribute('role')!=='search')continue;
+      if(field.form!==form||!['search','text','textarea'].includes(field.type)||field.matches(':disabled,[readonly],[autocomplete*="password" i],[autocomplete*="one-time-code" i]')||
+         !/^(?:q|s|query|search|search_query|searchterm|searchword|keyword|keywords|term|word|text|k|p)$/i.test(field.name))continue;
+      if(field.type!=='search'&&form.getAttribute('role')!=='search'&&
+         !/search|find|lookup|検索/i.test([url.pathname,field.placeholder,form.className,form.id].join(' ')))continue;
+      if(accept&&!accept(field))continue;
       return {name:site.hostname,key:field.name,url:url.href};
-    }catch{}
+    }
   }
 }
 

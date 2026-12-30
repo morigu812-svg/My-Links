@@ -674,7 +674,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const scope=reader.querySelector('.lb-source-code:not([hidden]),.lb-source-page:not([hidden])');
     const root=scope?.querySelector(':scope>div')?.shadowRoot||scope;
     if(!pageTools&&clear)return;
-    pageTools??=await import('./browser-page.js?v=4');
+    pageTools??=await import('./browser-page.js?v=5');
     if(id===findId)matches({id,...pageTools.findText(root,query,index,reader)});
   }
   function closeFind(){
@@ -1388,7 +1388,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const styledPages=new WeakMap();
   // Serialized into the opaque sandbox before the first remote script. No parent
   // storage, cookies, URL, DOM or credentials are copied into the frame.
-  function sourceEnvironment(searchKey,minimumText,watchVerticalScroll,transparentIntro,installPage,findText,address,imageTools){
+  function sourceEnvironment(searchKey,primaryKey,searchDescriptor,minimumText,watchVerticalScroll,transparentIntro,installPage,findText,address,imageTools){
     imageTools().watch();
     // Only this bootstrap owns the sending end. The sandbox cannot use an
     // ordinary window message to request a URL from the authenticated bridge.
@@ -1398,7 +1398,7 @@ function watchSessionExpiry(deadline, onExpired) {
     watchVerticalScroll(document,small=>{
       if(innerWidth<=700)send({type:'dock',small});
     });
-    installPage(channel.port1,send,address,searchKey,findText);
+    const visibleField=installPage(channel.port1,send,address,searchKey,findText);
     // A hidden dialog does not send visibilitychange to its iframe.
     let tabHidden=false;
     channel.port1.addEventListener('message',({data})=>{
@@ -1445,7 +1445,6 @@ function watchSessionExpiry(deadline, onExpired) {
 
     // load fires even for an empty document. Check actual layout instead, also
     // after delayed hydration or a script replacing the initial page.
-    const bingHome=searchKey==='q'&&/^https:\/\/(?:www\.)?bing\.com\/(?:[?#]|$)/.test(address);
     let introSince=0,interacted=false;
     addEventListener('error',event=>{
       if(!reported&&event instanceof ErrorEvent)send({type:'startupError'});
@@ -1465,17 +1464,14 @@ function watchSessionExpiry(deadline, onExpired) {
         }
         return false;
       }
-      // Bing can paint its header long before the search box is usable.
-      if(bingHome&&!interacted){
-        const field=body.querySelector('form input[name=q]:not([type=hidden]),form textarea[name=q]');
-        if(!field||field.disabled||field.readOnly)return false;
-        const rect=field.getBoundingClientRect();
-        if(!rect.width||!rect.height||rect.top>=innerHeight||rect.bottom<=0||rect.left>=innerWidth||rect.right<=0)return false;
-        for(let p=field;p;p=p.parentElement){
-          const style=getComputedStyle(p);
-          if(style.visibility!=='visible'||style.opacity==='0')return false;
-        }
-        return true;
+      // A header can paint before the primary search form. Keep the usable
+      // static form until a matching field can actually receive input.
+      if(primaryKey&&!interacted){
+        const usable=el=>el.name===primaryKey&&visibleField(el);
+        if(searchKey)return Array.from(body.querySelectorAll('input[type=search],input[type=text],input:not([type]),textarea')).some(usable);
+        if(searchDescriptor(document,address,document.baseURI,usable))return true;
+        // A client-side route can replace a search shell with an article.
+        if(!body.querySelector('main p,article p,[role=main] p,main video,main canvas'))return false;
       }
       // A menu or loading indicator must not replace an article already available.
       let compact=false;
@@ -1597,7 +1593,7 @@ function watchSessionExpiry(deadline, onExpired) {
       length>=1000?Math.min(480,Math.ceil(length*.16)):0;
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
       '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+
-      '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
+      '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+JSON.stringify(wrap.dataset.primaryKey||'')+','+pageTools.searchDescriptor.toString()+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     let deadline,events,startupError=false;
@@ -1760,7 +1756,7 @@ function watchSessionExpiry(deadline, onExpired) {
   // third-party resources until this response identifies its dependencies.
   function loadPreviewModules(){
     return {
-      page:import('./browser-page.js?v=4').catch(()=>null),
+      page:import('./browser-page.js?v=5').catch(()=>null),
       css:import('./source-css.js?v=4').catch(()=>null),
       documents:import('./source-documents.js?v=3').catch(()=>null)
     };
@@ -1827,6 +1823,15 @@ function watchSessionExpiry(deadline, onExpired) {
     wrap.dataset.sourceBase=address;
     wrap.dataset.resourceBase=metadata.base;
     if(search)wrap.dataset.searchKey=engine.key;
+    // Site search in a sidebar or header must never block the main article.
+    if(!nav&&(search||site)){
+      const content=prepared.querySelector('main,[role=main],article')||prepared.body;
+      const independent=Array.from(content.querySelectorAll('article,p,li,pre,table,video,canvas,h2')).some(el=>
+        !el.closest('nav,header,footer,aside,form,[hidden],[aria-hidden=true]')&&
+        (el.matches('video,canvas')||el.textContent.trim()))||
+        (content!==prepared.body&&!content.querySelector('form')&&content.textContent.trim());
+      if(!independent)wrap.dataset.primaryKey=(site||engine).key;
+    }
     wrap.append(pre,preview);
     reader.replaceChildren(wrap);
     const status=browseStatus.textContent+(result.direct?' ・ ブラウザで取得':' ・ GASで取得')+(styles?.count?' ・ CSS '+styles.count+'件を適用':'');
@@ -1869,8 +1874,8 @@ function watchSessionExpiry(deadline, onExpired) {
         browseStatus.textContent+='（一部の装飾を省略）';
     }catch{
       if(reading!==controller)return;
-      if(search){
-        preview.replaceChildren(searchForm(target));
+      if(search||site){
+        preview.replaceChildren(searchForm(target,site));
         pre.hidden=true;
         browseStatus.textContent='キーワードを入力すると、ここに検索結果を表示します。';
         updateTools();
@@ -1957,7 +1962,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch(error){
       // Do not retry authorization failures, quota responses or HTTP denials.
       if(signal.aborted||!/GASからサイトに接続できませんでした|取得先が HTTP 50[0234] |HTMLが空です/.test(error.message))throw error;
-      const {readPublicPage}=await import('./browser-page.js?v=4');
+      const {readPublicPage}=await import('./browser-page.js?v=5');
       const result=await readPublicPage(url,signal).catch(()=>null);
       if(result)return result;
       throw error;
