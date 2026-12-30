@@ -236,7 +236,7 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil((async function () {
     var keys=await caches.keys(),current=await caches.open(STATIC_CACHE);
-    // Refresh browser frame styles for desktop tabs and the mobile address bar (revision 1).
+    // Refresh browser frame styles for desktop tabs and the mobile address bar, tab overview and menus (revision 2).
     if(current.delete)for(const asset of ['./browser-youtube.js?v=12','./ui-admin-settings.css?v=youtube6','./admin-page.js?v=youtube6']){
       await current.delete(new URL(asset,self.location.href).href);
     }

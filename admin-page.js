@@ -801,6 +801,7 @@ function watchSessionExpiry(deadline, onExpired) {
   function showSheet(title){
     menu(false);shrinkDock(false);
     stopReading();
+    shelf.dataset.view=title==='タブ一覧'?'tabs':title==='ブラウザメニュー'?'menu':'other';
     sheetTitle.textContent=title;
     sheet.replaceChildren();sheet.scrollTop=0;
     if(!shelf.open)shelf.showModal();
@@ -914,6 +915,14 @@ function watchSessionExpiry(deadline, onExpired) {
       const item=row(cards,titleOf(tab),entry.url||'LINK BASE',()=>switchTab(tab),()=>{
         closeTab(tab);tabList();
       });
+      const host=entry.url?new URL(entry.url).hostname:'';
+      const tile=node('span',null,'lb-site-tile');tile.dataset.mark=tab.privateMode?'◒':host.replace(/^www[.]/,'').slice(0,1).toUpperCase();
+      tile.setAttribute('aria-hidden','true');
+      if(!host&&!tab.privateMode){
+        const logo=node('img');logo.src='./favicon.png';logo.alt='';tile.append(logo);
+      }
+      tile.style.setProperty('--site-hue',String(Array.from(host).reduce((v,c)=>(v*31+c.charCodeAt(0))%360,210)));
+      item.querySelector('.lb-tool-name').prepend(tile);
       if(tab===currentTab)item.setAttribute('aria-current','page');
     }
     sheet.append(node('p','履歴を残さないタブも、接続先や通信経路にはアクセスが記録される場合があります。閉じると復元できません。'));
@@ -1029,7 +1038,28 @@ function watchSessionExpiry(deadline, onExpired) {
     const item={url,title:currentTab.title};
     const grid=node('div',null,'lb-tool-grid');
     sheet.append(grid);
-    const add=(name,fn)=>grid.append(tool(name,fn));
+    const icons={
+      タブ一覧:'M8 8h13v13H8z M4 16H3V3h13v1',
+      '＋ 新規タブ':'M12 4v16M4 12h16',
+      ブックマーク:'M6 3h12v18l-6-4-6 4z',
+      リーディングリスト:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
+      履歴:'M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v6l4 2',
+      ダウンロード:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+      URLをコピー:'M8 8h12v13H8zM4 16H3V3h12v1',
+      共有:'M12 15V2m-4 4 4-4 4 4M7 9H4v12h16V9h-3',
+      ページ内検索:'M16 16l5 5M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0',
+      リーダーを表示:'M4 5h16M4 10h16M4 15h16M4 20h10',
+      あとで読む:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+      原文を保存:'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h6'
+    };
+    const add=(name,fn)=>{
+      const button=tool(name,fn);
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+      const path=document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d',icons[name]||'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z');
+      svg.append(path);button.prepend(svg);grid.append(button);
+    };
     add('タブ一覧',tabList);
     add('＋ 新規タブ',()=>newTab());
     add('ブックマーク',()=>library(bookmarks,'ブックマーク'));
