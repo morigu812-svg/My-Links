@@ -659,6 +659,10 @@ function watchPage(body,route,runScript,signal,items,url,files){
     note.textContent='';
     holder.append(loading);
     const attempted=new Set(),badTracks=new Set();
+    let stalls=0,rescue=false;
+    // Reuse the elements the user started when swapping a stalled URL.
+    // WebKit can require another tap for newly created media elements.
+    const tracks={video:element('video'),audio:element('audio')};
     const failure=error=>{
       if(active.aborted)return;
       playbackError(error?.message==='RATE_LIMITED'?'配信元のリクエスト制限中です。':
@@ -692,7 +696,19 @@ function watchPage(body,route,runScript,signal,items,url,files){
       async function next(){
         if(active.aborted)return;
         let choice=choices.find(usable);
-        if(!choice&&!refreshed){
+        // Avoid a second catalog request when the current catalog already
+        // contains a combined stream. Respect explicit quality selections.
+        if(attempted.size&&!manualQuality&&quality==='720p'&&!rescue&&(!choice||stalls>=2)){
+          const lower=client.selectMp4PlaybackCandidates(catalog,'360p','ja').filter(usable);
+          if(lower.length){
+            choice=lower[0];choices=lower;rescue=true;mode.value='auto';
+          }
+        }
+        if(stalls>=3){
+          playbackError('映像または音声の読み込みが止まりました。別の画質をお試しください。');
+          return;
+        }
+        if(!choice&&!refreshed&&!stalls&&!rescue){
           refreshed=true;
           note.textContent='';
           loading.textContent='配信情報を更新しています…';
@@ -716,6 +732,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
         active.addEventListener('abort',cancel,{once:true});
         const failed=reason=>{
           if(attempt.signal.aborted)return;
+          if(reason?.stalled||reason==='interrupted')stalls++;
           if(reason==='interrupted'){
             const native=choices.find(item=>item.nativeHls&&!item.audioUrl&&usable(item));
             if(native)choices=choices.slice(choices.indexOf(native));
@@ -742,11 +759,12 @@ function watchPage(body,route,runScript,signal,items,url,files){
           next().catch(failure);
         };
         try{
-          note.textContent=(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
-          playMedia({active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
+          note.textContent=(rescue?'720pの読み込み停止 → ':'')+(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
+          playMedia({tracks,active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
             pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted,
             intent:playing=>{resume=playing},
             onReady:()=>{
+              stalls=0;
               const first=catalog&&select(catalog)[0];
               if(first&&key(first)===key(choice))rememberPlayback(files,id,catalog,obtained);
             }});
@@ -759,7 +777,8 @@ function watchPage(body,route,runScript,signal,items,url,files){
     const current=holder.querySelector('video');
     stream(current?.currentTime,!!current&&!current.paused&&!current.ended,!!current?.muted);
   }
-  mode.onchange=selectMode;
+  let manualQuality=false;
+  mode.onchange=()=>{manualQuality=true;selectMode()};
   source.className='lb-media-source';
   note.setAttribute('role','status');
   choose.type='file';choose.accept='.mp4,video/mp4';choose.hidden=true;
@@ -799,8 +818,8 @@ function watchPage(body,route,runScript,signal,items,url,files){
       else suspend();
     }});
   }
-  function playMedia({active,url,local=false,failed,position,audioUrl,pair,resume,muted,intent,onReady}){
-    const video=element('video'),audio=audioUrl?element('audio'):null;
+  function playMedia({tracks,active,url,local=false,failed,position,audioUrl,pair,resume,muted,intent,onReady}){
+    const video=tracks?.video||element('video'),audio=audioUrl?tracks.audio:null;
     const params=new URL(route.frame).searchParams;
     const start=position??(Number(params.get('start'))||0),end=Number(params.get('end'))||0;
     video.playsInline=true;video.controls=true;video.preload='metadata';
@@ -827,7 +846,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
             clock.time=el.currentTime;clock.since=now;
           }
         }
-        const stuck=clocks.filter(c=>now-c.since>=12000)
+        const stuck=clocks.filter(c=>now-c.since>=8000)
           .sort((a,b)=>a.el.readyState-b.el.readyState)[0];
         if(stuck)failed({target:stuck.el,stalled:true});
       },1000);
@@ -836,14 +855,35 @@ function watchPage(body,route,runScript,signal,items,url,files){
       if(!video.readyState||audio&&!audio.readyState)return;
       sync();controls.panel.hidden=false;
     };
+    // Start both tracks synchronously inside the same tap. A native
+    // video play event can arrive too late to authorize the audio element.
+    const startButton=element('button');
+    const label=note.textContent;
+    function prompt(){
+      if(active.aborted||local)return;
+      stopWatch();intent?.(false);
+      video.controls=false;
+      if(!startButton.isConnected)holder.append(startButton);
+      note.textContent='再生ボタンを押してください。';
+      sync();
+    }
+    function begin(){
+      if(active.aborted)return;
+      startButton.remove();
+      video.controls=true;
+      note.textContent=label;
+      intent?.(true);
+      if(!local)watch();
+      if(binding)binding.play();
+      else video.play().catch(e=>{
+        if(active.aborted||e.name==='AbortError'&&video.paused&&!timeout)return;
+        if(e.name==='NotSupportedError')failed();
+        else prompt();
+      });
+    }
     controls.bind((name,at)=>{
       if(active.aborted)return;
-      if(name==='playVideo'){
-        intent?.(true);
-        if(!local)watch();
-        if(binding)binding.play();
-        else video.play().catch(e=>{if(e.name==='NotSupportedError')failed()});
-      }
+      if(name==='playVideo')begin();
       if(name==='pauseVideo'){intent?.(false);stopWatch();binding?binding.pause():video.pause()}
       if(name==='seekTo')video.currentTime=at;
       if(name==='mute'||name==='unMute')video.muted=name==='mute';
@@ -863,20 +903,20 @@ function watchPage(body,route,runScript,signal,items,url,files){
         if(!audio&&start&&start<video.duration)video.currentTime=start;
         ready();
       },{signal:active});
-      if(!local){
-        // Safari may defer preload. Recover only an actual pending load.
-        let preload;
-        const clearPreload=()=>clearTimeout(preload);
-        el.addEventListener('loadstart',()=>{
-          clearPreload();
-          preload=setTimeout(()=>{
-            if(!timeout&&!el.readyState&&el.networkState===el.NETWORK_LOADING)
-              failed({target:el,stalled:true});
-          },15000);
-        },{signal:active});
-        el.addEventListener('loadedmetadata',clearPreload,{signal:active});
-        active.addEventListener('abort',clearPreload,{once:true});
-      }
+    }
+    if(!local){
+      // Anchor the deadline to source assignment. loadstart can be absent
+      // or repeated, and a stopped transfer can report NETWORK_IDLE.
+      let since=performance.now();
+      const startup=setInterval(()=>{
+        const missing=media.find(el=>el.readyState===0);
+        if(active.aborted||!missing){clearInterval(startup);return}
+        if(timeout||document.hidden){since=performance.now();return}
+        if(performance.now()-since<10000)return;
+        clearInterval(startup);
+        failed({target:missing,stalled:true});
+      },500);
+      active.addEventListener('abort',()=>clearInterval(startup),{once:true});
     }
     // Metadata alone is not proof of a working pair. Cache after both clocks move.
     const confirm=()=>{
@@ -884,22 +924,29 @@ function watchPage(body,route,runScript,signal,items,url,files){
       onReady();onReady=null;
     };
     if(onReady)for(const el of media)el.addEventListener('timeupdate',confirm,{signal:active});
-    if(audio)audio.addEventListener('playing',()=>{
-      interruptions=0;
-      if(note.textContent==='下の再生ボタンを押してください。')note.textContent='MP4 ・ '+(video.videoHeight||parseInt(mode.value)||720)+'p';
-    },{signal:active});
+    if(audio)audio.addEventListener('playing',()=>{interruptions=0},{signal:active});
     for(const name of ['play','pause','timeupdate','volumechange','ended','durationchange']){
       video.addEventListener(name,sync,{signal:active});
     }
     holder.replaceChildren(video);
     if(!local){
-      // Safari can defer preload until a gesture. Never time out an idle player.
+      video.style.gridArea='1/1';
+      startButton.type='button';
+      startButton.setAttribute('aria-label','動画を再生');
+      startButton.style.cssText='grid-area:1/1;z-index:1;width:64px;height:64px;border:0;border-radius:50%;background:#151515cc!important;color:white!important;padding:12px;display:grid;place-items:center;cursor:pointer';
+      const glyph=icon('play');
+      glyph.style.cssText='width:40px;height:40px;fill:currentColor';
+      startButton.append(glyph);
+      startButton.addEventListener('click',begin,{signal:active});
+      if(audio&&!resume){
+        video.controls=false;
+        holder.append(startButton);
+      }
       controls.panel.hidden=false;
-      video.addEventListener('play',()=>{intent(true);watch()},{signal:active});
+      video.addEventListener('play',()=>{startButton.remove();video.controls=true;intent(true);watch()},{signal:active});
       video.addEventListener('pause',()=>{
         if(!video.error&&!binding?.wantsPlay){intent(false);stopWatch()}
       },{signal:active});
-      if(resume)watch();
     }
     if(audio){
       audio.hidden=true;audio.preload='auto';audio.setAttribute('playsinline','');
@@ -911,8 +958,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
             stopWatch();
             if(++interruptions>1)failed('interrupted');
             if(active.aborted)return;
-            note.textContent='下の再生ボタンを押してください。';
-            controls.panel.hidden=false;
+            prompt();
           }else failed();
         }});
       if(route.short)audio.addEventListener('ended',()=>{
@@ -920,14 +966,7 @@ function watchPage(body,route,runScript,signal,items,url,files){
       },{signal:active});
       video.addEventListener('ratechange',()=>{if(!binding?.wantsPlay)binding?.setPlaybackRate(video.playbackRate)},{signal:active});
     }else video.src=url;
-    if(resume) {
-      if(binding)binding.play();
-      else video.play().catch(e=>{
-        if(active.aborted)return;
-        if(e.name==='NotSupportedError')failed();
-        else {stopWatch();intent?.(false)}
-      });
-    }
+    if(resume)begin();
   }
 
   const hasFile=()=>source.parentElement===main&&files.has(id);

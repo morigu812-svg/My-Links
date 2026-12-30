@@ -378,6 +378,12 @@ const root = path.resolve(__dirname, '../..');
     });
     await page.route('https://*.googlevideo.com/**',async route=>{
       mediaCalls.push(route.request().url());
+      // Both HD variants share audio. Fail only the video first, otherwise
+      // rejecting the shared audio correctly disqualifies both candidates.
+      if(streamCalls.length>=6&&route.request().url().endsWith('/audio')){
+        await new Promise(resolve=>setTimeout(resolve,500));
+        return route.fulfill({status:404,body:''}).catch(()=>{});
+      }
       return route.fulfill({status:404,body:''});
     });
     await page.route('https://www.youtube.com/embed/**',route=>{
@@ -514,16 +520,57 @@ const root = path.resolve(__dirname, '../..');
     await page.route(stuckURL,hang);
     const nextHD=page.waitForRequest('https://media.googlevideo.com/hd2',{timeout:22000});
     await retry.click();
-    await page.locator('.lb-video-controls').getByRole('button',{name:'再生',exact:true}).click();
+    await page.getByRole('button',{name:'動画を再生',exact:true}).click();
+    await page.evaluate(()=>{
+      const video=document.querySelector('.lb-yt-player video');
+      const audio=document.querySelector('.lb-yt-player audio');
+      window.reusedTracks=new Promise(resolve=>{
+        const observer=new MutationObserver(()=>{
+          const next=document.querySelector('.lb-yt-player video');
+          if(!next?.src.endsWith('/hd2'))return;
+          observer.disconnect();
+          resolve(next===video&&document.querySelector('.lb-yt-player audio')===audio);
+        });
+        observer.observe(video.parentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
+        setTimeout(()=>{observer.disconnect();resolve(false)},16000);
+      });
+    });
     await page.evaluate(()=>{
       const el=document.querySelector('.lb-yt-player audio');
       const timer=setInterval(()=>el.isConnected?el.dispatchEvent(new Event('progress')):clearInterval(timer),250);
     });
     await nextHD;
+    assert.equal(await page.evaluate(()=>window.reusedTracks),true,'Retain the media elements started by the tap');
     await page.unroute(stuckURL,hang);
     await Promise.all(held.map(r=>r.abort().catch(()=>{})));
     await retry.waitFor({timeout:16000});
     assert.equal(streamCalls.length,7,'Retry must refresh failed URLs');
+    // A suspended metadata request can report NETWORK_IDLE and never emit
+    // another loadstart. The player must advance without a second user tap.
+    const idleURL='https://media.googlevideo.com/hd1';
+    await page.route(idleURL,hang);
+    await page.evaluate(()=>{
+      const proto=HTMLMediaElement.prototype;
+      const state=window.savedNetworkState=Object.getOwnPropertyDescriptor(proto,'networkState');
+      Object.defineProperty(proto,'networkState',{...state,get(){
+        return /\/(hd1|audio)$/.test(this.src)?this.NETWORK_IDLE:state.get.call(this);
+      }});
+    });
+    const idleRecovery=page.waitForRequest('https://media.googlevideo.com/hd2',{timeout:22000});
+    // Keep the audio response open too, so its error cannot trigger recovery.
+    await page.route('https://media.googlevideo.com/audio',hang);
+    await retry.click();
+    await page.getByRole('button',{name:'動画を再生',exact:true}).waitFor();
+    await idleRecovery;
+    await page.unroute(idleURL,hang);
+    await page.unroute('https://media.googlevideo.com/audio',hang);
+    await page.evaluate(()=>{
+      Object.defineProperty(HTMLMediaElement.prototype,'networkState',window.savedNetworkState);
+      delete window.savedNetworkState;
+    });
+    await Promise.all(held.map(r=>r.abort().catch(()=>{})));
+    await retry.waitFor({timeout:16000});
+    assert.equal(streamCalls.length,8,'Stalled metadata should reuse the HD catalog');
     await page.evaluate(()=>{HTMLMediaElement.prototype.canPlayType=window.originalCanPlay;delete window.originalCanPlay});
     await page.click('#browsePrev');
     await page.check('#runOnFetch');

@@ -2603,7 +2603,7 @@ function watchSessionExpiry(deadline, onExpired) {
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
   async function showYouTube(url,controller,runScript,historyMove){
-    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems,youtubeCollection}=await import('./browser-youtube.js?v=7');
+    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems,youtubeCollection}=await import('./browser-youtube.js?v=8');
     const route=youtubeRoute(url);
     if(!route)return false;
     const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
