@@ -425,7 +425,7 @@ function mp4Transport(signal,onStatus,client){
       // Another tab may have renewed the session during Retry-After.
       // Re-read it only after the shared cooldown and before the retry.
       if(stream&&limits>0)url=client.currentStreamUrl(url);
-      onStatus?.('MP4を読み込んでいます…');
+      if(stream)onStatus?.('動画の配信情報を取得しています…');
       let res,payload;
       const request=new AbortController();
       const cancel=()=>request.abort();
@@ -487,7 +487,10 @@ async function mp4Streams(client,id,signal,onStatus){
   if(!videoId(id))throw Error('Invalid video ID');
   const endpoint='https://siatube.com/api/stream/'+id;
   // Direct links and manual loads can go straight to the normal client.
-  if(preparingSession)await preparingSession;
+  if(preparingSession){
+    onStatus?.('配信元への接続と認証を待っています…');
+    await preparingSession;
+  }
   if(signal.aborted)throw signal.reason;
   const send=mp4Transport(signal,onStatus,client);
   const {ok,payload}=await client.requestStream(endpoint,{send,signal});
@@ -498,7 +501,7 @@ async function mp4Streams(client,id,signal,onStatus){
 // Keep a bounded history of usable catalogs in this tab, never on disk.
 // Every reuse rechecks media URL expiry through the normal selector.
 const recentPlayback=new WeakMap(),catalogLifetime=120000;
-function rememberPlayback(files,id,catalog,obtained){
+function rememberPlayback(files,id,catalog,obtained,choice,badTracks){
   const remaining=obtained+catalogLifetime-Date.now();
   if(remaining<=0)return;
   let entries=recentPlayback.get(files);
@@ -506,9 +509,33 @@ function rememberPlayback(files,id,catalog,obtained){
   if(entries.get(id)?.catalog===catalog)return;
   entries.delete(id);
   if(entries.size>=6)entries.delete(entries.keys().next().value);
-  const entry={catalog,obtained};
+  const entry={catalog,obtained,choice,badTracks:new Set(badTracks)};
   entries.set(id,entry);
   setTimeout(()=>{if(entries.get(id)===entry)entries.delete(id)},remaining);
+}
+
+// Only a selected card may start a request. Hand it to the destination
+// through the tab's media map. Never request streams while scrolling.
+const opening=new WeakMap();
+function openCatalog(files,id){
+  if(files.has(id)||recentPlayback.get(files)?.has(id)||sharedRetryUntil()>Date.now())return;
+  const previous=opening.get(files);
+  if(previous?.id===id)return;
+  previous?.cancel();
+  const controller=new AbortController();
+  const job={id,controller,message:'配信情報を取得しています…'};
+  const release=()=>{
+    clearTimeout(job.timer);
+    if(opening.get(files)===job)opening.delete(files);
+  };
+  job.cancel=()=>{release();controller.abort()};
+  job.take=notify=>{release();job.notify=notify;notify(job.message);return job};
+  opening.set(files,job);
+  job.timer=setTimeout(job.cancel,2000);
+  job.promise=mp4Client().then(client=>mp4Streams(client,id,controller.signal,message=>{
+    job.message=message;job.notify?.(message);
+  }));
+  job.promise.catch(()=>{});
 }
 
 function shortNavigation(body,holder,items,id,signal){
@@ -611,13 +638,13 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       return pending.promise;
     }
     recentPlayback.get(files)?.delete(id);
-    const controller=new AbortController();
+    const openingJob=opening.get(files);
+    const early=openingJob?.id===id?openingJob:null;
+    const controller=early?.controller||new AbortController();
     const job=pending={controller,loading,message:loading.textContent};
     const timer=setTimeout(()=>controller.abort(),120000);
-    job.promise=mp4Streams(client,id,controller.signal,message=>{
-      job.message=message;
-      job.loading.textContent=message;
-    }).then(data=>{
+    const notify=message=>{job.message=message;job.loading.textContent=message};
+    job.promise=(early?early.take(notify).promise:mp4Streams(client,id,controller.signal,notify)).then(data=>{
       if(controller.signal.aborted)throw controller.signal.reason;
       if(!status.hasAttribute('href')){
         const channel=channelVideos({browseEndpoint:{browseId:data.channelId||data.channel_id}});
@@ -661,6 +688,11 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       if(!catalog&&recent)({catalog,obtained}=recent);
       const cached=catalog&&!retry&&Date.now()-obtained<catalogLifetime;
       let choices=cached?select(catalog):[];
+      if(cached&&recent?.catalog===catalog){
+        for(const url of recent.badTracks)badTracks.add(url);
+        const preferred=choices.find(c=>c.url===recent.choice.url&&c.audioUrl===recent.choice.audioUrl);
+        if(preferred)alternate=preferred;
+      }
       // A user retry or an explicit refresh for missing HD already requests
       // a new list. Never start an unbounded cycle of catalog refreshes.
       let refreshed=retry||!!cached&&!choices.some(item=>quality==='360p'||item.height===720&&!item.nativeHls);
@@ -671,7 +703,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
           const data=await requestCatalog(client,loading);
           if(active.aborted)return;
           const fresh=select(data);
-          if(fresh.length||!choices.length)choices=fresh;
+          if(fresh.length||!choices.length){choices=fresh;alternate=null;badTracks.clear()}
         }catch(error){
           if(active.aborted)return;
           if(!choices.length)throw error;
@@ -695,7 +727,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
           playbackError('映像または音声の読み込みが止まりました。別の画質をお試しください。');
           return;
         }
-        if(!choice&&!refreshed&&!stalls&&!rescue){
+        if(!choice&&cached&&!refreshed&&!stalls&&!rescue){
           refreshed=true;
           note.textContent='';
           loading.textContent='配信情報を更新しています…';
@@ -719,6 +751,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         active.addEventListener('abort',cancel,{once:true});
         const failed=reason=>{
           if(attempt.signal.aborted)return;
+          if(reason?.badTrack)badTracks.add(reason.badTrack);
           if(reason?.stalled||reason==='interrupted')stalls++;
           if(reason==='interrupted'){
             const native=choices.find(item=>item.nativeHls&&!item.audioUrl&&usable(item));
@@ -762,13 +795,14 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         };
         try{
           note.textContent=(rescue?'720pを利用できないため自動切替 → ':'')+(choice.nativeHls?'HLS ・ ':'MP4 ・ ')+choice.height+'p'+(choice.audioUrl?'（映像・音声を同期）':'');
-          playMedia({tracks,active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
+          playMedia({tracks,hd:choice.height===720,
+            canReplace:bad=>choices.some(c=>usable(c)&&c.url!==bad&&c.audioUrl!==bad),
+            active:attempt.signal,url:choice.url,audioUrl:choice.audioUrl,
             pair:client.createMp4AudioMasterPlayback,failed,position,resume,muted,
             intent:playing=>{resume=playing},
             onReady:()=>{
               stalls=0;
-              const first=catalog&&select(catalog)[0];
-              if(first&&key(first)===key(choice))rememberPlayback(files,id,catalog,obtained);
+              if(catalog)rememberPlayback(files,id,catalog,obtained,choice,badTracks);
             }});
         }catch{failed()}
       }
@@ -820,7 +854,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       else suspend();
     }});
   }
-  function playMedia({tracks,active,url,local=false,failed,position,audioUrl,pair,resume,muted,intent,onReady}){
+  function playMedia({tracks,hd,canReplace,active,url,local=false,failed,position,audioUrl,pair,resume,muted,intent,onReady}){
     const video=tracks?.video||element('video'),audio=audioUrl?tracks.audio:null;
     const params=new URL(route.frame).searchParams;
     const start=position??(Number(params.get('start'))||0),end=Number(params.get('end'))||0;
@@ -833,6 +867,33 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     video.setAttribute('aria-label','LINK BASE MP4');
     let binding,timeout,interruptions=0,started=false;
     const media=audio?[video,audio]:[video];
+    const durationText=String(item?.duration||'').trim();
+    const expected=/^\d+(?::[0-5]\d){1,2}$/.test(durationText)
+      ?durationText.split(':').reduce((n,v)=>60*n+Number(v),0)
+      :Number(catalog?.durationSeconds||catalog?.lengthSeconds||catalog?.duration);
+    const valid=n=>Number.isFinite(n)&&n>0;
+    const doubled=(n,base)=>valid(n)&&valid(base)&&n>1.8*base&&Math.abs(n-2*base)<=Math.max(2,base*.04);
+    let cap=0;
+    function checkLength(){
+      if(!hd||active.aborted||!valid(video.duration)||audio&&!valid(audio.duration))return;
+      const v=video.duration,a=audio?.duration;
+      const badVideo=doubled(v,expected)||(!valid(expected)&&doubled(v,a));
+      const badAudio=audio&&(doubled(a,expected)||(!valid(expected)&&doubled(a,v)));
+      if(!badVideo&&!badAudio)return;
+      const badTrack=badVideo?url:audioUrl;
+      if(canReplace(badTrack))return failed({badTrack});
+      // If no other HD track exists, stop at the verified content boundary.
+      cap=valid(expected)?expected:Math.min(a,v);
+      if(audio&&!badAudio)cap=a;
+      if(!badVideo)cap=v;
+      if(badVideo)video.controls=false;
+    }
+    const playLength=()=>{
+      if(cap)return cap;
+      if(audio&&valid(audio.duration)&&valid(video.duration))return Math.min(audio.duration,video.duration);
+      if(hd&&doubled(video.duration,expected))return expected;
+      return video.duration;
+    };
     const stopWatch=()=>{clearInterval(timeout);timeout=null};
     // Only advancing playback counts. A healthy audio download cannot keep a
     // stalled video alive, and an internal pause may be waiting for audio.
@@ -852,7 +913,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         // buffering during playback. Bound it from the tap, even if the
         // browser emits progress events or adjusts its clock while empty.
         const missing=media.filter(el=>el.readyState===0);
-        const limit=!started&&missing.length===media.length?4000:8000;
+        const limit=!started&&missing.length===media.length?6500:8000;
         if(!started&&!document.hidden&&now-clocks[0].since>=1000&&missing.length){
           note.textContent=label+' ・ '+(missing.length===2?'映像と音声':missing[0]===audio?'音声':'映像')+'を読み込み中';
         }
@@ -880,7 +941,8 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     function begin(){
       if(active.aborted)return;
       startButton.remove();
-      video.controls=true;
+      if(cap&&(audio?.ended||video.currentTime>=cap-.1)){video.currentTime=0;if(audio)audio.currentTime=0}
+      video.controls=!cap||video.duration<=cap;
       note.textContent=label;
       intent?.(true);
       if(!local)watch();
@@ -900,7 +962,13 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     });
     const sync=()=>{
       if(end&&video.currentTime>=end&&!video.paused)binding?binding.pause():video.pause();
-      controls.update({duration:video.duration,currentTime:video.currentTime,
+      const length=playLength();
+      if(cap&&(!audio||audio.duration>cap+.1)&&video.currentTime>=cap&&!video.paused){
+        if(binding){if(binding.wantsPlay)binding.pause()}else video.pause();
+      }
+      const atEnd=audio?.ended||video.ended;
+      controls.update({duration:length,currentTime:atEnd&&valid(length)?length:
+        valid(length)?Math.min(video.currentTime,length):video.currentTime,
         playerState:(binding?binding.wantsPlay:!video.paused)?1:2,muted:video.muted});
     };
     active.addEventListener('abort',()=>{
@@ -909,7 +977,10 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     },{once:true});
     for(const el of media){
       el.addEventListener('error',failed,{signal:active});
+      if(hd)el.addEventListener('durationchange',checkLength,{signal:active});
       el.addEventListener('loadedmetadata',()=>{
+        checkLength();
+        if(active.aborted)return;
         if(!audio&&start&&start<video.duration)video.currentTime=start;
         ready();
       },{signal:active});
@@ -954,12 +1025,16 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         holder.append(startButton);
       }
       controls.panel.hidden=false;
-      video.addEventListener('play',()=>{startButton.remove();video.controls=true;intent(true);watch()},{signal:active});
+      video.addEventListener('play',()=>{startButton.remove();video.controls=!cap||video.duration<=cap;intent(true);watch()},{signal:active});
       video.addEventListener('pause',()=>{
         if(!video.error&&!binding?.wantsPlay){intent(false);stopWatch()}
       },{signal:active});
     }
     if(audio){
+      audio.addEventListener('ended',sync,{signal:active});
+      video.addEventListener('ended',()=>{
+        if(video.ended&&!audio.ended&&audio.duration>video.duration+1)binding?.pause();
+      },{signal:active});
       audio.hidden=true;audio.preload='auto';audio.setAttribute('playsinline','');
       holder.append(audio);
       controls.panel.hidden=false;
@@ -1052,6 +1127,19 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
   view.classList.toggle('compact',collapsed);
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(!view.classList.toggle('compact')));
+  if(runScript&&!navigator.connection?.saveData){
+    const selectCard=event=>{
+      if(event.type==='pointerdown'&&event.pointerType!=='mouse')return;
+      if(event.target.closest('button,input,select')||!event.isTrusted||event.defaultPrevented||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+      const link=event.target.closest('a[href]');
+      if(!link?.closest('.lb-yt-card'))return;
+      const target=new URL(link.href);
+      const next=youtubeRoute(target);
+      if(target.pathname==='/watch'&&next?.id)openCatalog(files,next.id);
+    };
+    view.addEventListener('pointerdown',selectCard,{capture:true,signal});
+    view.addEventListener('click',selectCard,{capture:true,signal});
+  }
   if(route.frame)return {view,suspend:watchPage(body,route,runScript,signal,items,url,files,extra)};
   if(runScript&&route.catalog&&!navigator.connection?.saveData){
     mp4Client().then(client=>{if(!signal.aborted)return prepareSession(client,files)}).catch(()=>{});
