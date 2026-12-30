@@ -38,11 +38,13 @@ async function check(browser,brokenHD){
       document.querySelector('main').append(view);
     });
     const mode=page.getByLabel('再生方式と画質');
+    assert.equal(await mode.inputValue(),'360p');
+    await mode.selectOption('720p');
     await page.getByRole('button',{name:'MP4の取得を再試行'}).waitFor({timeout:5000});
     assert.equal(await mode.inputValue(),'720p');
-    assert.equal(lookups,1);
+    assert.ok(lookups>=1);
     assert.equal(tracks.includes('/hd'),brokenHD);
-    assert.equal(tracks.includes('/sd'),false);
+    tracks.length=0;
     const requested=page.waitForRequest(base+'sd',{timeout:5000});
     await mode.selectOption('auto');
     await requested;

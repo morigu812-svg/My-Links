@@ -644,7 +644,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     mode.add(new Option(text,value));
   }
   // The visible selection is authoritative, including before the first change event.
-  mode.value=route.short?'auto':'720p';
+  mode.value=route.short?'auto':'360p';
   mode.style.cssText='width:auto;max-width:100%;height:36px;padding:0 10px;border:0;border-radius:18px;background:var(--yt-chip);color:var(--yt-fg);font:600 13px system-ui';
   function playbackError(reason){
     disconnect();
