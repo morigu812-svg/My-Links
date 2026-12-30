@@ -2015,7 +2015,9 @@ function watchSessionExpiry(deadline, onExpired) {
         if(stale())return true;
         const base=new URL(response.base||route.catalog);
         // Only describe the response shape. Do not expose remote HTML, cookies or redirect URLs.
-        if(!youtubeRoute(base)||base.pathname!==catalog.pathname){
+        const channelPath=path=>/^\/(?:@|channel\/|user\/|c\/)/.test(path);
+        const channelRedirect=channelPath(catalog.pathname)&&channelPath(base.pathname)&&youtubeRoute(base)?.catalog;
+        if(!youtubeRoute(base)||(base.pathname!==catalog.pathname&&!channelRedirect)){
           source='YouTube の検索ページから別のページに転送されました。';
         }else if(typeof response.html==='string'){
           const html=response.html;
@@ -2033,7 +2035,7 @@ function watchSessionExpiry(deadline, onExpired) {
       if(stale())return true;
       // A successful HTTP response can contain only the YouTube app shell.
       // Preserve real video results, and never forward account URLs, filters or tokens.
-      if(query&&url.pathname==='/results'&&canSearch&&!items.some(item=>item.id)){
+      if(query&&url.pathname==='/results'&&canSearch&&!items.some(item=>item.id||item.channelCard)){
         searchingWeb();
         try{
           const search=searchAddress(query+' site:youtube.com/watch');

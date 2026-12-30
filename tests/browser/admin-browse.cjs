@@ -110,6 +110,14 @@ const root = path.resolve(__dirname, '../..');
           const target=new URL(args[0]);
           if(target.hostname==='www.youtube.com'){
             const q=target.searchParams.get('search_query');
+            const channelId='UCabcdefghijklmnopqrstuv';
+            if(q==='channel-only'||target.pathname==='/channel/'+channelId+'/videos'){
+              const channel=q==='channel-only';
+              const contents=channel?[{channelRenderer:{channelId,title:{simpleText:'Space'}}}]:
+                [{lockupViewModel:{contentId:'M7lc1UVf-VE',metadata:{lockupMetadataViewModel:{title:{content:'Launch'}}}}}];
+              const metadata=channel?{}:{channelMetadataRenderer:{title:'Space',externalId:channelId}};
+              return this.done({base:channel?target.href:'https://www.youtube.com/@Space/videos',host:target.hostname,html:'var ytInitialData = '+JSON.stringify({metadata,contents})+';'});
+            }
             if(q==='busy')return this.fail(Error('HTML取得が集中しています。1分後に再度お試しください。'));
             if(q==='error')return this.fail(Error('取得先が HTTP 403 を返しました。'));
             if(q==='no matches')return this.done({base:target.origin+target.pathname,html:'<main></main>'});
@@ -434,6 +442,23 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(requests.length,beforeMp4);
     await page.click('#browsePrev');
     await page.waitForSelector('#runOnFetch');
+    requests.length=0;
+    await page.uncheck('#runOnFetch');
+    await page.fill('#browseAddress','https://www.youtube.com/results?search_query=channel-only');
+    await page.press('#browseAddress','Enter');
+    await page.locator('.lb-yt-grid strong',{hasText:'Space'}).click();
+    await page.waitForSelector('.lb-yt-channel-name');
+    assert.equal(await page.innerText('.lb-yt-channel-name'),'Space');
+    const videos='https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv/videos';
+    assert.equal(await page.getAttribute('.lb-yt-author','href'),videos);
+    assert.equal(await page.getAttribute('.lb-yt-avatar','href'),videos);
+    await page.locator('.lb-yt-grid strong',{hasText:'Launch'}).click();
+    await page.locator('.lb-yt-options a',{hasText:'Space'}).click();
+    await page.waitForSelector('.lb-yt-channel-name');
+    assert.equal(await page.innerText('.lb-yt-grid strong'),'Launch');
+    await page.click("#browseHome");
+    await page.waitForSelector("#browseHomeQuery");
+    await page.check('#runOnFetch');
     requests.length=0;
     console.log('PASS YouTube catalog, 720p MP4 pairs, retry, suspend and navigation');
     await page.setViewportSize({width:390,height:844});

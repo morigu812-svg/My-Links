@@ -64,8 +64,17 @@ function label(value){
   const str=value?.simpleText||value?.content||(Array.isArray(value?.runs)&&value.runs.map(x=>x?.text).join(''));
   return typeof str==='string'?str.slice(0,350):'';
 }
+function channelVideos(endpoint){
+  const browse=endpoint?.browseEndpoint;
+  const id=browse?.browseId;
+  if(/^UC[\w-]{22}$/.test(id))return site+'/channel/'+id+'/videos';
+  const path=browse?.canonicalBaseUrl||endpoint?.commandMetadata?.webCommandMetadata?.url;
+  if(typeof path==='string'&&/^\/@[^/?#\\]+\/?$/.test(path))return site+path.replace(/\/$/,'')+'/videos';
+}
 export function youtubeItems(html){
   const data=initialData(html),items=new Map();
+  const owner=data?.metadata?.channelMetadataRenderer||data?.response?.metadata?.channelMetadataRenderer;
+  const ownerUrl=channelVideos({browseEndpoint:{browseId:owner?.externalId}});
   function collect(node,depth){
     if(!node||typeof node!=='object'||depth>60||items.size>=100)return;
     if(node.adSlotRenderer||node.promotedVideoRenderer)return;
@@ -77,18 +86,26 @@ export function youtubeItems(html){
       model?.rendererContext?.commandContext?.onTap?.innertubeCommand?.watchEndpoint?.videoId||model?.contentId;
     const title=label(video?.title)||label(video?.headline)||label(meta?.title)||label(model?.overlayMetadata?.primaryText);
     if(videoId(id)&&title){
-      const author=label(video?.ownerText)||label(video?.shortBylineText)||label(video?.longBylineText)||label(meta?.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts?.[0]?.text);
+      const parts=meta?.metadata?.contentMetadataViewModel?.metadataRows||[];
+      const bylines=[video?.ownerText,video?.shortBylineText,video?.longBylineText];
+      const texts=parts.flatMap(row=>row.metadataParts?.map(part=>part.text)||[]);
+      const endpoint=[...bylines,...texts].flatMap(text=>[
+        ...(text?.runs||[]).map(run=>run.navigationEndpoint),
+        ...(text?.commandRuns||[]).map(run=>run.onTap?.innertubeCommand)
+      ]).find(channelVideos);
+      const channelUrl=channelVideos(endpoint)||channelVideos(video?.channelThumbnailSupportedRenderers?.channelThumbnailWithLinkRenderer?.navigationEndpoint)||ownerUrl;
+      const author=bylines.map(label).find(Boolean)||(ownerUrl&&owner?.title)||label(texts[0])||'';
       const href=site+'/watch?v='+id;
       const duration=label(video?.lengthText);
-      const metaText=[label(video?.shortViewCountText)||label(video?.viewCountText),label(video?.publishedTimeText)].filter(Boolean).join(' • ');
-      if(!items.has(href))items.set(href,{href,id,title,author,...(duration&&{duration}),...(metaText&&{meta:metaText})});
+      const metaText=[label(video?.shortViewCountText)||label(video?.viewCountText),label(video?.publishedTimeText)].filter(Boolean).join(' • ')||texts.map(label).filter(t=>t&&t!==author).join(' • ');
+      if(!items.has(href))items.set(href,{href,id,title,author,...(channelUrl&&{channelUrl}),...(duration&&{duration}),...(metaText&&{meta:metaText})});
       return;
     }
     const channel=node.channelRenderer,playlist=node.playlistRenderer||node.gridPlaylistRenderer;
     const list=playlist?.playlistId||model?.contentId;
     if(channel&&/^UC[\w-]{22}$/.test(channel.channelId)&&label(channel.title)){
       const href=site+'/channel/'+channel.channelId+'/videos';
-      items.set(href,{href,title:label(channel.title),author:'チャンネル'});
+      items.set(href,{href,title:label(channel.title),author:'チャンネル',channelCard:true});
     }else if((playlist||model?.contentType==='LOCKUP_CONTENT_TYPE_PLAYLIST')&&playlistId(list)&&(title||label(playlist?.title))){
       const href=site+'/playlist?list='+list;
       items.set(href,{href,title:title||label(playlist.title),author:'再生リスト'});
@@ -159,18 +176,40 @@ function icon(name){
 }
 function card(item){
   const link=element('a');link.href=item.href;
+  const row=element('div');row.className='lb-yt-card';
   const pic=element('div');pic.className='lb-yt-thumb';
   if(item.id){
     const img=element('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';
     img.src='https://i.ytimg.com/vi/'+item.id+'/hqdefault.jpg';
     pic.append(img);
     if(item.duration)pic.append(element('span',item.duration));
+  }else if(item.channelCard){
+    pic.classList.add('lb-yt-channel-pic');
+    pic.append(element('span',Array.from(item.title)[0]));
   }else pic.append(icon('list'));
   const info=element('div');info.className='lb-yt-info';
-  const avatar=element('span',Array.from(item.author||'▶')[0]);avatar.setAttribute('aria-hidden','true');
+  const avatar=element(item.channelUrl?'a':'span',Array.from(item.author||'▶')[0]);
+  avatar.className='lb-yt-avatar';
+  const author=element(item.channelUrl?'a':'small',item.author);
+  if(item.channelUrl){
+    avatar.href=author.href=item.channelUrl;
+    avatar.tabIndex=-1;author.className='lb-yt-author';
+    avatar.title=author.title=item.author+' のチャンネル';
+  }
+  avatar.setAttribute('aria-hidden','true');
   const caption=element('div');
-  caption.append(element('strong',item.title),element('small',item.author),element('small',item.meta));
-  info.append(avatar,caption);link.append(pic,info);
+  const heading=element('strong',item.title);
+  if(item.channelUrl){
+    const title=element('a');title.href=item.href;title.append(heading);
+    link.setAttribute('aria-label',item.title);link.tabIndex=-1;
+    link.append(pic);caption.append(title,author,element('small',item.meta));
+    info.append(avatar,caption);row.append(link,info);
+    return row;
+  }
+  caption.append(heading,author,element('small',item.meta));
+  if(!item.channelCard)info.append(avatar);
+  info.append(caption);link.append(pic,info);
+  link.className='lb-yt-card';
   return link;
 }
 // Keep third-party scripts out of the admin origin. Render only verified player state.
@@ -399,13 +438,14 @@ function rememberPlayback(files,id,catalog,obtained){
 }
 
 function watchPage(body,route,runScript,signal,items,url,files){
-  const main=element('div'),side=element('div'),holder=element('div'),status=element('span');
+  const main=element('div'),side=element('div'),holder=element('div'),status=element('a');
   body.classList.add('lb-yt-watch');side.className='lb-yt-grid';
   const item=items.find(x=>x.id===route.id);
   const load=element('button','MP4を読み込む');
   load.type='button';load.className='primary';
   holder.className='lb-yt-player';
   const actions=element('div');actions.className='lb-yt-options';
+  if(item?.channelUrl)status.href=item.channelUrl;
   actions.append(status,external(url.href,'YouTubeで見る ↗'));
   status.textContent=item?.author||'YouTube';
   const controls=playerControls();
@@ -458,6 +498,13 @@ function watchPage(body,route,runScript,signal,items,url,files){
       job.loading.textContent=message;
     }).then(data=>{
       if(controller.signal.aborted)throw controller.signal.reason;
+      if(!status.hasAttribute('href')){
+        const channel=channelVideos({browseEndpoint:{browseId:data.channelId||data.channel_id}});
+        if(channel){
+          status.href=channel;
+          status.textContent=data.channelName||data.uploader||item?.author||'チャンネルを見る';
+        }
+      }
       catalog=data;obtained=Date.now();failedQualities.clear();
       return data;
     }).finally(()=>{
@@ -768,7 +815,17 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
   const chips=element('div');chips.className='lb-yt-chips';
   const query=url.searchParams.get('search_query');
   const categories=['すべて','ゲーム','ライブ','ニュース','スポーツ','学習','科学','旅行','料理','動物','テクノロジー'];
-  for(const name of categories){
+  const channelBase=route.catalog&&/^\/(?:@|channel\/|user\/|c\/)/.test(url.pathname)
+    ?url.pathname.replace(/\/(?:videos|shorts|streams|playlists|featured)\/?$|\/$/,''):'';
+  if(channelBase){
+    for(const [tab,name] of [['videos','動画'],['shorts','ショート'],['streams','ライブ']]){
+      const link=element('a',name);
+      link.href=site+channelBase+'/'+tab;
+      if(url.pathname.replace(/\/$/,'')===channelBase+'/'+tab)link.setAttribute('aria-current','page');
+      chips.append(link);
+    }
+  }
+  for(const name of channelBase?[]:categories){
     const chip=element('a',name);
     chip.href=name==='すべて'?site+'/':site+'/results?search_query='+encodeURIComponent(name);
     if(name==='すべて'?!categories.includes(query):query===name)chip.setAttribute('aria-current','page');
@@ -784,6 +841,12 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
     status.textContent='Yahoo! JAPANでYouTubeの動画を探しています…';
   }
   function render(items,fromWeb=false,issue='',source=''){
+    if(channelBase){
+      const owner=items.find(x=>x.channelUrl&&x.author);
+      const heading=element('h2',owner?.author||channelBase.split('/').pop());
+      heading.className='lb-yt-channel-name';
+      body.insertBefore(heading,chips);
+    }
     if(query&&source){
       const details=element('details');
       details.style.cssText='font-size:13px;margin:6px 0;color:var(--yt-muted)';
