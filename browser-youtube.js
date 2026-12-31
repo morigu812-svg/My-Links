@@ -215,11 +215,11 @@ export async function youtubeCollection(route,read,stale,seen){
   }
   if(route.feed){
     const reels=new Map();
-    const topics=['人気','おもしろ','日常','雑学','料理','動物','スポーツ','ゲーム','旅行','コント','科学','あるある'];
-    const offset=Math.floor(Date.now()/3600000)%topics.length;
-    for(let n=0;n<3&&!blocked&&!stale();n++){
+    // Only format labels, never a subject, trend or country keyword.
+    for(const format of ['#ショート','#ショート動画','#shorts']){
+      if(blocked||stale())break;
       const target=new URL('/results',site);
-      target.searchParams.set('search_query','#ショート '+topics[(offset+n)%topics.length]);
+      target.searchParams.set('search_query',format);
       const results=await page(target,u=>u.pathname==='/results');
       for(const item of results){
         const caption=item.title.replace(/[#＃][^\s#＃]+/gu,'').trim();
