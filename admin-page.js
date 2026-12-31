@@ -2798,7 +2798,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
-  const loadYouTube=()=>import('./browser-youtube.js?v=33');
+  const loadYouTube=()=>import('./browser-youtube.js?v=34');
   function rememberCatalog(tab,result){
     const pages=tab.ytPages??=new Map();
     pages.delete(result.catalog);

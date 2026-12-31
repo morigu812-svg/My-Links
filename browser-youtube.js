@@ -73,7 +73,8 @@ function channelVideos(endpoint){
   const path=browse?.canonicalBaseUrl||endpoint?.commandMetadata?.webCommandMetadata?.url;
   if(typeof path==='string'&&/^\/@[^/?#\\]+\/?$/.test(path))return site+path.replace(/\/$/,'')+'/videos';
 }
-export function youtubeItems(html){
+export function youtubeItems(html,shortFeed=false){
+  const limit=shortFeed?Infinity:100;
   const data=initialData(html),items=new Map();
   const owner=data?.metadata?.channelMetadataRenderer||data?.response?.metadata?.channelMetadataRenderer;
   const ownerUrl=channelVideos({browseEndpoint:{browseId:owner?.externalId}});
@@ -91,10 +92,10 @@ export function youtubeItems(html){
     }
     readOverlay(data.overlay,0);readOverlay(data.engagementPanels,0);
     const href=site+'/shorts/'+reel;
-    items.set(href,{id:reel,href,title:title||'ショート',author,channelUrl,short:true});
+    items.set(href,{id:reel,href,title:title||'ショート',author,channelUrl,short:true,...(!title&&{missingTitle:true})});
   }
   function collect(node,depth){
-    if(!node||typeof node!=='object'||depth>60||items.size>=100)return;
+    if(!node||typeof node!=='object'||depth>60||items.size>=limit)return;
     if(node.adSlotRenderer||node.promotedVideoRenderer)return;
     const video=node.videoRenderer||node.gridVideoRenderer||node.compactVideoRenderer||node.videoWithContextRenderer||node.playlistVideoRenderer||node.playlistPanelVideoRenderer||node.reelItemRenderer;
     const model=node.shortsLockupViewModel||node.lockupViewModel;
@@ -104,7 +105,7 @@ export function youtubeItems(html){
       model?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId||model?.onTap?.innertubeCommand?.watchEndpoint?.videoId||
       model?.rendererContext?.commandContext?.onTap?.innertubeCommand?.watchEndpoint?.videoId||model?.contentId;
     const title=label(video?.title)||label(video?.headline)||label(meta?.title)||label(model?.overlayMetadata?.primaryText)||
-      (node.shortsLockupViewModel&&String(model.accessibilityText||'ショート').replace(/, [^,]*回視聴.*$/,'').slice(0,350));
+      (node.shortsLockupViewModel&&String(model.accessibilityText||(shortFeed?'':'ショート')).replace(/, [^,]*回視聴.*$/,'').slice(0,350));
     if(videoId(id)&&title){
       const parts=meta?.metadata?.contentMetadataViewModel?.metadataRows||[];
       const bylines=[video?.ownerText,video?.shortBylineText,video?.longBylineText];
@@ -145,7 +146,7 @@ export function youtubeItems(html){
     const template=document.createElement('template');
     template.innerHTML=html;
     for(const a of template.content.querySelectorAll('a[href*="/watch?"],a[href*="/shorts/"],a[href*="/live/"]')){
-      if(items.size>=100)break;
+      if(items.size>=limit)break;
       let url;
       try{url=new URL(a.getAttribute('href'),site);}catch{continue;}
       const id=youtubeRoute(url)?.id;
@@ -189,7 +190,7 @@ export async function youtubeCollection(route,read,stale,seen){
   async function page(target,accept){
     if(stale()||blocked)return [];
     target.searchParams.set('hl','ja');
-    target.searchParams.set('gl','JP');
+    if(!route.feed)target.searchParams.set('gl','JP');
     target.searchParams.set('app','desktop');
     try{
       const res=await read(target);
@@ -202,7 +203,7 @@ export async function youtubeCollection(route,read,stale,seen){
       if(!html.includes('ytInitialData')&&/captcha|unusual traffic|ロボットではない|before you continue to youtube/i.test(html)){
         blocked=true;issue='YouTubeで確認が必要です。';return [];
       }
-      return youtubeItems(html);
+      return youtubeItems(html,!!route.feed);
     }catch(error){
       const message=String(error?.message||'');
       if(/ログイン|認証/.test(message))issue='管理者として再ログインしてください。';
@@ -215,18 +216,22 @@ export async function youtubeCollection(route,read,stale,seen){
   }
   if(route.feed){
     const reels=new Map();
-    // Only format labels, never a subject, trend or country keyword.
-    for(const format of ['#ショート','#ショート動画','#shorts']){
+    // YouTube's public Shorts landing page often returns only one reel.
+    // Also read its format search, without any topic, hashtag or region.
+    const search=new URL('/results',site);
+    search.searchParams.set('search_query','ショート');
+    for(const source of [search,catalog]){
       if(blocked||stale())break;
-      const target=new URL('/results',site);
-      target.searchParams.set('search_query',format);
-      const results=await page(target,u=>u.pathname==='/results');
+      const results=await page(source,u=>u.pathname===source.pathname||
+        (source===catalog&&!!(youtubeRoute(u).short||youtubeRoute(u).feed)));
       for(const item of results){
-        const caption=item.title.replace(/[#＃][^\s#＃]+/gu,'').trim();
-        if(item.short&&item.id&&!seen?.has(item.id)&&caption!=='ショート'&&/[ぁ-んァ-ヶ]/.test(caption+' '+(item.author||'')))
+        if(!item.short||!item.id||item.missingTitle||seen?.has(item.id))continue;
+        const title=item.title.normalize('NFKC').replace(/https?:\/\/\S+|#[^\s#]+/gu,' ').trim();
+        // Kana is strong evidence. Han-only titles can also be Japanese.
+        if(/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(title)||
+           (/\p{Script=Han}/u.test(title)&&!/[\p{Script=Hangul}]/u.test(title)))
           reels.set(item.id,item);
       }
-      if(reels.size>=2)break;
     }
     return {items:[...reels.values()],issue:issue||(!reels.size?'未視聴の日本語ショートが見つかりませんでした。':'')};
   }
