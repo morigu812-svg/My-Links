@@ -524,30 +524,6 @@ function rememberPlayback(files,id,catalog,obtained,choice,badTracks){
   setTimeout(()=>{if(entries.get(id)===entry)entries.delete(id)},remaining);
 }
 
-// Only a selected card may start a request. Hand it to the destination
-// through the tab's media map. Never request streams while scrolling.
-const opening=new WeakMap();
-function openCatalog(files,id){
-  if(files.has(id)||recentPlayback.get(files)?.has(id)||sharedRetryUntil()>Date.now())return;
-  const previous=opening.get(files);
-  if(previous?.id===id)return;
-  previous?.cancel();
-  const controller=new AbortController();
-  const job={id,controller,message:'配信情報を取得しています…'};
-  const release=()=>{
-    clearTimeout(job.timer);
-    if(opening.get(files)===job)opening.delete(files);
-  };
-  job.cancel=()=>{release();controller.abort()};
-  job.take=notify=>{release();job.notify=notify;notify(job.message);return job};
-  opening.set(files,job);
-  job.timer=setTimeout(job.cancel,2000);
-  job.promise=mp4Client().then(client=>mp4Streams(client,id,controller.signal,message=>{
-    job.message=message;job.notify?.(message);
-  }));
-  job.promise.catch(()=>{});
-}
-
 function shortNavigation(body,holder,items,id,signal){
   body.classList.add('lb-yt-reel');
   const reels=items.filter(item=>item.short&&item.id);
@@ -663,13 +639,11 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       return pending.promise;
     }
     recentPlayback.get(files)?.delete(id);
-    const openingJob=opening.get(files);
-    const early=openingJob?.id===id?openingJob:null;
-    const controller=early?.controller||new AbortController();
+    const controller=new AbortController();
     const job=pending={controller,loading,message:loading.textContent};
     const timer=setTimeout(()=>controller.abort(),120000);
     const notify=message=>{job.message=message;job.loading.textContent=message};
-    job.promise=(early?early.take(notify).promise:mp4Streams(client,id,controller.signal,notify)).then(data=>{
+    job.promise=mp4Streams(client,id,controller.signal,notify).then(data=>{
       if(controller.signal.aborted)throw controller.signal.reason;
       if(!status.hasAttribute('href')){
         const channel=channelVideos({browseEndpoint:{browseId:data.channelId||data.channel_id}});
@@ -897,6 +871,73 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     const current=holder.querySelector('video');
     stream(current?.currentTime,current?!current.ended&&(playRequested||!current.paused):playRequested,!!current?.muted);
   }
+  let normal=true;
+  const options=element('div'),fallback=element('button','再生できない場合');
+  options.style.cssText='flex-wrap:wrap;gap:6px;flex-basis:100%';
+  function showOptions(show){
+    options.hidden=!show;
+    options.style.display=show?'flex':'none';
+    fallback.setAttribute('aria-expanded',String(show));
+  }
+  fallback.type='button';
+  fallback.onclick=()=>showOptions(options.hidden);
+  showOptions(false);
+  async function normalPlayer(autoplay){
+    disconnect();
+    normal=true;mode.hidden=true;
+    note.textContent='通常再生';
+    session=new AbortController();
+    const active=session.signal;
+    const status=element('span','動画を読み込んでいます…');
+    holder.append(status);
+    try{
+      const client=await mp4Client();
+      if(preparingSession)await preparingSession;
+      if(active.aborted)return;
+      const endpoint='https://siatube.com/api/stream/youtubeeducation/'+id+'?origin=siatube';
+      const send=mp4Transport(active,message=>{status.textContent=message},client);
+      const {ok,payload}=await client.requestStream(endpoint,{send,signal:active});
+      if(active.aborted)return;
+      if(!ok)throw Error();
+      const target=new URL(typeof payload==='string'?payload:payload?.url);
+      if(!['https://www.youtubeeducation.com','https://youtubeeducation.com'].includes(target.origin)||
+        target.username||target.password||target.pathname!=='/embed/'+id)throw Error();
+      const params=target.searchParams;
+      for(const [key,value] of Object.entries({autoplay:autoplay?'1':'0',controls:'1',playsinline:'1',cc_load_policy:'0',origin:location.origin})){
+        params.set(key,value);
+      }
+      if(route.short){
+        params.set('mute','1');params.set('loop','1');params.set('playlist',id);
+      }
+      const initial=new URL(route.frame).searchParams;
+      for(const key of ['start','end'])if(initial.has(key))params.set(key,initial.get(key));
+      const frame=element('iframe');
+      frame.title=item?.title||'YouTube Education';
+      frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';
+      frame.allowFullscreen=true;
+      frame.referrerPolicy='strict-origin-when-cross-origin';
+      frame.src=target.href;
+      holder.replaceChildren(frame);
+    }catch(error){
+      if(active.aborted)return;
+      playbackError(error?.message==='RATE_LIMITED'?'配信元のリクエスト制限中です。':'通常再生を開始できませんでした。');
+      load.textContent='通常再生を再試行';
+      showOptions(true);
+    }
+  }
+  for(const [value,label] of [['720p','画質がいいけど取得が遅い'],['360p','画質悪いけど取得速い'],['normal','通常再生に戻す']]){
+    const button=element('button',label);
+    button.type='button';
+    if(value!=='normal')button.append(element('small',' ・ '+value));
+    button.onclick=()=>{
+      showOptions(false);
+      if(value==='normal')return normalPlayer(true);
+      normal=false;mode.hidden=false;mode.value=value;
+      const current=holder.querySelector('video');
+      stream(current?.currentTime,true,current?current.muted:!!route.short);
+    };
+    options.append(button);
+  }
   mode.onchange=selectMode;
   source.className='lb-media-source';
   note.setAttribute('role','status');
@@ -907,7 +948,8 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   remove.onclick=()=>{
     files.delete(id);
     remove.hidden=true;
-    mode.hidden=false;selectMode();
+    fallback.hidden=false;
+    if(normal)normalPlayer(true);else{mode.hidden=false;selectMode()}
   };
   choose.onchange=()=>{
     const file=choose.files?.[0];
@@ -920,7 +962,12 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     startFile(file);
   };
   if(id){
-    source.append(mode,choose,attach,remove,note);
+    mode.hidden=true;
+    if(runScript){
+      source.append(fallback);
+      remove.textContent='動画に戻す';
+    }
+    source.append(mode,choose,attach,remove,note,options);
     main.append(source);
   }else note.textContent='再生する動画を選択してください。';
   function startFile(file){
@@ -928,11 +975,11 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     session=new AbortController();
     const active=session.signal,url=URL.createObjectURL(file);
     active.addEventListener('abort',()=>URL.revokeObjectURL(url),{once:true});
-    remove.hidden=false;mode.hidden=true;
+    remove.hidden=false;mode.hidden=true;fallback.hidden=true;showOptions(false);
     note.textContent='端末のMP4 ・ '+file.name+'（このタブのみ）';
     playMedia({active,url,local:true,failed:()=>{
       if(active.aborted)return;
-      files.delete(id);remove.hidden=true;mode.hidden=false;
+      files.delete(id);remove.hidden=true;fallback.hidden=false;mode.hidden=normal;
       if(runScript)playbackError('このMP4を再生できませんでした。');
       else suspend();
     }});
@@ -1209,11 +1256,11 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   const suspend=()=>{
     extra?.close?.();
     disconnect();catalog=null;
-    load.textContent=hasFile()?'端末のMP4を読み込む':'MP4を読み込む';
+    load.textContent=hasFile()?'端末のMP4を読み込む':normal?'通常再生':'MP4を読み込む';
     holder.append(load);
   };
-  load.onclick=()=>hasFile()?startFile(files.get(id)):selectMode();
-  if(hasFile())startFile(files.get(id));else if(runScript&&id){if(route.short)stream(0,true,true);else if(extra?.playOnOpen||queued?.play)stream(undefined,true);else selectMode()}else suspend();
+  load.onclick=()=>hasFile()?startFile(files.get(id)):normal?normalPlayer(true):selectMode();
+  if(hasFile())startFile(files.get(id));else if(runScript&&id){normalPlayer(!!(route.short||extra?.playOnOpen||queued?.play))}else suspend();
   return suspend;
 }
 
@@ -1261,18 +1308,6 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
   view.classList.toggle('compact',collapsed);
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(!view.classList.toggle('compact')));
-  if(runScript&&!navigator.connection?.saveData){
-    const selectCard=event=>{
-      if(event.target.closest('button,input,select')||!event.isTrusted||event.defaultPrevented||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-      const link=event.target.closest('a[href]');
-      if(!link?.closest('.lb-yt-card'))return;
-      const target=new URL(link.href);
-      const next=youtubeRoute(target);
-      if(target.pathname==='/watch'&&next?.id)openCatalog(files,next.id);
-    };
-    // A press can still become a drag, long press or scroll. Require a real click.
-    view.addEventListener('click',selectCard,{capture:true,signal});
-  }
   if(route.frame)return {view,suspend:watchPage(body,route,runScript,signal,items,url,files,extra)};
   if(runScript&&route.catalog&&!navigator.connection?.saveData){
     mp4Client().then(client=>{if(!signal.aborted)return prepareSession(client,files)}).catch(()=>{});
