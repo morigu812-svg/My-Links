@@ -786,7 +786,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         const attempt=new AbortController();
         const cancel=()=>attempt.abort();
         active.addEventListener('abort',cancel,{once:true});
-        // Race at most one extra source per missing track for the selected HD video.
+        // Stagger up to three backups for each missing track of the selected HD video.
         // Keep the original requests alive until a complete usable pair is ready.
         function backupFor(){
           if(triedBackup||choice.height!==720||!choice.audioUrl||choice.nativeHls||
@@ -820,20 +820,37 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
             controls.bind(null);
             next().catch(failure);
           };
-          for(const [original,src,type] of [[video,v?.url,'video'],[audio,a?.audioUrl,'audio']]){
+          for(const [original,first,type] of [[video,v?.url,'video'],[audio,a?.audioUrl,'audio']]){
             original.addEventListener('loadeddata',pick,{signal});
-            if(!src)continue;
-            const spare=element(type);
-            spare.playsInline=true;spare.preload='auto';
-            sources.set(src,spare);
-            const release=()=>{
-              if(!sources.delete(src))return;
-              spare.removeAttribute('src');spare.load();
-            };
-            signal.addEventListener('abort',release,{once:true});
-            original.addEventListener('loadeddata',release,{once:true,signal});
-            spare.addEventListener('loadeddata',pick,{once:true,signal});
-            spare.src=src;
+            if(!first)continue;
+            const urls=[...new Set(pairs.map(c=>type==='video'?c.url:c.audioUrl))]
+              .filter(src=>src!==choice.url&&src!==choice.audioUrl).slice(0,3);
+            let index=0,timer;
+            function probe(){
+              clearTimeout(timer);
+              if(signal.aborted||progressed||!resume||document.hidden||ready(original)||
+                 index>=urls.length||urls.some(src=>ready(sources.get(src))))return;
+              const src=urls[index++];
+              const spare=element(type);
+              spare.playsInline=true;spare.preload='auto';
+              sources.set(src,spare);
+              const release=()=>{
+                if(!sources.delete(src))return;
+                spare.removeAttribute('src');spare.load();
+              };
+              signal.addEventListener('abort',release,{once:true});
+              original.addEventListener('loadeddata',release,{once:true,signal});
+              spare.addEventListener('loadeddata',pick,{once:true,signal});
+              spare.addEventListener('error',()=>{
+                if(!sources.has(src))return;
+                release();probe();
+              },{once:true,signal});
+              spare.src=src;
+              if(index<urls.length)timer=setTimeout(probe,index===1?450:750);
+            }
+            signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+            if(type==="audio"&&a?.muxedAudio)timer=setTimeout(probe,520);
+            else probe();
           }
         }
         const failed=reason=>{
@@ -1137,7 +1154,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     const watch=()=>{
       if(timeout||local||active.aborted)return;
       if(hd&&audio){
-        const timer=setTimeout(backupFor,700);
+        const timer=setTimeout(backupFor,180);
         active.addEventListener('abort',()=>clearTimeout(timer),{once:true});
       }
       const clocks=media.map(el=>({el,time:el.currentTime,since:performance.now(),state:el.readyState}));
