@@ -169,6 +169,11 @@ export function preparePage(doc,address){
     const parsed=new URL(raw||page.href,page);
     if(parsed.protocol==='https:'&&!parsed.username&&!parsed.password)base=parsed;
   }catch{}
+  // In an opaque preview even resources on the page's own host are
+  // cross-origin. Integrity verification requires a readable CORS response.
+  for(const node of doc.querySelectorAll('script[src][integrity],link[href][integrity]')){
+    if(node.integrity?.trim()&&!node.hasAttribute('crossorigin'))node.crossOrigin='anonymous';
+  }
   for(const node of doc.querySelectorAll('img, picture source'))images.prepare(node,base);
   return {base:base.href,title:doc.title?.replace(/\s+/g,' ').trim().slice(0,200)};
 }
