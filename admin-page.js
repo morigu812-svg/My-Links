@@ -1201,7 +1201,8 @@ function watchSessionExpiry(deadline, onExpired) {
     sheet.append(line,tool('履歴と一時キャッシュを消去',()=>{
       visits.length=closedTabs.length=0;
       videoLibrary.clearHistory?.();
-      try{localStorage.removeItem('lb.youtube.v1.history')}catch{}
+      videoLibrary.seenShorts?.clear();
+      try{localStorage.removeItem('lb.youtube.v1.shorts');localStorage.removeItem('lb.youtube.v1.history')}catch{}
       for(const tab of tabs){
         tab.ytPages?.clear();tab.ytPending=null;tab.recent.clear();tab.styles=null;tab.searchPage=null;
         tab.history=[tab.history[tab.position]];tab.position=0;
@@ -2797,7 +2798,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
-  const loadYouTube=()=>import('./browser-youtube.js?v=27');
+  const loadYouTube=()=>import('./browser-youtube.js?v=31');
   function rememberCatalog(tab,result){
     const pages=tab.ytPages??=new Map();
     pages.delete(result.catalog);
@@ -2823,7 +2824,7 @@ function watchSessionExpiry(deadline, onExpired) {
     return job;
   }
   async function showYouTube(url,controller,runScript,historyMove,playOnOpen=false){
-    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems,youtubeCollection}=await loadYouTube();
+    const {youtubeRoute,youtubeView,youtubeItems,youtubeWebItems,youtubeCollection,shortMemory}=await loadYouTube();
     const route=youtubeRoute(url);
     if(!route)return false;
     const owner=adminSession.getItem(ADMIN_TOKEN_KEY);
@@ -2846,6 +2847,7 @@ function watchSessionExpiry(deadline, onExpired) {
       playOnOpen,privateMode:tab.privateMode, tab:tab.videoTools??={},
       go:target=>{if(!stale()&&currentTab===tab&&youtubeRoute(target))readWebsite(target)}
     };
+    if(route.feed||route.short)extra.seen=shortMemory(extra.library,tab.privateMode);
     const {view,render,searchingWeb,suspend}=youtubeView(url,route,form,runScript,controller.signal,cached?.catalog?cached.items:[],currentTab.mediaFiles??=new Map(),extra);
     suspendPlayer=suspend;
     const wrap=document.createElement('div');
@@ -2861,9 +2863,10 @@ function watchSessionExpiry(deadline, onExpired) {
     if(!route.catalog)return true;
     if(route.feed||/^\/(?:@|channel\/|user\/|c\/)/.test(url.pathname)){
       if(route.feed)currentTab.title='ショート – YouTube';
-      if(hit){render(cached.items)}
+      const remaining=hit&&route.feed?cached.items.filter(item=>!extra.seen.has(item.id)):cached?.items;
+      if(hit&&remaining.length){render(remaining)}
       else{
-        const {items,issue}=await youtubeCollection(route,target=>youtubeRequest(tab,target,controller.signal),stale);
+        const {items,issue}=await youtubeCollection(route,target=>youtubeRequest(tab,target,controller.signal),stale,extra.seen);
         if(stale())return true;
         if(items.length)rememberCatalog(tab,{catalog:route.catalog,items});
         render(items,false,issue);

@@ -63,7 +63,10 @@ function library(state,privateMode){
     }catch{}
   };
   state.restore('channels');state.restore('history');
-  state.clearHistory=()=>{state.history.clear();state.searches.length=0;state.save('history')};
+  state.clearHistory=()=>{
+    state.seenShorts?.clear();
+    if(!privateMode)try{localStorage.removeItem(storeKey+'shorts')}catch{}
+    state.history.clear();state.searches.length=0;state.save('history')};
   return state;
 }
 function stamp(value){
@@ -239,7 +242,7 @@ export function mount({view,body,form,url,route,signal,extra}){
   }
   function history(){
     show('視聴履歴');
-    box.append(btn('履歴をクリア',()=>{lib.history.clear();save('history');history()}));
+    box.append(btn('履歴をクリア',()=>{lib.clearHistory();history()}));
     rows([...lib.history.values()].reverse(),v=>[btn('削除',()=>{lib.history.delete(v.id);save('history');history()})]);
   }
   function searches(){
@@ -751,7 +754,7 @@ export function mount({view,body,form,url,route,signal,extra}){
         if(!list.length)content.append(el('p',lib.history.size?'一致する履歴がありません。':'視聴した動画がここに表示されます。'));
       }
     }
-    if(!subscriptions)head.append(btn('履歴をすべて削除',()=>{if(confirm('このブラウザの視聴履歴をすべて削除しますか？')){lib.history.clear();save('history');render()}}));
+    if(!subscriptions)head.append(btn('履歴をすべて削除',()=>{if(confirm('このブラウザの視聴履歴をすべて削除しますか？')){lib.clearHistory();render()}}));
     let timer;
     search.oninput=()=>{clearTimeout(timer);timer=setTimeout(render,subscriptions?400:80)};
     signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
