@@ -219,7 +219,7 @@ export async function youtubeCollection(route,read,stale,seen){
     const offset=Math.floor(Date.now()/3600000)%topics.length;
     for(let n=0;n<3&&!blocked&&!stale();n++){
       const target=new URL('/results',site);
-      target.searchParams.set('search_query','#ショート 日本 '+topics[(offset+n)%topics.length]);
+      target.searchParams.set('search_query','#ショート '+topics[(offset+n)%topics.length]);
       const results=await page(target,u=>u.pathname==='/results');
       for(const item of results){
         const caption=item.title.replace(/[#＃][^\s#＃]+/gu,'').trim();
