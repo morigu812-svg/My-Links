@@ -643,7 +643,17 @@ export function searchDescriptor(doc,page,base,accept){
       if(field.type!=='search'&&form.getAttribute('role')!=='search'&&
          !/search|find|lookup|検索/i.test([url.pathname,field.placeholder,form.className,form.id].join(' ')))continue;
       if(accept&&!accept(field))continue;
-      return {name:site.hostname,key:field.name,url:url.href};
+      const result={name:site.hostname,key:field.name,url:url.href};
+      const lang=form.querySelector('select[name="language"],select[name="lang"]');
+      if(!accept&&lang&&lang.form===form&&!lang.multiple&&!lang.matches(':disabled')&&
+         !lang.closest('[hidden],[inert],[aria-hidden=true]')&&lang.style.display!=='none'&&lang.style.visibility!=='hidden'&&
+         lang.options.length<=300){
+        const languages=Array.from(lang.options).filter(option=>
+          !option.matches(':disabled')&&!option.closest('[hidden],[aria-hidden=true]')&&/^[a-z]{2,3}(-[a-z]{2,8})?$/i.test(option.value)
+        ).map(option=>({label:(option.label||option.value).slice(0,80),code:option.value,selected:option.selected}));
+        if(languages.some(item=>item.selected))Object.assign(result,{languages,languageKey:lang.name});
+      }
+      return result;
     }
   }
 }

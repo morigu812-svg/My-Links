@@ -493,7 +493,7 @@ function watchSessionExpiry(deadline, onExpired) {
       <details class="lb-home-help">
         <summary>検索・ファイルの使い方と注意点</summary>
       <p>URLを入力するとページが開き、キーワードを入力するとYahoo! JAPANで検索します。「HTMLを見る」で元のコードも確認できます。ログイン情報や認証コードを含むURLは入力しないでください。</p>
-      <p class="lb-source-note">このブラウザで設定を保持します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。サイト内検索には一部対応しています。ログイン、決済、個人情報の入力は元のサイトで行ってください。</p>
+      <p class="lb-source-note">このブラウザで設定を保持します。外部通信が発生するため、信頼できるサイトでのみ有効にしてください。プレビュー内の表示設定はこのページ限りです。ログイン状態は引き継ぎません。サイト内検索には一部対応しています。ログイン、決済、個人情報の入力は元のサイトで行ってください。</p>
       <p class="lb-source-note">公開HTTPSページ、Markdown、JSON、ソースコードなどを取得できます。コードファイルは実行せずに表示します。外部CSSはブラウザとGASで順次取得し、元の順番でページに適用します。画像はブラウザから読み込みます。</p>
       <p class="lb-source-note">HTML・テキスト・コード・SafariのWebアーカイブは端末内で読み取ります。</p>
       <details>
@@ -685,7 +685,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const scope=reader.querySelector('.lb-source-code:not([hidden]),.lb-source-page:not([hidden])');
     const root=scope?.querySelector(':scope>div')?.shadowRoot||scope;
     if(!pageTools&&clear)return;
-    pageTools??=await import('./browser-page.js?v=10');
+    pageTools??=await import('./browser-page.js?v=11');
     if(id===findId)matches({id,...pageTools.findText(root,query,index,reader)});
   }
   function closeFind(){
@@ -1259,7 +1259,10 @@ function watchSessionExpiry(deadline, onExpired) {
     try{id=decodeURIComponent(id);}catch{}
     const root=reader.querySelector('.lb-source-page>div')?.shadowRoot||reader;
     const match=root.querySelector('#'+CSS.escape(id))||root.querySelector('[name="'+CSS.escape(id)+'"]');
-    if(match)match.scrollIntoView({block:'start'});
+    if(match){
+      for(let el=match.parentElement;el;el=el.parentElement)if(el.localName==='details')el.open=true;
+      match.scrollIntoView({block:'start'});
+    }
     else if(id.toLowerCase()==='top')reader.scrollTop=0;
   }
   function activateVisit(entry){
@@ -1617,7 +1620,7 @@ function watchSessionExpiry(deadline, onExpired) {
   function readerDeclarations(input,base){
     const result=document.createElement('span').style;
     for(const prop of Array.from(input)){
-      if(!/^(?:--[\w-]+|(?:background|border|font|text|line|list-style|flex|grid|column|row|align|justify|place|margin|padding|gap|box|object|outline|overflow|white-space|word|vertical-align|display|color|opacity|letter-spacing|order|aspect-ratio|float|clear|position|top|right|bottom|left|inset|transform|(?:min-|max-)?(?:width|height))(?:-[a-z-]+)?)$/.test(prop))continue;
+      if(!/^(?:--[\w-]+|(?:background|border|font|text|line|list-style|flex|grid|column|row|align|justify|place|margin|padding|gap|box|object|outline|overflow|white-space|word|vertical-align|display|color|opacity|letter-spacing|order|aspect-ratio|float|clear|position|top|right|bottom|left|inset|transform|(?:min-|max-)?(?:width|height|inline-size|block-size)|table-layout|caption-side|empty-cells|writing-mode|text-orientation|direction|unicode-bidi|tab-size|hyphens)(?:-[a-z-]+)?)$/.test(prop))continue;
       let value=input.getPropertyValue(prop);
       if(/[\\@]|(?:image-set|image|paint|element|attr|expression|src)\s*\(/i.test(value))continue;
       if(/url\s*\(/i.test(value)){
@@ -1707,6 +1710,27 @@ function watchSessionExpiry(deadline, onExpired) {
     const defaults=document.createElement('style');
     defaults.textContent='::highlight(lb-match){color:#1b1c1e;background:#ffcf44}html{display:block;background:white;color:#222;font:16px/1.6 system-ui;overflow-wrap:anywhere}body{display:block;margin:12px}img{max-width:100%;height:auto}pre{white-space:pre-wrap}';
     shadow.append(defaults,html);
+    // Rebuild explicit disclosures as native controls, without running site code.
+    // Use the same filtered copy for their contents and never reveal unrelated nodes.
+    const panels=new Map(),triggers=new Map();
+    for(const control of doc.querySelectorAll('button[aria-expanded=false],[role=button][aria-expanded=false]')){
+      if(control.form||control.closest('[hidden],[inert],:disabled,a[href],[aria-hidden=true],[aria-disabled=true]'))continue;
+      const label=(control.getAttribute('aria-label')||control.textContent).trim().slice(0,120);
+      if(!label||pageTools.buttonLink(control,page,base))continue;
+      // Some mobile headers omit aria-controls. Only accept a neighbouring
+      // navigation element with an explicit menu button, never a random div.
+      const id=control.getAttribute('aria-controls');
+      const next=control.nextElementSibling;
+      const panel=id?doc.getElementById(id):
+        next?.matches('nav,[role=navigation]')&&/^(?:(?:open|show|toggle|main|site) )?(?:menu|navigation)|^(?:サイト|メイン)?メニュー/i.test(label)?next:null;
+      if(!panel?.matches('div,section,nav,ul,ol,aside,p')||panel.contains(control)||control.contains(panel)||
+        panels.has(panel)||panel.closest('[inert],[contenteditable],[role=dialog],dialog,[popover]')||
+        panel.querySelector('form,input,select,textarea,[contenteditable]'))continue;
+      if(!panel.hidden&&panel.getAttribute('aria-hidden')!=='true'&&panel.style.display!=='none')continue;
+      const group=document.createElement('details'),summary=document.createElement('summary');
+      summary.textContent=label;group.append(summary);
+      panels.set(panel,group);triggers.set(control,group);
+    }
     let count=0,images=0,limited=false;
     const maxNodes=75000;
     function copy(node,parent,depth){
@@ -1714,6 +1738,18 @@ function watchSessionExpiry(deadline, onExpired) {
         limited=true;return;
       }
       if(node.nodeType===3){parent.append(document.createTextNode(node.data));return;}
+      if(triggers.has(node)){parent.append(triggers.get(node));return;}
+      if(panels.has(node)){
+        const content=document.createElement(node.localName);
+        if(node.id)content.id=node.id;
+        content.style.setProperty('display','block','important');
+        panels.get(node).append(content);
+        for(const child of node.childNodes){
+          if(count>maxNodes)break;
+          copy(child,content,depth+1);
+        }
+        return;
+      }
       if(node.nodeType===1&&node.matches('button,input[type=submit i],[role=link],[role=button]')){
         const href=pageTools.buttonLink(node,page,base);
         if(href){
@@ -1844,6 +1880,7 @@ function watchSessionExpiry(deadline, onExpired) {
   function searchAddress(query,engine=yahoo){
     const url=new URL(engine.url);
     url.searchParams.set(engine.key,query.trim());
+    if(engine.languageCode)url.searchParams.set(engine.languageKey,engine.languageCode);
     if(url.href.length>2048)throw Error('検索キーワードを短くしてください。');
     return url;
   }
@@ -1864,9 +1901,18 @@ function watchSessionExpiry(deadline, onExpired) {
     form.querySelector('label').textContent=engine.name+(site?' 内を検索':'で検索');
     field.name=engine.key;
     field.value=target.searchParams.get(engine.key)||'';
+    let language;
+    if(site?.languages?.length){
+      language=document.createElement('select');
+      language.setAttribute('aria-label','検索言語');
+      language.style.cssText='max-width:100%;margin-top:6px;font:inherit';
+      for(const {label,code,selected} of site.languages)language.add(new Option(label,code,false,selected));
+      form.append(language);
+    }
     form.onsubmit=event=>{
       event.preventDefault();
-      submitSearch(field.value,engine);
+      if(!language||!site.languages.some(item=>item.code===language.value))return submitSearch(field.value,engine);
+      submitSearch(field.value,{...engine,languageCode:language.value});
     };
     return form;
   }
@@ -2166,8 +2212,43 @@ function watchSessionExpiry(deadline, onExpired) {
         })});
       }catch{}
     }
-    try{void document.cookie;}catch{
-      try{Object.defineProperty(document,'cookie',{get:()=>'',set:()=>{}});}catch{}
+    // Document-local UI preferences only. No cookie/credential handoff to
+    // the browser, network, parent, bridge, another preview or a later load.
+    if(self.origin==='null'){
+      const prefs=new Map(),site=new URL(address);
+      const folder=site.pathname.slice(0,site.pathname.lastIndexOf('/'))||'/';
+      function entries(){
+        const now=Date.now();
+        for(const [key,item] of prefs)if(item.until<=now)prefs.delete(key);
+        return [...prefs.values()].filter(({path})=>site.pathname===path||
+          site.pathname.startsWith(path.endsWith('/')?path:path+'/'));
+      }
+      try{Object.defineProperty(document,'cookie',{
+        get(){return entries().sort((a,b)=>b.path.length-a.path.length).map(item=>item.pair).join('; ');},
+        set(input){
+          const raw=String(input);
+          if(raw.length>4096||/[\x00-\x1f\x7f]/.test(raw))return;
+          const [first,...parts]=raw.split(';'),pair=first.trim(),split=pair.indexOf('=');
+          const key=pair.slice(0,split).trim();
+          if(split<1||!key||/[\s,]/.test(key)||/^__(?:Host-|Secure-|Http-)/i.test(key))return;
+          let path=folder,age,until=Infinity;
+          for(const part of parts){
+            const [attr,...rest]=part.split('='),value=rest.join('=').trim();
+            switch(attr.trim().toLowerCase()){
+              case 'httponly': return;
+              case 'domain': if(value.toLowerCase().replace(/^\./,'')!==site.hostname)return;break;
+              case 'path': if(value.startsWith('/'))path=value;break;
+              case 'max-age': if(/^-?\d+$/.test(value))age=Number(value);break;
+              case 'expires': if(!Number.isNaN(Date.parse(value)))until=Date.parse(value);break;
+            }
+          }
+          if(age!==undefined)until=Date.now()+age*1000;
+          const id=path+'\n'+key;
+          if(until<=Date.now()){prefs.delete(id);return;}
+          if(prefs.size>=64)entries();
+          if(prefs.has(id)||prefs.size<64)prefs.set(id,{pair:key+'='+pair.slice(split+1).trim(),path,until});
+        }
+      });}catch{}
     }
 
     // load fires even for an empty document. Check actual layout instead, also
@@ -2307,10 +2388,11 @@ function watchSessionExpiry(deadline, onExpired) {
     frame.referrerPolicy='no-referrer';
     frame.setAttribute('credentialless','');
     const resourceBase=new URL(wrap.dataset.resourceBase||base.href);
+    // Blob workers inherit the preview CSP. No remote worker entry points.
     const policy=[
       "default-src 'none'", "script-src 'unsafe-inline' https:", "style-src 'unsafe-inline' https:",
       "img-src https: data: blob:", "font-src https: data:", "media-src https: blob:",
-      "connect-src "+base.origin, "frame-src 'none'", "worker-src 'none'", "object-src 'none'",
+      "connect-src "+base.origin, "frame-src 'none'", "worker-src blob:", "object-src 'none'",
       "form-action 'none'", "base-uri "+resourceBase.origin
     ].join('; ');
     const baseTag=document.createElement('base');
@@ -2511,7 +2593,7 @@ function watchSessionExpiry(deadline, onExpired) {
   // third-party resources until this response identifies its dependencies.
   function loadPreviewModules(){
     return {
-      page:import('./browser-page.js?v=10').catch(()=>null),
+      page:import('./browser-page.js?v=11').catch(()=>null),
       css:import('./source-css.js?v=4').catch(()=>null),
       documents:import('./source-documents.js?v=3').catch(()=>null)
     };
@@ -2739,7 +2821,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch(error){
       // Do not retry authorization failures, quota responses or HTTP denials.
       if(signal.aborted||!/GASからサイトに接続できませんでした|取得先が HTTP 50[0234] |HTMLが空です/.test(error.message))throw error;
-      const {readPublicPage}=await import('./browser-page.js?v=10');
+      const {readPublicPage}=await import('./browser-page.js?v=11');
       const result=await readPublicPage(url,signal).catch(()=>null);
       if(result)return result;
       throw error;

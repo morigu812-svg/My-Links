@@ -33,6 +33,21 @@ const root = path.resolve(__dirname, '../..');
       layers:Array.from({length:14},(_,i)=>'<link rel="stylesheet" href="/styles/'+i+'.css">').join('')+
         Array.from({length:90},(_,i)=>'<link rel="stylesheet" href="/bundle/'+i+'.css">').join('')+
         '<main><section class="fade"><h1>Many styles</h1></section></main>',
+      compatibility:`<h1>Local preferences</h1><script>
+        window.before=document.cookie;
+        document.cookie='color=light; Path=/';
+        document.cookie='color=dark; Path=/';
+        document.cookie='bad=domain; Domain=admin-scroll.test';
+        document.cookie='bad=path; Path=/hidden';
+        document.cookie='old=value; Max-Age=0';
+        document.cookie='gone=yes';
+        document.cookie='gone=; Expires=Thu, 01 Jan 1970 00:00:00 GMT';
+        const src=URL.createObjectURL(new Blob(['onmessage=e=>postMessage(e.data*2)'],{type:'text/javascript'}));
+        const task=new Worker(src);
+        task.onmessage=event=>{window.calculated=event.data;task.terminate();URL.revokeObjectURL(src)};
+        task.postMessage(21);
+        fetch('https://example.org/public.json').then(r=>r.json()).then(data=>window.publicValue=data.value);
+      </script>`,
       storage:`<h1>元の本文</h1><script>
         document.body.replaceChildren();
         const previous=localStorage.getItem('theme');
@@ -84,6 +99,17 @@ const root = path.resolve(__dirname, '../..');
         ${'<img src="wide.png" width="2" height="2">'.repeat(152)}
         <img id="last" src="last.png">`},
       '/features2':{mime:'text/html',html:'<h1>Second</h1>'},
+      '/choose-language':{mime:'text/html',html:`<main>
+        <form action="/search?token=skip" method="get"><input type="search" name="q"><input type="hidden" name="token" value="skip">
+        <select name="lang"><option value="en">English</option><option value="ja">日本語</option>
+          <option value="fr" disabled>French</option><option value="de" hidden>German</option>
+          <option value="ja&amp;token=skip">Invalid</option></select></form>
+        <script>window.bad=1</script><p style="inline-size:120px">Language test</p>
+        <button aria-expanded="false" aria-controls="secret">Credentials</button>
+        <div id="secret" hidden><input type="password">Never show</div>
+        <a href="#answer">Jump</a><button aria-expanded="false" aria-controls="explain">Explain</button>
+        <div id="explain" hidden><p id="answer">Shown by link</p></div>
+      </main>`},
       '/controls':{mime:'text/html',html:`<main>
         <a href="/features2" target="_blank" onclick="event.stopPropagation()"><span>Nested link</span></a>
         <button data-href="/features2">Go</button>
@@ -203,6 +229,8 @@ const root = path.resolve(__dirname, '../..');
       .replace('https://link-base2.onrender.com','https://admin-scroll.test').replace('<body>','<body>'+gasMock);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
+      // WebKit also routes local worker Blobs through this offline fixture.
+      if(url.protocol==='blob:'&&url.pathname.startsWith('null/'))return route.continue();
       if(url.hostname==='script.google.com')return route.fulfill({contentType:'text/html; charset=utf-8',body:bridgeHTML});
       if (url.hostname !== 'admin-scroll.test') return route.abort();
       const file = path.resolve(root, url.pathname.slice(1));
@@ -250,6 +278,72 @@ const root = path.resolve(__dirname, '../..');
       await page.click('#sideBrowsing');
       await page.waitForSelector('#browsePanel');
     };
+    // The reader supports navigation and public search without a content frame.
+    const staticPage=async name=>{
+      await page.fill('#browseAddress','example.org/'+name);
+      await page.press('#browseAddress','Enter');
+    };
+    await page.uncheck('#runOnFetch');
+    await staticPage('controls');
+    const article=page.locator('#browseReader');
+    await article.locator('summary',{hasText:'More'}).click();
+    await article.getByText('Panel content',{exact:true}).waitFor();
+    await article.locator('summary',{hasText:'Products'}).click();
+    await article.getByText('Overview',{exact:true}).click();
+    await article.getByRole('heading',{name:'Second'}).waitFor();
+    assert.equal(await article.locator('iframe,object,embed,script').count(),0);
+    assert.equal(page.url(),'https://admin-scroll.test/admin.html');
+    await staticPage('navigation');
+    await article.locator('summary',{hasText:'Open menu'}).click();
+    assert.equal(await article.locator('nav a[href="https://example.org/features2"]').first().isVisible(),true);
+    assert.equal(await article.locator('nav a[href^="javascript:"]').count(),0);
+    await staticPage('choose-language');
+    assert.equal(await article.getByText('Language test',{exact:true}).evaluate(el=>getComputedStyle(el).width),'120px');
+    assert.equal(await article.getByText('Never show',{exact:true}).count(),0);
+    await article.getByText('Jump',{exact:true}).click();
+    await article.getByText('Shown by link',{exact:true}).waitFor();
+    assert.deepEqual(await page.getByLabel('検索言語',{exact:true}).locator('option').allTextContents(),['English','日本語']);
+    await page.fill('#readerWebQuery','夏 & C++');
+    await page.getByLabel('検索言語',{exact:true}).selectOption('ja');
+    await page.press('#readerWebQuery','Enter');
+    await article.getByText('本文',{exact:true}).waitFor();
+    assert.equal(requests.at(-1)[0],'https://example.org/search?q=%E5%A4%8F+%26+C%2B%2B&lang=ja');
+    assert.equal(await article.locator('iframe,object,embed,script').count(),0);
+    assert.equal(await page.evaluate(()=>window.bad),undefined);
+    await action('#clearSource');
+    await page.check('#runOnFetch');
+    console.log('PASS frame-free public navigation, disclosure, search and language');
+    const publicApi='https://example.org/public.json',apiHeaders=[];
+    await page.route(publicApi,route=>{
+      apiHeaders.push(route.request().headers());
+      return route.fulfill({json:{value:'public result'},headers:{'Access-Control-Allow-Origin':'*'}});
+    });
+    await page.evaluate(()=>{document.cookie='adminFixture=private; Path=/';});
+    const adminCookies=await page.evaluate(()=>document.cookie);
+    assert.match(adminCookies,/adminFixture=private/);
+    for(let attempt=0;attempt<2;attempt++){
+      await staticPage('compatibility');
+      const preview=page.frameLocator('.lb-source-runner');
+      await preview.getByText('Local preferences').waitFor();
+      await page.waitForSelector('.lb-source-runner:not([inert])');
+      const body=preview.locator('body');
+      await body.evaluate(async()=>{
+        for(let i=0;i<80&&(!window.calculated||!window.publicValue);i++)await new Promise(resolve=>setTimeout(resolve,25));
+      });
+      assert.deepEqual(await body.evaluate(()=>[self.origin,window.before,document.cookie,window.calculated,window.publicValue]),
+        ['null','','color=dark',42,'public result']);
+      assert.equal(await page.evaluate(()=>document.cookie),adminCookies);
+      assert.equal(apiHeaders.at(-1).cookie,undefined);
+      await action('#clearSource');
+    }
+    assert.equal(apiHeaders.length,2);
+    await page.evaluate(()=>{document.cookie='adminFixture=; Path=/; Max-Age=0';});
+    await page.unroute(publicApi);
+    // Reset ordinary visits before the independent private-history scenario.
+    await page.click('#browseTools');
+    await page.locator('#browseSheet').getByRole('button',{name:'履歴と一時キャッシュを消去',exact:true}).click();
+    requests.length=0;
+    console.log('PASS isolated preview preferences, Blob Worker and public API');
     for(const [width,height] of [[320,640],[390,760],[700,840],[768,1024],[1366,768]]){
       await page.setViewportSize({width,height});
       // visualViewport.resize can arrive after setViewportSize resolves.
