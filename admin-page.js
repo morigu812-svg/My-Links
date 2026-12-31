@@ -1201,6 +1201,7 @@ function watchSessionExpiry(deadline, onExpired) {
     sheet.append(line,tool('履歴と一時キャッシュを消去',()=>{
       visits.length=closedTabs.length=0;
       videoLibrary.clearHistory?.();
+      try{localStorage.removeItem('lb.youtube.v1.history')}catch{}
       for(const tab of tabs){
         tab.ytPages?.clear();tab.ytPending=null;tab.recent.clear();tab.styles=null;tab.searchPage=null;
         tab.history=[tab.history[tab.position]];tab.position=0;
@@ -2773,7 +2774,7 @@ function watchSessionExpiry(deadline, onExpired) {
   }
   const youtubeSearch={name:'YouTube',key:'search_query',url:'https://www.youtube.com/results'};
   const youtubeHost=url=>/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(url.hostname);
-  const loadYouTube=()=>import('./browser-youtube.js?v=26');
+  const loadYouTube=()=>import('./browser-youtube.js?v=27');
   function rememberCatalog(tab,result){
     const pages=tab.ytPages??=new Map();
     pages.delete(result.catalog);
@@ -2812,6 +2813,12 @@ function watchSessionExpiry(deadline, onExpired) {
     if(hit)tab.searchPage=hit;
     const cached=tab.searchPage;
     const extra={
+      channelFeed:async href=>{
+        const target=new URL(href);
+        const channel=youtubeRoute(target);
+        if(stale()||target.origin!=='https://www.youtube.com'||!channel?.catalog||!/^\/(?:@|channel\/|user\/|c\/)/.test(target.pathname))throw Error();
+        return youtubeCollection(channel,u=>youtubeRequest(tab,u,controller.signal),stale);
+      },
       library:tab.privateMode?(tab.privateLibrary??={}):videoLibrary,
       playOnOpen,privateMode:tab.privateMode, tab:tab.videoTools??={},
       go:target=>{if(!stale()&&currentTab===tab&&youtubeRoute(target))readWebsite(target)}

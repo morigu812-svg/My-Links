@@ -29,6 +29,7 @@ export function youtubeRoute(url){
   }
   // Never pass account pages, share tokens, or arbitrary URL parameters to GAS.
   if(!/^(?:www\.|m\.)?youtube\.com$/.test(host))return {};
+  if(path==='/feed/subscriptions'||path==='/feed/history')return {libraryPage:path.slice(6)};
   if(path==='/shorts'||path==='/shorts/')return {catalog:site+'/shorts/',feed:true};
   if(path==='/')return {catalog:site+'/'};
   if(path==='/results'&&params.get('search_query')?.trim()){
@@ -873,14 +874,24 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   }
   let normal=true;
   const options=element('div'),fallback=element('button','再生できない場合');
+  options.className='lb-quality-options';
   options.style.cssText='flex-wrap:wrap;gap:6px;flex-basis:100%';
   function showOptions(show){
+    for(const button of options.querySelectorAll('button[data-quality]')){
+      const selected=button.dataset.quality===(normal?'normal':mode.value);
+      button.setAttribute('aria-pressed',String(selected));
+      if(button.dataset.quality==='normal')button.hidden=normal;
+    }
     options.hidden=!show;
     options.style.display=show?'flex':'none';
     fallback.setAttribute('aria-expanded',String(show));
   }
   fallback.type='button';
-  fallback.onclick=()=>showOptions(options.hidden);
+  fallback.onclick=()=>{
+    if(options.hidden)extra?.close?.();
+    showOptions(options.hidden);
+  };
+  if(extra)extra.hideQuality=()=>showOptions(false);
   showOptions(false);
   async function normalPlayer(autoplay){
     disconnect();
@@ -916,6 +927,34 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';
       frame.allowFullscreen=true;
       frame.referrerPolicy='strict-origin-when-cross-origin';
+      params.set('enablejsapi','1');
+      const widget='lb'+Date.now();
+      params.set('widgetid',widget);
+      let playing=false,duration=0,position=0,timer;
+      function listen(){
+        frame.contentWindow?.postMessage(JSON.stringify({event:'listening',id:widget,channel:'widget'}),target.origin);
+      }
+      if(!extra?.privateMode){
+        frame.addEventListener('load',()=>{
+          clearInterval(timer);listen();
+          let tries=0;
+          timer=setInterval(()=>{if(++tries>10)clearInterval(timer);else listen()},500);
+        },{signal:active});
+        active.addEventListener('abort',()=>clearInterval(timer),{once:true});
+        window.addEventListener('message',event=>{
+          if(event.origin!==target.origin||event.source!==frame.contentWindow)return;
+          let data=event.data;
+          if(typeof data==='string'){try{data=JSON.parse(data)}catch{return}}
+          if(!['infoDelivery','initialDelivery'].includes(data?.event)||!data.info)return;
+          const info=data.info;
+          if(info.videoData?.video_id&&info.videoData.video_id!==id)return;
+          if(Number.isFinite(info.duration)&&info.duration>0)duration=info.duration;
+          if(Number.isFinite(info.currentTime))position=info.currentTime;
+          if(Number.isFinite(info.playerState))playing=info.playerState===1;
+          if(playing)clearInterval(timer);
+          extra?.recordTime?.(position,duration,playing,info.playerState===0);
+        },{signal:active});
+      }
       frame.src=target.href;
       holder.replaceChildren(frame);
     }catch(error){
@@ -925,14 +964,14 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       showOptions(true);
     }
   }
-  for(const [value,label] of [['720p','画質がいいけど取得が遅い'],['360p','画質悪いけど取得速い'],['normal','通常再生に戻す']]){
+  for(const [value,label] of [['720p','画質がいいけど取得が遅い'],['360p','画質悪いけど取得速い'],['auto','自動'],['normal','通常再生に戻す']]){
     const button=element('button',label);
-    button.type='button';
-    if(value!=='normal')button.append(element('small',' ・ '+value));
+    button.type='button';button.dataset.quality=value;
+    if(value==='720p'||value==='360p')button.append(element('small',' ・ '+value));
     button.onclick=()=>{
       showOptions(false);
       if(value==='normal')return normalPlayer(true);
-      normal=false;mode.hidden=false;mode.value=value;
+      normal=false;mode.value=value;
       const current=holder.querySelector('video');
       stream(current?.currentTime,true,current?current.muted:!!route.short);
     };
@@ -949,7 +988,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     files.delete(id);
     remove.hidden=true;
     fallback.hidden=false;
-    if(normal)normalPlayer(true);else{mode.hidden=false;selectMode()}
+    if(normal)normalPlayer(true);else selectMode()
   };
   choose.onchange=()=>{
     const file=choose.files?.[0];
@@ -967,7 +1006,14 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
       source.append(fallback);
       remove.textContent='動画に戻す';
     }
-    source.append(mode,choose,attach,remove,note,options);
+    if(runScript){
+      const device=element('div');
+      device.className='lb-device-actions';
+      device.append(attach);
+      options.append(device);
+      source.append(choose,remove,note,options);
+    }else source.append(choose,attach,remove,note);
+    source.append(mode);
     main.append(source);
   }else note.textContent='再生する動画を選択してください。';
   function startFile(file){
@@ -979,7 +1025,7 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     note.textContent='端末のMP4 ・ '+file.name+'（このタブのみ）';
     playMedia({active,url,local:true,failed:()=>{
       if(active.aborted)return;
-      files.delete(id);remove.hidden=true;fallback.hidden=false;mode.hidden=normal;
+      files.delete(id);remove.hidden=true;fallback.hidden=false;mode.hidden=true;
       if(runScript)playbackError('このMP4を再生できませんでした。');
       else suspend();
     }});
@@ -1277,10 +1323,10 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
   bar.append(toggle,home,form,open);
   const nav=element('nav');nav.setAttribute('aria-label','YouTube メニュー');
   for(const [name,path,symbol] of [['ホーム','/','home'],['ショート','/shorts/','shorts'],['登録チャンネル','/feed/subscriptions','subscriptions'],['履歴','/feed/history','history'],['再生リスト','/feed/playlists','list']]){
-    const internal=path==='/'||path==='/shorts/';
+    const internal=path!=='/feed/playlists';
     const link=internal?element('a',name):external(site+path,name);
     link.href=site+path;link.prepend(icon(symbol));link.title=internal?name:name+'をYouTubeで開く';
-    if((path==='/'&&url.pathname==='/')||(path==='/shorts/'&&(route.short||route.feed)))link.setAttribute('aria-current','page');
+    if(path===url.pathname||(path==='/shorts/'&&(route.short||route.feed)))link.setAttribute('aria-current','page');
     nav.append(link);
   }
   const body=element('div');body.className='lb-yt-main';
@@ -1300,14 +1346,15 @@ export function youtubeView(url,route,form,runScript,signal,items=[],files=new M
       if(!ok||!payload||payload.error)throw Error();
       return payload;
     };
-    import('./browser-youtube-tools.js?v=1').then(({mount})=>{
+    import('./browser-youtube-tools.js?v=2').then(({mount})=>{
       if(!signal.aborted)mount({view,body,form,url,route,signal,extra});
-    }).catch(()=>{});
+    }).catch(()=>{if(route.libraryPage&&!signal.aborted)body.append(element('p','一覧を読み込めませんでした。'))});
   }
   const collapsed=matchMedia('(max-width:900px)').matches||!!route.frame||!!route.feed;
   view.classList.toggle('compact',collapsed);
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(!view.classList.toggle('compact')));
+  if(route.libraryPage)return {view};
   if(route.frame)return {view,suspend:watchPage(body,route,runScript,signal,items,url,files,extra)};
   if(runScript&&route.catalog&&!navigator.connection?.saveData){
     mp4Client().then(client=>{if(!signal.aborted)return prepareSession(client,files)}).catch(()=>{});
