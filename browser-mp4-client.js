@@ -269,6 +269,28 @@ function createMp4AudioMasterPlayback({
     setRate(video, baseRate * (1 + adjustment));
   }
 
+  // Align the first decoded samples before either track builds a lead.
+  // Issue both play requests in the gesture, then wake the held side on
+  // readiness rather than waiting for the periodic drift check.
+  let starting = true;
+  function startTogether(event) {
+    if (!wantsPlay || disposed || userSeeking || audioHeldForSeek ||
+        audioTarget !== null || audio.seeking || video.seeking) return;
+    if (audio.readyState >= 2 && video.readyState >= 2) {
+      starting = false;
+      if (waitingForVideo || videoHeld) sample();
+    } else if (starting && event.type === "playing" && video.readyState < 2 && audio.readyState >= 2 && !audio.paused) {
+      waitingForVideo = true;
+      internalPause(audio);
+    } else if (starting && event.type === "playing" && audio.readyState < 2 && video.readyState >= 2 && !video.paused) {
+      holdVideo();
+    }
+  }
+  for (const media of [video, audio]) {
+    listen(media, "playing", startTogether);
+    listen(media, "canplay", startTogether);
+    listen(media, "loadeddata", startTogether);
+  }
   listen(video, "play", () => { if (!video.paused) play(); });
   for (const media of [video, audio]) {
     listen(media, "pause", () => {

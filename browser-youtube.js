@@ -505,7 +505,7 @@ function mp4Transport(signal,onStatus,client){
 }
 
 let clientModule;
-const mp4Client=()=>clientModule??=import('./browser-mp4-client.js?v=14').catch(error=>{
+const mp4Client=()=>clientModule??=import('./browser-mp4-client.js?v=15').catch(error=>{
   clientModule=null;throw error;
 });
 let preparingSession;
