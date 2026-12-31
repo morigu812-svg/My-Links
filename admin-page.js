@@ -685,7 +685,7 @@ function watchSessionExpiry(deadline, onExpired) {
     const scope=reader.querySelector('.lb-source-code:not([hidden]),.lb-source-page:not([hidden])');
     const root=scope?.querySelector(':scope>div')?.shadowRoot||scope;
     if(!pageTools&&clear)return;
-    pageTools??=await import('./browser-page.js?v=8');
+    pageTools??=await import('./browser-page.js?v=9');
     if(id===findId)matches({id,...pageTools.findText(root,query,index,reader)});
   }
   function closeFind(){
@@ -2510,7 +2510,7 @@ function watchSessionExpiry(deadline, onExpired) {
   // third-party resources until this response identifies its dependencies.
   function loadPreviewModules(){
     return {
-      page:import('./browser-page.js?v=8').catch(()=>null),
+      page:import('./browser-page.js?v=9').catch(()=>null),
       css:import('./source-css.js?v=4').catch(()=>null),
       documents:import('./source-documents.js?v=3').catch(()=>null)
     };
@@ -2738,7 +2738,7 @@ function watchSessionExpiry(deadline, onExpired) {
     }catch(error){
       // Do not retry authorization failures, quota responses or HTTP denials.
       if(signal.aborted||!/GASからサイトに接続できませんでした|取得先が HTTP 50[0234] |HTMLが空です/.test(error.message))throw error;
-      const {readPublicPage}=await import('./browser-page.js?v=8');
+      const {readPublicPage}=await import('./browser-page.js?v=9');
       const result=await readPublicPage(url,signal).catch(()=>null);
       if(result)return result;
       throw error;

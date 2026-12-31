@@ -199,6 +199,10 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
   const base=document.querySelector('base[href]');
   const fixedBase=document.baseURI!==initial;
   let current=site.href;
+  // Document metadata follows virtual routes without changing the security origin.
+  for(const key of ['URL','documentURI']){
+    try{Object.defineProperty(document,key,{configurable:true,get:()=>current});}catch{}
+  }
   const isSrcdoc=value=>value==='about:srcdoc'||value===location;
   const resolve=value=>isSrcdoc(value)?current:value;
   // Routers often construct a base from location.origin inside an opaque frame.
@@ -250,7 +254,6 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
     if(form?.querySelector('input[type=password i],input[type=file i],input[type=email i]'))return;
     if(searchKey&&field.name===searchKey){
       event.preventDefault();
-      event.stopImmediatePropagation();
       send({type:'query',query:value});
       return;
     }
@@ -270,7 +273,6 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
     const lang=form.querySelector('select[name="language"],select[name="lang"]');
     if(lang&&!lang.disabled&&lang.getClientRects().length&&!lang.closest('[hidden],[inert]')&&/^[a-z]{2,3}(-[a-z]{2,8})?$/i.test(lang.value))target.searchParams.set(lang.name,lang.value);
     event.preventDefault();
-    event.stopImmediatePropagation();
     send({type:'search',href:target.href,top:scrollY});
   }
   function searchField(form){
@@ -278,18 +280,37 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
     const candidates=Array.from(form.querySelectorAll('input,textarea')).filter(e=>edits.has(e)&&visible(e));
     return candidates.length===1?candidates[0]:undefined;
   }
-  addEventListener('keydown',event=>{
-    if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229&&!event.shiftKey&&edits.has(event.target)){
-      const button=event.target.form?.querySelector('button:not([type]),button[type="submit" i],input[type="submit" i]');
-      search(event,event.target,button);
+  // Form navigation is sandboxed, so Chromium suppresses submit itself.
+  // Run the site's validation and cancelable handlers before our search fallback.
+  function submitSearch(event,field,button){
+    if(!event.isTrusted||event.defaultPrevented||!visible(field)||!edits.has(field))return;
+    const form=field.form;
+    if(form){
+      if(field.type==='textarea'&&!searchKey&&form.getAttribute('role')!=='search')return;
+      if(!form.noValidate&&!button?.formNoValidate&&!form.reportValidity())return;
+      if(!form.dispatchEvent(new SubmitEvent('submit',{bubbles:true,cancelable:true,submitter:button||null})))return;
+      if(!form.isConnected||field.form!==form)return;
     }
-  },true);
+    search(event,field,button);
+  }
+  addEventListener('keydown',event=>{
+    if(event.key!=='Enter'||event.isComposing||event.keyCode===229||event.shiftKey||!edits.has(event.target))return;
+    const field=event.target;
+    if(field.form&&field.type!=='textarea'){
+      // Native implicit submission clicks the default submitter first.
+      if(Array.from(field.form.elements).some(el=>el.type==='submit'||el.type==='image'))return;
+      if(searchField(field.form)!==field)return;
+    }
+    submitSearch(event,field,null);
+  });
   addEventListener('click',event=>{
     const button=event.target.closest?.('button,input[type="submit" i],input[type="image" i]');
     if(button&&(button.type==='submit'||button.type==='image')&&button.name!=='btnI')
-      search(event,searchField(button.form),button);
-  },true);
-  addEventListener('submit',event=>search(event,searchField(event.target),event.submitter),true);
+      submitSearch(event,searchField(button.form),button);
+  });
+  addEventListener('submit',event=>{
+    if(event.submitter?.name!=='btnI')search(event,searchField(event.target),event.submitter);
+  });
 
   // A mobile disclosure can be inert when the site's menu bundle fails.
   // Only offer links from its own menu, after giving the real button time
