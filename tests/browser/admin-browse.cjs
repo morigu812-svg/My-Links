@@ -16,7 +16,17 @@ const root = path.resolve(__dirname, '../..');
     const styled='<html class="site"><head><link rel="stylesheet" href="style/main.css"><style>h1{color:#123456}</style><link rel="stylesheet" media="print" href="style/main.css"></head><body class="article"><h1>Styles</h1><iframe src="https://sample.test/never"></iframe></body></html>';
     const intro='<nav>Menu</nav><main><div aria-hidden="true" style="opacity:0"><h1>Menu item</h1></div><div class="intro" style="opacity:0"><h1>Welcome</h1><p>First paragraph</p></div>'+
       '<aside style="opacity:0">Help</aside></main>';
+    const articleBody='<main><h1>ニュース</h1><p>記事の本文</p></main>';
     const startup={
+      coverBlack:articleBody+`<script>
+        const veil=document.createElement('div');
+        veil.id='veil';
+        veil.style.cssText='position:fixed;inset:0;background:black;z-index:9999';
+        document.body.append(veil);
+      </script>`,
+      blackInk:articleBody+'<script>document.body.style.cssText="background:#000;color:#000"</script>',
+      blackOffset:articleBody+'<script>document.body.style.background="#000";document.querySelector("main").style.transform="translateX(-120vw)"</script>',
+      nightOK:articleBody+'<script>document.body.style.cssText="background:black;color:white";document.querySelector("h1").textContent="夜間表示"</script>',
       adverts:'<main><div class="ad-slot">Static Ad</div><h1>Advertising news</h1><div id="address">Address</div><script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script><script>setTimeout(()=>{const box=document.createElement("div");box.textContent="Dynamic Ad";document.body.append(box);box.setAttribute("data-ad-slot","123");document.body.dataset.inserted="yes"},80)</script></main>',
       area:'<form role="search" action="/results"><textarea name="query" rows="1"></textarea><input type="hidden" name="sid" value="omit"></form>',
       lookup:'<header>Portal</header><form role="search" action="/lookup"><input name="keyword" hidden></form><script>if(!window.indexedDB)setTimeout(()=>document.querySelector("input").hidden=false,900)</script>',
@@ -1418,6 +1428,43 @@ const root = path.resolve(__dirname, '../..');
       await page.click('#browseSubmit');
       await page.waitForSelector('iframe.lb-source-runner',{state:'attached'});
     };
+    // Geometric visibility alone does not mean the live page is readable.
+    // Keep the static body, then promote the same preview when it recovers.
+    for(const sample of ['coverBlack','blackInk','blackOffset']){
+      await launchSample(sample);
+      await runFrame.locator('main').waitFor({state:'attached'});
+      await runFrame.locator('body').evaluate(()=>new Promise(resolve=>setTimeout(resolve,350)));
+      assert.equal(await page.locator('.lb-source-runner').evaluate(f=>f.inert),true,sample);
+      assert.equal(await page.locator('#browseReader .lb-source-page h1').innerText(),'ニュース');
+      assert.ok(await page.isVisible('#browseReader .lb-source-page h1'),sample);
+      await runFrame.locator('main').evaluate(main=>{
+        document.querySelector('#veil')?.remove();
+        document.body.style.color='white';
+        main.style.transform='none';
+        main.querySelector('h1').textContent='描画できました';
+      });
+      await page.waitForSelector('.lb-source-runner:not([inert])');
+      assert.equal(await runFrame.locator('h1').innerText(),'描画できました');
+      await action('#clearSource');
+    }
+    await launchSample('nightOK');
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.equal(await runFrame.locator('h1').innerText(),'夜間表示');
+    // CSSOM mutations do not necessarily trigger MutationObserver or resize.
+    await runFrame.locator('body').evaluate(body=>{
+      const style=document.createElement('style');
+      document.head.append(style);
+      window.addBlankRule=()=>style.sheet.insertRule('body {color: black !important}');
+    });
+    await runFrame.locator('body').evaluate(async()=>{
+      await new Promise(resolve=>setTimeout(resolve,250));
+      window.addBlankRule();
+    });
+    await page.waitForSelector('#browseReader .lb-source-page h1');
+    await runFrame.locator('body').evaluate(()=>document.querySelector('head style:last-child').remove());
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    await action('#clearSource');
+    console.log('PASS blank overlay, invisible ink, offscreen content, dark theme and delayed CSS');
     for(const name of ['reveal','compact','late']){
       await launchSample(name);
       await page.waitForSelector('.lb-source-runner:not([inert])',{timeout:name==='late'?16500:3000});

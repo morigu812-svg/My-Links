@@ -2306,6 +2306,42 @@ function watchSessionExpiry(deadline, onExpired) {
     for(const type of ['pointerdown','keydown'])addEventListener(type,event=>{
       if(event.isTrusted)interacted=true;
     },true);
+    // Layout can finish underneath a blank screen. Do not remove overlays
+    // or rewrite a site's colors: keep the reader until the live view paints.
+    function dark(color){
+      const rgb=/^rgb\((\d+), (\d+), (\d+)\)$/.exec(color);
+      return !!rgb&&Math.max(+rgb[1],+rgb[2],+rgb[3])<=32;
+    }
+    function covered(body){
+      // Only an empty, opaque layer above the page qualifies. A dark surface
+      // containing controls, a dialog or media is a valid part of the site.
+      for(let el=document.elementFromPoint(innerWidth/2,innerHeight/2);el&&el!==body&&el!==document.documentElement;el=el.parentElement){
+        const css=getComputedStyle(el);
+        if(!['fixed','absolute'].includes(css.position)||css.opacity!=='1'||
+           css.backgroundImage!=='none'||!dark(css.backgroundColor))continue;
+        const box=el.getBoundingClientRect();
+        if(box.left>1||box.top>1||box.right<innerWidth-1||box.bottom<innerHeight-1)continue;
+        if(el.closest('dialog,[role=dialog],[aria-modal=true],[popover]')||
+           el.matches('canvas,video,img,svg,button,input,[role=button],[tabindex]')||
+           el.querySelector('a,button,form,input,textarea,select,canvas,video,svg,img,iframe,[tabindex],[role=button]')||
+           el.innerText?.trim())continue;
+        return true;
+      }
+      return false;
+    }
+    function hiddenInk(el){
+      const css=getComputedStyle(el);
+      const color=css.webkitTextFillColor||css.color;
+      if(css.textShadow!=='none'||parseFloat(css.webkitTextStrokeWidth)>0)return false;
+      if(color==='rgba(0, 0, 0, 0)')return css.backgroundClip!=='text';
+      if(!dark(color))return false;
+      for(let p=el;p;p=p.parentElement){
+        const layer=getComputedStyle(p);
+        if(layer.backgroundImage!=='none')return false;
+        if(layer.backgroundColor!=='rgba(0, 0, 0, 0)')return dark(layer.backgroundColor);
+      }
+      return false;
+    }
     function painted(){
       const body=document.body;
       if(!body||document.readyState==='loading')return false;
@@ -2319,6 +2355,8 @@ function watchSessionExpiry(deadline, onExpired) {
         return false;
       }
       introSince=0;
+      const startup=!interacted&&!scrollY&&!scrollX&&(!reported||performance.now()<6000);
+      if(startup&&covered(body))return false;
       // A header can paint before the primary search form. Keep the usable
       // static form until a matching field can actually receive input.
       if(primaryKey&&!interacted){
@@ -2349,6 +2387,7 @@ function watchSessionExpiry(deadline, onExpired) {
         if(compact&&!el.isContentEditable&&!el.matches('button:enabled,input:enabled,textarea:enabled,select:enabled,canvas,video')&&!el.shadowRoot)continue;
         const rect=(text?range:el).getBoundingClientRect();
         if(!rect.width||!rect.height)continue;
+        if(startup&&(rect.right<=0||rect.bottom<=0||rect.left>=innerWidth||rect.top>=innerHeight))continue;
         if(el.checkVisibility){
           if(!el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))continue;
         }else{
@@ -2356,6 +2395,7 @@ function watchSessionExpiry(deadline, onExpired) {
           while(p&&getComputedStyle(p).visibility==='visible'&&getComputedStyle(p).opacity!=='0')p=p.parentElement;
           if(p)continue;
         }
+        if(startup&&text&&hiddenInk(el))continue;
         return true;
       }
       return false;
@@ -2375,6 +2415,7 @@ function watchSessionExpiry(deadline, onExpired) {
       clearTimeout(recheck);
       // CSSOM edits need not change attributes or the dimensions of the body.
       if(!visible&&performance.now()<60000)recheck=setTimeout(schedule,1000);
+      else if(visible&&!interacted&&performance.now()<6000)recheck=setTimeout(schedule,650);
       if(visible===reported)return;
       reported=visible;
       parent.postMessage(visible?'lb-source-visible':'lb-source-empty','*');
