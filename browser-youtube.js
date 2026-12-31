@@ -771,44 +771,55 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         const attempt=new AbortController();
         const cancel=()=>attempt.abort();
         active.addEventListener('abort',cancel,{once:true});
-        // Try only one other track, at the same resolution, for this selection.
-        // Keep the original running until its replacement has actual data.
-        function backupFor(missing){
-          if(triedBackup||choice.height!==720||!choice.audioUrl||choice.nativeHls||navigator.connection?.saveData)return;
-          const sound=missing===tracks.audio;
-          const other=choices.find(c=>usable(c)&&!c.nativeHls&&c.height===choice.height&&c.audioUrl&&
-            (sound?c.url===choice.url&&c.audioUrl!==choice.audioUrl:c.audioUrl===choice.audioUrl&&c.url!==choice.url));
-          if(!other)return;
+        // Race at most one extra source per missing track for the selected HD video.
+        // Keep the original requests alive until a complete usable pair is ready.
+        function backupFor(){
+          if(triedBackup||choice.height!==720||!choice.audioUrl||choice.nativeHls||
+              navigator.connection?.saveData||document.hidden||!resume||progressed)return;
+          const {signal}=attempt;
+          const video=tracks.video,audio=tracks.audio;
+          const pairs=choices.filter(c=>usable(c)&&!c.nativeHls&&c.height===720&&c.audioUrl);
+          const v=video.readyState<2&&pairs.find(c=>c.url!==choice.url&&c.audioUrl===choice.audioUrl);
+          const a=audio.readyState<2&&pairs.find(c=>c.audioUrl!==choice.audioUrl&&c.url===choice.url);
+          if(!v&&!a)return;
           triedBackup=true;
-          const spare=element(sound?'audio':'video');
-          spare.playsInline=true;spare.preload='auto';
-          const signal=attempt.signal;
-          let adopted=false;
-          function release(){
-            if(adopted||!spare.hasAttribute('src'))return;
-            spare.removeAttribute('src');spare.load();
-          }
-          signal.addEventListener('abort',release,{once:true});
-          missing.addEventListener('loadedmetadata',release,{once:true,signal});
-          spare.addEventListener('loadeddata',()=>{
-            if(signal.aborted||progressed||missing.readyState||!resume||document.hidden||spare.readyState<2)return release();
-            const ready=sound?tracks.video:tracks.audio;
-            if(ready.error||ready.readyState<2)return release();
-            muted=tracks.video.muted;
-            adopted=true;
-            alternate=other;
-            tracks.keep=ready;
+          const sources=new Map([[choice.url,video],[choice.audioUrl,audio]]);
+          const ready=el=>el&&!el.error&&el.readyState>=2;
+          const pick=()=>{
+            if(signal.aborted||progressed||!resume||document.hidden||ready(video)&&ready(audio))return;
+            const winner=pairs.find(c=>ready(sources.get(c.url))&&ready(sources.get(c.audioUrl))&&
+              (!ready(video)||c.url===choice.url)&&(!ready(audio)||c.audioUrl===choice.audioUrl));
+            if(!winner)return;
+            const picture=sources.get(winner.url),sound=sources.get(winner.audioUrl);
+            muted=video.muted;
+            alternate=winner;
+            tracks.keep=picture===video?video:sound===audio?audio:null;
+            sources.delete(winner.url);sources.delete(winner.audioUrl);
             active.removeEventListener('abort',cancel);
             cancel();
             tracks.keep=null;
-            // One clock can have advanced slightly before the other stalled.
-            // Align it before attaching the replacement synchronization hooks.
-            if(ready.currentTime>0&&!position&&!ready.seeking)ready.currentTime=0;
-            tracks[sound?'audio':'video']=spare;
+            if(!position)for(const el of [picture,sound]){
+              if(el.currentTime>0&&!el.seeking)el.currentTime=0;
+            }
+            tracks.video=picture;tracks.audio=sound;
             controls.bind(null);
             next().catch(failure);
-          },{once:true,signal});
-          spare.src=sound?other.audioUrl:other.url;
+          };
+          for(const [original,src,type] of [[video,v?.url,'video'],[audio,a?.audioUrl,'audio']]){
+            original.addEventListener('loadeddata',pick,{signal});
+            if(!src)continue;
+            const spare=element(type);
+            spare.playsInline=true;spare.preload='auto';
+            sources.set(src,spare);
+            const release=()=>{
+              if(!sources.delete(src))return;
+              spare.removeAttribute('src');spare.load();
+            };
+            signal.addEventListener('abort',release,{once:true});
+            original.addEventListener('loadeddata',release,{once:true,signal});
+            spare.addEventListener('loadeddata',pick,{once:true,signal});
+            spare.src=src;
+          }
         }
         const failed=reason=>{
           if(attempt.signal.aborted)return;
@@ -991,12 +1002,14 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
     // stalled video alive, and an internal pause may be waiting for audio.
     const watch=()=>{
       if(timeout||local||active.aborted)return;
-      let warmupStart=performance.now();
+      if(hd&&audio){
+        const timer=setTimeout(backupFor,700);
+        active.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+      }
       const clocks=media.map(el=>({el,time:el.currentTime,since:performance.now(),state:el.readyState}));
       timeout=setInterval(()=>{
         const now=performance.now();
         if(active.aborted||video.ended||audio?.ended)return stopWatch();
-        if(document.hidden)warmupStart=now;
         for(const clock of clocks){
           const el=clock.el;
           // Metadata or the first frame is progress during startup. Give
@@ -1013,10 +1026,6 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         // buffering during playback. Bound it from the tap, even if the
         // browser emits progress events or adjusts its clock while empty.
         const missing=media.filter(el=>el.readyState===0);
-        if(!started&&!document.hidden&&audio&&missing.length===1&&
-            media.some(el=>el.readyState>=2)&&now-warmupStart>=2000){
-          backupFor(missing[0]);
-        }
         // Both HD requests may share a slow connection. Neither is
         // evidence of a bad URL while both are still waiting for metadata.
         const limit=!started&&hd&&audio&&missing.length===media.length?15000:
