@@ -1657,6 +1657,21 @@ function watchSessionExpiry(deadline, onExpired) {
   // This helper also runs inside the isolated preview.
   function transparentIntro(body,repair){
     const main=body.querySelector('main,[role="main"]')||body.querySelector('article')||body;
+    // A stalled splash can cover fully laid-out text. Only consider empty,
+    // explicitly marked loaders, never a dialog, consent prompt or media.
+    if(main!==body&&main.innerText?.trim()){
+      const selector='#loader,#preloader,#loading,.loader,.preloader,.loading-overlay,.loading-screen,.splash-screen,[data-loader]';
+      for(const mask of Array.from(body.querySelectorAll(selector)).slice(0,16)){
+        if(mask.contains(main)||mask.closest('dialog,[role=dialog],[aria-modal=true],[popover]')||
+           mask.textContent.trim()||mask.querySelector('a,button,input,form,video,canvas,iframe,[role=button],[tabindex]'))continue;
+        const css=getComputedStyle(mask);
+        if(!['fixed','absolute'].includes(css.position)||css.visibility!=='visible'||css.opacity==='0')continue;
+        const r=mask.getBoundingClientRect();
+        if(!innerWidth||!innerHeight||r.left>1||r.top>1||r.right<innerWidth-1||r.bottom<innerHeight-1)continue;
+        if(!repair)return true;
+        if(css.display!=='none')mask.style.setProperty('display','none','important');
+      }
+    }
     const skip='nav,aside,footer,form,dialog,details:not([open]),[role="dialog"],[role="menu"],[role="tabpanel"],[popover],[hidden],[inert],[aria-hidden="true"]';
     function firstText(selector){
       const candidates=main.querySelectorAll(selector);
@@ -2171,13 +2186,14 @@ function watchSessionExpiry(deadline, onExpired) {
       if(!body||document.readyState==='loading')return false;
       // Keep the static copy on screen while the live page initializes.
       // Recheck even if a missing module leaves the DOM completely still.
-      if(!reported&&transparentIntro(body,!!introSince&&performance.now()-introSince>=1200)){
+      if((!reported||(!interacted&&performance.now()<6000))&&transparentIntro(body,!!introSince&&performance.now()-introSince>=1200)){
         if(!introSince){
           introSince=performance.now();
           setTimeout(schedule,1250);
         }
         return false;
       }
+      introSince=0;
       // A header can paint before the primary search form. Keep the usable
       // static form until a matching field can actually receive input.
       if(primaryKey&&!interacted){
@@ -2305,9 +2321,10 @@ function watchSessionExpiry(deadline, onExpired) {
     const length=main?.innerText?.trim().length||0;
     const minimumText=preview?.classList.contains('lb-doc')?Math.min(600,Math.ceil(preview.textContent.trim().length*.65)):
       length>=1000?Math.min(480,Math.ceil(length*.16)):0;
-    frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
+    const source=styledPages.get(wrap);
+    frame.srcdoc='<!doctype html>'+(source?.head||'')+'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+
       '"><meta name="referrer" content="no-referrer">'+baseTag.outerHTML+
-      '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+JSON.stringify(wrap.dataset.primaryKey||'')+','+pageTools.searchDescriptor.toString()+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+','+filterAds.toString()+','+pageTools.buttonLink.toString()+','+paintTab.toString()+')<\/script>'+(styledPages.get(wrap)||code.textContent);
+      '<style>::highlight(lb-match){color:#1b1c1e;background:#ffcf44}</style><script>('+sourceEnvironment.toString()+')('+JSON.stringify(searchKey)+','+JSON.stringify(wrap.dataset.primaryKey||'')+','+pageTools.searchDescriptor.toString()+','+minimumText+','+watchVerticalScroll.toString()+','+transparentIntro.toString()+','+pageTools.installPage.toString()+','+pageTools.findText.toString()+','+JSON.stringify(base.href).replace(/</g,'\\u003c')+','+pageTools.imageTools.toString()+','+filterAds.toString()+','+pageTools.buttonLink.toString()+','+paintTab.toString()+')<\/script>'+(source?.html||code.textContent);
     const visible=code.hidden?preview:code;
     if(visible)visible.dataset.scroll=String(reader.scrollTop);
     let deadline,events,startupError=false;
@@ -2558,7 +2575,13 @@ function watchSessionExpiry(deadline, onExpired) {
     const wrap=document.createElement('div'),preview=document.createElement('div');
     preview.className='lb-source-page';
     if(metadata.title)currentTab.title=metadata.title;
-    styledPages.set(wrap,prepared.documentElement.outerHTML);
+    // The bootstrap creates an implicit head, so the parser ignores the
+    // original opening head tag. Preserve initialization metadata before it.
+    const head=document.createElement('head');
+    for(const {name,value} of prepared.head.attributes){
+      if(/^(?:id|class|lang|dir|data-[a-z0-9_.-]+)$/.test(name))head.setAttribute(name,value);
+    }
+    styledPages.set(wrap,{head:head.outerHTML.slice(0,-7),html:prepared.documentElement.outerHTML});
     wrap.dataset.sourceBase=address;
     wrap.dataset.resourceBase=metadata.base;
     if(search)wrap.dataset.searchKey=engine.key;
