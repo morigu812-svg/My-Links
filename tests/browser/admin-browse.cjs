@@ -33,6 +33,43 @@ const root = path.resolve(__dirname, '../..');
       layers:Array.from({length:14},(_,i)=>'<link rel="stylesheet" href="/styles/'+i+'.css">').join('')+
         Array.from({length:90},(_,i)=>'<link rel="stylesheet" href="/bundle/'+i+'.css">').join('')+
         '<main><section class="fade"><h1>Many styles</h1></section></main>',
+      themeStart:`<h1>Choose theme</h1><script>
+        document.cookie='theme=dark; Path=/';
+        document.cookie='unrelated=discard; Path=/';
+      </script><a href="/themeRead">Continue</a>`,
+      themeRead:`<h1 id="state">Loading</h1><script>
+        document.querySelector('h1').textContent=document.cookie||'No preference';
+      </script>`,
+      apiRoot:`<h1>Data lookup</h1><script>
+        fetch(location.origin+'/api/public?view=top').then(r=>r.json())
+          .then(r=>document.querySelector('h1').textContent=r.title)
+          .catch(()=>document.querySelector('h1').textContent='Data unavailable');
+      </script>`,
+      dbpreview:`<h1>Database needed</h1><script>
+        if(window.indexedDB){
+          const open=indexedDB.open('reader-fixture',1);
+          open.onupgradeneeded=()=>{
+            const store=open.result.createObjectStore('articles',{keyPath:'id'});
+            store.createIndex('language','lang');
+            store.add({id:1,lang:'ja',title:'記事'});
+          };
+          open.onsuccess=()=>{
+            const db=open.result,tx=db.transaction('articles','readwrite'),store=tx.objectStore('articles');
+            const read=store.index('language').get('ja');
+            read.onsuccess=()=>{
+              window.previous=read.result.title;
+              store.put({...read.result,title:'Changed'});
+            };
+            tx.oncomplete=()=>{
+              const again=db.transaction('articles').objectStore('articles').get(1);
+              again.onsuccess=()=>{
+                document.querySelector('h1').textContent=window.previous+' / '+again.result.title;
+                db.close();
+              };
+            };
+          };
+        }
+      </script>`,
       compatibility:`<h1>Local preferences</h1><script>
         window.before=document.cookie;
         document.cookie='color=light; Path=/';
@@ -99,6 +136,15 @@ const root = path.resolve(__dirname, '../..');
         ${'<img src="wide.png" width="2" height="2">'.repeat(152)}
         <img id="last" src="last.png">`},
       '/features2':{mime:'text/html',html:'<h1>Second</h1>'},
+      '/filter-search':{mime:'text/html',html:`<main><form action="/search?session=skip">
+        <input type="search" name="q"><input type="hidden" name="token" value="ignore">
+        <select name="sort"><option value="relevance">Best</option><option value="date">Date</option>
+          <option value="date&amp;secret=true">Extra</option></select>
+        <select name="order"><option value="asc">Ascending</option><option value="desc">Descending</option></select>
+        <select name="type"><option value="web">Web</option><option value="news">News</option></select>
+        <select name="account"><option value="private">Private</option></select>
+        <button>Search articles</button>
+      </form></main>`},
       '/choose-language':{mime:'text/html',html:`<main>
         <form action="/search?token=skip" method="get"><input type="search" name="q"><input type="hidden" name="token" value="skip">
         <select name="lang"><option value="en">English</option><option value="ja">日本語</option>
@@ -297,6 +343,15 @@ const root = path.resolve(__dirname, '../..');
     await article.locator('summary',{hasText:'Open menu'}).click();
     assert.equal(await article.locator('nav a[href="https://example.org/features2"]').first().isVisible(),true);
     assert.equal(await article.locator('nav a[href^="javascript:"]').count(),0);
+    await staticPage('filter-search');
+    await page.fill('#readerWebQuery','星');
+    assert.deepEqual(await article.getByLabel('並べ替え',{exact:true}).locator('option').allTextContents(),['並べ替えを指定しない','Best','Date']);
+    await article.getByLabel('並べ替え',{exact:true}).selectOption('date');
+    await article.getByLabel('順序',{exact:true}).selectOption('desc');
+    await article.getByLabel('種類',{exact:true}).selectOption('news');
+    await page.press('#readerWebQuery','Enter');
+    await article.getByText('本文',{exact:true}).waitFor();
+    assert.equal(requests.at(-1)[0],'https://example.org/search?q=%E6%98%9F&sort=date&order=desc&type=news');
     await staticPage('choose-language');
     assert.equal(await article.getByText('Language test',{exact:true}).evaluate(el=>getComputedStyle(el).width),'120px');
     assert.equal(await article.getByText('Never show',{exact:true}).count(),0);
@@ -339,6 +394,64 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(apiHeaders.length,2);
     await page.evaluate(()=>{document.cookie='adminFixture=; Path=/; Max-Age=0';});
     await page.unroute(publicApi);
+    const previews=page.frameLocator('.lb-source-runner');
+    await staticPage('filter-search');
+    await previews.locator('input[type=search]').fill('Space');
+    await previews.locator('select[name=sort]').press('ArrowDown');
+    await previews.locator('select[name=order]').press('ArrowDown');
+    await previews.locator('select[name=order]').evaluate(el=>{el.value='asc';});
+    await previews.getByText('Search articles',{exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#browseAddress').value.includes('/search?q=Space'));
+    assert.equal(await page.inputValue('#browseAddress'),'https://example.org/search?q=Space&sort=date');
+    await action('#clearSource');
+    console.log('PASS user-selected GET filters in reader and live preview');
+    await staticPage('themeStart');
+    await previews.getByText('Continue',{exact:true}).click();
+    await previews.getByText('theme=dark',{exact:true}).waitFor();
+    await page.fill('#browseAddress','other.example.org/themeRead');
+    await page.press('#browseAddress','Enter');
+    await previews.getByText('No preference',{exact:true}).waitFor();
+    await action('#clearSource');
+    await staticPage('themeStart');
+    await previews.getByText('Choose theme',{exact:true}).waitFor();
+    await action('#clearSource');
+    await staticPage('themeRead');
+    await previews.getByText('No preference',{exact:true}).waitFor();
+    await action('#clearSource');
+    console.log('PASS same-tab theme, origin boundary and home reset');
+    const publicData='https://example.org/api/public?view=top';
+    let dataCalls=0;
+    await page.route(publicData,r=>{
+      dataCalls++;
+      return r.fulfill({json:{title:'Public data received'},headers:{'Access-Control-Allow-Origin':'*'}});
+    });
+    await staticPage('apiRoot');
+    await previews.locator('h1').filter({hasText:/Public data received|Data unavailable/}).waitFor();
+    assert.equal(await previews.locator('h1').textContent(),'Public data received');
+    assert.equal(dataCalls,1);
+    await page.unroute(publicData);
+    await action('#clearSource');
+    console.log('PASS public API lookup from an opaque preview');
+
+    const databaseOption=async name=>{
+      await page.click('#browseTools');
+      await page.locator('#browseSheet').getByRole('button',{name,exact:true}).click();
+    };
+    await staticPage('dbpreview');
+    await previews.getByText('Database needed').waitFor();
+    await page.waitForSelector('.lb-source-runner:not([inert])');
+    assert.equal(await previews.locator('body').evaluate(()=>typeof indexedDB),'undefined');
+    for(let pass=0;pass<2;pass++){
+      await databaseOption('一時DBでJavaScriptを再実行');
+      await previews.getByText('記事 / Changed').waitFor();
+      assert.equal(await article.locator('.lb-source-runner').count(),1);
+      assert.equal(await previews.locator('body').evaluate(()=>self.origin),'null');
+      assert.equal(await page.evaluate(async()=> (await indexedDB.databases()).some(db=>db.name==='reader-fixture')),false);
+      await databaseOption('一時DBをオフにして再実行');
+      await previews.getByText('Database needed').waitFor();
+    }
+    await action('#clearSource');
+    console.log('PASS isolated memory database, index, record update and restart');
     // Reset ordinary visits before the independent private-history scenario.
     await page.click('#browseTools');
     await page.locator('#browseSheet').getByRole('button',{name:'履歴と一時キャッシュを消去',exact:true}).click();

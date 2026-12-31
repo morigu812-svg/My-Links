@@ -196,9 +196,34 @@ export function buttonLink(button,page,base){
   }catch{}
 }
 
+// Shared by the static reader and the preview. Never serialize a whole form.
+// Extra filters must be chosen by the reader, not supplied by a hidden field.
+export function searchChoices(form,visible){
+  const filters=[
+    ['lang,language','検索言語',/^[a-z]{2,3}(-[a-z]{2,8})?$/i],
+    ['sort,sort_by,orderby','並べ替え',/^(?:relevance|relevant|popular|popularity|views|newest|oldest|recent|updated|title|date|name|price|rating|score)(?:[-_](?:asc|desc))?$/i],
+    ['order,direction','順序',/^(?:asc|desc|ascending|descending)$/i],
+    ['type','種類',/^(?:all|web|images?|news|videos?|articles?|posts?|pages?|books?|products?|repositories|issues|discussions|code)$/i]
+  ];
+  const fields=[];
+  for(const [names,label,valid] of filters){
+    const field=form.querySelector(names.split(',').map(n=>'select[name="'+n+'"]').join(','));
+    if(!field||field.form!==form||field.multiple||field.matches(':disabled')||field.options.length>300||
+       field.closest('[hidden],[inert],[aria-hidden=true]')||field.style.display==='none'||field.style.visibility==='hidden'||
+       (visible&&!visible(field)))continue;
+    const options=Array.from(field.options).filter(o=>!o.matches(':disabled')&&!o.closest('[hidden],[aria-hidden=true]')&&
+      o.style.display!=='none'&&valid.test(o.value)).map(o=>({
+        label:(o.label||o.value).trim().slice(0,80),code:o.value,selected:o.selected
+      }));
+    const language=names==='lang,language';
+    if(options.length&&(!language||options.some(o=>o.selected)))fields.push({field,key:field.name,label,options,language});
+  }
+  return fields;
+}
+
 // Serialized into srcdoc. No closures over the administrator document, account,
 // or GAS bridge. The port is established before any site script runs.
-export function installPage(port,send,initial,searchKey,findText,buttonLink){
+export function installPage(port,send,initial,searchKey,findText,buttonLink,searchChoices){
   const NativeURL=window.URL;
   const site=new NativeURL(initial);
   const base=document.querySelector('base[href]');
@@ -220,13 +245,29 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
     return resolve(value);
   }
   // Libraries use new URL(relative, location.href) instead of document.baseURI.
-  // Leave actual origin checks, fetch, and the Location object to the browser.
+  // Leave actual origin checks and the Location object to the browser.
   window.URL=class URL extends NativeURL{
     constructor(value,relativeTo){
       super(resolve(value),resolveBase(relativeTo));
     }
   };
 
+  // In srcdoc, location.origin + '/api/...' becomes a relative 'null/api/...'.
+  // Repair only simple reads on the original host. Never forward a Request,
+  // headers, credentials or a body, and let the browser enforce CORS and CSP.
+  if(location.origin==='null'&&site.protocol==='https:'&&typeof window.fetch==='function'){
+    const nativeFetch=window.fetch.bind(window);
+    window.fetch=function fetch(input,init){
+      if(typeof input==='string'&&/^null\/api\//.test(input)&&
+         (!init||Object.keys(init).every(key=>key==='signal'))){
+        const url=new NativeURL(input.slice(4),site.origin);
+        if(url.origin===site.origin&&url.pathname.startsWith('/api/')){
+          return nativeFetch(url.href,{credentials:'omit',mode:'cors',referrerPolicy:'no-referrer',signal:init?.signal});
+        }
+      }
+      return nativeFetch(input,init);
+    };
+  }
   for(const method of ['canParse','parse']){
     if(typeof NativeURL[method]==='function')Object.defineProperty(window.URL,method,{
       configurable:true,writable:true,value:(value,relativeTo)=>NativeURL[method](resolve(value),resolveBase(relativeTo))
@@ -245,7 +286,10 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
   }
   // A public site search is a single search term, never a serialized form.
   // Keep changes made by script, hidden fields and credentials out of the URL.
-  const edits=new WeakMap();
+  const edits=new WeakMap(),selections=new WeakMap();
+  addEventListener('change',event=>{
+    if(event.isTrusted&&event.target.localName==='select')selections.set(event.target,event.target.value);
+  },true);
   addEventListener('input',event=>{
     const el=event.target;
     if(event.isTrusted&&(el.type==='text'||el.type==='search'||(el.localName==='textarea'&&(searchKey||el.form?.getAttribute('role')==='search'))))
@@ -275,8 +319,11 @@ export function installPage(port,send,initial,searchKey,findText,buttonLink){
       !/search|find|lookup|検索/i.test([target.pathname,field.placeholder,form.className,form.id].join(' ')))return;
     target.search='';target.hash='';
     target.searchParams.set(field.name,value);
-    const lang=form.querySelector('select[name="language"],select[name="lang"]');
-    if(lang&&!lang.disabled&&lang.getClientRects().length&&!lang.closest('[hidden],[inert]')&&/^[a-z]{2,3}(-[a-z]{2,8})?$/i.test(lang.value))target.searchParams.set(lang.name,lang.value);
+    for(const choice of searchChoices(form,visible)){
+      if(!choice.language&&selections.get(choice.field)!==choice.field.value)continue;
+      const selected=choice.options.find(item=>item.selected);
+      if(selected)target.searchParams.set(choice.key,selected.code);
+    }
     event.preventDefault();
     send({type:'search',href:target.href,top:scrollY});
   }
@@ -644,15 +691,7 @@ export function searchDescriptor(doc,page,base,accept){
          !/search|find|lookup|検索/i.test([url.pathname,field.placeholder,form.className,form.id].join(' ')))continue;
       if(accept&&!accept(field))continue;
       const result={name:site.hostname,key:field.name,url:url.href};
-      const lang=form.querySelector('select[name="language"],select[name="lang"]');
-      if(!accept&&lang&&lang.form===form&&!lang.multiple&&!lang.matches(':disabled')&&
-         !lang.closest('[hidden],[inert],[aria-hidden=true]')&&lang.style.display!=='none'&&lang.style.visibility!=='hidden'&&
-         lang.options.length<=300){
-        const languages=Array.from(lang.options).filter(option=>
-          !option.matches(':disabled')&&!option.closest('[hidden],[aria-hidden=true]')&&/^[a-z]{2,3}(-[a-z]{2,8})?$/i.test(option.value)
-        ).map(option=>({label:(option.label||option.value).slice(0,80),code:option.value,selected:option.selected}));
-        if(languages.some(item=>item.selected))Object.assign(result,{languages,languageKey:lang.name});
-      }
+      if(!accept)result.filters=searchChoices(form).map(({key,label,options,language})=>({key,label,options,language}));
       return result;
     }
   }

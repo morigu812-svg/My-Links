@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-reader11';
+var CACHE_VERSION = 'link-base-main-reader12';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -81,11 +81,12 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=inline-pencil1',
- './admin-page.js?v=reader11',
+ './admin-page.js?v=reader12',
  './html-source.js?v=3',
  './source-documents.js?v=3',
  './source-css.js?v=4',
- './browser-page.js?v=11',
+ './browser-page.js?v=12',
+ './preview-indexeddb.js?v=1',
  './browser-youtube.js?v=37',
  './browser-youtube-tools.js?v=3',
  './browser-mp4-client.js?v=15',
