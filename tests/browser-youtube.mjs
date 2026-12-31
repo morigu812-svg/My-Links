@@ -15,7 +15,12 @@ for(const path of ['/playlist','/embed/videoseries']){
 }
 for(const url of ['https://youtube.com.example.org','https://notyoutube.com','https://a@youtube.com/',
   'https://youtube.com:8443','http://youtube.com/','https://untrusted.youtube.com/'])assert.equal(route(url),null);
-for(const path of ['/watch?v=bad','/signin?next=abc','/feed/history','/embed/foo%2Fbar','/playlist?list=abc%26bad'])assert.deepEqual(route(base+path),{});
+for(const path of ['/watch?v=bad','/signin?next=abc','/feed/unknown','/embed/foo%2Fbar','/playlist?list=abc%26bad'])assert.deepEqual(route(base+path),{});
+for(const libraryPage of ['history','subscriptions']){
+  const path=base+'/feed/'+libraryPage;
+  assert.deepEqual(route(path),{libraryPage});
+  assert.deepEqual(route(path+'?token=ignore#ignored'),{libraryPage});
+}
 assert.equal(route(base+'/?si=ignored').catalog,base+'/');
 assert.equal(route(base+'/results?search_query=a%26b&token=ignore#ignored').catalog,base+'/results?search_query=a%26b');
 assert.equal(route(base+'/@NASA/videos?private=1').catalog,base+'/@NASA/videos');
@@ -62,16 +67,19 @@ const collect=(route,respond)=>youtubeCollection(route,async target=>{
 const uploads=await collect(channel,u=>u.pathname==='/playlist'?[video]:[]);
 assert.equal(uploads.items[0].id,id);
 assert.equal(requests.at(-1).searchParams.get('list'),'UUabcdefghijklmnopqrstuv');
-const reel={shortsLockupViewModel:{onTap:{innertubeCommand:{watchEndpoint:{videoId:id}}}}};
-const shorts=await collect(feed,u=>u.pathname==='/results'?[reel,video,reel]:[]);
+const reel={shortsLockupViewModel:{accessibilityText:'日本語の動画',onTap:{innertubeCommand:{watchEndpoint:{videoId:id}}}}};
+const foreign={reelItemRenderer:{videoId:'abcdefghijk',title:{simpleText:'Example #日本語'}}};
+requests.length=0;
+const shorts=await collect(feed,u=>u.pathname==='/results'?[reel,video,foreign,reel]:[]);
 assert.deepEqual(shorts.items.map(x=>x.href),[base+'/shorts/'+id]);
-assert.equal(requests.at(-1).searchParams.get('search_query'),'#shorts');
+assert.deepEqual(requests.map(u=>u.pathname),['/results','/shorts/']);
+assert.equal(requests[0].searchParams.get('search_query'),'ショート');
 assert.ok(requests.every(u=>u.origin===base));
 for(const route of [channel,feed]){
   requests.length=0;
   const denied=await collect(route,()=>{throw Error('取得先が HTTP 403 を返しました。')});
   assert.match(denied.issue,/許可/);
-  assert.ok(!requests.some(u=>['/results','/playlist'].includes(u.pathname)));
+  assert.deepEqual(requests.map(u=>u.pathname),[route.feed?'/results':new URL(route.catalog).pathname],'Stop after the first denied request');
 }
 assert.equal(youtubeItems('ytInitialData='+JSON.stringify({onResponseReceivedEndpoints:[reel]}))[0].id,id);
 assert.equal(youtubeItems('ytInitialData='+JSON.stringify({currentVideoEndpoint:{reelWatchEndpoint:{videoId:id}}}))[0].short,true);

@@ -24,7 +24,16 @@ const vm=require('node:vm');
   delete:async name=>stores.delete(name),
  };
  const self={location:{origin:'https://app.test',href:'https://app.test/sw.js'},registration:{scope:'https://app.test/'},clients:{claim:async()=>{}},addEventListener:(name,handler)=>handlers[name]=handler};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8'),{self,caches,URL,Set,Request,Response,Promise});
+ const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+ const context={self,caches,URL,Set,Request,Response,Promise};
+ vm.runInNewContext(read('sw.js'),context);
+ // Check the live URL set, including lazy imports not present in the HTML.
+ for(const file of ['admin.html','admin-page.js','browser-youtube.js']){
+  const pattern=file.endsWith('.html')?/(?:href|src)="(\.\/[^"]+\.(?:css|js)\?v=[^"]+)"/g:/import\(['"](\.\/[^'"]+\.js\?v=[^'"]+)['"]\)/g;
+  const assets=Array.from(read(file).matchAll(pattern),match=>match[1]);
+  assert.ok(assets.length,file);
+  for(const asset of assets)assert.ok(context.STATIC_URLS.has(new URL(asset,self.location.href).href),file+' missing '+asset);
+ }
  let task;handlers.activate({waitUntil:work=>task=work});await task;
  const current=[...stores.entries()].find(([name])=>name.startsWith('link-core-static-'))?.[1];
  assert.ok(current,'new app cache exists');

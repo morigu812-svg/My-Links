@@ -758,9 +758,9 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
         let choice=alternate&&usable(alternate)?alternate:choices.find(usable);
         alternate=null;
         // Only the selector's auto mode may mix resolutions. Each pair is
-        // tried at most once. A stale tab entry gets one fresh lookup after
-        // its candidates fail, even if a lower resolution is still cached.
-        if(!choice&&cached&&!refreshed){
+        // tried at most once. Even a fresh catalog can contain expired URLs.
+        // Refresh once after actual failures, keeping rejected tracks excluded.
+        if(!choice&&!refreshed&&(cached||attempted.size)){
           refreshed=true;
           note.textContent='';
           loading.textContent='配信情報を更新しています…';
@@ -769,7 +769,6 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
             const data=await requestCatalog(client,loading);
             if(active.aborted)return;
             choices=select(data);
-            attempted.clear();badTracks.clear();
             choice=choices.find(usable);
           }catch(error){failure(error);return}
         }
@@ -1060,17 +1059,16 @@ function watchPage(body,route,runScript,signal,items,url,files,extra){
   };
   if(id){
     mode.hidden=true;
+    // Manual playback still needs the fallback menu if normal playback fails.
+    source.append(fallback);
     if(runScript){
-      source.append(fallback);
       remove.textContent='動画に戻す';
-    }
-    if(runScript){
       const device=element('div');
       device.className='lb-device-actions';
       device.append(attach);
       options.append(device);
       source.append(choose,remove,note,options);
-    }else source.append(choose,attach,remove,note);
+    }else source.append(choose,attach,remove,note,options);
     source.append(mode);
     main.append(source);
   }else note.textContent='再生する動画を選択してください。';

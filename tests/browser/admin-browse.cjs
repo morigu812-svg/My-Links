@@ -138,11 +138,11 @@ const root = path.resolve(__dirname, '../..');
             return this.done({base:'https://www.bing.com'+target.pathname,host:'www.bing.com',html});
           }
           if(target.hostname==='www.youtube.com'){
-            if(target.pathname==='/shorts/'||target.pathname==='/hashtag/shorts/shorts'){
-              const reel=id=>({shortsLockupViewModel:{onTap:{innertubeCommand:{reelWatchEndpoint:{videoId:id}}},accessibilityText:'Clip '+id}});
+            if(target.pathname==='/shorts/'||(target.pathname==='/results'&&target.searchParams.get('search_query')==='ショート')){
+              const reel=id=>({shortsLockupViewModel:{onTap:{innertubeCommand:{reelWatchEndpoint:{videoId:id}}},accessibilityText:'動画 '+id}});
               const data=target.pathname==='/shorts/'?{
                 replacementEndpoint:{reelWatchEndpoint:{videoId:'abcdefghijk'}},
-                overlay:{videoTitleHeaderViewModel:{videoTitle:{content:'First'}}}
+                overlay:{videoTitleHeaderViewModel:{videoTitle:{content:'最初の動画'}}}
               }:{contents:[reel('abcdefghijk'),{videoRenderer:{videoId:'11111111111',title:{simpleText:'Regular'}}},reel('12345678901')]};
               return this.done({base:target.href,html:'var ytInitialData = '+JSON.stringify(data)+';'});
             }
@@ -344,8 +344,20 @@ const root = path.resolve(__dirname, '../..');
     const catalogStarted=new Promise(resolve=>{notifyStarted=resolve});
     const holdCatalog=new Promise(resolve=>{releaseCatalog=resolve});
     const mode=page.getByLabel('再生方式と画質');
+    const fallback=page.getByRole('button',{name:'再生できない場合',exact:true});
+    const quality=value=>page.locator('.lb-quality-options [data-quality="'+value+'"]');
+    const selectQuality=async value=>{
+      if(await fallback.getAttribute('aria-expanded')!=='true')await fallback.click();
+      await quality(value).click();
+      assert.equal(await mode.inputValue(),value);
+    };
+    const educationCalls=[];
     await page.route('https://siatube.com/api/stream/**',async route=>{
       const request=route.request(),id='M7lc1UVf-VE';
+      if(new URL(request.url()).pathname==='/api/stream/youtubeeducation/'+id){
+        educationCalls.push(request.url());
+        return route.fulfill({status:404,headers:{'Access-Control-Allow-Origin':'https://admin-scroll.test'},json:{}});
+      }
       streamTimes.push(Date.now());
       streamCalls.push([request.url(),request.headers().referer,request.headers().cookie]);
       const cors={'Access-Control-Allow-Origin':'https://admin-scroll.test'};
@@ -415,12 +427,14 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(streamCalls.length,0);
     assert.deepEqual(setupCalls,[['https://siatube.com/api/__guard/status',undefined,undefined]]);
     await page.click('.lb-yt-grid a');
-    await mode.waitFor();
+    await fallback.waitFor();
+    assert.equal(await mode.inputValue(),'360p');
+    await selectQuality('720p');
     assert.equal(streamCalls.length,0,'Join the existing setup before requesting the stream');
     releaseSetup();
     await Promise.race([catalogStarted,page.waitForTimeout(3000)]);
     assert.equal(await mode.inputValue(),'720p');
-    await mode.selectOption('360p');
+    await selectQuality('360p');
     // Observe only the read time, never the session value.
     await page.evaluate(()=>{
       const read=Storage.prototype.getItem;
@@ -492,7 +506,7 @@ const root = path.resolve(__dirname, '../..');
     await searchAgain('error');
     await page.getByText('Yahoo! JAPANで見つかったYouTube動画').waitFor();
     assert.equal(await page.locator('.lb-yt-grid a').count(),1);
-    await page.locator('.lb-youtube summary').click();
+    await page.locator('.lb-youtube summary',{hasText:'検索元'}).click();
     await page.getByText('YouTube 検索 ・ HTTP 403').waitFor();
     for(let i=0;i<5;i++){
       await page.click('#browsePrev');
@@ -506,7 +520,12 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(ytRequests.length,0);
     assert.equal(streamCalls.length,3);
     assert.equal(setupCalls.length,1,'Do not repeat failed background setup on each search');
+    assert.equal(educationCalls.length,0,'Manual mode does not fetch before a click');
     await page.click('.lb-yt-player button');
+    await quality('360p').waitFor();
+    assert.equal(educationCalls.length,1);
+    assert.equal(streamCalls.length,3,'Wait for explicit MP4 selection');
+    await selectQuality('360p');
     await retry.waitFor({timeout:16000});
     for(const [width,height] of [[320,640],[768,1024],[1366,768]]){
       await page.setViewportSize({width,height});
@@ -522,7 +541,7 @@ const root = path.resolve(__dirname, '../..');
         return type==='application/vnd.apple.mpegurl'?'maybe':native.call(this,type);
       };
     });
-    await mode.selectOption('720p');
+    await selectQuality('720p');
     await retry.waitFor({timeout:16000});
     assert.equal(streamCalls.length,6,'Refresh a 360p-only catalog once for HD');
     const first=mediaCalls.indexOf('https://media.googlevideo.com/hd1');
@@ -539,6 +558,17 @@ const root = path.resolve(__dirname, '../..');
     await page.route(stuckURL,hang);
     const nextHD=page.waitForRequest('https://media.googlevideo.com/hd2',{timeout:22000});
     const nextAudio=page.waitForRequest('https://media.googlevideo.com/audio2',{timeout:22000});
+    // The retry tap normally resumes playback. Exercise the gesture fallback
+    // by blocking that first play, then let the user's next tap play both tracks.
+    const blockAutoPlayOnce=()=>page.evaluate(()=>{
+      const proto=HTMLMediaElement.prototype,play=proto.play;
+      proto.play=function(){
+        if(!this.closest('.lb-yt-player'))return play.call(this);
+        proto.play=play;
+        throw new DOMException('Gesture required','NotAllowedError');
+      };
+    });
+    await blockAutoPlayOnce();
     await retry.click();
     await page.getByRole('button',{name:'動画を再生',exact:true}).click();
     await page.evaluate(()=>{
@@ -579,6 +609,7 @@ const root = path.resolve(__dirname, '../..');
     const idleRecovery=page.waitForRequest('https://media.googlevideo.com/hd2',{timeout:22000});
     // Keep the audio response open too, so its error cannot trigger recovery.
     await page.route('https://media.googlevideo.com/audio',hang);
+    await blockAutoPlayOnce();
     await retry.click();
     await page.getByRole('button',{name:'動画を再生',exact:true}).waitFor();
     await idleRecovery;
@@ -623,6 +654,7 @@ const root = path.resolve(__dirname, '../..');
     const toolButton=name=>tools.getByRole('button',{name,exact:true});
     const beforeTools=requests.length;
     await toolButton('チャンネル登録').click();
+    await tools.locator('.ytx-more summary').click();
     await toolButton('ライブラリ').click();
     await toolButton('登録チャンネル').click();
     await toolButton('Space').waitFor();
@@ -644,7 +676,7 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await page.innerText('.lb-reel-nav span'),'1 / 2');
     assert.deepEqual(requests.slice(beforeShorts).map(([href])=>new URL(href).origin),Array(2).fill('https://www.youtube.com'));
     await page.getByLabel('次のショート').click();
-    await page.getByText('Clip 12345678901',{exact:true}).waitFor();
+    await page.getByText('動画 12345678901',{exact:true}).waitFor();
     assert.equal(await page.innerText('.lb-reel-nav span'),'2 / 2');
     await page.getByLabel('前のショート').click();
     await page.waitForSelector('.lb-reel-nav');
