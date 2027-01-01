@@ -24,6 +24,8 @@ const HEADERS = [
  * ?mode=bridge なら GitHub Pages 用の通信窓口、それ以外はGAS画面を返す。
  */
 function doGet(e) {
+  if (e && e.parameter && e.parameter.mode === 'bridge' && e.parameter.browser === 'public')
+    return browserPublicBridge_();
   if (e && e.parameter && e.parameter.mode === 'auditBrowser') return auditBrowserBridge_();
   if (e && e.parameter && e.parameter.mode === 'miniRanking') {
     return miniGamesRankingDoGet_(e);
@@ -8512,8 +8514,11 @@ function readPublicHtml_(page) {
 function fetchPublicCss(urls,adminToken) {
   requireAdmin_(adminToken);
   if(!Array.isArray(urls)||!urls.length||urls.length>12)throw Error('CSSは一度に12件までです。');
+  return readPublicStyles_(urls,deskMemberId_(adminToken)||adminToken);
+}
+
+function readPublicStyles_(urls,member) {
   let batch=urls.map((url,index)=>({index,url:htmlSourceUrl_(url).url}));
-  const member=deskMemberId_(adminToken)||adminToken;
   const result=urls.map(()=>null);
   for(let round=0;round<3&&batch.length;round++){
     reservePublicFetch_('CSS',member,batch.length);
@@ -8547,4 +8552,40 @@ function fetchPublicCss(urls,adminToken) {
     batch=next;
   }
   return result;
+}
+
+// Public, login-free reader for the static Browser. No account, cookie or admin RPC.
+function browserPublicBridge_() {
+  return HtmlService.createHtmlOutput(`<!doctype html><meta charset="utf-8"><script>
+  (()=>{
+    const origin='https://kazubrowser.onrender.com';
+    const send=data=>window.top.postMessage(data,origin);
+    window.addEventListener('message',event=>{
+      if(event.origin!==origin||event.source!==window.top)return;
+      const {type,id,kind,value}=event.data||{};
+      if(type!=='BROWSER_PUBLIC_READ'||typeof id!=='string'||id.length>40||
+         (kind!=='html'&&kind!=='css'))return;
+      const reply=data=>send({type:'BROWSER_PUBLIC_REPLY',id,...data});
+      google.script.run.withSuccessHandler(result=>reply({result}))
+        .withFailureHandler(error=>reply({error:error.message||'取得できませんでした。'}))
+        .browserPublicRead(kind,value);
+    });
+    send({type:'BROWSER_PUBLIC_READY'});
+  })();
+  </script>`).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// All anonymous requests share a single member budget. Never accept a caller's
+// member identifier, method name, cookies, headers or authenticated session.
+function browserPublicRead(kind,value) {
+  const member='static_browser_v1';
+  if(kind==='html'){
+    const page=htmlSourceUrl_(value);
+    reservePublicFetch_('HTML',member,1);
+    return readPublicHtml_(page);
+  }
+  if(kind==='css'&&Array.isArray(value)&&value.length>0&&value.length<=3){
+    return readPublicStyles_(value,member);
+  }
+  throw Error('取得対象が不正です。');
 }
