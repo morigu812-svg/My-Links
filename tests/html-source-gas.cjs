@@ -49,7 +49,7 @@ assert.throws(()=>read(),/HTML形式/);
 assert.equal(read().html,largeHtml);
 cache.set('LB_HTML_1_member','12');
 assert.throws(()=>read(),/1分/);
-assert.match(fs.readFileSync('bridge.html','utf8'),/'fetchPublicHtml'/);
+assert.doesNotMatch(fs.readFileSync('bridge.html','utf8'),/'fetchPublicHtml'/);
 console.log('PASS HTML source access, redirects, response types, encoding and quota');
 
 const batches=[];
@@ -78,7 +78,7 @@ assert.equal(batches.length,2);
 assert.equal(batches[1].length,1);
 cache.set('LB_CSS_1_member','48');
 assert.throws(()=>css(['https://example.org/style.css']),/集中/);
-assert.match(fs.readFileSync('bridge.html','utf8'),/'fetchPublicCss'/);
+assert.doesNotMatch(fs.readFileSync('bridge.html','utf8'),/'fetchPublicCss'/);
 console.log('PASS CSS batching, access, redirects, type, size and quota');
 
 cache.clear();

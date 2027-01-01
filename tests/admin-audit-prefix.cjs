@@ -6,3 +6,11 @@ test('removing K: restores ordinary account validation',()=>{const {c,nodes}=for
 test('lowercase k is not treated as the audit mode selector',()=>{const {c,nodes}=form(true);c.authField.value='k:secret';c.updatePasswordPrefixMode();assert(nodes.authEmail.required);assert(!nodes.authEmailGroup.hidden)});
 test('password-only normal login does not gain an extra mode or email requirement',()=>{const {c,nodes}=form(false);nodes.authEmailGroup.hidden=true;nodes.authEmail.required=false;c.authField.value='K:secret';c.updatePasswordPrefixMode();assert(nodes.authEmailGroup.hidden);assert(!nodes.authEmail.required);assert.equal(c.authDescription.textContent,'normal')});
 
+
+test('URL-shaped input leaves the login form in ordinary password mode',()=>{
+ const {c,nodes}=form(true);
+ c.authField.value='https://example.org/';c.updatePasswordPrefixMode();
+ assert.equal(nodes.authEmailGroup.hidden,false);
+ assert.equal(nodes.authEmail.required,true);
+ assert.doesNotMatch(c.authDescription.textContent,/URL/);
+});

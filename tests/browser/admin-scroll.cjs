@@ -27,6 +27,12 @@ const root = path.resolve(__dirname, '../..');
       }
     });
     await page.goto('https://admin-scroll.test/admin.html', { waitUntil: 'domcontentloaded' });
+    assert.equal(await page.locator('#sideBrowsing,#browsePanel').count(),0);
+    await page.waitForSelector('#authPassword');
+    await page.fill('#authPassword','https://example.org/read-only');
+    await page.locator('#authForm').evaluate(form=>form.requestSubmit());
+    await page.waitForFunction(()=>document.getElementById('authError').textContent.length>0);
+    assert.equal(page.url(),'https://admin-scroll.test/admin.html');
     await page.evaluate(() => {
       document.getElementById('authGate').style.display = 'none';
       const finder = document.getElementById('finderWindow');
