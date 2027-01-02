@@ -296,11 +296,11 @@ html body .visitor-dm .dm-choosing [aria-pressed=true]{box-shadow:inset 0 0 0 2p
 html body .visitor-dm-main .visitor-dm-room-row>button.dm-split{grid-column:1/-1;justify-self:end;width:auto!important;padding:8px 14px;min-height:40px;font-size:14px;font-weight:600}
 html body .visitor-dm-main .dm-choosing .visitor-dm-room-row>button.dm-split{display:none!important}
 
-:is(#staffOnlineCount,#visitorOnlineCount) {
+:is(#staffOnlineCount,#visitorOnlineCount[popovertarget]) {
   appearance:none; background:transparent; border:0; padding:4px 0;
   cursor:pointer; font-family:inherit; min-height:0;
 }
-:is(#staffOnlineCount,#visitorOnlineCount)::after { content:'⌄'; margin-left:5px; }
+:is(#staffOnlineCount,#visitorOnlineCount[popovertarget])::after { content:'⌄'; margin-left:5px; }
 :is(#staffPresencePanel,#visitorPresencePanel) {
   position:fixed; inset:auto; margin:0; box-sizing:border-box;
   width:min(270px, 100vw - 16px); padding:16px; overflow:auto;
@@ -315,4 +315,22 @@ html body .visitor-dm-main .dm-choosing .visitor-dm-room-row>button.dm-split{dis
 @media (prefers-reduced-motion:no-preference) {
   :is(#staffPresencePanel,#visitorPresencePanel):popover-open { animation:staffExpand .26s cubic-bezier(.2,.85,.3,1.12); }
   @keyframes staffExpand { from { transform:translateY(-6px) scale(.92,.55); opacity:0; } }
+}
+
+#finderWindow #visitorOnlineCount[popovertarget] {
+  color:inherit; margin:0; font-size:12px; font-weight:600;
+  min-height:0; white-space:nowrap; box-shadow:none;
+}
+#visitorPresenceList li { display:flex; align-items:center; padding:0; }
+#visitorPresenceList button.visitor-profile-shortcut {
+  flex:1; min-width:0; margin:0; padding:10px 4px; color:inherit;
+  background:transparent; border:none; text-align:left; font:inherit;
+  white-space:normal; overflow-wrap:anywhere; cursor:pointer;
+}
+#visitorPresenceList button:is(:hover,:focus-visible) { background:#ffffff19; }
+@media(max-width:900px) {
+  html body #finderWindow .finder-title :is(#staffOnlineCount,#visitorOnlineCount) {
+    flex-basis:auto!important; min-height:0!important; padding:1px!important;
+    font-size:11px!important; line-height:1.25;
+  }
 }

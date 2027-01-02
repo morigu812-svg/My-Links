@@ -144,7 +144,7 @@
 
   // Collapse overlapping reads, scoped to the current authenticated session.
   const pendingAdminReads = new Map();
-  const sharedAdminReads = new Set(['getLinks','getChatRealtimeSession','getLinkViewCounts','getAdminVisitorChatRead','getChatMessages','getStaffChatPresence','getStaffChatMessages']);
+  const sharedAdminReads = new Set(['getOnlineVisitors','getLinks','getChatRealtimeSession','getLinkViewCounts','getAdminVisitorChatRead','getChatMessages','getStaffChatPresence','getStaffChatMessages']);
   function serverCall(method, ...args) {
     if(!sharedAdminReads.has(method))return serverCallRaw(method,...args);
     const key=JSON.stringify([adminSession.getItem(ADMIN_TOKEN_KEY)||'',method,args]);
@@ -851,6 +851,10 @@ function watchSessionExpiry(deadline, onExpired) {
     $('adminHelp').close();
     $('staffBrowserDialog').close();
     $('staffNicknameDialog').close();
+    $('visitorPresencePanel').hidePopover?.();
+    $('visitorPresenceList').replaceChildren();
+    delete $('visitorPresenceList').dataset.names;
+    $('visitorOnlineCount').textContent = '利用者 …';
     $('staffPresencePanel').hidePopover?.();
     $('staffPresenceList').replaceChildren();
     delete $('staffPresenceList').dataset.names;
@@ -4529,7 +4533,39 @@ $('closeChat').addEventListener('click', closeMainChat);
       personalChatUnread = unread;
       updatePersonalChatNotice();
   }
-  const adminVisitorDirectChat = window.createVisitorDirectChat(params => serverCall('visitorDirectChatProxy', params), true, {
+  const updateOnlineVisitors = window.createPresenceMenu('visitor', log => {
+    const button = visitorProfileShortcut(log, () => canUse('directory'),
+      message => window.alert(message), log.name || log.browserId);
+    button?.addEventListener('click', () => $('visitorPresencePanel').hidePopover?.());
+    return button;
+  });
+  let visitorPresenceRequest = 0;
+  async function refreshOnlineVisitors(browser = '') {
+    const token = adminSession.getItem(ADMIN_TOKEN_KEY);
+    if (!token || !canUse('directory')) return;
+    const request = ++visitorPresenceRequest;
+    const current = () => request === visitorPresenceRequest && canUse('directory') &&
+      token === adminSession.getItem(ADMIN_TOKEN_KEY);
+    try {
+      const result = await serverCall('getOnlineVisitors', {toolbar:true, browser});
+      if (current()) {
+        $('visitorOnlineCount').textContent = '利用者 ' + result.count + '人';
+        updateOnlineVisitors(result);
+      }
+      return result;
+    } catch (error) {
+      if (current()) {
+        $('visitorOnlineCount').textContent = '利用者 —';
+        updateOnlineVisitors(null);
+      }
+      return null;
+    }
+  }
+  const adminVisitorDirectChat = window.createVisitorDirectChat(params =>
+    params.operation === 'presence' && canUse('directory')
+      ? refreshOnlineVisitors(params.browser)
+      : serverCall('visitorDirectChatProxy', params), true, {
+    refreshOnlineList:refreshOnlineVisitors,
     onRooms:applyPersonalChatSummary,
     getSession:()=>adminSession.getItem(ADMIN_TOKEN_KEY) || '',
     createProfileShortcut:(id,visible,status)=>visitorProfileShortcut({browserId:id},visible,status),
@@ -4634,6 +4670,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       if(chatOverlay.classList.contains('open'))void refreshAdminChat();
       void refreshStaffChat();
       void refreshStaffPresence();
+      void adminVisitorDirectChat.refreshPresence();
       if (adminSession.getItem(ADMIN_TOKEN_KEY)) startAdminChatRealtime();
     }
   });
@@ -5156,6 +5193,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       startAdminChatRealtime();
       void refreshAdminChat();
       void refreshStaffPresence();
+      void adminVisitorDirectChat.refreshPresence();
     },0));
   }
 

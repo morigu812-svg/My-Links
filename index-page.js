@@ -185,7 +185,6 @@ window.getLinkCoreAiContext = () => ({
 });
 
 
-const updateVisitorMenu = window.createPresenceMenu('visitor');
 let visitorOnlineBusy = false, queuedPresence = null;
 async function refreshVisitorOnline(active = !document.hidden) {
  const token = visitorToken;
@@ -193,32 +192,24 @@ async function refreshVisitorOnline(active = !document.hidden) {
  if (visitorOnlineBusy) { queuedPresence={token,active}; return; }
  visitorOnlineBusy = true;
  try {
-  const target = active && typeof viewerDirectChat !== 'undefined' ? viewerDirectChat.presenceTarget() : null;
-  const result = await call('pulseVisitorOnline', active, token, target !== null);
+  const result = await call('pulseVisitorOnline', active, token);
   if (token !== visitorToken) return;
-  if (!active) return;
-  if (target !== null) viewerDirectChat.showPresence(target, result.online);
   const count = Number(result.count);
   if(!Number.isFinite(count)||count<0)throw new Error('オンライン人数の形式が不正です。');
   $('visitorOnlineCount').textContent = active && count === 1
     ? '自分だけがオンライン'
     : count.toLocaleString('ja-JP') + '人の利用者がオンライン';
-  updateVisitorMenu(result);
  } catch (_) {
-  if (token === visitorToken && active) {
-   $('visitorOnlineCount').textContent = 'オンライン人数を確認できません';
-   if (typeof updateVisitorMenu === 'function') updateVisitorMenu(null);
-   if (typeof viewerDirectChat !== 'undefined') viewerDirectChat.showPresence(viewerDirectChat.presenceTarget(), null);
-  }
+  if (token === visitorToken) $('visitorOnlineCount').textContent = 'オンライン人数を確認できません';
  } finally {
   visitorOnlineBusy = false;
   const next=queuedPresence;
   queuedPresence=null;
-  if(next && next.token===visitorToken && (next.token!==token || next.active!==active || next.active))void refreshVisitorOnline(next.active);
+  if(next && next.token===visitorToken && (next.token!==token || next.active!==active))void refreshVisitorOnline(next.active);
  }
 }
 setInterval(() => {
- if(document.hidden || viewerDirectChat.presenceTarget() !== null)return;
+ if(document.hidden)return;
  void refreshVisitorOnline();
 }, 60000);
 setInterval(() => {
@@ -535,9 +526,6 @@ function showVisitorLogin(message, preserveNotifications=false){
   if(visitorTermsGate)visitorTermsGate.finish(false);
   if(visitorTermsDialog.open)visitorTermsDialog.close();
   clearVisitorSession();
-  $('visitorPresencePanel').hidePopover?.();
-  updateVisitorMenu(null);
-  $('visitorOnlineCount').textContent = 'オンライン人数を確認中…';
   if (visitorToken) void call('pulseVisitorOnline', false, visitorToken).catch(() => {});
   if (!$('visitorBanPanel').hidden) return;
   visitorToken='';
@@ -691,7 +679,6 @@ document.querySelector('#linksPanel').addEventListener('click', event => {
 
 const viewerDirectChat = window.createVisitorDirectChat(params => call('visitorDirectChatProxy', params, visitorToken), false, {
  main:true,
- refreshPresence:()=>refreshVisitorOnline(true),
  container:document.querySelector('#linksPanel .finder-content'),
  onRead:markVisitorDmRead,
  onGate:setVisitorReplyGate,

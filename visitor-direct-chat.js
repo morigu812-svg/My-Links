@@ -124,7 +124,7 @@
       close() { cancelTimer(); revision++; browser = ''; clearRows(); box.hidden = true; }
     };
   }
-  window.createPresenceMenu = prefix => {
+  window.createPresenceMenu = (prefix, makeShortcut) => {
     const panel = document.getElementById(prefix+'PresencePanel');
     const button = document.getElementById(prefix+'OnlineCount');
     function positionPanel() {
@@ -140,7 +140,22 @@
 
     return result => {
       const list = document.getElementById(prefix+'PresenceList');
-      list.classList.toggle('has-people', !!result?.people?.length);
+      list.classList.toggle('has-people', !!(result?.people?.length || result?.logs?.length));
+      if (makeShortcut && result?.logs) {
+        const key = JSON.stringify(result.logs);
+        if (list.dataset.names !== key) {
+          list.dataset.names = key;
+          list.replaceChildren(...result.logs.map(log => {
+            const row = document.createElement('li');
+            const shortcut = makeShortcut(log);
+            if (shortcut) row.append(shortcut);
+            return row;
+          }));
+          if (!result.logs.length) list.textContent = 'オンラインの利用者はいません';
+        }
+        positionPanel();
+        return;
+      }
       const names = result?.people?.map(person => person.name + (person.self ? '（自分）' : ''))
         || ['一覧を取得できませんでした'];
       if (list.dataset.names !== JSON.stringify(names)) {
@@ -357,10 +372,10 @@
     cancelReply.addEventListener('click', () => { if (!sending) { manualReply = null; rendered = ''; render(true); } });
     async function updatePresence() {
       if (!panel.open || browser === null || document.hidden) return;
-      if (layout.refreshPresence) return layout.refreshPresence();
       const current = generation;
       try {
         const result = await request({operation:'presence',browser});
+        if (typeof result.online !== 'boolean') throw new Error('状態を取得できません');
         if (panel.open && current === generation) {
           presence.dataset.state = result.online ? 'online' : 'offline';
           presence.textContent = result.online ? '● 相手はオンラインです' : '相手はオフラインです';
@@ -850,16 +865,14 @@
       }
     });
     setInterval(() => { if (panel.open) void refresh(); }, 5000);
-    setInterval(() => { void updatePresence(); }, 30000);
+    function refreshPresence() {
+      if (document.hidden) return;
+      if (panel.open && browser !== null) return updatePresence();
+      return layout.refreshOnlineList?.();
+    }
+    setInterval(refreshPresence, 30000);
     window.addEventListener('pagehide', () => { mediaUrls.forEach(url => URL.revokeObjectURL(url)); mediaUrls.clear(); });
-    return {open, refresh,
-      presenceTarget:()=>panel.open && browser !== null ? generation : null,
-      showPresence:(target, online)=>{
-        if (!panel.open || target !== generation) return;
-        presence.dataset.state = online === true ? 'online' : online === false ? 'offline' : 'unknown';
-        presence.textContent = online === true ? '● 相手はオンラインです' : online === false ? '相手はオフラインです' : '接続状況を確認できません';
-      },
-      isListing:()=>panel.open&&browser===null, setBrowserName, navigationState:()=>({target:browser,name:browser?resolveBrowserName(browser):''}), canNavigate:()=>!sending&&(!input.value.trim()&&!selectedFile||window.confirm('入力中のメッセージを破棄しますか？')), close:() => { clickActivity?.close(); if (panel.open) panel.close(); }};
+    return {open, refresh, refreshPresence, isListing:()=>panel.open&&browser===null, setBrowserName, navigationState:()=>({target:browser,name:browser?resolveBrowserName(browser):''}), canNavigate:()=>!sending&&(!input.value.trim()&&!selectedFile||window.confirm('入力中のメッセージを破棄しますか？')), close:() => { clickActivity?.close(); if (panel.open) panel.close(); }};
   };
 })();
 

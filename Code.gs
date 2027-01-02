@@ -4969,43 +4969,26 @@ function visitorReplyGate_(token) {
 }
 
 /** Visitor presence: 30-second heartbeat, 90-second expiry, one count per browser. */
-function pulseVisitorOnline(active, visitorToken, withChat) {
+function pulseVisitorOnline(active, visitorToken) {
   if (typeof active !== 'boolean' || !isSessionValid_('VISITOR', visitorToken)) {
     throw new Error('利用者ログインが必要です。');
   }
   const browser = CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + visitorToken);
-  if (!active) return visitorOnlineSnapshot_(visitorToken, browser, false, false);
-  const snapshot = visitorOnlineSnapshot_(visitorToken, browser, true, true, true);
-  const result = {count:snapshot.count};
-  if (withChat === true) {
+  return visitorOnlineSnapshot_(visitorToken, browser, active, false);
+}
+function getOnlineVisitors(options, adminToken) {
+  if (typeof options === 'string') { adminToken = options; options = {}; }
+  requireAdmin_(adminToken,null,'directory');
+  if (!options?.toolbar) return visitorOnlineSnapshot_('', '', false, true);
+  const result = visitorOnlineSnapshot_('', '', false, true, true);
+  if (options.browser) {
     try {
-      result.online = visitorDirectChatProxy({operation:'presence',browser:''}, visitorToken).online;
+      result.online = visitorDirectChatProxy({operation:'presence',browser:options.browser}, adminToken).online;
     } catch (_) { result.online = null; }
   }
-  // Only public nicknames leave the server. Never forward directory rows.
-  try {
-    const cache = CacheService.getScriptCache();
-    const key = id => 'LC_PUBLIC_NICK_' + id;
-    const names = cache.getAll(snapshot.logs.map(row => key(row.browserId)));
-    if (snapshot.logs.some(row => names[key(row.browserId)] == null)) {
-      const sheet = visitorAccessSpreadsheet_().getSheetByName('VisitorChatProfiles');
-      const rows = sheet && sheet.getLastRow() > 1 ? sheet.getRange(2,1,sheet.getLastRow()-1,7).getDisplayValues() : [];
-      const profiles = new Map(rows.map(row => [row[0],row[6]]));
-      const missing = {};
-      for (const row of snapshot.logs) {
-        const k = key(row.browserId);
-        if (names[k] == null) missing[k] = profiles.get(row.browserId) || '利用者';
-      }
-      cache.putAll(missing, 60);
-      Object.assign(names, missing);
-    }
-    result.people = snapshot.logs.map(row => ({name:names[key(row.browserId)], self:row.browserId === browser}));
-  } catch (_) { /* Keep the count available during a profile read failure. */ }
+  const names = result.count ? getClickBrowserNames_(visitorAccessSpreadsheet_()) : new Map();
+  result.logs = result.logs.map(({browserId}) => ({browserId, name:names.get(browserId) || browserId}));
   return result;
-}
-function getOnlineVisitors(adminToken) {
-  requireAdmin_(adminToken,null,'directory');
-  return visitorOnlineSnapshot_('', '', false, true);
 }
 function visitorOnlineSnapshot_(token, browser, active, includeNames, omitProfiles) {
   const generation = visitorSessionGeneration_();
@@ -5675,7 +5658,6 @@ function setVisitorNickname(browserId, nickname, visitorToken) {
     if (!found) throw new Error('先に学校情報とフィルターを設定してください。');
     sheet.getRange(1,7).setValue('ニックネーム');
     sheet.getRange(found.getRow(),7).setValue(safeCell_(name));
-    CacheService.getScriptCache().remove('LC_PUBLIC_NICK_' + browserId);
     invalidateVisitorDirectory_();
     return {nickname:name};
   } finally { lock.releaseLock(); }
