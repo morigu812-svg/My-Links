@@ -1,0 +1,59 @@
+@media (prefers-reduced-motion:no-preference) {
+  /* Preserve the top layer until the last frame of native dismissal. */
+  @supports (transition-behavior:allow-discrete) {
+    html body :is(#staffPresencePanel,#visitorPresencePanel),html body dialog:not(.visitor-dm-main) {
+      opacity:0;
+      scale:.95 .86;
+      transition-property:opacity,scale,display,overlay;
+      transition-duration:.16s,.18s,.18s,.18s;
+      transition-timing-function:ease-in;
+      transition-behavior:allow-discrete;
+    }
+    html body :is(#staffPresencePanel,#visitorPresencePanel) {
+      scale:.9 .5;
+      transform-origin:var(--menu-anchor, 20%) top;
+      animation:none!important;
+    }
+    html body :is(#staffPresencePanel,#visitorPresencePanel):popover-open,
+    html body dialog[open]:not(.visitor-dm-main) {
+      opacity:1;
+      scale:1;
+      transition-duration:.17s,.27s,.27s,.27s;
+      transition-timing-function:ease-out,cubic-bezier(.18,.86,.3,1.06),ease,ease;
+    }
+    @starting-style {
+      html body dialog[open]:not(.visitor-dm-main) { opacity:0; scale:.95 .86; }
+      html body :is(#staffPresencePanel,#visitorPresencePanel):popover-open { opacity:0; scale:.9 .5; }
+    }
+  }
+  @media(min-width:761px) {
+    body:not(.lb-sidebar-resizing) #lbFinderLayout.finder-layout {
+      transition:grid-template-columns .25s cubic-bezier(.2,.82,.24,1);
+    }
+  }
+  @media(max-width:760px) {
+    html body.mobile-menu-available .finder-window .sidebar {
+      transition:transform .26s cubic-bezier(.2,.82,.24,1),visibility .26s;
+    }
+    html body.mobile-menu-available .mobile-menu-backdrop {
+      display:block;position:fixed;inset:0;z-index:10030;background:#0009;
+      opacity:0;pointer-events:none;transition:opacity .22s ease;
+    }
+    html body.mobile-menu-available.mobile-menu-open .mobile-menu-backdrop {
+      opacity:1;pointer-events:auto;
+    }
+    html body:not(.lb-sidebar-resizing)>.mobile-menu-toggle.lb-sidebar-edge,
+    html body:not(.lb-sidebar-resizing)>#lbRightSiteToggle {
+      transition:left .26s cubic-bezier(.2,.82,.24,1),right .26s cubic-bezier(.2,.82,.24,1);
+    }
+    html body>#lbRightSitePanel {
+      translate:0;
+      transition:translate .26s cubic-bezier(.2,.82,.24,1);
+    }
+    html body>#lbRightSitePanel[hidden].lb-right-site-background {
+      translate:105% 0;
+      transition:translate .26s cubic-bezier(.2,.82,.24,1),opacity 0s .26s,clip-path 0s .26s;
+    }
+    @starting-style {html body>#lbRightSitePanel:not([hidden]) { translate:105% 0; }}
+  }
+}

@@ -3827,7 +3827,8 @@ $('closeChat').addEventListener('click', closeMainChat);
     const {trigger, actions} = openStaffMessageActions;
     openStaffMessageActions = null;
     trigger.setAttribute('aria-expanded', 'false');
-    actions.remove();
+    if (window.animateMessageMenu) window.animateMessageMenu(actions, false);
+    else actions.remove();
     const resumeRender = deferredChatMenuRender;
     deferredChatMenuRender = undefined;
     if (resumeRender) queueMicrotask(resumeRender);
@@ -3875,6 +3876,7 @@ $('closeChat').addEventListener('click', closeMainChat);
       : Math.max(8, anchor.top - height - 4);
     actions.style.left = left + 'px';
     actions.style.top = top + 'px';
+    window.animateMessageMenu?.(actions, true, anchor);
     if (keyboard) actions.querySelector('button:not(:disabled)')?.focus({preventScroll: true});
   }
 

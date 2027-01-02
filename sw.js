@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'link-base-main-admin16';
+var CACHE_VERSION = 'link-base-main-admin17';
 var STATIC_CACHE = 'link-core-static-' + CACHE_VERSION;
 
 /* アプリの殻。相対パスなので、GitHub Pages のプロジェクトサイト
@@ -65,6 +65,8 @@ var STATIC_ASSETS = [
  './display-mode.css?v=21',
  './virtual/games-library.css?v=4',
  './ui-interaction.css?v=scroll3',
+ './menu-motion.css?v=1',
+ './menu-motion.js?v=1',
  './toolbar-search.js?v=power-idle1',
  './assets/liquid-glass-wallpaper.svg?v=3',
  './assets/wallpapers/aurora.svg?v=1',
@@ -81,7 +83,7 @@ var STATIC_ASSETS = [
  './audio/bgm/now-playing-square.jpg',
  './buttons.css?v=10',
  './admin-page.css?v=inline-pencil1',
- './admin-page.js?v=admin16',
+ './admin-page.js?v=admin17',
  './login-support.js?v=1',
  './login-support.css?v=3',
  './chat-device-notifications.js?v=7',
