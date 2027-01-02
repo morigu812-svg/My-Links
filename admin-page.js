@@ -851,6 +851,10 @@ function watchSessionExpiry(deadline, onExpired) {
     $('adminHelp').close();
     $('staffBrowserDialog').close();
     $('staffNicknameDialog').close();
+    $('staffPresencePanel').hidePopover?.();
+    $('staffPresenceList').replaceChildren();
+    delete $('staffPresenceList').dataset.names;
+    $('staffOnlineCount').textContent = 'オンライン人数を確認中…';
     $('staffNicknameBadge').textContent = '名前を取得中…';
     $('staffNicknameBadge').removeAttribute('title');
     $('staffBrowserCode').value = '';
@@ -4214,14 +4218,6 @@ $('closeChat').addEventListener('click', closeMainChat);
     }
     if (typeof result.nickname === 'string') updateStaffNickname(result.nickname);
     if (Array.isArray(result.members)) updateStaffRecipientControls(result.members, result.mailboxId);
-    const count = result.onlineCount;
-    const online = $('staffOnlineCount');
-    if (count !== undefined) {
-      const label = count === 1 ? '自分だけがオンラインです'
-        : Number.isInteger(count) ? count + '人の管理者がオンラインです'
-        : 'オンライン人数を取得できません';
-      if (online.textContent !== label) online.textContent = label;
-    }
   }
 
   async function markDisplayedStaffUnread(messages, token) {
@@ -4273,7 +4269,7 @@ $('closeChat').addEventListener('click', closeMainChat);
   async function readStaffRoom(token, options) {
     // Summaries and member metadata still use GAS, with Supabase as the only database.
     if (!Object.prototype.hasOwnProperty.call(options, 'room')) {
-      return serverCall('getStaffChatMessages', token, staffBrowserId, options);
+      return serverCall('getStaffChatMessages', token, staffBrowserId, {...options, separatePresence:true});
     }
     const connection = staffAuthPilot ? staffAuthRealtime : adminChatRealtime;
     if (!connection || !staffOwnMailbox) throw new Error('Supabaseの管理者チャット接続を準備できませんでした。トーク一覧を再読み込みしてください。');
@@ -4382,7 +4378,6 @@ $('closeChat').addEventListener('click', closeMainChat);
       if (changed && current()) renderStaffMessages(staffMessageCache, token);
     } catch (error) {
       if (token === adminSession.getItem(ADMIN_TOKEN_KEY) && openGeneration === staffOpenGeneration) {
-        $('staffOnlineCount').textContent = 'オンライン人数を取得できません';
         staffStatus.textContent = '読み込みに失敗しました。' + (error?.message || '通信エラー');
       }
     } finally {
@@ -4398,6 +4393,17 @@ $('closeChat').addEventListener('click', closeMainChat);
 
   let staffPresencePending = false;
   let staffPresenceRefreshQueued = false;
+
+  const updateStaffMenu = window.createPresenceMenu('staff');
+  const staffCount = $('staffOnlineCount');
+  function renderStaffPresence(result) {
+    const count = result?.count;
+    const label = count === 1 ? '自分だけがオンラインです'
+      : Number.isInteger(count) ? count + '人の管理者がオンラインです'
+      : 'オンライン人数を取得できません';
+    if (staffCount.textContent !== label) staffCount.textContent = label;
+    updateStaffMenu(result);
+  }
 
   function showStaffPeerPresence(online) {
     const status = $('staffPeerPresence');
@@ -4420,12 +4426,16 @@ $('closeChat').addEventListener('click', closeMainChat);
     try {
       const result = await serverCall('getStaffChatPresence', token, staffBrowserId, peer);
       if (token !== adminSession.getItem(ADMIN_TOKEN_KEY)) return;
-      if (peer && peer === staffActiveRoom && staffChat.classList.contains('open') && result) {
+      if (!canUse('staff')) return;
+      if (!result) throw new Error('オンライン状態を取得できません');
+      renderStaffPresence(result);
+      if (peer && peer === staffActiveRoom && staffChat.classList.contains('open')) {
         showStaffPeerPresence(result.peerOnline);
       }
     } catch (_) {
-      if (peer && peer === staffActiveRoom && staffChat.classList.contains('open') &&
-          token === adminSession.getItem(ADMIN_TOKEN_KEY)) {
+      if (token !== adminSession.getItem(ADMIN_TOKEN_KEY) || !canUse('staff')) return;
+      renderStaffPresence(null);
+      if (peer && peer === staffActiveRoom && staffChat.classList.contains('open')) {
         const status = $('staffPeerPresence');
         status.dataset.online = 'false';
         status.textContent = 'オンライン状態を取得できません';

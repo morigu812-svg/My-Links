@@ -3185,7 +3185,17 @@ function getStaffChatPresence(adminToken, browserId, peerMailbox) {
   if (typeof peerMailbox !== 'string' || (peerMailbox && !/^mbx-[0-9a-f]{64}$/.test(peerMailbox))) {
     throw new Error('トーク相手を確認できません。');
   }
-  return refreshStaffPresence_(browserId, peerMailbox);
+  const presence = refreshStaffPresence_(browserId, peerMailbox);
+  if (!presence) return null;
+  const props = PropertiesService.getScriptProperties();
+  return {
+    count: presence.count,
+    peerOnline: presence.peerOnline,
+    people: presence.active.map(id => ({
+      self: id === browserId,
+      name: props.getProperty('LINK_CORE_STAFF_NAME_' + id) || '管理者'
+    }))
+  };
 }
 
 function refreshStaffPresence_(browserId, peerMailbox) {
@@ -3204,7 +3214,7 @@ function refreshStaffPresence_(browserId, peerMailbox) {
     cache.put(key, JSON.stringify(online), 45);
     const active = Object.keys(online);
     return {
-      count: active.length,
+      count: active.length, active,
       peerOnline: peerMailbox ? active.some(id => staffChatMailboxId_(id) === peerMailbox) : null
     };
   } finally {
@@ -3306,7 +3316,7 @@ function getStaffChatMessages(adminToken, browserId, pageOptions) {
   const limit = Number.isSafeInteger(opts.limit)
     ? Math.max(1, Math.min(CHAT_MAX_MESSAGES, opts.limit)) : CHAT_MAX_MESSAGES;
   // 古いページを取得するときはオンライン状況や管理者一覧を毎回再計算しない。
-  const onlineCount = olderPage ? null : countOnlineStaffBrowsers_(browserId);
+  const onlineCount = olderPage || opts.separatePresence === true ? null : countOnlineStaffBrowsers_(browserId);
   const properties = PropertiesService.getScriptProperties();
   const nickname = olderPage ? '' :
     (validStaffBrowserId_(browserId) ? (properties.getProperty('LINK_CORE_STAFF_NAME_' + browserId) || '') : '');
@@ -4959,12 +4969,39 @@ function visitorReplyGate_(token) {
 }
 
 /** Visitor presence: 30-second heartbeat, 90-second expiry, one count per browser. */
-function pulseVisitorOnline(active, visitorToken) {
+function pulseVisitorOnline(active, visitorToken, withChat) {
   if (typeof active !== 'boolean' || !isSessionValid_('VISITOR', visitorToken)) {
     throw new Error('利用者ログインが必要です。');
   }
   const browser = CacheService.getScriptCache().get('LINK_CORE_VISITOR_BROWSER_' + visitorToken);
-  return visitorOnlineSnapshot_(visitorToken, browser, active, false);
+  if (!active) return visitorOnlineSnapshot_(visitorToken, browser, false, false);
+  const snapshot = visitorOnlineSnapshot_(visitorToken, browser, true, true, true);
+  const result = {count:snapshot.count};
+  if (withChat === true) {
+    try {
+      result.online = visitorDirectChatProxy({operation:'presence',browser:''}, visitorToken).online;
+    } catch (_) { result.online = null; }
+  }
+  // Only public nicknames leave the server. Never forward directory rows.
+  try {
+    const cache = CacheService.getScriptCache();
+    const key = id => 'LC_PUBLIC_NICK_' + id;
+    const names = cache.getAll(snapshot.logs.map(row => key(row.browserId)));
+    if (snapshot.logs.some(row => names[key(row.browserId)] == null)) {
+      const sheet = visitorAccessSpreadsheet_().getSheetByName('VisitorChatProfiles');
+      const rows = sheet && sheet.getLastRow() > 1 ? sheet.getRange(2,1,sheet.getLastRow()-1,7).getDisplayValues() : [];
+      const profiles = new Map(rows.map(row => [row[0],row[6]]));
+      const missing = {};
+      for (const row of snapshot.logs) {
+        const k = key(row.browserId);
+        if (names[k] == null) missing[k] = profiles.get(row.browserId) || '利用者';
+      }
+      cache.putAll(missing, 60);
+      Object.assign(names, missing);
+    }
+    result.people = snapshot.logs.map(row => ({name:names[key(row.browserId)], self:row.browserId === browser}));
+  } catch (_) { /* Keep the count available during a profile read failure. */ }
+  return result;
 }
 function getOnlineVisitors(adminToken) {
   requireAdmin_(adminToken,null,'directory');
@@ -5638,6 +5675,7 @@ function setVisitorNickname(browserId, nickname, visitorToken) {
     if (!found) throw new Error('先に学校情報とフィルターを設定してください。');
     sheet.getRange(1,7).setValue('ニックネーム');
     sheet.getRange(found.getRow(),7).setValue(safeCell_(name));
+    CacheService.getScriptCache().remove('LC_PUBLIC_NICK_' + browserId);
     invalidateVisitorDirectory_();
     return {nickname:name};
   } finally { lock.releaseLock(); }
